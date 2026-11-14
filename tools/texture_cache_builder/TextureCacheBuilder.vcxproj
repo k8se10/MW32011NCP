@@ -63,6 +63,7 @@
            (third_party/ncnn/README.md) : reused here via relative paths,
            not re-vendored. -->
       <AdditionalIncludeDirectories>..\..\proxy_d3d9\third_party\ncnn\include\ncnn;..\..\dxvk\include\vulkan\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <ForcedIncludeFiles>$(ProjectDir)..\..\proxy_d3d9\src\ncp_safe_sprintf.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
     </ClCompile>
     <ResourceCompile>
       <PreprocessorDefinitions Condition="'$(HaveRealesrganModel)'=='true'">MW3NCP_EMBED_REALESRGAN_MODEL=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>

@@ -58,6 +58,7 @@
            they sit next to their own headers; this include path lets those resolve
            correctly even though this project's own source tree is elsewhere. -->
       <AdditionalIncludeDirectories>..\..\proxy_d3d9\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <ForcedIncludeFiles>$(ProjectDir)..\..\proxy_d3d9\src\ncp_safe_sprintf.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
