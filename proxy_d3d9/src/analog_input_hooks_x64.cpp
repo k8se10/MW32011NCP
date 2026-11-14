@@ -12508,6 +12508,17 @@ void* g_imagePoolExpandedBufferX64 = nullptr; // never freed -- lives for the wh
     // background-resource convention.
 size_t g_imagePoolExpandedBufferBytesX64 = 0; // set once, alongside g_imagePoolExpandedBufferX64 --
     // needed by the integrity-check hook below to bound-check a popped object.
+void* g_imagePoolReserveChainHeadX64 = nullptr; // 2026-10-01, held-back emergency reserve --
+    // see Hook_ImagePoolInitX64's own split-construction comment and
+    // Hook_ImagePoolAllocX64's own splice-in-on-corruption comment for the full
+    // design. A real, separate sub-chain of this same VirtualAlloc'd buffer that
+    // is NEVER linked into the live free list at construction time, so it can
+    // never be touched (and therefore never corrupted) by anything that happens
+    // to the main chain during ordinary play -- nullptr once spliced in.
+bool g_imagePoolReserveSplicedInX64 = false; // true once the reserve has been
+    // consumed by a real corruption event this session -- a second corruption
+    // after that falls back to the original safe NULL-return behavior, since
+    // there's no second reserve to fall back to.
 long long g_imagePoolValidPopCountX64 = 0; // real running count of successful (in-range) pops
     // since construction (2026-09-30) -- direct user insight: "been in from day one but
     // was only exposed once our pipeline was good enough to expose it (enough iwis
@@ -12592,13 +12603,41 @@ void* __fastcall Hook_ImagePoolAllocX64(void* headAddrPtr)
             "valid pops since construction. zoneLoadWorkerCalls=%ld assetRegisterCalls=%ld "
             "assetRegisterRaceWindowObserved=%ld (see InstallZoneIndexRaceFixX64's own header "
             "comment -- if the race count is 0, the zone-index race theory is NOT what's causing "
-            "this specific corruption). Returning NULL instead of a wild pointer -- the caller's "
-            "own existing fatal-error path takes over from here (same clean, contained stop the "
-            "native 4448-object limit already has), not a memory-corruption crash.",
+            "this specific corruption).",
             obj, reinterpret_cast<void*>(lo), reinterpret_cast<void*>(hi), g_imagePoolValidPopCountX64,
             g_zoneLoadWorkerCallCountX64, g_assetRegisterCallCountX64, g_assetRegisterSpinObservedCountX64);
         LogFromController(buf);
-        return nullptr;
+
+        // Real recovery (2026-10-01): splice in the untouched emergency
+        // reserve (held back at construction, see Hook_ImagePoolInitX64's own
+        // comment) and retry the real pop ONCE, instead of immediately
+        // returning NULL. The reserve was never linked into the live chain
+        // the main pool's corruption happened to, so it's guaranteed clean
+        // the first time this fires -- converting a hard stop (the native
+        // "Exceeded limit" dialog) into a real, bounded, safe continuation.
+        if (g_imagePoolReserveChainHeadX64 != nullptr && !g_imagePoolReserveSplicedInX64) {
+            *reinterpret_cast<void**>(g_imageTypeFreeListHeadAddrX64) = g_imagePoolReserveChainHeadX64;
+            g_imagePoolReserveSplicedInX64 = true;
+            g_imagePoolReserveChainHeadX64 = nullptr; // one-time use -- a second
+                // corruption this session falls back to the plain NULL-return
+                // path below, there's no second reserve.
+            LogFromController("[x64-image-pool-expand] spliced in the untouched emergency reserve "
+                "as a fresh replacement chain -- retrying the pop.");
+
+            void* retryObj = g_realImagePoolAllocX64(headAddrPtr);
+            uintptr_t ro = reinterpret_cast<uintptr_t>(retryObj);
+            if (retryObj != nullptr && ro >= lo && ro < hi) {
+                ++g_imagePoolValidPopCountX64;
+                return retryObj;
+            }
+            LogFromController("[x64-image-pool-expand] CRITICAL: retry against the freshly-spliced "
+                "reserve ALSO popped an out-of-range object -- falling back to the safe NULL-return "
+                "path, same clean, contained stop the native 4448-object limit already has.");
+        }
+        return nullptr; // no reserve left (or the retry also failed) -- the
+            // caller's own existing fatal-error path takes over from here
+            // (same clean, contained stop the native 4448-object limit
+            // already has), not a memory-corruption crash.
     }
     ++g_imagePoolValidPopCountX64;
     return obj;
@@ -12743,24 +12782,59 @@ void __fastcall Hook_ImagePoolInitX64(void* headAddrPtr, int count)
     // static array. Every object's first 8 bytes hold the address of the next
     // free object; the last object's first 8 bytes are NULL, exactly matching
     // the real function's own real semantics.
+    //
+    // Split construction (2026-10-01): a live-reported "Exceeded limit of 4448
+    // image assets" recurrence (after a full Step-0/Step-1 native-locking-
+    // discipline re-audit found the real pop/push primitives, their per-type
+    // dispatch, and every real caller -- including the previously-unmapped
+    // true top-level register entry point FUN_1400a69d0 and its ~43 per-type
+    // callers -- all correctly serialized via the same atomic XADD-based
+    // reader/writer protocol, no new unlocked caller found) confirms the real
+    // root cause is still genuinely unconfirmed, same honest status this
+    // feature's own header comment above already recorded. Rather than keep
+    // chasing an unconfirmed cause while a live corruption event hard-stops
+    // the game (the native "Exceeded limit" dialog this whole feature exists
+    // to avoid), hold back the LAST `kImagePoolReserveSlotsX64` objects as a
+    // separate sub-chain that is NEVER linked into the live free list at
+    // construction time -- so it can never be touched, and therefore never
+    // corrupted, by whatever happens to the main chain during ordinary play.
+    // Hook_ImagePoolAllocX64 below splices this reserve in as a fresh, known-
+    // good replacement chain the one time real corruption is detected,
+    // converting a hard stop into a real, bounded, safe continuation instead.
+    constexpr long long kImagePoolReserveSlotsX64 = 20000;
+    long long reserveSlots = (newCount > kImagePoolReserveSlotsX64 * 2) ? kImagePoolReserveSlotsX64 : 0;
+    long long mainCount = newCount - reserveSlots;
+
     char* base = static_cast<char*>(pool);
-    for (long long i = 0; i < newCount - 1; ++i) {
+    for (long long i = 0; i < mainCount - 1; ++i) {
         *reinterpret_cast<void**>(base + i * kImagePoolObjectStrideX64) =
             base + (i + 1) * kImagePoolObjectStrideX64;
     }
-    *reinterpret_cast<void**>(base + (newCount - 1) * kImagePoolObjectStrideX64) = nullptr;
+    *reinterpret_cast<void**>(base + (mainCount - 1) * kImagePoolObjectStrideX64) = nullptr;
     *reinterpret_cast<void**>(headAddrPtr) = pool; // head now points into OUR buffer,
         // never the original static array -- the real array (sized for `count`
         // objects, immediately following headAddrPtr in .data) is simply left
         // unused for the rest of the session.
 
+    g_imagePoolReserveChainHeadX64 = nullptr;
+    g_imagePoolReserveSplicedInX64 = false;
+    if (reserveSlots > 0) {
+        for (long long i = mainCount; i < newCount - 1; ++i) {
+            *reinterpret_cast<void**>(base + i * kImagePoolObjectStrideX64) =
+                base + (i + 1) * kImagePoolObjectStrideX64;
+        }
+        *reinterpret_cast<void**>(base + (newCount - 1) * kImagePoolObjectStrideX64) = nullptr;
+        g_imagePoolReserveChainHeadX64 = base + mainCount * kImagePoolObjectStrideX64;
+    }
+
     g_imagePoolExpandedBufferX64 = pool;
     g_imagePoolExpandedBufferBytesX64 = bytes;
     g_imagePoolValidPopCountX64 = 0;
-    char buf[260];
+    char buf[320];
     sprintf_s(buf, "[x64-image-pool-expand] REPLACED the real static pool with a genuinely "
-        "contiguous %lld-object buffer (native was %d, +%d extra) -- %zu bytes committed via "
-        "VirtualAlloc @ %p.", newCount, count, extra, bytes, pool);
+        "contiguous %lld-object buffer (native was %d, +%d extra; %lld live, %lld held back as an "
+        "untouched emergency reserve) -- %zu bytes committed via VirtualAlloc @ %p.",
+        newCount, count, extra, mainCount, reserveSlots, bytes, pool);
     LogFromController(buf);
 
     // Real self-check (2026-09-30): corruption was observed firing on
@@ -12770,16 +12844,18 @@ void __fastcall Hook_ImagePoolInitX64(void* headAddrPtr, int count)
     // (verified byte-for-byte identical to the pre-merge commit). That
     // timing rules out a runtime double-release/lifecycle bug (there's no
     // time for one) and points squarely at construction itself. Walk the
-    // chain we JUST built, before the game ever touches it, and verify it's
-    // actually well-formed: exactly `newCount` reachable nodes, strictly
-    // increasing addresses at the expected stride, terminating in NULL.
+    // LIVE chain we JUST built, before the game ever touches it, and verify
+    // it's actually well-formed: exactly `mainCount` reachable nodes (not
+    // `newCount` -- the reserve sub-chain above is deliberately NOT part of
+    // this live chain), strictly increasing addresses at the expected
+    // stride, terminating in NULL.
     {
         long long reached = 0;
         char* expected = base;
         bool malformed = false;
         void* cursor = pool;
-        while (cursor != nullptr && reached < newCount + 4) { // real cap, a few past
-            // newCount so a genuinely malformed/cyclic chain can't hang this check
+        while (cursor != nullptr && reached < mainCount + 4) { // real cap, a few past
+            // mainCount so a genuinely malformed/cyclic chain can't hang this check
             if (cursor != static_cast<void*>(expected)) {
                 char badBuf[400];
                 sprintf_s(badBuf, "[x64-image-pool-expand] SELF-CHECK FAILED: node #%lld is %p, "
@@ -12796,13 +12872,13 @@ void __fastcall Hook_ImagePoolInitX64(void* headAddrPtr, int count)
         }
         if (!malformed) {
             char checkBuf[300];
-            if (reached == newCount && cursor == nullptr) {
+            if (reached == mainCount && cursor == nullptr) {
                 sprintf_s(checkBuf, "[x64-image-pool-expand] self-check OK: %lld nodes, correct "
                     "stride, terminates in NULL -- construction is well-formed.", reached);
             } else {
                 sprintf_s(checkBuf, "[x64-image-pool-expand] SELF-CHECK FAILED: chain reached "
                     "%lld nodes (expected exactly %lld) before terminating at cursor=%p -- "
-                    "malformed immediately after construction.", reached, newCount, cursor);
+                    "malformed immediately after construction.", reached, mainCount, cursor);
             }
             LogFromController(checkBuf);
         }
