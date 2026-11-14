@@ -104,6 +104,8 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>
       <AdditionalIncludeDirectories>third_party\minhook\include;third_party\minhook\src;..\dxvk\include\vulkan\include;third_party\ncnn\include\ncnn;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <!-- 2026-11-14: redirects every sprintf_s to a truncating version, see the header's own comment (recurring fail-fast crash class). -->
+      <ForcedIncludeFiles>$(ProjectDir)src\ncp_safe_sprintf.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
     </ClCompile>
     <ResourceCompile>
       <PreprocessorDefinitions Condition="'$(HaveEmbeddedNvidiaDxvkBinaries)'=='true'">MW3NCP_EMBED_NVIDIA_DXVK=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
