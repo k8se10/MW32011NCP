@@ -25,8 +25,8 @@ guidance, is live-confirmed.
 Campaign/Survival, opt-in NVIDIA DLSS/DLAA for RTX GPUs, major performance
 fixes (Dome at 250% render scale went from 23 to a 76 fps average), a fix
 for world audio sounding like it's in a small room, and controller menu
-navigation in Multiplayer. A one-week development break runs from release
-day to 2026-10-04 while this release settles as the line's LTS candidate.
+navigation in Multiplayer. (Update: the planned development break and LTS
+candidacy for this release were withdrawn on 2026-09-28; see `LTS_POLICY.md`.)
 
 ⚠ **If you raise `InternalRenderScalePercent` above 100%, read this
 first**: `v0.0.3-x64` fixed the main cause of render scale's

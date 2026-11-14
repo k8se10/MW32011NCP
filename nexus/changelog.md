@@ -42,11 +42,12 @@ x64 (not yet live-tested); the pause-menu Back glyph flicker has a fix
 mouse; and new built-in diagnostics (F9/F10/F11) make performance reports
 far easier to investigate.
 
-**A one-week development break starts on release day (2026-09-27 to
-2026-10-04)** so this release can settle under real play. v0.0.3-x64 is
-the LTS candidate for this line: if it holds up for 4 weeks with no major
-regression, it becomes the long-term-support release (see `LTS_POLICY.md`
-on GitHub). Please keep reporting bugs during the break.
+**Update (2026-09-28):** the planned development break and v0.0.3-x64's
+LTS candidacy were both withdrawn. A recurring crash class (log lines
+overflowing a fixed-size buffer at launch) made it unsuitable as a
+long-term anchor; development continues normally and a fix is coming in
+the next release (see `LTS_POLICY.md` on GitHub). Please keep reporting
+bugs.
 
 ## v0.0.2-x64 — Alpha (2026-09-23)
 
