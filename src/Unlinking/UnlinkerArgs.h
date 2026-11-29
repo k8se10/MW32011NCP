@@ -57,6 +57,11 @@ public:
 
     bool m_skip_obj;
     bool m_use_gdt;
+    bool m_skip_gsc_decompile;
+
+    // MW3 x64 fork: command line without the zone paths and without x64-only options, passed to the bundled
+    // x86 Unlinker when a zone is an x86 zone.
+    std::vector<std::string> m_passthrough_args;
 
     UnlinkerArgs();
     bool ParseArgs(int argc, const char** argv, bool& shouldContinue);
@@ -67,4 +72,5 @@ public:
      * \return An output path for the zone based on the user input.
      */
     std::string GetOutputFolderPathForZone(const Zone& zone) const;
+    std::string GetOutputFolderPathForZoneName(const std::string& zoneName) const;
 };

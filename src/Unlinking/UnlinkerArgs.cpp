@@ -8,6 +8,7 @@
 #include "Utils/Logging/Log.h"
 #include "Utils/StringUtils.h"
 
+#include <algorithm>
 #include <format>
 #include <iostream>
 #include <regex>
@@ -103,6 +104,12 @@ const CommandLineOption* const OPTION_GDT =
     .WithDescription("Dumps assets in a GDT whenever possible.")
     .Build();
 
+const CommandLineOption* const OPTION_NO_GSC_DECOMPILE =
+    CommandLineOption::Builder::Create()
+    .WithLongName("no-gsc-decompile")
+    .WithDescription("Does not write decompiled .gsc files (MW3 x64: <dump>/decompiled/<zone>, needs gsc-tool.exe next to Unlinker.exe).")
+    .Build();
+
 const CommandLineOption* const OPTION_EXCLUDE_ASSETS = 
     CommandLineOption::Builder::Create()
     .WithLongName("exclude-assets")
@@ -141,6 +148,7 @@ const CommandLineOption* const COMMAND_LINE_OPTIONS[]{
     OPTION_MODEL_FORMAT,
     OPTION_SKIP_OBJ,
     OPTION_GDT,
+    OPTION_NO_GSC_DECOMPILE,
     OPTION_EXCLUDE_ASSETS,
     OPTION_INCLUDE_ASSETS,
     OPTION_LEGACY_MENUS,
@@ -153,7 +161,8 @@ UnlinkerArgs::UnlinkerArgs()
       m_minimal_zone_def(false),
       m_asset_type_handling(AssetTypeHandling::EXCLUDE),
       m_skip_obj(false),
-      m_use_gdt(false)
+      m_use_gdt(false),
+      m_skip_gsc_decompile(false)
 {
 }
 
@@ -293,6 +302,16 @@ bool UnlinkerArgs::ParseArgs(const int argc, const char** argv, bool& shouldCont
     }
 
     m_zones_to_unlink = m_argument_parser.GetArguments();
+
+    for (auto i = 1; i < argc; i++)
+    {
+        const std::string arg(argv[i]);
+        if (arg == "--no-gsc-decompile")
+            continue;
+        if (std::find(m_zones_to_unlink.begin(), m_zones_to_unlink.end(), arg) != m_zones_to_unlink.end())
+            continue;
+        m_passthrough_args.emplace_back(arg);
+    }
     const size_t zoneCount = m_zones_to_unlink.size();
     if (zoneCount < 1)
     {
@@ -359,6 +378,7 @@ bool UnlinkerArgs::ParseArgs(const int argc, const char** argv, bool& shouldCont
 
     // --gdt
     m_use_gdt = m_argument_parser.IsOptionSpecified(OPTION_GDT);
+    m_skip_gsc_decompile = m_argument_parser.IsOptionSpecified(OPTION_NO_GSC_DECOMPILE);
 
     // --exclude-assets
     // --include-assets
@@ -386,6 +406,11 @@ bool UnlinkerArgs::ParseArgs(const int argc, const char** argv, bool& shouldCont
         ObjWriting::Configuration.MenuLegacyMode = true;
 
     return true;
+}
+
+std::string UnlinkerArgs::GetOutputFolderPathForZoneName(const std::string& zoneName) const
+{
+    return std::regex_replace(m_output_folder, m_zone_pattern, zoneName);
 }
 
 std::string UnlinkerArgs::GetOutputFolderPathForZone(const Zone& zone) const

@@ -1,6 +1,9 @@
 #include "Unlinker.h"
 
 #include "ContentLister/ContentPrinter.h"
+#include "Diag/TechsetInfo.h"
+#include "GscDecompile/GscDecompileIW5x64.h"
+#include "Game/IW5/ZoneArchIW5.h"
 #include "IObjLoader.h"
 #include "IObjWriter.h"
 #include "ObjWriting.h"
@@ -14,6 +17,7 @@
 #include "Zone/Definition/ZoneDefWriter.h"
 #include "ZoneLoading.h"
 
+#include <algorithm>
 #include <cassert>
 #include <filesystem>
 #include <format>
@@ -206,6 +210,20 @@ namespace
                     con::error("Dumping zone failed!");
                     return false;
                 }
+
+                // MW3 x64 fork: also write decompiled .gsc files to <dump>/decompiled/<zone>
+                if (zone.m_game_id == GameId::IW5 && !m_args.m_skip_gsc_decompile)
+                    #ifdef ARCH_x64
+                    gsc_decompile::DecompileZoneScripts(outputFolderPath, zone.m_name, true);
+#else
+                    gsc_decompile::DecompileZoneScripts(outputFolderPath, zone.m_name, false);
+#endif
+                if (zone.m_game_id == GameId::IW5)
+                    #ifdef ARCH_x64
+                    WriteOriginMarker(outputFolderPath, IW5::zone_arch::FastFileKind::MW3_X64);
+#else
+                    WriteOriginMarker(outputFolderPath, IW5::zone_arch::FastFileKind::MW3_X86);
+#endif
             }
 
             return true;
@@ -269,6 +287,37 @@ namespace
             m_loaded_zones.clear();
         }
 
+        // Tells the Linker which game/architecture this dump came from ("x86", "x64" or "mw2")
+        static void WriteOriginMarker(const fs::path& outputFolder, const IW5::zone_arch::FastFileKind kind)
+        {
+            std::ofstream marker(outputFolder / IW5::zone_arch::DUMP_MARKER_FILE_NAME, std::ios::binary);
+            marker << IW5::zone_arch::ToString(kind) << std::endl;
+        }
+
+        bool UnlinkX86Zone(const std::string& zonePath, const IW5::zone_arch::FastFileKind kind) const
+        {
+            auto args = m_args.m_passthrough_args;
+            args.emplace_back(zonePath);
+            const auto result = gsc_decompile::RunBundledX86Tool("Unlinker.exe", args);
+            if (result != 0)
+            {
+                con::error("The 32-bit OAT could not handle \"{}\"", zonePath);
+                return false;
+            }
+
+            if (m_args.m_task == UnlinkerArgs::ProcessingTask::DUMP && !m_args.m_skip_gsc_decompile)
+            {
+                const auto zoneName = fs::path(zonePath).stem().string();
+                const fs::path outputFolder(m_args.GetOutputFolderPathForZoneName(zoneName));
+                if (fs::is_directory(outputFolder))
+                {
+                    // the bundled 32-bit build of this fork decompiles the scripts itself
+                    WriteOriginMarker(outputFolder, kind == IW5::zone_arch::FastFileKind::UNKNOWN ? IW5::zone_arch::FastFileKind::MW3_X86 : kind);
+                }
+            }
+            return true;
+        }
+
         bool UnlinkZones(UnlinkerPaths& paths) const
         {
             for (const auto& zonePath : m_args.m_zones_to_unlink)
@@ -286,9 +335,43 @@ namespace
 
                 auto searchPathsForZone = paths.GetSearchPathsForZone(absoluteZoneDirectory);
 
+                // MW3 x64 fork: MW3 x86 and MW2 zones are handled by the bundled 32-bit OAT
+                const auto kind = IW5::zone_arch::Detect(zonePath);
+#ifndef ARCH_x64
+                // 32-bit build: handles MW3 x86 and MW2 itself, cannot read MW3 x64 zones
+                if (kind == IW5::zone_arch::FastFileKind::MW3_X64)
+                {
+                    con::error("\"{}\" is an MW3 x64 zone, use the 64-bit Unlinker.exe", zonePath);
+                    return false;
+                }
+#endif
+#ifdef ARCH_x64
+                if (!diag::IsTechsetInfoRequested() && (kind == IW5::zone_arch::FastFileKind::MW3_X86 || kind == IW5::zone_arch::FastFileKind::MW2))
+#else
+                if (false)
+#endif
+                {
+                    con::info("\"{}\" is a {} zone, using the 32-bit OAT",
+                              zonePath,
+                              kind == IW5::zone_arch::FastFileKind::MW2 ? "MW2 (IW4)" : "32-bit (x86) MW3");
+                    if (!UnlinkX86Zone(zonePath, kind))
+                        return false;
+                    continue;
+                }
+
                 auto maybeZone = ZoneLoading::LoadZone(zonePath, std::nullopt);
                 if (!maybeZone)
                 {
+#ifdef ARCH_x64
+                    if (kind == IW5::zone_arch::FastFileKind::UNKNOWN)
+#else
+                    if (false)
+#endif
+                    {
+                        con::info("Could not load \"{}\" as an x64 zone ({}), trying the 32-bit OAT", zonePath, maybeZone.error());
+                        if (UnlinkX86Zone(zonePath, kind))
+                            continue;
+                    }
                     con::error("Failed to load zone \"{}\": {}", zonePath, maybeZone.error());
                     return false;
                 }
@@ -296,6 +379,12 @@ namespace
                 auto zone = std::move(*maybeZone);
 
                 con::debug("Loaded zone \"{}\"", zone->m_name);
+
+                if (diag::IsTechsetInfoRequested())
+                {
+                    diag::PrintTechsetInfo(*zone);
+                    continue;
+                }
 
                 const auto* objLoader = IObjLoader::GetObjLoaderForGame(zone->m_game_id);
                 if (ShouldLoadObj())
