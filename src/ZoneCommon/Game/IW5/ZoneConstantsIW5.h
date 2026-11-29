@@ -40,7 +40,14 @@ namespace IW5
         static constexpr size_t AUTHED_CHUNK_SIZE = 0x2000;
         static constexpr unsigned AUTHED_CHUNK_COUNT_PER_GROUP = 256;
 
+        // MW3 x64 (Steam iw5sp.exe): pointers are 8 bytes but zone offsets keep the 32-bit encoding
+        // ((block << 28) | offset) + 1 in the low dword, upper dword 0 (seen in patch_survival.ff, e.g. 0x000000003000be59).
+        // With 64-bit pointers this means 64 - 28 = 36 block bits.
+#ifdef ARCH_x64
+        static constexpr unsigned OFFSET_BLOCK_BIT_COUNT = 36u;
+#else
         static constexpr unsigned OFFSET_BLOCK_BIT_COUNT = 4u;
+#endif
         static constexpr block_t INSERT_BLOCK = XFILE_BLOCK_VIRTUAL;
     };
 } // namespace IW5

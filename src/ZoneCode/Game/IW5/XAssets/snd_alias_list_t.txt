@@ -23,6 +23,11 @@ set condition SoundFile::u::loadSnd type == SAT_LOADED;
 // SpeakerMap
 set string SpeakerMap::name;
 
+#ifdef ARCH_x64
+// MSSChannelMap (MW3 x64: entries are a counted pointer)
+set count MSSChannelMap::speakers speakerCount;
+#endif
+
 // StreamedSound
 use StreamedSound;
 set string dir;

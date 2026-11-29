@@ -3,6 +3,7 @@
 #include "Impl/CommandsLexer.h"
 #include "Impl/CommandsParser.h"
 #include "Parsing/Impl/CommentRemovingStreamProxy.h"
+#include "Domain/Environment/Architecture.h"
 #include "Parsing/Impl/DefinesStreamProxy.h"
 #include "Parsing/Impl/IncludingStreamProxy.h"
 #include "Parsing/Impl/ParserFilesystemStream.h"
@@ -53,6 +54,9 @@ void CommandsFileReader::SetupStreamProxies()
     auto includeProxy = std::make_unique<IncludingStreamProxy>(commentProxy.get());
     auto definesProxy = std::make_unique<DefinesStreamProxy>(includeProxy.get());
     definesProxy->AddDefine(DefinesStreamProxy::Define(ZONE_CODE_GENERATOR_DEFINE_NAME, ZONE_CODE_GENERATOR_DEFINE_VALUE));
+    // MW3 x64 fork: lets IW5 headers/commands select the x86 or x64 layout like the C++ build does
+    if (OWN_ARCHITECTURE == Architecture::X64)
+        definesProxy->AddDefine(DefinesStreamProxy::Define("ARCH_x64", "1"));
 
     m_stream = definesProxy.get();
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <typeinfo>
+
 #include "Loading/Exception/InvalidLookupPositionException.h"
 #include "Loading/ILoadingStream.h"
 #include "Utils/MemoryManager.h"
@@ -176,13 +178,19 @@ public:
     virtual ZoneStreamFillReadAccessor AppendToFill(size_t appendSize) = 0;
     virtual ZoneStreamFillReadAccessor GetLastFill() = 0;
 
+    // MW3 x64 fork: optional trace of every struct load (set env OAT_TRACE=1)
+    virtual void TraceLoad(const char* typeName, size_t elemSize, size_t count) {}
+    virtual void LogBlockUsage() const {}
+
     template<typename T> void Load(T* dst)
     {
+        TraceLoad(typeid(T).name(), sizeof(T), 1u);
         LoadDataInBlock(const_cast<void*>(reinterpret_cast<const void*>(dst)), sizeof(T));
     }
 
     template<typename T> void Load(T* dst, const size_t count)
     {
+        TraceLoad(typeid(T).name(), sizeof(T), count);
         LoadDataInBlock(const_cast<void*>(reinterpret_cast<const void*>(dst)), count * sizeof(T));
     }
 

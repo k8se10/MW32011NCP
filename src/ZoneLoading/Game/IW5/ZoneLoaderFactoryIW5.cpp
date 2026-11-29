@@ -132,7 +132,11 @@ std::optional<ZoneLoaderInspectionResult> ZoneLoaderFactory::InspectZoneHeader(c
         return ZoneLoaderInspectionResult{
             .m_game_id = GameId::IW5,
             .m_endianness = GameEndianness::LE,
+#ifdef ARCH_x64
+            .m_word_size = GameWordSize::ARCH_64,
+#else
             .m_word_size = GameWordSize::ARCH_32,
+#endif
             .m_platform = GamePlatform::PC,
             .m_is_official = true,
             .m_is_signed = true,
@@ -145,7 +149,11 @@ std::optional<ZoneLoaderInspectionResult> ZoneLoaderFactory::InspectZoneHeader(c
         return ZoneLoaderInspectionResult{
             .m_game_id = GameId::IW5,
             .m_endianness = GameEndianness::LE,
+#ifdef ARCH_x64
+            .m_word_size = GameWordSize::ARCH_64,
+#else
             .m_word_size = GameWordSize::ARCH_32,
+#endif
             .m_platform = GamePlatform::PC,
             .m_is_official = false,
             .m_is_signed = false,
@@ -196,7 +204,11 @@ std::unique_ptr<ZoneLoader> ZoneLoaderFactory::CreateLoaderForHeader(const ZoneH
         {
             return std::make_unique<ContentLoader>(*zonePtr, stream);
         },
+#ifdef ARCH_x64
+        64u,
+#else
         32u,
+#endif
         ZoneConstants::OFFSET_BLOCK_BIT_COUNT,
         ZoneConstants::INSERT_BLOCK,
         zonePtr->Memory(),

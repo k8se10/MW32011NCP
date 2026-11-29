@@ -41,5 +41,8 @@ result::Expected<std::unique_ptr<Zone>, std::string> ZoneLoading::LoadZone(const
     auto loadedZone = zoneLoader->LoadZone(file);
 
     file.close();
+    if (!loadedZone)
+        return result::Unexpected(std::format("Loading fastfile '{}' failed.", zoneName));
+
     return std::move(loadedZone);
 }

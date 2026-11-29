@@ -1,6 +1,10 @@
 // Game: Modern Warfare 3 (IW5)
 game IW5;
+#ifdef ARCH_x64
+architecture x64;
+#else
 architecture x86;
+#endif
 
 // Game Assets
 asset PhysPreset AssetPhysPreset;

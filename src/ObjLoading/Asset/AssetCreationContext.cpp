@@ -104,6 +104,13 @@ XAssetInfoGeneric* AssetCreationContext::LoadDefaultAssetDependency(const asset_
     return nullptr;
 }
 
+XAssetInfoGeneric* AssetCreationContext::LoadAsReference(const asset_type_t assetType, const std::string& assetName)
+{
+    if (auto* alreadyLoadedAsset = m_zone.m_pools->GetAssetOrAssetReference(assetType, assetName))
+        return alreadyLoadedAsset;
+    return LoadDefaultAssetDependency(assetType, std::format(",{}", assetName));
+}
+
 XAssetInfoGeneric* AssetCreationContext::LoadDependencyGeneric(const asset_type_t assetType, const std::string& assetName, bool required)
 {
     auto* alreadyLoadedAsset = m_zone.m_pools->GetAssetOrAssetReference(assetType, assetName);

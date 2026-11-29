@@ -3,6 +3,7 @@
 #include "Impl/HeaderLexer.h"
 #include "Impl/HeaderParser.h"
 #include "Parsing/Impl/CommentRemovingStreamProxy.h"
+#include "Domain/Environment/Architecture.h"
 #include "Parsing/Impl/DefinesStreamProxy.h"
 #include "Parsing/Impl/IncludingStreamProxy.h"
 #include "Parsing/Impl/PackDefinitionStreamProxy.h"
@@ -53,6 +54,9 @@ void HeaderFileReader::SetupStreamProxies()
     auto packProxy = std::make_unique<PackDefinitionStreamProxy>(includeProxy.get());
     auto definesProxy = std::make_unique<DefinesStreamProxy>(packProxy.get());
     definesProxy->AddDefine(DefinesStreamProxy::Define(ZONE_CODE_GENERATOR_DEFINE_NAME, ZONE_CODE_GENERATOR_DEFINE_VALUE));
+    // MW3 x64 fork: lets IW5 headers/commands select the x86 or x64 layout like the C++ build does
+    if (OWN_ARCHITECTURE == Architecture::X64)
+        definesProxy->AddDefine(DefinesStreamProxy::Define("ARCH_x64", "1"));
 
     m_pack_value_supplier = packProxy.get();
     m_stream = definesProxy.get();

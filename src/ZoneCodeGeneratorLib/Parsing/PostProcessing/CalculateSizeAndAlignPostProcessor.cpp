@@ -27,7 +27,9 @@ namespace
 
         if (hasPointerModifier)
         {
-            declaration->m_alignment = GetPointerSizeForArchitecture(repository->GetArchitecture());
+            // MW3 x64 fork: the x64 game allocates zone data with the alignments of the original x86 build
+            // (pointer alignment 4) while the pointers themselves are 8 bytes. See sp_intro.ff virtual block size.
+            declaration->m_alignment = repository->GetArchitecture() == Architecture::X64 ? 4u : GetPointerSizeForArchitecture(repository->GetArchitecture());
         }
         else
         {

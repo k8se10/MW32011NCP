@@ -40,7 +40,11 @@
 #include JSON_HEADER
 #include "Utils/Logging/Log.h"
 
+#if GAME == "IW5"
+#include "Game/IW5/WaterH0IW5.h"
+#endif
 #include <format>
+#include <vector>
 #include <iostream>
 #include <nlohmann/json.hpp>
 
@@ -146,13 +150,22 @@ namespace
             const auto expectedH0Size = water.M * water.N * sizeof(complex_s);
             if (expectedH0Size > 0)
             {
+#if GAME == "IW5"
+                // MW3 x64 fork: the json keeps the interleaved complex_s array (H0X/H0Y on x64, see WaterH0IW5.h)
+                std::vector<complex_s> h0(static_cast<size_t>(water.M * water.N));
+                const auto h0Size = base64::DecodeBase64(jWater.h0.data(), jWater.h0.size(), h0.data(), expectedH0Size);
+#else
                 water.H0 = m_memory.Alloc<complex_s>(water.M * water.N);
                 const auto h0Size = base64::DecodeBase64(jWater.h0.data(), jWater.h0.size(), water.H0, expectedH0Size);
+#endif
                 if (h0Size != expectedH0Size)
                 {
                     PrintError(material, std::format("Water h0 size {} does not match expected {}", h0Size, expectedH0Size));
                     return false;
                 }
+#if GAME == "IW5"
+                SetWaterH0(water, h0, m_memory);
+#endif
             }
 
             const auto expectedWTermSize = water.M * water.N * sizeof(float);

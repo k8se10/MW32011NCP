@@ -8,6 +8,7 @@
 #include "Utils/Logging/Log.h"
 
 #include <cassert>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
 #include <sstream>
@@ -79,6 +80,27 @@ namespace
                 m_progress_callback = *std::move(progressCallback);
                 m_progress_total_size = CalculateTotalSize();
             }
+        }
+
+        void LogBlockUsage() const override
+        {
+            for (const auto* block : m_blocks)
+            {
+                if (block->m_type != XBlockType::BLOCK_TYPE_NORMAL)
+                    continue;
+                con::debug("Block {} used {} of {} bytes{}", block->m_name, m_block_offsets[block->m_index], block->m_buffer_size,
+                           m_block_offsets[block->m_index] == block->m_buffer_size ? "" : "  <-- MISMATCH");
+            }
+        }
+
+        void TraceLoad(const char* typeName, const size_t elemSize, const size_t count) override
+        {
+            static const bool enabled = std::getenv("OAT_TRACE") != nullptr;
+            if (!enabled || m_block_stack.empty())
+                return;
+            const auto* block = m_block_stack.top();
+            std::cerr << "T " << typeName << " sz=" << elemSize << " n=" << count << " blk=" << static_cast<int>(block->m_index) << " off=" << m_block_offsets[block->m_index] << " pos=" << m_stream.Pos()
+                      << std::endl;
         }
 
         [[nodiscard]] unsigned GetPointerBitCount() const override
@@ -176,6 +198,22 @@ namespace
                 assert(dst == &block->m_buffer[m_block_offsets[block->m_index]]);
 
                 LoadDataFromBlock(*block, dst, size);
+
+                static const bool trace = std::getenv("OAT_TRACE") != nullptr;
+                if (trace)
+                {
+                    static const char* hex = "0123456789abcdef";
+                    std::string line = "  D ";
+                    const auto* bytes = static_cast<const uint8_t*>(dst);
+                    for (size_t i = 0; i < size && i < 160u; i++)
+                    {
+                        line += hex[bytes[i] >> 4];
+                        line += hex[bytes[i] & 0xF];
+                        if ((i & 7u) == 7u)
+                            line += ' ';
+                    }
+                    std::cerr << line << std::endl;
+                }
             }
             else
             {
@@ -200,6 +238,7 @@ namespace
 
             uint8_t byte;
             auto offset = static_cast<size_t>(static_cast<uint8_t*>(dst) - block->m_buffer.get());
+            const auto traceStart = offset;
             do
             {
                 if (offset >= block->m_buffer_size)
@@ -208,6 +247,10 @@ namespace
                 m_stream.Load(&byte, 1);
                 block->m_buffer[offset++] = byte;
             } while (byte != 0);
+
+            static const bool traceStr = std::getenv("OAT_TRACE") != nullptr;
+            if (traceStr)
+                std::cerr << "S blk=" << static_cast<int>(block->m_index) << " off=" << traceStart << " \"" << reinterpret_cast<const char*>(&block->m_buffer[traceStart]) << "\"" << std::endl;
 
             m_block_offsets[block->m_index] = offset;
         }
@@ -271,12 +314,16 @@ namespace
         void* InsertPointerNative() override
         {
             // Alignment of pointer should always be its size
+            // (MW3 x64 verified: XModelSurfs insert slots in patch_survival.ff are 8-aligned)
             Align(*m_insert_block, m_pointer_byte_count);
 
             if (m_block_offsets[m_insert_block->m_index] + m_pointer_byte_count > m_insert_block->m_buffer_size)
                 throw BlockOverflowException(m_insert_block);
 
             auto* ptr = static_cast<void*>(&m_insert_block->m_buffer[m_block_offsets[m_insert_block->m_index]]);
+            static const bool traceIns = std::getenv("OAT_TRACE") != nullptr;
+            if (traceIns)
+                std::cerr << "I native off=" << m_block_offsets[m_insert_block->m_index] << std::endl;
 
             IncBlockPos(*m_insert_block, m_pointer_byte_count);
 
@@ -286,6 +333,7 @@ namespace
         uintptr_t InsertPointerAliasLookup() override
         {
             // Alignment of pointer should always be its size
+            // (MW3 x64 verified: XModelSurfs insert slots in patch_survival.ff are 8-aligned)
             Align(*m_insert_block, m_pointer_byte_count);
 
             if (m_block_offsets[m_insert_block->m_index] + m_pointer_byte_count > m_insert_block->m_buffer_size)
@@ -294,6 +342,9 @@ namespace
             const auto blockNum = m_insert_block->m_index;
             const auto blockOffset = static_cast<uintptr_t>(m_block_offsets[m_insert_block->m_index]);
             const auto zonePtr = (static_cast<uintptr_t>(blockNum) << m_block_shift) | (blockOffset & m_offset_mask);
+            static const bool traceIns = std::getenv("OAT_TRACE") != nullptr;
+            if (traceIns)
+                std::cerr << "I alias off=" << blockOffset << std::endl;
 
             IncBlockPos(*m_insert_block, m_pointer_byte_count);
 

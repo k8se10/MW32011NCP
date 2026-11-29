@@ -43,6 +43,8 @@
 #include "Game/IW5/XAssets/xmodelsurfs/xmodelsurfs_load_db.h"
 #include "Loading/Exception/UnsupportedAssetTypeException.h"
 
+#include "Utils/Logging/Log.h"
+
 #include <cassert>
 
 using namespace IW5;
@@ -63,8 +65,8 @@ void ContentLoader::LoadScriptStringList(const bool atStreamStart)
     {
         assert(GetZonePointerType(varScriptStringList->strings) == ZonePointerType::FOLLOWING);
 
-#ifdef ARCH_x86
-        varScriptStringList->strings = m_stream.Alloc<const char*>(4);
+#if 1 // MW3 x64 fork: zone pointers are 8 bytes like the x64 host, so load natively
+        varScriptStringList->strings = m_stream.Alloc<const char*>(4); // x86 zone alignment kept by the x64 game
 #else
         varScriptStringList->strings = m_stream.AllocOutOfBlock<const char*>(4, varScriptStringList->count);
 #endif
@@ -155,7 +157,7 @@ void ContentLoader::LoadXAssetArray(const bool atStreamStart, const size_t count
 
     if (atStreamStart)
     {
-#ifdef ARCH_x86
+#if 1 // MW3 x64 fork: zone pointers are 8 bytes like the x64 host, so load natively
         m_stream.Load<XAsset>(varXAsset, count);
 #else
         const auto fill = m_stream.LoadWithFill(8u * count);
@@ -171,6 +173,9 @@ void ContentLoader::LoadXAssetArray(const bool atStreamStart, const size_t count
 
     for (size_t index = 0; index < count; index++)
     {
+#ifdef DEBUG_OFFSETS
+        con::debug("Loading asset {} type {}", index, static_cast<int>(varXAsset->type));
+#endif
         LoadXAsset(false);
         varXAsset++;
 
@@ -185,7 +190,7 @@ void ContentLoader::Load()
     XAssetList assetList{};
     varXAssetList = &assetList;
 
-#ifdef ARCH_x86
+#if 1 // MW3 x64 fork: zone pointers are 8 bytes like the x64 host, so load natively
     m_stream.LoadDataRaw(&assetList, sizeof(assetList));
 #else
     const auto fillAccessor = m_stream.LoadWithFill(16u);
@@ -206,8 +211,8 @@ void ContentLoader::Load()
     {
         assert(GetZonePointerType(assetList.assets) == ZonePointerType::FOLLOWING);
 
-#ifdef ARCH_x86
-        assetList.assets = m_stream.Alloc<XAsset>(4);
+#if 1 // MW3 x64 fork: zone pointers are 8 bytes like the x64 host, so load natively
+        assetList.assets = m_stream.Alloc<XAsset>(4); // x86 zone alignment kept by the x64 game
 #else
         assetList.assets = m_stream.AllocOutOfBlock<XAsset>(4, assetList.assetCount);
 #endif

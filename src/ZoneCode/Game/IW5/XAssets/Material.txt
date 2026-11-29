@@ -10,14 +10,23 @@ set reusable constantTable;
 set count constantTable constantCount;
 set reusable stateBitsTable;
 set count stateBitsTable stateBitsCount;
-set condition subMaterials never;
 
 // MaterialTextureDef
+#ifndef ARCH_x64
+use Material;
+set condition subMaterials never;
+#endif
+
 use MaterialTextureDef;
 set condition u::water semantic == TS_WATER_MAP;
 set reusable u::water;
 
 // water_t
 use water_t;
+#ifdef ARCH_x64
+set count H0X N * M;
+set count H0Y N * M;
+#else
 set count H0 N * M;
+#endif
 set count wTerm N * M;

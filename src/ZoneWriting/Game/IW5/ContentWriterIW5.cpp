@@ -103,7 +103,7 @@ void ContentWriter::WriteScriptStringList(const bool atStreamStart)
 
     if (varScriptStringList->strings != nullptr)
     {
-        m_stream->Align(alignof(const char*));
+        m_stream->Align(4); // MW3 x64: x86 zone alignment kept by the x64 game
         varXString = varScriptStringList->strings;
         WriteXStringArray(true, varScriptStringList->count);
 
@@ -216,7 +216,7 @@ void ContentWriter::WriteContent(IZoneOutputStream& stream)
 
     if (varXAssetList->assets != nullptr)
     {
-        m_stream->Align(alignof(XAsset));
+        m_stream->Align(4); // MW3 x64: x86 zone alignment kept (verified on common_survival.ff, strings end at 28699)
         varXAsset = varXAssetList->assets;
         WriteXAssetArray(true, varXAssetList->assetCount);
         m_stream->MarkFollowing(varXAssetList->assets);

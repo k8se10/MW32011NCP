@@ -42,7 +42,11 @@
 #set CONSTANTS_HEADER "\"Game/" + GAME + "/Material/MaterialConstantZoneState" + GAME + ".h\""
 #include CONSTANTS_HEADER
 
+#if GAME == "IW5"
+#include "Game/IW5/WaterH0IW5.h"
+#endif
 #include <cassert>
+#include <vector>
 #include <iomanip>
 #include <nlohmann/json.hpp>
 
@@ -124,11 +128,20 @@ namespace
             jWater.codeConstant[2] = water.codeConstant[2];
             jWater.codeConstant[3] = water.codeConstant[3];
 
+#if GAME == "IW5"
+            // MW3 x64 fork: H0 is dumped as the interleaved complex_s array on x86 and x64 (see WaterH0IW5.h)
+            {
+                const auto h0 = GetWaterH0(water);
+                if (!h0.empty())
+                    jWater.h0 = base64::EncodeBase64(h0.data(), sizeof(complex_s) * h0.size());
+            }
+#else
             if (water.H0)
             {
                 const auto count = water.M * water.N;
                 jWater.h0 = base64::EncodeBase64(water.H0, sizeof(complex_s) * count);
             }
+#endif
 
             if (water.wTerm)
             {
