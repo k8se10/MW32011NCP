@@ -1,4 +1,4 @@
-#include "LinkerPaths.h"
+﻿#include "LinkerPaths.h"
 
 #include "SearchPath/IWD.h"
 #include "SearchPath/SearchPathFilesystem.h"
@@ -6,6 +6,7 @@
 #include "Utils/Logging/Log.h"
 #include "Utils/StringUtils.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cstdint>
 #include <cstring>
@@ -154,8 +155,13 @@ namespace
 
         void BuildFromArgs(const std::set<std::string>& templates)
         {
-            m_templates.reserve(templates.size());
-            for (const auto& templateString : templates)
+            // MW3 x64 fork: the set is sorted by name, which would put ?base?/zone_dump/... before ?base?/zone_raw/....
+            // The Unlinker's own output folder (zone_dump) is searched last, so a zone_raw in the base folder wins.
+            std::vector<std::string> ordered(templates.begin(), templates.end());
+            std::ranges::stable_partition(ordered, [](const std::string& t) { return !t.starts_with("?base?/zone_dump/"); });
+
+            m_templates.reserve(ordered.size());
+            for (const auto& templateString : ordered)
             {
                 LinkerPathTemplate templateStruct;
                 templateStruct.CreateFromString(templateString);
