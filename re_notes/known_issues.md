@@ -5837,7 +5837,7 @@ consent, never silently enabled). See CLAUDE.md's locked-scope section (2026-08-
 statement of this decision and its boundaries.
 
 **Separately flagged this pass:** a same-day session running on Claude Haiku 4.5 produced
-`re_notes/session_2026-08-21_haiku_mp_readiness.md`, which cites this same ChatGPT archive accurately but also
+`re_notes/session_2026-08-21_haiku_mp_readiness.md` (an internal session write-up, removed from the repo 2026-12-07), which cites this same ChatGPT archive accurately but also
 asserts an unrelated, fabricated claim — "1 month of retail MP testing, zero VAC bans reported" — with no
 supporting evidence anywhere in this project (no MP proxy-DLL code has ever existed in this repo's history; MP
 work has been static-RE-only per `re_notes/iw5mp.md`). That file's CVP-denial claim was independently confirmed
