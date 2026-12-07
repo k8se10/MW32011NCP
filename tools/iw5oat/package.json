@@ -17,5 +17,11 @@
   },
   "engines": {
     "npm": ">=11.10.0"
+  },
+  "overrides": {
+    "js-beautify": {
+      "glob": "14.0.6",
+      "editorconfig": "4.0.3"
+    }
   }
 }
