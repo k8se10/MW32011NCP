@@ -1,0 +1,41 @@
+# System-by-system audit (started 2026-12-07)
+
+Direct instruction: "surgical inspection per system is actually neccesary given the amount of issues you find upon each ... across the proj". Every system reviewed so far (input, issue #22; texture upscaling, issue #23) turned up real defects, so each system gets its own pass.
+
+**Method, per system** (the "RE what the code expects" standard):
+1. Read every line of the system's own code, not a skim.
+2. For each call into the game, D3D9, Windows or a library: confirm the contract it relies on (inputs, required state, threading, lifetime, failure modes), from the game's own disassembly or the API's documentation, and check that our code meets it.
+3. Check against real data wherever it exists (logs, staged captures, crash dumps, config files).
+4. Fix what is wrong. Build. Unit-test anything that can run outside the game. Record findings in `known_issues_x64.md` and a PATCHNOTES entry.
+5. Mark the system's row below. "Done" means reviewed and fixed, build-verified. It does not mean live-tested unless the row says so.
+
+Ordered by exposure: code every player runs by default comes first. The frozen x86 line (`analog_input_hooks.cpp`, x86-only branches) is out of scope.
+
+| # | System | Main files | Runs by default? | Status |
+|---|---|---|---|---|
+| 1 | DLL bootstrap and export forwarding | `dllmain.cpp`, `forward_stubs_x64.asm`, `game_exe_detect.*` | Yes, every launch | Done 2026-12-07 (build-verified) |
+| 2 | D3D9 device hooks and window subclass | `d3d9_hook.cpp` | Yes | Pending |
+| 3 | Config: parse, migrate, hot-reload | `mod_config.*`, `ncp_safe_sprintf.h` | Yes | Pending |
+| 4 | Signature scanning | `signature_scan.*` | Yes | Pending |
+| 5 | Controller input: integration points | `analog_input_hooks_x64.cpp` (input) | Yes | Done, issue #22 (build-verified) |
+| 6 | Controller polling, DualSense, rumble | `controller_input.*`, `dualsense_input.*`, `rumble.*` | Yes | Pending |
+| 7 | Overlay/HUD: glyphs, modals, watermark, cursor | `overlay_hud.*` | Yes | Pending |
+| 8 | Netcode security plugin and plugin loader | `security/`, `plugin_loader.*`, `mw3ncp_plugin_api.h` | Yes (security plugin) | Pending |
+| 9 | Performance: frame pacing, wait coalescing, IWD read cache | `frame_pacing_x64.cpp`, `wait_coalescing_x64.cpp`, `iwd_read_cache_x64.cpp` | Check config defaults | Pending |
+| 10 | Engine limit hooks: image pool expansion, image scratch | `analog_input_hooks_x64.cpp` (pool/scratch) | Yes | Scratch done (issue #23); pool pending |
+| 11 | Visual suite: render scale, FSR RCAS, motion blur, SMAA, dvar writes | `overlay_hud.cpp` (post), `*_ps.h`, `dvar_write_x64.cpp` | Opt-in | Pending |
+| 12 | Vulkan/DXVK backend and Streamline/DLSS | `dxvk_*`, `streamline_*` | Vulkan is SP default | Pending |
+| 13 | Options screen and settings sync | `real_settings.*`, `staged_settings.*`, `vanilla_settings_*`, `native_config_backup.cpp`, `options_*` | Opt-in | Pending |
+| 14 | Diagnostics: hang watchdog, profilers, render-loop/GPU/VRAM diag, benchmark, RenderDoc | `hang_watchdog_x64.cpp`, `self_sampling_profiler_x64.cpp`, `render_loop_diag_x64.cpp`, `gpu_timing_probe_x64.cpp`, `vram_diag.*`, `frame_benchmark.*`, `renderdoc_capture_x64.cpp` | Some always on | Pending |
+| 15 | Texture upscaling (ESRGAN) | `texture_upscale_*`, `texture_viewport_capture.*`, `texture_capture_staging.*`, `texture_precache_orchestrator.*`, `tools/texture_cache_builder` | Opt-in | Done, issue #23 rounds 1-2 (build/unit-tested) |
+| 16 | Asset capture | `asset_capture.*` | Opt-in / dev | Pending |
+| 17 | Dev tools (never shipped) | `tools/*` except the cache builder | No | Lowest priority |
+
+## Findings
+
+### 1. DLL bootstrap and export forwarding (2026-12-07)
+Checked: init order in `DllMain` (log -> config -> native config backup -> fonts -> exe detection -> real d3d9/DXVK load -> exports -> `MH_Initialize` -> per-exe hooks -> plugins), the export forwarders against the real export tables of both the vendored DXVK and `System32\d3d9.dll`, exe detection against the live log, and `DLL_PROCESS_DETACH` against Microsoft's DllMain rules.
+- **Fixed: a missing forwarded export jumped to address 0.** Both shipped `d3d9.dll`s export all 16 forwarded functions (checked), but `DxvkUseBundledFile=1` accepts any DXVK build. A missing export now gets a "not available" stub (`D3DERR_NOTAVAILABLE` plus a null output pointer for the two `HRESULT` creators, zero for the rest). x64 only; the frozen x86 `stdcall` forwarders would need exact argument counts.
+- **Fixed: cleanup during process termination.** On termination every other thread is already gone, possibly holding a lock, and DllMain must not call `FreeLibrary`. Detach now only flushes the log in that case; full cleanup still runs for an explicit unload.
+- Checked, no change: everything runs under the loader lock at process start (d3d9 is a static import), so the `LoadLibrary`/`MH_EnableHook` calls inside `DllMain` happen while the process is still effectively single-threaded. That is outside Microsoft's guidance but has been stable since day one; moving init out of DllMain is a larger redesign, not a fix.
+- Known limits, not fixed: `GetModuleFileNameA(..., MAX_PATH)` is used project-wide, so an install path over 260 characters, or with characters outside the system ANSI code page, would break exe detection and every path built from it (config, log, caches). Uncommon for a Steam library; would need a project-wide wide-char path change.

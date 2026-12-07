@@ -706,6 +706,15 @@ bool LoadRealD3D9()
 typedef IDirect3D9* (WINAPI* Direct3DCreate9_t)(UINT);
 Direct3DCreate9_t g_real_Direct3DCreate9 = nullptr;
 
+// Fallbacks for a forwarded export the loaded d3d9.dll doesn't have
+// (2026-12-07). Without these the forwarder jumps to address 0 on first call.
+// Possible with DxvkUseBundledFile=1 and a third-party DXVK build; the vendored
+// DXVK and the system d3d9.dll export all 16 (checked).
+extern "C" INT_PTR WINAPI MissingD3D9ExportReturnZero() { return 0; } // void/int/BOOL/pointer exports
+constexpr long kD3DErrNotAvailable = static_cast<long>(0x8876086AL); // D3DERR_NOTAVAILABLE
+extern "C" long WINAPI MissingDirect3DCreate9Ex(UINT, void** out) { if (out) *out = nullptr; return kD3DErrNotAvailable; }
+extern "C" long WINAPI MissingDirect3DCreate9On12Ex(UINT, void*, UINT, void** out) { if (out) *out = nullptr; return kD3DErrNotAvailable; }
+
 bool ResolveRealExports()
 {
     struct Entry { const char* name; void** slot; };
@@ -733,8 +742,13 @@ bool ResolveRealExports()
         *e.slot = reinterpret_cast<void*>(GetProcAddress(g_realD3D9, e.name));
         if (!*e.slot) {
             char buf[256];
-            sprintf_s(buf, "WARNING: real d3d9.dll missing export '%s' (unexpected, but non-fatal for this exe)", e.name);
+            sprintf_s(buf, "WARNING: real d3d9.dll missing export '%s' -- callers get a 'not available' stub", e.name);
             Log(buf);
+#if defined(_M_X64) || defined(_WIN64) // x86 stdcall stubs would need exact arg counts
+            if (e.slot == &g_real_Direct3DCreate9Ex) *e.slot = reinterpret_cast<void*>(&MissingDirect3DCreate9Ex);
+            else if (e.slot == &g_real_Direct3DCreate9On12Ex) *e.slot = reinterpret_cast<void*>(&MissingDirect3DCreate9On12Ex);
+            else *e.slot = reinterpret_cast<void*>(&MissingD3D9ExportReturnZero);
+#endif
             // Not fatal: MW3 (2011) is not expected to call these obscure exports directly.
         }
     }
@@ -1226,6 +1240,16 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved)
         break;
     }
     case DLL_PROCESS_DETACH:
+        // 2026-12-07: on process termination (lpReserved != NULL) every other
+        // thread is already gone, possibly while holding a lock, and DllMain must
+        // not call FreeLibrary (UnloadPlugins) -- Microsoft's DllMain rules. The
+        // OS reclaims everything anyway, so only flush the log. Full cleanup
+        // stays for an explicit FreeLibrary of this DLL.
+        if (lpReserved) {
+            Log("[detach-diag] process terminating -- skipping cleanup, flushing log");
+            if (g_log) fflush(g_log);
+            break;
+        }
         UnloadPlugins();
         UnloadOverlayFonts(); // release the private font resource before this DLL's
             // own memory (where the embedded font data lives) goes away
