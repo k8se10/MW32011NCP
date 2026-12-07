@@ -2456,6 +2456,7 @@ constexpr int kTacticalCaseDown = 0x7, kTacticalCaseUp = 0x8;        // +smoke
 constexpr int kJumpCaseDown = 0x19, kJumpCaseUp = 0x1a;              // +gostand
 constexpr int kActivateCaseDown = 0x33, kActivateCaseUp = 0x34;      // +activate
 constexpr int kWeapNextCase = 0x42;                                  // weapnext (one-shot)
+constexpr int kSkipCase = 0x50;                                      // skip (Survival ready-up, default F5)
 constexpr int kActionSlotCaseBase = 0xf;                             // +actionslot N = 0xf + 2*(N-1), -actionslot = +1
 
 // kbutton_t structs inside SP's contiguous per-player kbutton array, as byte offsets from
@@ -3975,6 +3976,8 @@ constexpr unsigned short kXI_DPAD_RIGHT_X64 = 0x0008;
 // Edge-tracking state, one bool per logical action -- mirrors x86's own
 // g_adsHeld/g_reloadHeld/g_startHeld pattern (analog_input_hooks.cpp).
 bool g_fireHeldX64 = false;
+// GitHub issue #3 (2026-12-07): fire rumble only for shots fired with the controller.
+extern "C" bool IsControllerFireHeldX64() { return g_fireHeldX64; }
 bool g_adsHeldX64 = false;
 bool g_reloadHeldX64 = false;
 bool g_pauseHeldX64 = false;
@@ -5491,8 +5494,14 @@ void __fastcall Hook_MovementTick(void* param1, unsigned int param2)
     float controllerYawDeltaThisTickX64 = 0.0f;
     float controllerPitchDeltaThisTickX64 = 0.0f;
     bool controllerContributedThisTickX64 = false;
-
-    if (param1 && g_pitchAccum && g_yawAccum && !g_modConfig.disableControllerInputX64) {
+    // 2026-12-07 (GitHub issue #3): a menu that doesn't pause the game (online co-op
+    // pause menu, Survival armory) left the sticks and buttons driving the player behind
+    // it. Natively an open menu takes the keys, so keyboard play stops; do the same:
+    // no stick look/movement, and every gameplay button reads as released (clean
+    // release edges, nothing left held). Start is polled separately (PollPauseToggleX64)
+    // and menu navigation reads the controller itself, so neither is affected.
+    const bool menuOpenX64 = IsMenuActiveX64_Exported();
+    if (param1 && g_pitchAccum && g_yawAccum && !g_modConfig.disableControllerInputX64 && !menuOpenX64) {
         float leftX, leftY, rightX, rightY;
         if (Controller_GetLeftStick(leftX, leftY) && Controller_GetRightStick(rightX, rightY)) {
             float moveX, moveY, lookX, lookY;
@@ -5666,7 +5675,7 @@ void __fastcall Hook_MovementTick(void* param1, unsigned int param2)
     // no stick input), letting every downstream control run unconditionally
     // every tick again, matching x86's own independent-function design.
     auto* cmd = reinterpret_cast<unsigned char*>(param1);
-    if (moveX != 0.0f || moveY != 0.0f) {
+    if (!menuOpenX64 && (moveX != 0.0f || moveY != 0.0f)) {
         int8_t curForward = static_cast<int8_t>(cmd[0x1c]);
         int8_t curRight   = static_cast<int8_t>(cmd[0x1d]);
 
@@ -5700,6 +5709,7 @@ void __fastcall Hook_MovementTick(void* param1, unsigned int param2)
     unsigned short xiButtons = 0;
     unsigned char leftTrigger = 0, rightTrigger = 0;
     if (Controller_GetRawButtonsAndTriggers(xiButtons, leftTrigger, rightTrigger)) {
+        if (menuOpenX64) { xiButtons = 0; leftTrigger = 0; rightTrigger = 0; } // see menuOpenX64
         if (g_kbuttonActivate && g_kbuttonDeactivate) {
             int timestamp = g_timestampPtr ? static_cast<int>(*g_timestampPtr) : 0;
 
@@ -5801,7 +5811,14 @@ void __fastcall Hook_MovementTick(void* param1, unsigned int param2)
                 // InjectControllerWeaponNext exactly (analog_input_hooks.cpp) -- see
                 // SendSyntheticF5X64's own comment above for the resolution trail.
                 if (IsInSurvivalModeX64()) {
-                    SendSyntheticF5X64();
+                    // 2026-12-07 (GitHub issue #3): press the native "skip" bind (case 0x50)
+                    // instead of synthesizing F5. The dispatcher has no handler of its own
+                    // for 0x50 -- it only sends the bind notify the Survival script waits
+                    // for, exactly what a real F5 press does -- so ready-up now works even
+                    // if the player rebound F5. Synthetic F5 stays as the fallback.
+                    if (!DispatchBindEdgeX64(g_stanceDispatch, true, kSkipCase, 0, kSyntheticSourceId)) {
+                        SendSyntheticF5X64();
+                    }
                 }
             }
             if (!weaponSwitchHeld && g_weaponSwitchHeldX64 && !g_yReadyUpFiredX64) {

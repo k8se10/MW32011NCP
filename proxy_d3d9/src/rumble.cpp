@@ -8,6 +8,9 @@
 #include "controller_input.h"
 #include "mod_config.h"
 #include "signature_scan.h" // x64 port only (2026-09-12) -- signature.cpp compiles for both
+#if defined(_M_X64) || defined(_WIN64)
+extern "C" bool IsControllerFireHeldX64(); // analog_input_hooks_x64.cpp (GitHub issue #3)
+#endif
                              // platforms already (per proxy_d3d9.vcxproj's own comment), the
                              // x86 half of this file below still uses its own local
                              // FindPatternInMainModule() and never calls into this.
@@ -562,6 +565,9 @@ void __fastcall Hook_FireEffectsX64(void* entityVoid, unsigned int unusedParam2)
     g_origFireEffectsX64(entityVoid, unusedParam2);
 
     if (!g_modConfig.vibrationEnabled) return;
+    // GitHub issue #3 (2026-12-07): a connected controller vibrated on every mouse
+    // shot. Only rumble when the controller's own Fire button fired this shot.
+    if (!IsControllerFireHeldX64()) return;
     uint8_t* entity = reinterpret_cast<uint8_t*>(entityVoid);
     if (!IsRealPlayerEntityX64(entity)) return;
     // Mirrors FUN_14016bf50's OWN internal fire-gate byte (see kFireEffectsSigX64's own
@@ -587,6 +593,10 @@ int g_lastKnownHealthX64 = -1; // -1 = not yet established a baseline this "sess
 void PollDamageRumbleX64()
 {
     if (!g_modConfig.vibrationEnabled) return;
+    // GitHub issue #3 (2026-12-07): no damage rumble while playing on mouse/keyboard
+    // (same "which device was used last" rule the glyphs and cursor use). The health
+    // baseline is reset, so switching back re-primes it instead of firing a stale pulse.
+    if (!IsControllerActiveInputMethod()) { g_lastKnownHealthX64 = -1; return; }
     if (!g_entityArrayBaseX64) return; // signature scan failed at startup -- nothing to poll
 
     if (SecondRealPlayerEntityPresentX64()) {

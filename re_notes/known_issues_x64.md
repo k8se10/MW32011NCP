@@ -12172,3 +12172,14 @@ Checked against real data: the 1,952 captures already in `texture_capture_stagin
 9. **A stale cache entry blocked recapture.** The builder dropped any new capture whose cache file merely existed. It now loads (and so validates) the entry, so an invalid one is deleted and the new capture is processed.
 
 Offline tests of the shipped downscale, dilation and wrap code: all pass. Not live-tested.
+
+## 24. GitHub issue #3 follow-up report (2026-12-07) -- ready-up rebinding, dog melee, non-pausing menus, vibration on mouse/keyboard
+**Status:** Resolved (build-verified, not live-tested; ships in v0.0.5-x64)
+
+Five items reported on 2026-09-16 against the x86 build, each checked against the current x64 code.
+
+1. **Survival hold-Y ready-up.** x64 has worked since 2026-09-21, but only while F5 is bound to ready-up: it synthesized an F5 keypress. The game's config binds F5 to `skip`, which is native dispatcher case `0x50` (bind-name table at `0x1404c1878`, case = index + 1). Decompiling the dispatcher `FUN_14007c3a0` shows case `0x50` has no handler of its own: the dispatcher only sends the bind notify (`FUN_14007fc00`, the `n %i` command the Survival script listens for) and returns. That is exactly what a real F5 press does. Hold-Y now presses `skip` through the dispatcher, so ready-up works whatever key it is bound to. Synthetic F5 remains the fallback if the dispatcher is unresolved.
+2. **Dog attack melee.** The dog QTE answers the melee bind (keyboard E, `+melee_zoom`). Controller melee used to OR a raw usercmd bit, which never sends the bind notify. Since issue #22 it presses `+melee_zoom` (case `0x1b`) through the dispatcher, the same path E uses. No further change. In the Default layout melee is the right stick (R3); RB is lethal.
+3. **Pause menu doesn't navigate, player keeps moving.** A menu that doesn't pause the game (online co-op pause menu, Survival armory) left the sticks and buttons driving the player. Natively an open menu takes the keys, so keyboard play stops. Neither x86 nor x64 checked for an open menu except for Jump and the D-pad. `Hook_MovementTick` now skips stick look and movement, and treats every gameplay button as released, while the menu flag (bit `0x10`, the same one Jump has used since x86) is set. Start is polled separately and menu navigation reads the controller itself, so both are unaffected.
+4. **Vibration while playing on mouse/keyboard.** Fire rumble fired on any shot by the local player, and damage rumble on any health drop. Fire rumble now needs the controller's own Fire button to be held. Damage rumble needs the controller to be the active input method (`IsControllerActiveInputMethod`, the rule the glyphs and cursor already use).
+5. **Main-menu button prompts misaligned at some resolutions.** Not changed; planned for later UI work.
