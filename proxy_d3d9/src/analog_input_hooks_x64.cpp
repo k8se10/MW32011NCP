@@ -2413,6 +2413,64 @@ extern int* g_adsToggleFlagMP; // REAL BUG FIX 2026-09-27 (live-reported "ADS is
     // kbutton_t struct target. See its own resolve site's comment for the full story.
 int GetRealStanceX64();
 void ForceStandingViaRealToggleX64();
+using StanceDispatchFn = void(__fastcall*)(int playerIndex, int caseNumber, int param3);
+extern StanceDispatchFn g_stanceDispatch;
+extern StanceDispatchFn g_stanceDispatchMP;
+
+// ---- Native bind dispatch (2026-12-07 input contract audit, known_issues_x64.md #22) -------
+// Presses or releases a bind exactly as a real key press does: through the engine's own bind
+// dispatcher (SP FUN_14007c3a0 / MP FUN_1400ce950), which first sends the "n %i" bind notify
+// (FUN_14007fc00) that GSC notifyonplayercommand/notifyoncommand depend on, then runs the bind's
+// own native work (kbutton edges, +gostand's stand-up-instead-of-jump, etc.). Case numbers are
+// proven from the game's bind-name table (case = index + 1).
+//
+// The dispatcher only runs a case while the client is in-game (DAT_1406e24c5 &&
+// DAT_1405145a8). So a release can't get lost across a transition, a release also calls the
+// direct kbutton release on `releaseKb`/`releaseKb2`: FUN_14007e490 returns without touching
+// anything unless `sourceId` still holds that kbutton, so this is a no-op whenever the
+// dispatcher already released it. Returns false if no dispatcher is resolved.
+bool DispatchBindEdgeX64(StanceDispatchFn dispatch, bool down, int caseDown, int caseUp, int sourceId,
+                         int* releaseKb = nullptr, int* releaseKb2 = nullptr, int timestamp = 0)
+{
+    if (!dispatch) return false;
+    if (down) {
+        dispatch(0, caseDown, sourceId);
+    } else {
+        if (caseUp) dispatch(0, caseUp, sourceId);
+        if (g_kbuttonDeactivate) {
+            if (releaseKb) g_kbuttonDeactivate(releaseKb, sourceId, timestamp);
+            if (releaseKb2) g_kbuttonDeactivate(releaseKb2, sourceId, timestamp);
+        }
+    }
+    return true;
+}
+
+// SP bind cases (bind-name table, iw5sp.exe) and MP equivalents (iw5mp.exe's own table).
+constexpr int kSprintCaseDown = 0x3d, kSprintCaseUp = 0x3e;          // +sprint
+constexpr int kHoldBreathCaseDown = 0x31, kHoldBreathCaseUp = 0x32;  // +holdbreath
+constexpr int kSprintCaseDownMP = 0x45, kSprintCaseUpMP = 0x46;      // +sprint (MP)
+constexpr int kHoldBreathCaseDownMP = 0x39, kHoldBreathCaseUpMP = 0x3a; // +holdbreath (MP)
+constexpr int kMeleeCaseDown = 0x1b, kMeleeCaseUp = 0x1c;            // +melee_zoom (PC default E)
+constexpr int kLethalCaseDown = 0x5, kLethalCaseUp = 0x6;            // +frag
+constexpr int kTacticalCaseDown = 0x7, kTacticalCaseUp = 0x8;        // +smoke
+constexpr int kJumpCaseDown = 0x19, kJumpCaseUp = 0x1a;              // +gostand
+constexpr int kActivateCaseDown = 0x33, kActivateCaseUp = 0x34;      // +activate
+constexpr int kWeapNextCase = 0x42;                                  // weapnext (one-shot)
+constexpr int kActionSlotCaseBase = 0xf;                             // +actionslot N = 0xf + 2*(N-1), -actionslot = +1
+
+// kbutton_t structs inside SP's contiguous per-player kbutton array, as byte offsets from
+// +attack's (g_fireStruct = DAT_140644818). Used only for the release guard above.
+constexpr ptrdiff_t kKbMeleeFromFire = 0x868 - 0x818;
+constexpr ptrdiff_t kKbFragFromFire = 0x840 - 0x818;
+constexpr ptrdiff_t kKbSmokeFromFire = 0x854 - 0x818;
+constexpr ptrdiff_t kKbGostandFromFire = 0x7c8 - 0x818;
+constexpr ptrdiff_t kKbGostandMantleFromFire = 0x7f0 - 0x818;
+constexpr ptrdiff_t kKbActivateFromFire = 0x87c - 0x818;
+extern int* g_fireStruct;
+inline int* KbFromFireX64(ptrdiff_t delta)
+{
+    return g_fireStruct ? reinterpret_cast<int*>(reinterpret_cast<uint8_t*>(g_fireStruct) + delta) : nullptr;
+}
 
 // ---- Sprint (L3): migrated to the real +sprint kbutton (2026-09-12) --------------
 //
@@ -2617,9 +2675,17 @@ void __fastcall Hook_SprintTick(void* param1, void* param2)
     // both binds now update independently, matching x86's own
     // InjectControllerSprint shape (Sprint and Hold Breath handled as two
     // separate state machines in the same per-tick function, not chained).
+    // Native bind dispatch (+sprint / +holdbreath, issue #22): same kbuttons as before plus the
+    // bind notify a real key sends. Falls back to the direct kbutton calls below if the
+    // dispatcher for this exe isn't resolved.
+    StanceDispatchFn dispatch = isMP ? g_stanceDispatchMP : g_stanceDispatch;
     if (active != g_sprintKbuttonActiveX64) {
         g_sprintKbuttonActiveX64 = active;
-        if (g_kbuttonActivate && g_kbuttonDeactivate && sprintStruct) {
+        if (DispatchBindEdgeX64(dispatch, active,
+                isMP ? kSprintCaseDownMP : kSprintCaseDown, isMP ? kSprintCaseUpMP : kSprintCaseUp,
+                kSprintSyntheticSourceId, sprintStruct, nullptr, timestamp)) {
+            // dispatched natively
+        } else if (g_kbuttonActivate && g_kbuttonDeactivate && sprintStruct) {
             if (active) {
                 g_kbuttonActivate(sprintStruct, kSprintSyntheticSourceId, timestamp);
             } else {
@@ -2634,7 +2700,11 @@ void __fastcall Hook_SprintTick(void* param1, void* param2)
     bool holdBreathActive = sprintHeld && adsHeldNow;
     if (holdBreathActive != g_holdBreathKbuttonActiveX64) {
         g_holdBreathKbuttonActiveX64 = holdBreathActive;
-        if (g_kbuttonActivate && g_kbuttonDeactivate && holdBreathStruct) {
+        if (DispatchBindEdgeX64(dispatch, holdBreathActive,
+                isMP ? kHoldBreathCaseDownMP : kHoldBreathCaseDown, isMP ? kHoldBreathCaseUpMP : kHoldBreathCaseUp,
+                kHoldBreathSyntheticSourceId, holdBreathStruct, nullptr, timestamp)) {
+            // dispatched natively
+        } else if (g_kbuttonActivate && g_kbuttonDeactivate && holdBreathStruct) {
             if (holdBreathActive) {
                 g_kbuttonActivate(holdBreathStruct, kHoldBreathSyntheticSourceId, timestamp);
             } else {
@@ -5736,8 +5806,12 @@ void __fastcall Hook_MovementTick(void* param1, unsigned int param2)
             }
             if (!weaponSwitchHeld && g_weaponSwitchHeldX64 && !g_yReadyUpFiredX64) {
                 // Falling edge, ready-up threshold never reached this press --
-                // switch weapons, same as x86's own release-edge fallback.
-                g_weaponNext(0, 1);
+                // switch weapons, same as x86's own release-edge fallback. Native
+                // "weapnext" bind (case 0x42 -> FUN_1400706d0(0,1), issue #22), which
+                // also sends the bind notify; direct call only as a fallback.
+                if (!DispatchBindEdgeX64(g_stanceDispatch, true, kWeapNextCase, 0, kSyntheticSourceId)) {
+                    g_weaponNext(0, 1);
+                }
             }
             g_weaponSwitchHeldX64 = weaponSwitchHeld;
         }
@@ -5749,9 +5823,33 @@ void __fastcall Hook_MovementTick(void* param1, unsigned int param2)
         // than the kbutton-dispatch mechanism used for Fire/ADS/Reload above).
         {
             uint32_t out = 0;
-            if (IsPhysicalHeld_Exported(g_buttonMap.melee, xiButtons, leftTrigger, rightTrigger)) out |= kMeleeUsercmdBit;
-            if (IsPhysicalHeld_Exported(g_buttonMap.lethal, xiButtons, leftTrigger, rightTrigger)) out |= kLethalUsercmdBit;
-            if (IsPhysicalHeld_Exported(g_buttonMap.tactical, xiButtons, leftTrigger, rightTrigger)) out |= kTacticalUsercmdBit;
+            // 2026-12-07 (issue #22): Melee/Lethal/Tactical/Jump/Interact now press their
+            // real binds through the native dispatcher (DispatchBindEdgeX64) on each edge,
+            // exactly as a keyboard does, instead of OR-ing raw usercmd bits every tick.
+            // The native summer FUN_14007c150 turns the kbuttons into the SAME bits (0x4 /
+            // 0x4000 / 0x8000 / 0x400 / 0x8), and the dispatcher also sends the bind notify
+            // GSC scripted sequences wait on. Raw bits stay only as the fallback when the
+            // dispatcher is unresolved.
+            static bool s_meleeHeldX64 = false, s_lethalHeldX64 = false, s_tacticalHeldX64 = false;
+            const int kbTs = g_timestampPtr ? static_cast<int>(*g_timestampPtr) : 0;
+            auto pressBind = [&](bool held, bool& was, int caseDown, int caseUp, ptrdiff_t kbDelta, int rawBit) {
+                if (!g_stanceDispatch) {
+                    if (held) out |= static_cast<uint32_t>(rawBit);
+                    was = held;
+                    return;
+                }
+                if (held != was) {
+                    DispatchBindEdgeX64(g_stanceDispatch, held, caseDown, caseUp, kSyntheticSourceId,
+                                        KbFromFireX64(kbDelta), nullptr, kbTs);
+                    was = held;
+                }
+            };
+            pressBind(IsPhysicalHeld_Exported(g_buttonMap.melee, xiButtons, leftTrigger, rightTrigger),
+                      s_meleeHeldX64, kMeleeCaseDown, kMeleeCaseUp, kKbMeleeFromFire, kMeleeUsercmdBit);
+            pressBind(IsPhysicalHeld_Exported(g_buttonMap.lethal, xiButtons, leftTrigger, rightTrigger),
+                      s_lethalHeldX64, kLethalCaseDown, kLethalCaseUp, kKbFragFromFire, kLethalUsercmdBit);
+            pressBind(IsPhysicalHeld_Exported(g_buttonMap.tactical, xiButtons, leftTrigger, rightTrigger),
+                      s_tacticalHeldX64, kTacticalCaseDown, kTacticalCaseUp, kKbSmokeFromFire, kTacticalUsercmdBit);
 
             // Jump -- suppressed while a menu is active, matching x86's own
             // InjectControllerButtons exactly (A doubles as menu-select there).
@@ -5761,13 +5859,24 @@ void __fastcall Hook_MovementTick(void* param1, unsigned int param2)
             // own confirmed x64 IsMenuActive() equivalent, bit 0x10).
             bool menuActiveNow = g_menuActiveGateFlag && ((*g_menuActiveGateFlag & 0x10u) != 0);
             bool jumpHeld = IsPhysicalHeld_Exported(g_buttonMap.jump, xiButtons, leftTrigger, rightTrigger) && !menuActiveNow;
-            if (jumpHeld) out |= kJumpUsercmdBit;
-            // Auto-stand from crouch/prone on Jump's rising edge -- ports x86's own
-            // InjectControllerButtons precedent (ForceStandingViaRealToggle) now that
-            // CrouchProne's own stance-dispatch mechanism (g_stanceDispatch) exists to
-            // build it on top of -- see ForceStandingViaRealToggleX64's own comment.
-            if (jumpHeld && !g_jumpHeldX64) {
-                ForceStandingViaRealToggleX64();
+            // Native +gostand (case 0x19/0x1a, issue #22). The engine's own case does what
+            // console does: standing -> jump (kbutton 0x1406447c8 -> bit 0x400); crouched/
+            // prone -> stand up instead of jumping. It also drives the mantle/ladder kbutton
+            // 0x1406447f0 and sends the "+gostand" notify, so the separate auto-stand toggle
+            // and the synthetic SPACE (issue #108's dubai_finale notifyoncommand workaround)
+            // are no longer needed -- both would now double-dispatch. Fallback (no
+            // dispatcher) keeps the old raw bit + auto-stand + synthetic SPACE path.
+            const bool jumpNative = (g_stanceDispatch != nullptr);
+            if (jumpNative) {
+                if (jumpHeld != g_jumpHeldX64) {
+                    DispatchBindEdgeX64(g_stanceDispatch, jumpHeld, kJumpCaseDown, kJumpCaseUp, kSyntheticSourceId,
+                                        KbFromFireX64(kKbGostandFromFire), KbFromFireX64(kKbGostandMantleFromFire), kbTs);
+                }
+            } else {
+                if (jumpHeld) out |= kJumpUsercmdBit;
+                if (jumpHeld && !g_jumpHeldX64) {
+                    ForceStandingViaRealToggleX64();
+                }
             }
             // Real synthetic SPACE, 1:1 on the same physical press/release edge --
             // see SendSyntheticJumpKeyX64's own big comment above for the full
@@ -5779,7 +5888,7 @@ void __fastcall Hook_MovementTick(void* param1, unsigned int param2)
             // edge cleanly via jumpHeld itself (jumpHeld is already false whenever
             // menuActiveNow is true, so this naturally never fires while a menu is
             // open either).
-            if (jumpHeld != g_jumpHeldX64) {
+            if (!jumpNative && jumpHeld != g_jumpHeldX64) {
                 SendSyntheticJumpKeyX64(jumpHeld);
             }
             g_jumpHeldX64 = jumpHeld;
@@ -5855,21 +5964,31 @@ void __fastcall Hook_MovementTick(void* param1, unsigned int param2)
             }
             bool interactThresholdReached = interactHeld &&
                 (GetTickCount() - g_interactPressStartMsX64) >= g_modConfig.interactHoldThresholdMs;
-            if (interactThresholdReached) {
-                out |= kInteractUsercmdBit;
-            }
-            // Real synthetic 'F', paired to the SAME delayed post-threshold edge
-            // the raw usercmd bit above already uses (not the raw physical press),
-            // so both stay synchronized -- see SendSyntheticInteractKeyX64's own
-            // big comment for the full finding and its honest confidence caveat
-            // (issue #108, well-evidenced but not independently RE-confirmed the
-            // way Jump's own notifyoncommand finding is).
-            if (interactThresholdReached && !g_interactSyntheticKeyActiveX64) {
-                SendSyntheticInteractKeyX64(true);
-                g_interactSyntheticKeyActiveX64 = true;
-            } else if (!interactHeld && g_interactSyntheticKeyActiveX64) {
-                SendSyntheticInteractKeyX64(false);
-                g_interactSyntheticKeyActiveX64 = false;
+            // Native +activate (case 0x33/0x34, issue #22): pressed once the hold threshold
+            // is reached, released when X is released -- the same bind a keyboard F press
+            // fires, including its notify (what issue #108's synthetic 'F' was added for).
+            // g_interactSyntheticKeyActiveX64 now just tracks "Interact currently pressed".
+            // Fallback (no dispatcher): old raw bit + synthetic 'F'.
+            if (g_stanceDispatch) {
+                if (interactThresholdReached && !g_interactSyntheticKeyActiveX64) {
+                    DispatchBindEdgeX64(g_stanceDispatch, true, kActivateCaseDown, kActivateCaseUp, kSyntheticSourceId);
+                    g_interactSyntheticKeyActiveX64 = true;
+                } else if (!interactHeld && g_interactSyntheticKeyActiveX64) {
+                    DispatchBindEdgeX64(g_stanceDispatch, false, kActivateCaseDown, kActivateCaseUp, kSyntheticSourceId,
+                                        KbFromFireX64(kKbActivateFromFire), nullptr, kbTs);
+                    g_interactSyntheticKeyActiveX64 = false;
+                }
+            } else {
+                if (interactThresholdReached) {
+                    out |= kInteractUsercmdBit;
+                }
+                if (interactThresholdReached && !g_interactSyntheticKeyActiveX64) {
+                    SendSyntheticInteractKeyX64(true);
+                    g_interactSyntheticKeyActiveX64 = true;
+                } else if (!interactHeld && g_interactSyntheticKeyActiveX64) {
+                    SendSyntheticInteractKeyX64(false);
+                    g_interactSyntheticKeyActiveX64 = false;
+                }
             }
             g_interactButtonWasHeldX64 = interactHeld;
 
@@ -5915,6 +6034,12 @@ void __fastcall Hook_MovementTick(void* param1, unsigned int param2)
                     if (!menuActiveNowForDpad) {
                         if (isSlot4) {
                             SendSyntheticActionSlot4KeyX64(held);
+                        } else if (g_stanceDispatch) {
+                            // Native "+/-actionslot N" (issue #22): press runs FUN_14006dee0(0,slot)
+                            // exactly as before; both edges send the bind notify a real key sends
+                            // (the release case itself does nothing else).
+                            const int slotCase = kActionSlotCaseBase + 2 * kDpad[i].slot;
+                            DispatchBindEdgeX64(g_stanceDispatch, held, slotCase, slotCase + 1, kSyntheticSourceId);
                         } else if (held && g_actionSlot) {
                             g_actionSlot(0, kDpad[i].slot);
                         }
