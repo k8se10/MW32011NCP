@@ -3020,7 +3020,18 @@ constexpr const char* kAnchorSignature =
 // estimated from the decompile's own pseudo-C alone. All four are 7-byte
 // instructions (REX + opcode + ModRM(rip) + 4-byte disp).
 constexpr ptrdiff_t kFireStructInsnOffset = 0x70;    // -> DAT_140644818 (Fire kbutton)
-constexpr ptrdiff_t kReloadStructInsnOffset = 0x1EF; // -> DAT_1406448a4 (Reload kbutton)
+// CORRECTED 2026-12-07 (Nexus report against v0.0.3-x64: tapping X near a dropped
+// weapon swapped it instantly, ignoring [Interact] HoldThresholdMs). The old offset
+// 0x1EF -> DAT_1406448a4 is dispatcher case 0xb/0xc, which is +usereload (the native
+// combined use-OR-reload button), NOT +reload. Near any usable it performs Use on
+// press, bypassing this mod's own hold gate entirely. Proven from the real bind-name
+// pointer table at 0x1404c1878 (case = index + 1), cross-checked against three cases
+// already confirmed live: +attack = case 1 (Fire), +toggleads_throw = case 0x3b (ADS),
+// weapnext = case 0x42. +reload is index 52 -> case 0x35/0x36 -> DAT_140644890, whose
+// LEA sits at anchor+0x971 (bytes 48 8D 05 78 7B 5C 00, verified against iw5sp.exe).
+// Matches x86, which always drove the real +reload kbutton. Interact stays on the
+// separate hold-gated raw 0x8 bit + synthetic 'F' below.
+constexpr ptrdiff_t kReloadStructInsnOffset = 0x971; // -> DAT_140644890 (+reload kbutton, case 0x35/0x36)
 constexpr ptrdiff_t kAdsStructInsnOffset = 0xAB4;    // -> DAT_1406448e0 (ADS kbutton)
 constexpr ptrdiff_t kTimestampInsnOffset = 0x41;     // -> DAT_141efb764 (shared timestamp)
 // CORRECTED 2026-09-04, round 3 (real bug found via a THIRD live test): the
@@ -3106,6 +3117,9 @@ constexpr const char* kAnchorSignatureMP =
     "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 8D 42 B7 48 63 D9 41 8B F8 8B F2 83 F8 01 76 21";
 constexpr ptrdiff_t kTimestampInsnOffsetMP = 0x49;         // -> DAT_142cddcfc (shared timestamp), len 7
 constexpr ptrdiff_t kFireStructInsnOffsetMP = 0x78;        // -> DAT_140e1dc18 (Fire kbutton), len 7 -- not yet wired
+// CHECK BEFORE SHIPPING MP RELOAD (2026-12-07): SP's equivalent offset turned out to be
+// +usereload (case 0xb), not +reload -- see kReloadStructInsnOffset. Verify this MP target
+// against iw5mp.exe's own bind-name table the same way before wiring it to X.
 constexpr ptrdiff_t kReloadStructInsnOffsetMP = 0x24B;     // -> DAT_140e1dcb8 (Reload kbutton), len 7 -- not yet wired
 constexpr ptrdiff_t kAdsToggleFlagInsnOffsetMP = 0x2AB;    // -> DAT_140e1dbb4 (ADS-active flag), len 7 -- not yet wired
 constexpr ptrdiff_t kAdsStructInsnOffsetMP = 0x2CD;        // -> DAT_140e1dcf4 (ADS kbutton), len 7 -- not yet wired

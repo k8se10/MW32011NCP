@@ -12050,3 +12050,17 @@ Not yet independently confirmed live against either (a) the freeze regression be
 **REGRESSION, live-tested the same day: the seqlock version crashed on EVERY launch, worse than the deadlock it replaced -- a real `sprintf_s` buffer overflow, the same recurring bug class this project has now hit SIX times.** Root-caused via a fresh WER crash dump (`mcp-windbg`, static-only): `FAIL_FAST_INVALID_ARG` (`c0000409`), stack `DllMain -> InstallZoneIndexRaceFixX64 -> sprintf_s<300>`. The install-confirmation log line's real literal text alone (before either `%llX` substitution) is roughly 330 bytes against a `buf[300]` -- a guaranteed overflow on the very first successful install, which is why this was strictly worse than the deadlock it replaced: that one at least reached a live, running (if stuck) process; this one aborted deterministically during `DllMain`, before the game window ever appeared, on every single launch. The irony noted for the record: this buffer was written in the SAME edit that fixed the deadlock, specifically while trying to be careful about safety -- "generously" sized at 300 without actually computing the real worst-case length of an admittedly long, verbose explanatory log line.
 
 **Fixed**: widened to `buf[600]`, this time by estimating the real literal length first rather than picking a round number. The other three `sprintf_s` calls in the same function were individually re-checked against their own real worst-case lengths (not just visually re-inspected) and confirmed genuinely safe (~110/~110/~90 bytes against 240/240/260-byte buffers) -- not widened further, since they were never the problem. Build-verified (x64 Release, 0 errors), deployed. Not yet independently live-tested.
+
+---
+
+## Issue: X (Reload/Interact) swaps a nearby weapon instantly instead of reloading -- `[Interact] HoldThresholdMs` bypassed
+
+**Status:** Resolved (build-verified 2026-12-07, awaiting live confirmation)
+
+**Report (Nexus, against v0.0.3-x64, ConfigVersion=46):** tapping X (ReloadUse) next to a dropped weapon triggers Interact/weapon swap on the initial button-down instead of reloading. `[Interact] HoldThresholdMs` appears to be ignored, while `[Survival] ReadyUpHoldThresholdMs` (hold Y) works.
+
+**Root cause:** the x64 Reload hook activated the kbutton for dispatcher (`FUN_14007c3a0`) case 0xb/0xc (`DAT_1406448a4`, resolved via `kReloadStructInsnOffset = 0x1EF`). That case is `+usereload`, the native combined use-or-reload button, not `+reload`. Near any usable, `+usereload` performs Use on press, so the swap happened before the hold-gated Interact path (raw usercmd bit 0x8 plus synthetic 'F', both correctly gated on `HoldThresholdMs`) was ever involved. x86 never had this bug: its Reload drove the real `+reload` kbutton, found via memdiff in 2026-07.
+
+**Proof:** the bind-name pointer table in `.rdata` starts at `0x1404c1878` (`+attack`) with 8-byte entries. Dispatcher case = index + 1, confirmed by three independent, already-live-confirmed cases: `+attack` = case 1 (Fire), `+toggleads_throw` = case 0x3b (ADS), `weapnext` = case 0x42 (same case number x86 used). `+usereload` is index 10 (case 0xb); `+reload` is index 52 (case 0x35/0x36, kbutton `DAT_140644890`).
+
+**Fix:** `kReloadStructInsnOffset` 0x1EF -> 0x971, the case-0x35 `LEA RAX,[rip+disp32]` (`48 8D 05 78 7B 5C 00` at `0x14007cd11`, verified against `iw5sp.exe` to resolve to `0x140644890`). The MP Reload offset (`kReloadStructInsnOffsetMP`, not yet wired) is flagged for the same check before MP Reload ships.
