@@ -34,3 +34,4 @@ extern "C" bool IsDvarWritePathAvailableX64();
 // SP only: called from InstallAnalogInputHooksX64 after Dvar_FindVar has resolved.
 // MinHook must already be initialized.
 void InstallDvarWriteX64();
+void InstallRenderLoopDiagX64(); // render_loop_diag_x64.cpp, issue #4 diagnostic

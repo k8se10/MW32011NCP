@@ -25,6 +25,7 @@ patch history is preserved in
 ### Groundwork
 1. **Automatic hang dump (x64, Campaign/Survival).** If the game's main thread stops finishing frames for 20 seconds, the mod writes one small `hangdump_<time>.dmp` file beside the game exe, once per session. It captures what every thread was waiting on, which is what's needed to find the cause of the long-session freeze. A full audit of the mod's own locks found nothing in the mod that can cause it. See `re_notes/known_issues_x64.md` issue #9.
 
+2. **Pause double-render diagnostic (issue #4).** The second shadow pass on paused frames is driven by the engine's "remote screen update" counter, which keeps the screen drawing while the main thread is blocked. A new log-only diagnostic records which render-loop path and which blocking operation are active, on every slow frame, so one pause capture can name the real cause. No gameplay or rendering change. See `re_notes/known_issues_x64.md` issue #4.
 
 ## v0.0.4-x64 — Alpha (2026-12-07) — Stability release
 

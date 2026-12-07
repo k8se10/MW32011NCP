@@ -10745,6 +10745,7 @@ void InstallAnalogInputHooksX64()
     // 2026-09-27: the real x64 dvar write path (dvar_write_x64.cpp) -- after
     // Dvar_FindVar above, which it depends on.
     InstallDvarWriteX64();
+    InstallRenderLoopDiagX64(); // 2026-12-07, issue #4: which render-loop site doubles paused frames
 
     {
         SigScan::Result r = SigScan::FindPatternInMainModule(kPmoveTickSignature);

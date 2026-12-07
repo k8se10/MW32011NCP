@@ -128,6 +128,7 @@ extern void LogFromController(const char* msg);
 extern DWORD GetMainThreadId(); // dllmain.cpp -- see g_mainThreadId's own comment for the real-thread-ID diagnostic this feeds
 #if defined(_M_X64) || defined(_WIN64)
 extern int GetAndResetRenderViewSequenceX64(int* outIndices, int maxCount); // analog_input_hooks_x64.cpp
+extern void FormatAndResetRenderLoopDiagX64(char* out, size_t outSize); // render_loop_diag_x64.cpp, issue #4
 extern int GetAndResetRenderViewTransitionCountX64(); // analog_input_hooks_x64.cpp -- real pass-VALUE
 extern void GpuSyncMarkX64(const char* label); // gpu_timing_probe_x64.cpp -- real, GPU-inclusive frame timing
 extern "C" float GetDvarFloatX64_Exported(const char* name); // analog_input_hooks_x64.cpp -- real, signature-
@@ -8171,10 +8172,12 @@ HRESULT WINAPI Hook_EndScene(void* device)
             // diagnostic needs to correlate against for the "pause runs
             // measurably worse than live gameplay" investigation.
             int menuActive = IsMenuActiveX64_Exported() ? 1 : 0;
-            char buf[320];
-            sprintf_s(buf, "[x64-renderview-rate] frame=%lld frameMs=%.2f fps=%.1f renderViewFires=%d realTransitions=%d menuActive=%d map=\"%s\"",
+            char loopDiag[400];
+            FormatAndResetRenderLoopDiagX64(loopDiag, sizeof(loopDiag));
+            char buf[800];
+            sprintf_s(buf, "[x64-renderview-rate] frame=%lld frameMs=%.2f fps=%.1f renderViewFires=%d realTransitions=%d menuActive=%d map=\"%s\"%s",
                 s_frameCounter, frameMs, frameMs > 0.0 ? (1000.0 / frameMs) : 0.0, totalFires, realTransitions, menuActive,
-                s_lastMapName);
+                s_lastMapName, loopDiag);
             LogFromController(buf);
 
             // Real sequence dump, ONLY on genuinely slow frames (not the
