@@ -45,11 +45,11 @@ this whole session (grows as new fixes land, items move to its own
 
 ## Index
 
-**CURRENT STATUS, 2026-09-22 (this line is the one that stays current — the
+**CURRENT STATUS, 2026-12-07 (this line is the one that stays current — the
 index entries below it are frozen 2026-09-13 snapshots, kept for history, not
 maintained further; do not trust them over this line or over `PATCHNOTES.md`
 "Unreleased" and `README.md` "What works"/"Known gaps," the two docs this
-project actually keeps in sync per-release).** Survival's own controller-
+project actually keeps in sync per-release).** Latest release: `v0.0.4-x64` (2026-12-07, the `0.0.x` LTS candidate). Fixed since and unreleased (shipping in `v0.0.5-x64`): issues #21-#24 (Reload/Interact, the input contract audit, the texture-cache contract, and GitHub issue #3), all build-verified, none yet live-tested. Texture upscaling stays off by default (`TextureRenderRes=1`). `tools/iw5oat` now loads 152 of 153 English zones (rebased onto GuilhermeLobr's MW3 x64 fork, `fastfile_format_research.md` §5.49). As of 2026-09-22: Survival's own controller-
 support scope is **Gameplay Complete**: every core control (including
 Predator Missile guidance, the last one that had never worked on either
 architecture, fixed 2026-09-22) is live-confirmed, along with D-pad, the full
@@ -78,6 +78,18 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#10](#10-native-x64-audio-duplicationecho-theory-during-combat----real-internal-sound-alias-playblend-function-found-and-instrumented-diagnostic-hook-shipped-not-yet-live-tested) — Native x64 audio-duplication/echo theory during combat — **Investigating, diagnostic hook shipped, not yet live-tested**
 - [#11](#11-extended-campaign-playtesting-much-more-of-campaign-already-works-than-this-projects-own-docs-assumed-a-real-distinct-visual-bug-found----shadow-resolution-degrading-up-close-not-lod-pop-in) — Extended Campaign playtesting: more of Campaign works than docs assumed; a real, distinct shadow-resolution-degrades-up-close visual bug found — **Open, not yet investigated**
 - [#12](#12-rare-startupdisplay-mode-switch-black-screen-or-crash----real-native-root-cause-traced-deep-via-live-wer-crash-dumps-one-likely-contributing-factor-identified-in-this-projects-own-code-not-yet-fully-closed) — Rare startup/display-mode-switch black screen or crash — **Open, real native root cause traced deep (the engine's own shared file-handle table, most likely a leaked slot from this project's own texture-upscale-cache capture hooks), not yet fully confirmed or fixed. Workaround: restart the game (up to 2 times) if you hit a black screen.**
+- [#13](#13-critical-imagepooloverflowfallback-caused-a-real-full-system-crash-requiring-a-hard-power-cycle----replaced-with-a-structurally-sound-fix-imagepoolrealexpansion) — CRITICAL: `ImagePoolOverflowFallback` caused a full system crash; replaced by `ImagePoolRealExpansion` — **Root-caused, replacement off by default. Never re-enable the old fallback**
+- [#14](#14-critical-the-raw-bitmap-texture-upscale-decode-path-had-a-real-channel-order-bug----black-skybox-inverted-ui-icon-fixed-via-real-re) — CRITICAL: texture-upscale raw-bitmap channel-order bug (black skybox, inverted icon) — **Resolved, live-confirmed**
+- [#15](#15-critical-the-ramvram-memory-safety-gate-only-ever-covered-one-of-the-texture-upscale-caches-real-capture-paths----a-genuine-gap-real-session-hang-fixed-at-the-actual-shared-choke-point) — CRITICAL: the RAM/VRAM safety gate covered only one texture capture path — **Resolved, build-verified**
+- [#16](#16-real-on-read-correctness-validation-for-the-texture-upscale-cache----a-corrupt-cache-file-not-a-decode-bug-was-the-real-cause-of-the-recurring-skybox-corruption) — On-read validation for the texture-upscale cache (a corrupt cache file caused the skybox corruption) — **Resolved, build-verified**
+- [#17](#17-assets-got-stuck----the-name-driven-fetch-pumps-one-shot-population-permanently-dropped-any-name-that-failed-its-retries-sometimes-within-the-first-couple-minutes-of-a-session-that-then-ran-for-hours) — "Assets got stuck": the fetch pump dropped names that failed their retries — **Resolved, build-verified**
+- [#18](#18-critical-item-17s-own-corrupt-cache-correctness-validation-log-line-issue-16-crashed-the-game-on-its-very-first-real-hit----a-self-inflicted-sprintf_s-overflow) — CRITICAL: issue #16's own validation log line overflowed `sprintf_s` — **Resolved, build-verified**
+- [#19](#19-critical-resolved-the-real-root-cause-of-the-dead-proactive-force-load-trigger----confirmed-via-live-diagnostic-data-not-guessed-both-proactive-preload-mechanisms-in-this-project-shared-the-identical-bug) — CRITICAL: the dead proactive force-load trigger, shared by both preload mechanisms — **Resolved, build-verified**
+- [#20](#20-critical-root-caused-and-fixed-imagepoolrealexpansions-free-list-corruption-was-never-a-pool-bug-at-all----a-genuine-pre-existing-native-engine-data-race-on-a-single-unguarded-zone-index-global) — CRITICAL: `ImagePoolRealExpansion` free-list corruption was a native zone-index data race — **Resolved, build-verified**
+- [#21](#21-x-reloadinteract-swaps-a-nearby-weapon-instantly-instead-of-reloading----interact-holdthresholdms-bypassed) — X swaps a nearby weapon instantly instead of reloading (`+usereload` vs `+reload`) — **Resolved, build-verified, awaiting live confirmation**
+- [#22](#22-input-contract-audit-2026-12-07----every-x64-input-integration-point-checked-against-what-the-engine-itself-expects) — Input contract audit: every x64 input integration point checked against the engine — **Resolved, build-verified, awaiting a controls playtest**
+- [#23](#23-texture-upscale-cache-vs-the-native-image-loaders-contract-2026-12-07----three-real-mismatches-fixed-memory-cost-halved-for-opaque-textures-esrgan-robustness-pass-round-2) — Texture-upscale cache vs the native image loader's contract; ESRGAN robustness pass — **Resolved, build-verified and unit-tested offline**
+- [#24](#24-github-issue-3-follow-up-report-2026-12-07----ready-up-rebinding-dog-melee-non-pausing-menus-vibration-on-mousekeyboard) — GitHub issue #3 report: ready-up rebinding, dog melee, non-pausing menus, rumble on mouse/keyboard — **Resolved, build-verified, ships in v0.0.5-x64**
 
 ---
 
@@ -85,7 +97,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 
 *(Carried forward from `known_issues.md`'s former issue #111, opened 2026-09-03. Original numbering/history preserved in that file's own trimmed stub entry.)*
 
-**See the "CURRENT STATUS, 2026-09-22" line at the top of this file's own
+**See the "CURRENT STATUS" line at the top of this file's own
 Index section for what's actually true today** — this entry is now a
 multi-thousand-line dated chronological log (the original crisis this
 project's own foundation was built on, through every gameplay hook, RE
