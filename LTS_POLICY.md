@@ -51,12 +51,15 @@ than restate it, so there's one place to keep current.
   with all 4 tracked vulnerabilities now confirmed resolved (see
   [`security/`](security/)), that reason no longer applies — expect this
   project to stay Steam-only for the foreseeable future, not just today.
-- **The `-x86` (32-bit) line is permanently discontinued, not just
-  unsupported.** Every prior GitHub Release and the Nexus page are archived,
-  not merely marked legacy. This project will not rebuild, re-release, or
-  bring the `-x86` line back under any name, branch, or "legacy support"
-  framing — `legacy-x86-docs/` exists as a historical record of how it
-  worked, not as an offer to revive it.
+- **The `-x86` (32-bit) line is frozen: one Legacy build, no updates, no
+  support.** `v0.3.5-x86`, the line's final build, was re-released as
+  **Legacy** on 2026-12-07 due to very high demand. It is published
+  exactly as built on 2026-08-29, with no rebuild or changes. It only works with
+  the pre-2026-09-03 32-bit build of the game. It will receive no updates
+  or fixes, and bug reports against it are not investigated. Every other
+  `-x86` release stays archived (Draft). The x86 line will not be developed
+  further under any name or branch; all development happens on `-x64`.
+  `legacy-x86-docs/` remains the historical record of how it worked.
 - **Cracked or pirated copies of the game are never supported, under any
   circumstances, on either architecture.** A legitimate Steam copy is
   required to use this project at all — see `README.md`'s Installation

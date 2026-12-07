@@ -24,6 +24,13 @@ permissions:
 
 jobs:
   upload-to-nexus:
+    # Only the live -x64 line goes to Nexus's main file slot. A Legacy/x86
+    # release (e.g. v0.3.5, re-released 2026-12-07) must never be pushed as
+    # the main file, since a 32-bit d3d9.dll cannot load into the current
+    # 64-bit game. Note: a release event runs the workflow file AT THE TAGGED
+    # COMMIT, so old tags still carry the unguarded version -- disable this
+    # workflow (`gh workflow disable`) before un-drafting any old release.
+    if: endsWith(github.event.release.tag_name, '-x64')
     runs-on: ubuntu-latest
     steps:
       - name: Download the release's zip asset

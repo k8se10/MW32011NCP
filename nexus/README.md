@@ -53,7 +53,13 @@ into "published" — it does not fire when converting a release TO Draft, but
 it WILL fire again if an archived release is ever un-drafted later,
 automatically re-uploading that build to Nexus as a new file version. Before
 un-drafting any archived release, either disable this workflow first or plan
-to immediately delete the resulting Nexus file version it creates.
+to immediately delete the resulting Nexus file version it creates. Since
+2026-12-07 the workflow on `main` only runs for `-x64` tags, but a release
+event uses the workflow file at the TAGGED commit, so old x86 tags still
+carry the unguarded version. Disabling the workflow first is still required.
+(This was done for the `v0.3.5-x86` Legacy re-release. That build should be
+uploaded to Nexus by hand under the "Old versions"/archived category, never
+as the main file.)
 
 ## Update checklist for every release
 

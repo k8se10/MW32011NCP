@@ -41,6 +41,12 @@ navigation but no in-game controller movement/aiming yet (render scale and the p
 > stands; see [`LTS_POLICY.md`](LTS_POLICY.md) for the full record and what promotion requires next. The planned
 > post-release development break has also been withdrawn (2026-09-28) — development continues normally.
 
+> [!NOTE]
+> 🗄️ **Legacy 32-bit build:** [`v0.3.5-x86`](https://github.com/k8se10/MW32011NCP/releases/tag/v0.3.5) has been
+> re-released due to very high demand, as a frozen, unsupported **Legacy** release. It is for the pre-2026-09-03 32-bit game only and gets no
+> updates. On the current Steam game, use the `-x64` release above. A 32-bit `d3d9.dll` cannot load into the 64-bit
+> game.
+
 ## About
 
 A native, from-scratch reverse-engineering platform for **Call of Duty:
@@ -132,8 +138,9 @@ and verifies its own fix, per standard responsible-disclosure practice.
 **Alpha, `v0.0.3-x64` line.** On 2026-09-03 MW3 received its first real
 binary update in the game's history, recompiling both `iw5sp.exe`/`iw5mp.exe`
 from 32-bit to 64-bit — a hard architectural break that invalidated every
-hook this project had. The old 32-bit (`-x86`) line is fully discontinued;
-its final state and documentation are preserved in
+hook this project had. The old 32-bit (`-x86`) line is frozen. Its final
+build, `v0.3.5-x86`, is available as an unsupported Legacy release for the
+pre-update 32-bit game, and its documentation is preserved in
 [`legacy-x86-docs/`](legacy-x86-docs/) for reference. This release rebuilds
 the project for x64 from that foundation, using the same reverse-engineering
 methodology, across all four components above — **almost three weeks after
@@ -609,9 +616,10 @@ Campaign/Survival only.
 
 ### Support policy
 
-Steam retail only, `-x86` permanently discontinued (not just unsupported —
-it will not be rebuilt or re-released under any name or framing), and
-cracked/pirated copies are never supported on either architecture. Full
+Steam retail only. The `-x86` line is frozen: its final build,
+`v0.3.5-x86`, is available as an unsupported **Legacy** release for the
+pre-2026-09-03 32-bit game and gets no updates. Cracked or pirated copies are
+never supported on either architecture. Full
 statement, kept current in one place: [`LTS_POLICY.md`](LTS_POLICY.md#support-scope).
 
 ## Installation
