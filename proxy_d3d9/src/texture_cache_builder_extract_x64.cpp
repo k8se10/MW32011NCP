@@ -27,6 +27,7 @@
 #include <windows.h>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include "../resource.h"
 #include "mod_config.h"
 
@@ -98,7 +99,24 @@ void ExtractTextureCacheBuilderIfNeededX64()
         LARGE_INTEGER sz;
         sz.HighPart = static_cast<LONG>(existing.nFileSizeHigh);
         sz.LowPart = existing.nFileSizeLow;
-        if (static_cast<DWORD>(sz.QuadPart) == embeddedSize) return; // already current
+        // 2026-12-07: size alone isn't enough -- a rebuilt exe often keeps the
+        // same size (PE section alignment), so an updated builder would never
+        // replace the old one. Equal size -> compare the bytes.
+        if (static_cast<DWORD>(sz.QuadPart) == embeddedSize) {
+            bool identical = false;
+            HGLOBAL loaded = LoadResource(selfModule, res);
+            const void* embedded = loaded ? LockResource(loaded) : nullptr;
+            HANDLE f = CreateFileA(destPath, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+            if (embedded && f != INVALID_HANDLE_VALUE) {
+                void* onDisk = malloc(embeddedSize);
+                DWORD got = 0;
+                if (onDisk && ReadFile(f, onDisk, embeddedSize, &got, nullptr) && got == embeddedSize)
+                    identical = memcmp(onDisk, embedded, embeddedSize) == 0;
+                free(onDisk);
+            }
+            if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+            if (identical) return; // already current
+        }
     }
 
     DWORD writtenSize = 0;

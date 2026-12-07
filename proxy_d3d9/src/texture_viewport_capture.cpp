@@ -97,6 +97,8 @@ namespace
         // rely on for other device-vtable indices.
     constexpr int kTextureLockRectVtableIndex = 19;
     constexpr int kTextureUnlockRectVtableIndex = 20;
+    constexpr int kTextureGetLevelCountVtableIndex = 13; // IDirect3DBaseTexture9::GetLevelCount
+    typedef DWORD(WINAPI* TextureGetLevelCount_t)(void* This);
     struct D3dLockedRect { INT Pitch; void* pBits; };
     typedef HRESULT(WINAPI* TextureLockRect_t)(void* This, UINT Level, D3dLockedRect* pLockedRect, const RECT* pRect, DWORD Flags);
     typedef HRESULT(WINAPI* TextureUnlockRect_t)(void* This, UINT Level);
@@ -132,6 +134,7 @@ namespace
         void** texVtbl = *reinterpret_cast<void***>(texture);
         auto lockRect = reinterpret_cast<TextureLockRect_t>(texVtbl[kTextureLockRectVtableIndex]);
         auto unlockRect = reinterpret_cast<TextureUnlockRect_t>(texVtbl[kTextureUnlockRectVtableIndex]);
+        const DWORD liveLevelCount = reinterpret_cast<TextureGetLevelCount_t>(texVtbl[kTextureGetLevelCountVtableIndex])(texture);
 
         D3dLockedRect locked{};
         HRESULT hr = lockRect(texture, 0, &locked, nullptr, 0);
@@ -183,6 +186,17 @@ namespace
                                                          1, iwiFmt, &mip, 1, &iwiSize);
         free(tightBuf);
         if (iwiBuf) {
+            // 2026-12-07: a 1-level IWI is written with the no-mipmaps flag, which
+            // the builder would carry into the upscale (one level, no mipmaps at
+            // distance). If the live texture really has a mip chain, clear that
+            // bit so the builder produces the full native chain. Staging files
+            // are never served to the game, so this one doesn't have to meet the
+            // native load contract itself.
+            if (liveLevelCount > 1) {
+                uint32_t stagedFlags; memcpy(&stagedFlags, iwiBuf + 4, 4);
+                stagedFlags &= ~TextureUpscaleIwi::kIwiFlagNoMipMaps;
+                memcpy(iwiBuf + 4, &stagedFlags, 4);
+            }
             TextureCaptureStaging::WriteRawCapture(name, iwiBuf, iwiSize);
             free(iwiBuf);
         }

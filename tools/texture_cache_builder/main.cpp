@@ -159,7 +159,7 @@ namespace
     // live-confirmed this same session).
     bool ParseIwiHeader(const uint8_t* data, uint32_t size, int* outFormat,
                          uint16_t* outWidth, uint16_t* outHeight, int* outSourceMipCount,
-                         const uint8_t** outBaseMipData, uint32_t* outBaseMipSize)
+                         const uint8_t** outBaseMipData, uint32_t* outBaseMipSize, uint32_t* outFlags)
     {
         constexpr uint32_t kIwiHeaderSize = 0x20;
         if (!data || size <= kIwiHeaderSize) return false;
@@ -169,6 +169,11 @@ namespace
         uint16_t width = *reinterpret_cast<const uint16_t*>(data + 0x0A);
         uint16_t height = *reinterpret_cast<const uint16_t*>(data + 0x0C);
         if (width == 0 || height == 0) return false;
+        uint32_t flags; memcpy(&flags, data + 0x04, 4);
+        uint16_t depth = *reinterpret_cast<const uint16_t*>(data + 0x0E);
+        // 2026-12-07: cube/volume sources can't round-trip through the 2D
+        // upscaler (TextureUpscaleIwi::IsUpscalableSource).
+        if (!TextureUpscaleIwi::IsUpscalableSource(flags, depth)) return false;
 
         TextureUpscaleDxt::BlockFormat blockFmt;
         int rawBpp = 0;
@@ -208,6 +213,7 @@ namespace
         *outWidth = width;
         *outHeight = height;
         *outSourceMipCount = sourceMipCount;
+        *outFlags = flags;
         *outBaseMipData = data + (size - baseMipSize);
         *outBaseMipSize = baseMipSize;
         return true;
@@ -223,7 +229,7 @@ namespace
     // plumbing -- the caller already parallelizes across files).
     bool ProcessOneTexture(const char* assetName, int rawFormat, uint16_t width, uint16_t height,
                             int sourceMipCount, const uint8_t* baseMipData, uint32_t baseMipSize,
-                            int scaleMultiplier)
+                            int scaleMultiplier, uint32_t sourceFlags)
     {
         TextureUpscaleDxt::BlockFormat decodeFmt;
         int rawBpp = 0;
@@ -258,6 +264,25 @@ namespace
             return false;
         }
 
+        TextureUpscaleDxt::BlockFormat encodeFmt = TextureUpscaleDxt::BlockFormat::BC3;
+        TextureUpscaleIwi::Format iwiEncodeFmt = TextureUpscaleIwi::Format::DXT5;
+        // 2026-12-07: a fully opaque source is written as DXT1 instead of DXT5.
+        // DXT5's colour block IS a DXT1 block, so quality is identical, and it
+        // halves the texture's RAM (managed pool keeps a copy) and VRAM. A 4x
+        // upscale is already 16x the pixels; DXT1 sources forced to DXT5 were
+        // 32x. The BC1 encoder has no alpha mode, so anything with any
+        // non-opaque pixel stays DXT5.
+        {
+            bool opaque = true;
+            const uint64_t pixelCount = static_cast<uint64_t>(width) * height;
+            for (uint64_t i = 0; i < pixelCount; ++i) {
+                if (rgba[i * 4 + 3] != 255) { opaque = false; break; }
+            }
+            if (opaque) {
+                encodeFmt = TextureUpscaleDxt::BlockFormat::BC1;
+                iwiEncodeFmt = TextureUpscaleIwi::Format::DXT1;
+            }
+        }
         uint32_t netOutW = 0, netOutH = 0;
         uint8_t* netOut = TextureUpscaleNcnn::UpscaleRGBA4x(rgba, width, height, &netOutW, &netOutH);
         free(rgba);
@@ -315,15 +340,16 @@ namespace
         for (; mipCount < kMaxMipLevels; ++mipCount) {
             uint32_t compSize = 0;
             uint8_t* comp = TextureUpscaleDxt::EncodeFromRGBA(curRgba, curW, curH,
-                TextureUpscaleDxt::BlockFormat::BC3, &compSize);
+                encodeFmt, &compSize);
             if (!comp) break;
             mips[mipCount].data = comp;
             mips[mipCount].size = compSize;
             mipsOwned[mipCount] = comp;
 
-            bool reachedKnownSourceCount = sourceMipCount > 0 && mipCount + 1 >= sourceMipCount;
-            bool reachedFullPyramid = curW <= 1 && curH <= 1;
-            if (mipCount + 1 >= kMaxMipLevels || reachedKnownSourceCount || reachedFullPyramid) {
+            // 2026-12-07: the native reader walks exactly NativeMipCount levels
+            // of the OUTPUT size -- see TextureUpscaleWorker::ProcessJob.
+            bool reachedNativeCount = mipCount + 1 >= TextureUpscaleIwi::NativeMipCount(sourceFlags, actualW, actualH, 1);
+            if (mipCount + 1 >= kMaxMipLevels || reachedNativeCount) {
                 ++mipCount;
                 break;
             }
@@ -365,7 +391,7 @@ namespace
 
         uint32_t iwiSize = 0;
         uint8_t* iwi = TextureUpscaleIwi::EncodeIwi8(static_cast<uint16_t>(actualW), static_cast<uint16_t>(actualH), 1,
-            TextureUpscaleIwi::Format::DXT5, mips, mipCount, &iwiSize);
+            iwiEncodeFmt, mips, mipCount, &iwiSize, sourceFlags);
         for (int i = 0; i < mipCount; ++i) free(mipsOwned[i]);
         if (!iwi) {
             char buf[300];
@@ -526,13 +552,14 @@ namespace
                         size_t readBytes = fread(buf, 1, static_cast<size_t>(size), f);
                         if (readBytes == static_cast<size_t>(size)) {
                             int format = 0, sourceMipCount = 0;
+                            uint32_t sourceFlags = 0;
                             uint16_t width = 0, height = 0;
                             const uint8_t* baseMipData = nullptr;
                             uint32_t baseMipSize = 0;
                             if (ParseIwiHeader(buf, static_cast<uint32_t>(size), &format, &width, &height,
-                                                &sourceMipCount, &baseMipData, &baseMipSize)) {
+                                                &sourceMipCount, &baseMipData, &baseMipSize, &sourceFlags)) {
                                 bool ok = ProcessOneTexture(assetName, format, width, height, sourceMipCount,
-                                                             baseMipData, baseMipSize, scaleMultiplier);
+                                                             baseMipData, baseMipSize, scaleMultiplier, sourceFlags);
                                 if (ok) ++processedCount; else InterlockedIncrement(&g_totalFailed);
                             } else {
                                 char buf2[300];

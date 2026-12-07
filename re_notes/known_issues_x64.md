@@ -12128,3 +12128,33 @@ Method (the "RE what the code expects" standard): for each place controller inpu
 - **Fixed (same day, approved):** every bind below now goes through `DispatchBindEdgeX64` -> the native dispatcher. Releases also call the direct kbutton release as a no-op-if-already-released guard against the dispatcher's in-game gate (`DAT_1406e24c5` && `DAT_1405145a8`). Raw bits, the Jump auto-stand toggle and the Jump/Interact synthetic keys remain only as the fallback when the dispatcher is unresolved. Not converted: D-pad Left (its synthetic key already goes through the real key path), Fire (already notify + same kbutton), auto-mantle's one-tick jump pulse, and the Survival ready-up F5. Original proposal: route every bind through `g_stanceDispatch` with its proven case, and remove the raw-bit writes plus the Jump/Interact synthetic keys, which would otherwise double-dispatch. Cases: `+melee_zoom` 0x1b/0x1c, `+frag` 5/6, `+smoke` 7/8, `+gostand` 0x19/0x1a, `+activate` 0x33/0x34 (Interact keeps its hold gate), `weapnext` 0x42, `+actionslot` 0xf..0x16, `+sprint` 0x3d/0x3e, `+holdbreath` 0x31/0x32. Trade-off: the summer reads kbuttons before our hook runs, so a dispatcher press is seen one usercmd tick later than a raw bit, the same as a keyboard press.
 - **Minor:** CrouchProne passes key `1` on press and `0` on release. In the Quake-lineage kbutton release, key 0 clears both down slots, so releasing controller B also releases a keyboard key holding `+stance`. Other paths use `kSyntheticSourceId` (0x1000).
 - **Before MP combat ships:** `kReloadStructInsnOffsetMP` resolves to `0x140e1dcb8`, MP's `+usereload` (case 0xb), not `+reload`. Same bug as issue #21; not wired, so not shipped.
+
+---
+
+## 23. Texture-upscale cache vs the native image loader's contract (2026-12-07) -- three real mismatches fixed, memory cost halved for opaque textures
+
+**Status:** Resolved (build-verified and unit-tested offline 2026-12-07; not live-tested -- upscaling stays off by default, `TextureRenderRes=1`)
+
+Method (the "RE what the code expects" standard): map what the native loader requires of an `.iwi` file, then check every file this feature writes or serves against it.
+
+### The native contract (iw5sp.exe x64)
+- `FUN_1401bae80` (Image_LoadFromFile, hooked by `Hook_ImageFileLoadX64`) reads the 32-byte header. `fileSizeForPicmip[0]` must equal the file length, otherwise `Com_Error(0, "Image file corrupt.")`, which is fatal. It reads `fileSizeForPicmip[picmip] - 32` bytes into the scratch pool (`FUN_1401ba830`), decodes, then releases the scratch by subtracting from the counter `DAT_1418853fc` inline. No free function exists.
+- `FUN_1401bac70` dispatches by format: DXT1/3/5 -> `FUN_1401bab10`; bitmaps -> `FUN_1401ba910` (24-bit RGB takes a second `w*h*4` scratch block); 6-10 -> `FUN_1401bb020`.
+- Both readers walk exactly `FUN_1401b9f40(flags, w, h, depth)` levels: 1 with the no-mipmaps flag (`0x2`), otherwise `ceil(log2(max dim)) + 1`, each level `max(1, dim >> i)`. They step through the file by these computed sizes, whatever the file actually holds. Dimensions are read as signed shorts.
+- `FUN_1401ba0c0` passes the header flags straight to texture creation: `flags & 0x30000` selects 2D / cube / volume creation, and bits 25, 26 and 28 select usage/pool and an image flag.
+
+### Mismatches found, all fixed
+1. **Wrong mip-chain length.** The writer matched the SOURCE's level count (a 4x upscale needs 2 more) or "halved until 1x1" (one level short for non-power-of-two sizes: 1672x944 needs 12 levels, not 11). The reader then walked past the end of the file's data. Worker and builder now generate exactly `NativeMipCount` levels for the output size, and `EncodeIwi8` refuses any other count.
+2. **Flags thrown away.** The writer always wrote `flags = 0`, dropping the source's usage/pool/map-type bits. It now keeps the source's flags and only derives the no-mipmaps bit. Cube and volume sources can't round-trip through the 2D upscaler, so they are now skipped (`IsUpscalableSource`) instead of being written back as 2D.
+3. **Unchecked inputs reaching the loader.** `custom_assets\*.iwi` files (including community texture packs) went to the native loader with no check, so a bad file could kill the game with the fatal "Image file corrupt." error. Both the cache read-back and `custom_assets` now go through `MatchesNativeLoadContract`. A failing custom asset is logged and the original asset loads instead. Cache files written before this fix fail the check and are regenerated. Both shipped custom assets (`background_image`, `mw3_logo_large`) pass.
+
+### Memory cost (the "game limits" side)
+- A 4x upscale is 16x the pixels per texture. Managed-pool textures also keep a full RAM copy (`memory_ceiling_analysis.md`), so that cost is paid twice. DXT1 sources were always re-encoded as DXT5 (twice the bytes per block), making them 32x. Fully opaque sources are now written as DXT1. DXT5's colour block is a DXT1 block, so there is no quality loss, and the memory cost halves. Anything with a non-opaque pixel stays DXT5, because the BC1 encoder has no alpha mode.
+- Scratch pool (`ImageScratchMB`, default 256): a 4096 source upscaled 4x is 16384x16384 DXT5 plus its chain, about 358 MB, so it overflows the default on every load. The overflow fallback used to leak each block. Because the native release is LIFO counter subtraction, a fallback block is now freed at the next allocation once the counter has dropped back to its pre-block value. A failed pool allocation now falls back to per-image blocks instead of returning a bad pointer.
+- `EncodeIwi8` refuses dimensions over 16384 (the D3D9 2D limit, and the native signed-short read).
+
+### Other
+- Viewport capture stages only the bound base level, which the writer marks no-mipmaps. If the live texture has more than one level, the staged flags now say so, so the builder makes the full chain instead of a single level.
+- `TextureCacheBuilder.exe` extraction compared only file size, and a rebuilt exe often has the same size, so updated builders never replaced old ones. It now compares contents when the sizes match.
+
+Offline test (writer plus validator, 7 cases including 1672x944, 16384x16384, no-mipmaps and off-by-one counts): all pass. Still not live-tested: an actual upscaled level load with `TextureRenderRes>1`.

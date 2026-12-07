@@ -47,6 +47,8 @@ namespace
         uint8_t* compressedData; // malloc'd, owned by the queue until the worker frees it
         uint32_t compressedSize;
         int scaleMultiplier;
+        uint32_t sourceFlags; // source IWI header flags -- decide the output's
+            // flags and native mip-chain length (2026-12-07, EncodeIwi8 header)
         int sourceMipCount; // 0 = unknown (generate a full pyramid down to 1x1);
             // otherwise the real source texture's own real mip count -- see
             // QueueUpscaleJob's own header comment for the full rationale.
@@ -644,6 +646,23 @@ namespace
         // the exact requested multiplier, rather than needing a second
         // model. 4x itself is a direct passthrough of the model's own
         // native output, no resize step at all.
+        // 2026-12-07: a fully opaque source is written as DXT1 instead of DXT5.
+        // DXT5's colour block IS a DXT1 block, so quality is identical, and it
+        // halves the texture's RAM (managed pool keeps a copy) and VRAM. A 4x
+        // upscale is already 16x the pixels; DXT1 sources forced to DXT5 were
+        // 32x. The BC1 encoder has no alpha mode, so anything with any
+        // non-opaque pixel stays DXT5.
+        {
+            bool opaque = true;
+            const uint64_t pixelCount = static_cast<uint64_t>(job.width) * job.height;
+            for (uint64_t i = 0; i < pixelCount; ++i) {
+                if (rgba[i * 4 + 3] != 255) { opaque = false; break; }
+            }
+            if (opaque) {
+                encodeFmt = TextureUpscaleDxt::BlockFormat::BC1;
+                iwiEncodeFmt = TextureUpscaleIwi::Format::DXT1;
+            }
+        }
         uint32_t netOutW = 0, netOutH = 0;
         uint8_t* netOut = TextureUpscaleNcnn::UpscaleRGBA4x(rgba, job.width, job.height, &netOutW, &netOutH);
         free(rgba);
@@ -776,9 +795,15 @@ namespace
             // live-bound viewport capture with no original file to parse),
             // fall back to a genuine complete pyramid down to 1x1, the
             // safest default with no real source metadata to match against.
-            bool reachedKnownSourceCount = job.sourceMipCount > 0 && mipCount + 1 >= job.sourceMipCount;
-            bool reachedFullPyramid = curW <= 1 && curH <= 1;
-            if (mipCount + 1 >= kMaxMipLevels || reachedKnownSourceCount || reachedFullPyramid) {
+            // SUPERSEDED 2026-12-07 (the history above is kept for the record):
+            // the native reader (FUN_1401bab10/FUN_1401ba910) walks exactly
+            // NativeMipCount(flags, w, h) levels of the OUTPUT dimensions, not
+            // the source's count (a 4x upscale needs 2 more levels than its
+            // source) and not "halve until 1x1" (one short for non-power-of-two
+            // sizes). Anything else makes it read past the file's data.
+            // EncodeIwi8 now refuses any other count.
+            bool reachedNativeCount = mipCount + 1 >= TextureUpscaleIwi::NativeMipCount(job.sourceFlags, actualW, actualH, 1);
+            if (mipCount + 1 >= kMaxMipLevels || reachedNativeCount) {
                 ++mipCount;
                 break;
             }
@@ -829,7 +854,7 @@ namespace
         uint32_t iwiSize = 0;
         uint8_t* iwi = TextureUpscaleIwi::EncodeIwi8(
             static_cast<uint16_t>(actualW), static_cast<uint16_t>(actualH), 1,
-            iwiEncodeFmt, mips, mipCount, &iwiSize);
+            iwiEncodeFmt, mips, mipCount, &iwiSize, job.sourceFlags);
         for (int i = 0; i < mipCount; ++i) free(mipsOwned[i]);
         if (!iwi) {
             char buf[300];
@@ -981,6 +1006,11 @@ bool QueueUpscaleJobFromIwiFile(const char* name, const uint8_t* iwiFileBytes, u
     uint16_t iwiWidth = *reinterpret_cast<const uint16_t*>(iwiFileBytes + 0x0A);
     uint16_t iwiHeight = *reinterpret_cast<const uint16_t*>(iwiFileBytes + 0x0C);
     if (iwiWidth == 0 || iwiHeight == 0) return false;
+    uint32_t iwiFlags; memcpy(&iwiFlags, iwiFileBytes + 0x04, 4);
+    uint16_t iwiDepth = *reinterpret_cast<const uint16_t*>(iwiFileBytes + 0x0E);
+    // 2026-12-07: cube/volume sources can't round-trip through the 2D upscaler
+    // (see TextureUpscaleIwi::IsUpscalableSource).
+    if (!TextureUpscaleIwi::IsUpscalableSource(iwiFlags, iwiDepth)) return false;
 
     // The base (largest, full-resolution) mip is always the LAST bytes in
     // the file -- mip data is smallest-first by construction, so the base
@@ -1045,7 +1075,7 @@ bool QueueUpscaleJobFromIwiFile(const char* name, const uint8_t* iwiFileBytes, u
     if (!mipCopy) return false;
     memcpy(mipCopy, iwiFileBytes + (iwiFileSize - baseMipSize), baseMipSize);
 
-    if (!QueueUpscaleJob(name, rawFormat, iwiWidth, iwiHeight, mipCopy, baseMipSize, scaleMultiplier, sourceMipCount, source)) {
+    if (!QueueUpscaleJob(name, rawFormat, iwiWidth, iwiHeight, mipCopy, baseMipSize, scaleMultiplier, sourceMipCount, source, iwiFlags)) {
         free(mipCopy); // already in flight, queue full, or invalid args --
             // a normal, expected outcome, not an error (QueueUpscaleJob
             // logs the success case itself).
@@ -1056,7 +1086,7 @@ bool QueueUpscaleJobFromIwiFile(const char* name, const uint8_t* iwiFileBytes, u
 
 bool QueueUpscaleJob(const char* name, int format, uint32_t width, uint32_t height,
                       const uint8_t* compressedData, uint32_t compressedSize, int scaleMultiplier,
-                      int sourceMipCount, const char* source)
+                      int sourceMipCount, const char* source, uint32_t sourceFlags)
 {
     if (!name || !compressedData || compressedSize == 0 || width == 0 || height == 0) return false;
 
@@ -1131,6 +1161,7 @@ bool QueueUpscaleJob(const char* name, int format, uint32_t width, uint32_t heig
     node->compressedSize = compressedSize;
     node->scaleMultiplier = scaleMultiplier;
     node->sourceMipCount = sourceMipCount;
+    node->sourceFlags = sourceFlags;
     node->next = nullptr;
 
     // Inserted in ascending pixel-count order, not appended FIFO (2026-09-29,

@@ -14610,34 +14610,36 @@ uint32_t* g_pImageScratchUsed = nullptr;   // real DAT_1418853fc -- bump "used" 
 void** g_pImageScratchBase = nullptr;      // real DAT_141885400 -- lazily-allocated base pointer
 uint32_t g_imageScratchCapBytes = 0;       // resolved once from g_modConfig.imageScratchMB at install time
 
+// Fallback blocks (2026-12-07). The native loader never calls a free: it
+// releases scratch by subtracting from the counter inline (FUN_1401bae80 x2,
+// FUN_1401ba910, FUN_1401bb020), strictly LIFO around each load. So a fallback
+// block is dead once the counter has dropped back to the value it had before
+// that block was handed out; it is freed at the start of the next allocation.
+// Before this, every fallback leaked -- and a 4x upscale of a 4096 texture
+// (16384^2 DXT5 + chain, ~358 MB) exceeds the 256 MB default cap on EVERY load.
+struct ImageScratchFallbackBlock { void* mem; uint32_t usedBefore; };
+ImageScratchFallbackBlock g_imageScratchFallbacks[16] = {};
+int g_imageScratchFallbackCount = 0;
+
+void ReleaseDeadImageScratchFallbacksX64()
+{
+    while (g_imageScratchFallbackCount > 0) {
+        ImageScratchFallbackBlock& top = g_imageScratchFallbacks[g_imageScratchFallbackCount - 1];
+        if (*g_pImageScratchUsed > top.usedBefore) break; // still live
+        VirtualFree(top.mem, 0, MEM_RELEASE);
+        top = {};
+        --g_imageScratchFallbackCount;
+    }
+}
+
 long long __fastcall Hook_ImageScratchAllocX64(int size)
 {
+    ReleaseDeadImageScratchFallbacksX64();
+
     uint32_t rounded = (static_cast<uint32_t>(size) + 3u) & 0xFFFFFFFCu;
     uint64_t newUsed = static_cast<uint64_t>(*g_pImageScratchUsed) + rounded;
 
-    if (newUsed > g_imageScratchCapBytes) {
-        // Real overflow even with the widened cap -- should be exceedingly
-        // rare (256MB default vs. a real ~32-64MB single-image high-water
-        // mark observed live). Degrade gracefully: a fresh, one-off
-        // allocation for just this call, never the native fatal Com_Error,
-        // never memory corruption. The shared bump counter is still
-        // advanced by `rounded` below regardless of path, so the real
-        // callers' own inline "pop" arithmetic (DAT_1418853fc -= size)
-        // stays consistent either way -- this one-off buffer itself is
-        // never explicitly freed (same "implicit free via counter pop"
-        // design the original uses), a small, accepted leak only in this
-        // rare fallback case.
-        char buf[300];
-        sprintf_s(buf, "[x64-imagescratch] one-off fallback allocation: %u bytes requested, "
-            "widened pool (%u MB) still exceeded (used=%u)", rounded, g_imageScratchCapBytes / (1024 * 1024),
-            *g_pImageScratchUsed);
-        LogFromController(buf);
-        void* fallback = malloc(rounded);
-        *g_pImageScratchUsed = static_cast<uint32_t>(*g_pImageScratchUsed + rounded);
-        return reinterpret_cast<long long>(fallback);
-    }
-
-    if (*g_pImageScratchBase == nullptr) {
+    if (newUsed <= g_imageScratchCapBytes && *g_pImageScratchBase == nullptr) {
         // Real, independent allocation -- VirtualAlloc rather than calling
         // the original lazy-init function (FUN_1402bea40, an internal
         // engine allocator whose own real constraints at this larger size
@@ -14648,9 +14650,34 @@ long long __fastcall Hook_ImageScratchAllocX64(int size)
         // improvement, not implemented here).
         *g_pImageScratchBase = VirtualAlloc(nullptr, g_imageScratchCapBytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
         char buf[200];
-        sprintf_s(buf, "[x64-imagescratch] widened image-scratch pool allocated: %u MB (vanilla is 26MB)",
+        sprintf_s(buf, "[x64-imagescratch] widened image-scratch pool %s: %u MB (vanilla is 26MB)",
+            *g_pImageScratchBase ? "allocated" : "ALLOCATION FAILED, using per-image blocks",
             g_imageScratchCapBytes / (1024 * 1024));
         LogFromController(buf);
+    }
+
+    if (newUsed > g_imageScratchCapBytes || *g_pImageScratchBase == nullptr) {
+        // Overflow even with the widened cap (or the pool couldn't be
+        // allocated): a separate block for just this request, never the
+        // native fatal Com_Error. The shared counter is still advanced by
+        // `rounded`, so the callers' inline subtraction stays consistent and
+        // ReleaseDeadImageScratchFallbacksX64 knows when this block is dead.
+        const uint32_t usedBefore = *g_pImageScratchUsed;
+        void* fallback = VirtualAlloc(nullptr, rounded, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        char buf[300];
+        sprintf_s(buf, "[x64-imagescratch] separate block for one image: %u bytes (pool %u MB, used=%u)%s",
+            rounded, g_imageScratchCapBytes / (1024 * 1024), usedBefore,
+            fallback ? "" : " -- ALLOCATION FAILED");
+        LogFromController(buf);
+        if (fallback) {
+            if (g_imageScratchFallbackCount < static_cast<int>(sizeof(g_imageScratchFallbacks) / sizeof(g_imageScratchFallbacks[0]))) {
+                g_imageScratchFallbacks[g_imageScratchFallbackCount++] = { fallback, usedBefore };
+            } else {
+                LogFromController("[x64-imagescratch] fallback tracking full -- this block will not be freed");
+            }
+        }
+        *g_pImageScratchUsed = static_cast<uint32_t>(usedBefore + rounded);
+        return reinterpret_cast<long long>(fallback);
     }
 
     uint32_t oldUsed = *g_pImageScratchUsed;

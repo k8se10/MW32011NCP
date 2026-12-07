@@ -66,7 +66,8 @@ namespace TextureUpscaleWorker
     // successfully loads that exact original file with that exact count.
     bool QueueUpscaleJob(const char* name, int format, uint32_t width, uint32_t height,
                           const uint8_t* compressedData, uint32_t compressedSize, int scaleMultiplier,
-                          int sourceMipCount = 0, const char* source = "unknown");
+                          int sourceMipCount = 0, const char* source = "unknown",
+                          uint32_t sourceFlags = 0); // source IWI header flags (2026-12-07)
 
     // Starts the background worker thread if not already running. Safe to
     // call repeatedly (idempotent) -- QueueUpscaleJob calls this internally,

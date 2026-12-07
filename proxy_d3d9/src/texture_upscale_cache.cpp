@@ -155,8 +155,9 @@ namespace
         if (!data || size <= kIwiHeaderSize) return false;
         if (data[0] != 'I' || data[1] != 'W' || data[2] != 'i' || data[3] != 8) return false;
         int8_t format = static_cast<int8_t>(data[0x08]);
-        if (format != static_cast<int8_t>(TextureUpscaleIwi::Format::DXT5)) return false; // this
-            // feature's own writer never emits anything else to its own cache
+        if (format != static_cast<int8_t>(TextureUpscaleIwi::Format::DXT5) &&
+            format != static_cast<int8_t>(TextureUpscaleIwi::Format::DXT1)) return false; // the
+            // writer emits DXT5, or DXT1 for fully opaque sources (2026-12-07)
         uint16_t width = *reinterpret_cast<const uint16_t*>(data + 0x0A);
         uint16_t height = *reinterpret_cast<const uint16_t*>(data + 0x0C);
         if (width == 0 || height == 0) return false;
@@ -179,7 +180,12 @@ namespace
         // fileSizeForPicmip entry, matching RawIwiHeader's real, disassembly-
         // confirmed field order (see texture_upscale_iwi_writer.cpp).
         uint32_t declaredTotal = *reinterpret_cast<const uint32_t*>(data + 0x10);
-        return declaredTotal == size;
+        if (declaredTotal != size) return false;
+        // 2026-12-07: also require the exact mip chain the native reader walks
+        // (NativeMipCount). Files written before this check used the source's
+        // level count and flags=0, so the reader walked more levels than the
+        // file held; they now fail here and get regenerated.
+        return TextureUpscaleIwi::MatchesNativeLoadContract(data, size);
     }
 
     // Real, minimal on-disk wrapper for the compressed cache format
@@ -422,7 +428,23 @@ uint8_t* TryLoadCustomAsset(const char* imageName, uint32_t* outSize)
     char path[MAX_PATH];
     sprintf_s(path, "%scustom_assets\\%s.iwi", exeDir, safeName);
 
-    return ReadWholeFile(path, outSize);
+    uint32_t size = 0;
+    uint8_t* data = ReadWholeFile(path, &size);
+    if (!data) return nullptr;
+    // 2026-12-07: a custom/community IWI that breaks the native load contract
+    // either kills the game (fatal 'Image file corrupt.') or makes the reader
+    // run past the data. Refuse it and let the original asset load instead.
+    const char* reason = nullptr;
+    if (!TextureUpscaleIwi::MatchesNativeLoadContract(data, size, &reason)) {
+        char buf[600];
+        sprintf_s(buf, "[texture-upscale-cache] custom_assets file REJECTED (loading the original instead): "
+            "'%.256s' -- %.200s", path, reason ? reason : "?");
+        LogFromController(buf);
+        free(data);
+        return nullptr;
+    }
+    if (outSize) *outSize = size;
+    return data;
 }
 
 }

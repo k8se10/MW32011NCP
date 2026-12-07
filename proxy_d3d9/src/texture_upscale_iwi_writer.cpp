@@ -35,7 +35,8 @@ namespace
 }
 
 uint8_t* EncodeIwi8(uint16_t width, uint16_t height, uint16_t depth, Format format,
-                     const MipLevel* mipsLargestFirst, int mipCount, uint32_t* outSize)
+                     const MipLevel* mipsLargestFirst, int mipCount, uint32_t* outSize,
+                     uint32_t sourceFlags)
 {
     if (outSize) *outSize = 0;
     // Real fix (2026-10-01): mipCount is NOT capped at kMaxPicmipEntries (4).
@@ -62,6 +63,17 @@ uint8_t* EncodeIwi8(uint16_t width, uint16_t height, uint16_t depth, Format form
     constexpr int kMaxRealMipLevels = 24;
     if (!mipsLargestFirst || mipCount <= 0 || mipCount > kMaxRealMipLevels) return nullptr;
     if (width == 0 || height == 0 || depth == 0) return nullptr;
+    // The native reader takes dimensions as SIGNED shorts (FUN_1401ba910/
+    // FUN_1401bab10) and D3D9 (DXVK) caps 2D textures at 16384.
+    if (width > 16384 || height > 16384) return nullptr;
+
+    // Native contract (2026-12-07, see the header): keep the source's flags,
+    // derive only the no-mipmaps bit, and refuse any chain length the native
+    // reader would walk differently.
+    uint32_t flags = sourceFlags & ~kIwiFlagNoMipMaps;
+    if (mipCount <= 1) flags |= kIwiFlagNoMipMaps; // IwiWriter8's !HasMipMaps() case
+    if (!IsUpscalableSource(flags, depth)) return nullptr;
+    if (mipCount != NativeMipCount(flags, width, height, depth)) return nullptr;
 
     uint32_t totalMipBytes = 0;
     for (int i = 0; i < mipCount; ++i) {
@@ -82,14 +94,12 @@ uint8_t* EncodeIwi8(uint16_t width, uint16_t height, uint16_t depth, Format form
     memcpy(buffer, &versionHeader, sizeof(versionHeader));
 
     RawIwiHeader header{};
-    header.flags = 0;
+    header.flags = flags;
     header.format = static_cast<int8_t>(format);
     header.unused = 0;
     header.dimensions[0] = width;
     header.dimensions[1] = height;
     header.dimensions[2] = depth;
-    if (mipCount <= 1) header.flags |= 0x2; // IMG_FLAG_NOMIPMAPS (iwi8::IwiFlags), matches
-                                             // IwiWriter8.cpp's own !HasMipMaps() case
 
     // Real writer's own accumulation logic (IwiWriter8.cpp DumpImage) --
     // REAL BUG FOUND AND FIXED, 2026-09-28: a live test hit the real engine's
@@ -126,6 +136,54 @@ uint8_t* EncodeIwi8(uint16_t width, uint16_t height, uint16_t depth, Format form
 
     if (outSize) *outSize = totalSize;
     return buffer;
+}
+
+uint32_t LevelByteSize(int8_t format, uint32_t width, uint32_t height)
+{
+    const uint64_t blocks = static_cast<uint64_t>((width + 3) / 4) * ((height + 3) / 4);
+    const uint64_t pixels = static_cast<uint64_t>(width) * height;
+    uint64_t bytes = 0;
+    switch (static_cast<Format>(format)) {
+        case Format::DXT1: bytes = blocks * 8; break;
+        case Format::DXT3:
+        case Format::DXT5: bytes = blocks * 16; break;
+        case Format::BitmapRGBA: bytes = pixels * 4; break;
+        case Format::BitmapRGB: bytes = pixels * 3; break;
+        default: return 0;
+    }
+    return bytes > 0xFFFFFFFFull ? 0 : static_cast<uint32_t>(bytes);
+}
+
+bool MatchesNativeLoadContract(const uint8_t* data, uint32_t size, const char** outReason)
+{
+    const char* dummy = nullptr;
+    const char*& reason = outReason ? *outReason : dummy;
+    constexpr uint32_t kHeaderSize = 0x20;
+    if (!data || size <= kHeaderSize) { reason = "too small for a header"; return false; }
+    if (data[0] != 'I' || data[1] != 'W' || data[2] != 'i' || data[3] != 8) { reason = "not an IWi v8 file"; return false; }
+
+    uint32_t flags; memcpy(&flags, data + 0x04, 4);
+    const int8_t format = static_cast<int8_t>(data[0x08]);
+    int16_t dims[3]; memcpy(dims, data + 0x0A, 6);
+    uint32_t picmipSize0; memcpy(&picmipSize0, data + 0x10, 4);
+
+    if (picmipSize0 != size) { reason = "fileSizeForPicmip[0] != file size (native fatal 'Image file corrupt.')"; return false; }
+    if (dims[0] < 1 || dims[1] < 1 || dims[0] > 16384 || dims[1] > 16384) { reason = "width/height outside 1..16384"; return false; }
+    const uint32_t w = static_cast<uint32_t>(dims[0]), h = static_cast<uint32_t>(dims[1]);
+    const uint32_t depth = dims[2] < 1 ? 1u : static_cast<uint32_t>(dims[2]);
+
+    if (!IsUpscalableSource(flags, depth)) return true; // cube/volume: layout not mapped
+    if (LevelByteSize(format, 1, 1) == 0) return true;   // format layout not mapped
+
+    uint64_t expected = kHeaderSize;
+    const int levels = NativeMipCount(flags, w, h, depth);
+    for (int i = 0; i < levels; ++i) {
+        const uint32_t lw = (w >> i) < 1 ? 1 : (w >> i);
+        const uint32_t lh = (h >> i) < 1 ? 1 : (h >> i);
+        expected += LevelByteSize(format, lw, lh);
+    }
+    if (expected != size) { reason = "payload size != the mip chain the native reader walks"; return false; }
+    return true;
 }
 
 }

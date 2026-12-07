@@ -77,6 +77,60 @@ namespace TextureUpscaleIwi
     // real resolution, matching this feature's own natural "we just upscaled
     // the base image" order) -- the encoder itself reverses this into the real
     // on-disk smallest-first order, matching IwiWriter8.cpp's own iteration.
+    //
+    // `sourceFlags` (2026-12-07): the SOURCE file's own header flags. The native
+    // loader passes these straight to texture creation (FUN_1401ba0c0: bits
+    // 0x30000 pick 2D/cube/volume, bits 25/26 pick usage/pool, bit 28 sets an
+    // image flag), so they are preserved; only the no-mipmaps bit is rewritten
+    // from mipCount. **mipCount must equal NativeMipCount(flags, w, h, depth)**
+    // -- the encoder refuses (returns nullptr) otherwise, because the native
+    // reader walks exactly that many levels through the file whatever the file
+    // holds (see NativeMipCount).
     uint8_t* EncodeIwi8(uint16_t width, uint16_t height, uint16_t depth, Format format,
-                         const MipLevel* mipsLargestFirst, int mipCount, uint32_t* outSize);
+                         const MipLevel* mipsLargestFirst, int mipCount, uint32_t* outSize,
+                         uint32_t sourceFlags = 0);
+
+    // ---- Native loader contract (iw5sp.exe x64, 2026-12-07) -------------------
+    // IWI header flag bits the native loader acts on.
+    constexpr uint32_t kIwiFlagNoMipMaps = 0x2;        // FUN_1401b9f40: 1 level only
+    constexpr uint32_t kIwiFlagMapTypeMask = 0x30000;  // FUN_1401ba0c0: 0 = 2D,
+                                                       // 0x10000/0x20000/0x30000 = other map types
+
+    // Exact copy of FUN_1401b9f40 (the mip count FUN_1401ba910/FUN_1401bab10
+    // walk when reading an IWI, and the full chain CreateTexture(levels=0)
+    // creates): 1 with the no-mipmaps flag, else ceil(log2(max dim)) + 1, each
+    // level max(1, dim >> i). Note: NOT "halve until 1x1" -- for a
+    // non-power-of-two size (e.g. 1672) this is one level longer.
+    inline int NativeMipCount(uint32_t flags, uint32_t width, uint32_t height, uint32_t depth)
+    {
+        if (flags & kIwiFlagNoMipMaps) return 1;
+        int count = 1;
+        for (uint32_t u = 1; u < width || u < height || u < depth; u *= 2) ++count;
+        return count;
+    }
+
+    // Only plain 2D textures can be upscaled: the upscaler works on one 2D base
+    // level, and a cube/volume source written back as 2D gets created as the
+    // wrong texture type (the material still samples it as a cube -> black).
+    inline bool IsUpscalableSource(uint32_t flags, uint32_t depth)
+    {
+        return (flags & kIwiFlagMapTypeMask) == 0 && depth <= 1;
+    }
+
+    // Byte size of one 2D mip level for an IWI format, or 0 if this project
+    // doesn't know the format's exact layout (DXT1 = 8-byte blocks, DXT3/5 =
+    // 16-byte blocks, BitmapRGBA = 4 bpp, BitmapRGB = 3 bpp).
+    uint32_t LevelByteSize(int8_t format, uint32_t width, uint32_t height);
+
+    // Would the native loader (FUN_1401bae80 -> FUN_1401bac70) accept this
+    // whole IWI file without a fatal error or an out-of-bounds read?
+    //  - "IWi" tag, version 8;
+    //  - fileSizeForPicmip[0] == file size (else fatal "Image file corrupt.");
+    //  - width/height in 1..16384 (signed-short reads, D3D9 2D limit);
+    //  - for a plain 2D texture of a known format: the payload is exactly the
+    //    NativeMipCount levels the reader will walk (more data is wasted
+    //    scratch, less makes the reader run past the data).
+    // Other map types / formats only get the first three checks (their exact
+    // layout isn't mapped). On failure, `outReason` (if given) names the check.
+    bool MatchesNativeLoadContract(const uint8_t* data, uint32_t size, const char** outReason = nullptr);
 }
