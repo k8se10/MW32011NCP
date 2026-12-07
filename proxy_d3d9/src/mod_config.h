@@ -1369,6 +1369,12 @@ struct ModConfig
     // existing at all.
     bool pluginsEnabled = false;
 
+    // DISPROVEN 2026-12-07 (known_issues_x64.md issue #4): x64's FUN_140196ad0 matches x86's
+    // FUN_00698f10 exactly once the x64 light struct's +0x18 growth is accounted for. The
+    // activator this skips (FUN_1401dfd80 == x86 FUN_00521ba0) is UNCONDITIONAL in x86 too;
+    // the capability-gated call is FUN_1401c6800 (== x86 FUN_0049bf50), which x64 already
+    // gates on its own probe flag DAT_1418854a4 (FUN_1401be0f0). Skipping the activator
+    // breaks close-up shadows. Never enable. The history below is the original, wrong premise.
     // [Video] SkipRedundantShadowActivation (2026-09-26, issue #4's real
     // render-view-activator regression -- known_issues_x64.md). GRADUATED
     // FROM [Experimental] the same day, now ON by default -- x86 gates its

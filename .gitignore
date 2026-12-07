@@ -195,3 +195,6 @@ proxy_d3d9/src/git_version.h
 SESSION_HANDOFF_*.md
 re_notes/session_*.md
 re_notes/**/session_*handoff*.md
+
+# Decompiled game GSC (Activision content) -- never commit
+tools/iw5oat/decompiled/
