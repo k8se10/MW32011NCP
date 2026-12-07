@@ -3252,8 +3252,10 @@ NotifyBindFn g_notifyBindDispatch = nullptr;
 constexpr ptrdiff_t kNotifyBindFuncOffset = 0x3860; // FUN_14007fc00 - FUN_14007c3a0
 constexpr int kFireBindCaseDown = 1;   // "+attack" down -- confirmed via g_fireStruct address match
 constexpr int kFireBindCaseUp = 2;     // "-attack" up
-constexpr int kAdsBindCaseDown = 0xd;  // "+ads" down -- confirmed via g_adsStruct address match
-constexpr int kAdsBindCaseUp = 0xe;    // "-ads" up
+constexpr int kAdsBindCaseDown = 0xd;  // "+speed_throw" (native hold-ADS) -- proven via bind-name table 2026-12-07
+constexpr int kAdsBindCaseUp = 0xe;    // "-speed_throw"
+constexpr int kReloadBindCaseDown = 0x35; // "+reload" -- proven via bind-name table 2026-12-07
+constexpr int kReloadBindCaseUp = 0x36;   // "-reload"
 
 // ---- Real "release every stuck kbutton" native sweep, x64 (2026-09-16) ------------
 //
@@ -5658,18 +5660,31 @@ void __fastcall Hook_MovementTick(void* param1, unsigned int param2)
                         sprintf_s(adsBuf, "[ads-state-diag] ADS %s", adsHeld ? "ENGAGED" : "released");
                         LogFromController(adsBuf);
                     }
-                    // Sniper Fire/ADS fix attempt -- see kNotifyBindFuncOffset's own
-                    // comment. Purely additive alongside the existing kbutton call.
-                    if (g_notifyBindDispatch) g_notifyBindDispatch(0, adsHeld ? kAdsBindCaseDown : kAdsBindCaseUp);
-                    if (adsHeld) g_kbuttonActivate(g_adsStruct, kSyntheticSourceId, timestamp);
-                    else g_kbuttonDeactivate(g_adsStruct, kSyntheticSourceId, timestamp);
-                    // Force the real "is aiming down sights" flag directly to our
-                    // own desired absolute state -- see kAdsToggleFlagInsnOffset's
-                    // own comment: live-tested, the kbutton call above alone does
-                    // NOT drive actual ADS engagement, this flag does. Explicit
-                    // set/clear, never a toggle -- correct regardless of whatever
-                    // value native logic left it at.
-                    if (g_adsToggleFlag) *g_adsToggleFlag = adsHeld ? 1 : 0;
+                    // CORRECTED 2026-12-07 (contract audit, re_notes/known_issues_x64.md
+                    // "Input contract audit"): drive the engine's own native HOLD-ADS bind,
+                    // dispatcher case 0xd/0xe (+speed_throw/-speed_throw, proven from the
+                    // bind-name table), exactly as a real key press does. The native
+                    // per-tick button builder FUN_14007d5f0 computes
+                    //   ADS bit 0x800 = (+speed_throw kbutton DAT_1406447b4 held) XOR flag
+                    // where DAT_1406e26e0 is a TOGGLE LATCH, not "is ADS active". The old
+                    // code forced that latch to 1 while held and drove only DAT_1406448e0
+                    // (which the builder reads into usercmd +0x1f, never the ADS bit --
+                    // why the 2026-09-04 "kbutton only" attempt gave no ADS). Riding the
+                    // latch broke hold semantics: the engine clears it on every weapon
+                    // switch (FUN_140072c60 -> FUN_140079110(p,0)) and in gameplay event
+                    // 0x17 (FUN_140042540), dropping controller ADS mid-hold, and it set
+                    // usercmd bit 0x1000000 ("toggle-ADS latched") on every controller ADS.
+                    // Case 0xd does what native hold-ADS does: FUN_14007fc00 notify (the
+                    // sniper fix's notify, now native), latch = 0, activate 7b4 + 8e0.
+                    if (g_stanceDispatch) {
+                        g_stanceDispatch(0, adsHeld ? kAdsBindCaseDown : kAdsBindCaseUp, kSyntheticSourceId);
+                    } else {
+                        // Fallback (dispatcher unresolved): previous latch-based behavior.
+                        if (g_notifyBindDispatch) g_notifyBindDispatch(0, adsHeld ? kAdsBindCaseDown : kAdsBindCaseUp);
+                        if (adsHeld) g_kbuttonActivate(g_adsStruct, kSyntheticSourceId, timestamp);
+                        else g_kbuttonDeactivate(g_adsStruct, kSyntheticSourceId, timestamp);
+                        if (g_adsToggleFlag) *g_adsToggleFlag = adsHeld ? 1 : 0;
+                    }
                 }
             }
 
@@ -5677,8 +5692,16 @@ void __fastcall Hook_MovementTick(void* param1, unsigned int param2)
                 bool reloadHeld = IsPhysicalHeld_Exported(g_buttonMap.reloadUse, xiButtons, leftTrigger, rightTrigger);
                 if (reloadHeld != g_reloadHeldX64) {
                     g_reloadHeldX64 = reloadHeld;
-                    if (reloadHeld) g_kbuttonActivate(g_reloadStruct, kSyntheticSourceId, timestamp);
-                    else g_kbuttonDeactivate(g_reloadStruct, kSyntheticSourceId, timestamp);
+                    // Native +reload/-reload dispatch (case 0x35/0x36, 2026-12-07 contract
+                    // audit): same kbutton as before (DAT_140644890) plus the
+                    // FUN_14007fc00 bind notify a real key press always sends.
+                    if (g_stanceDispatch) {
+                        g_stanceDispatch(0, reloadHeld ? kReloadBindCaseDown : kReloadBindCaseUp, kSyntheticSourceId);
+                    } else if (reloadHeld) {
+                        g_kbuttonActivate(g_reloadStruct, kSyntheticSourceId, timestamp);
+                    } else {
+                        g_kbuttonDeactivate(g_reloadStruct, kSyntheticSourceId, timestamp);
+                    }
                 }
             }
         }
