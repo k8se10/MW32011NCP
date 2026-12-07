@@ -11175,7 +11175,7 @@ Build-verified (x64 Release, 0 errors, deployed). Not yet live-tested with a key
 
 ## 6. `ForceAnisotropicFiltering`/`ForceHighQualityShadows`/`ForceHighQualityLighting` are silent no-ops on x64 (SP included, not just MP)
 
-**Status: Open, fix implemented 2026-09-27, awaiting a live test** (see the 2026-09-27 update at the end of this section). Found 2026-09-23 while scoping the visual-enhancement-suite port to `iw5mp.exe` (see the "MP visual-suite port scoping" round below) -- a genuinely new finding, not something the MP work introduced.
+**Status: Partially Resolved.** The real x64 write path (`dvar_write_x64.cpp`, 2026-09-27) is live-confirmed: the 2026-10-31 session's `proxy_d3d9.log` shows `r_texFilterAnisoMin`/`Max = 16` and `r_cacheModelLighting`/`r_cacheSModelLighting = 0` all reading back `OK` after the main-thread drain. `ForceHighQualityShadows` (`sm_fastSunShadow`) is still untested only because it was off in that session's config. Visible effect is not separately confirmed beyond the read-back. The native SSAO dvars (`r_ssao*`, including `r_ssaoDebug`) are now writable through the same path (see the 2026-09-27 update at the end of this section). Found 2026-09-23 while scoping the visual-enhancement-suite port to `iw5mp.exe` (see the "MP visual-suite port scoping" round below) -- a genuinely new finding, not something the MP work introduced.
 
 `x64_feature_parity_audit.md` rows #46-48 claimed all three of these were "PRESENT"/"confirmed firing on x64 via log evidence." That verdict is wrong, carried over uncritically from x86-era testing rather than re-verified on x64 -- the exact documentation-drift bug class this same audit file already caught itself doing once before (2026-09-13's own correction round).
 
