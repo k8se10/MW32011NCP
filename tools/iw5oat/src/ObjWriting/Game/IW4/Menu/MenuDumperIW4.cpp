@@ -1,10 +1,11 @@
 #include "MenuDumperIW4.h"
 
+#include "Game/IW4/GameAssetPoolIW4.h"
 #include "MenuListDumperIW4.h"
 #include "MenuWriterIW4.h"
 #include "ObjWriting.h"
 
-#include <format>
+#include <filesystem>
 #include <string>
 
 using namespace IW4;
@@ -16,7 +17,7 @@ namespace
         const auto menuDumpingState = zoneState->m_menu_dumping_state_map.find(asset.Asset());
 
         if (menuDumpingState == zoneState->m_menu_dumping_state_map.end())
-            return std::format("ui_mp/{}.menu", asset.Asset()->window.name);
+            return "ui_mp/" + std::string(asset.Asset()->window.name) + ".menu";
 
         return menuDumpingState->second.m_path;
     }
@@ -24,6 +25,11 @@ namespace
 
 namespace menu
 {
+    MenuDumperIW4::MenuDumperIW4(const AssetPool<AssetMenu::Type>& pool)
+        : AbstractAssetDumper(pool)
+    {
+    }
+
     void MenuDumperIW4::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetMenu::Type>& asset)
     {
         const auto* menu = asset.Asset();
@@ -32,8 +38,8 @@ namespace menu
         if (!ObjWriting::ShouldHandleAssetType(ASSET_TYPE_MENULIST))
         {
             // Make sure menu paths based on menu lists are created
-            const auto menuListAssets = context.m_zone.m_pools.PoolAssets<AssetMenuList>();
-            for (auto* menuListAsset : menuListAssets)
+            const auto* gameAssetPool = dynamic_cast<GameAssetPoolIW4*>(asset.m_zone->m_pools.get());
+            for (auto* menuListAsset : *gameAssetPool->m_menu_list)
                 CreateDumpingStateForMenuListIW4(zoneState, menuListAsset->Asset());
         }
 
@@ -43,7 +49,7 @@ namespace menu
         if (!assetFile)
             return;
 
-        const auto menuWriter = CreateMenuWriterIW4(*assetFile);
+        auto menuWriter = CreateMenuWriterIW4(*assetFile);
 
         menuWriter->Start();
         menuWriter->WriteMenu(*menu);

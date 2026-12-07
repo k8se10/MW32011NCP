@@ -222,6 +222,23 @@ namespace
         }
     };
 
+    GenericGraph2D ConvertAccuracyGraph(const char* graphName, const vec2_t* originalKnots, const unsigned originalKnotCount)
+    {
+        GenericGraph2D graph;
+
+        graph.name = graphName;
+        graph.knots.resize(originalKnotCount);
+
+        for (auto i = 0u; i < originalKnotCount; i++)
+        {
+            auto& knot = graph.knots[i];
+            knot.x = originalKnots[i].x;
+            knot.y = originalKnots[i].y;
+        }
+
+        return graph;
+    }
+
     void CopyToFullDef(const WeaponCompleteDef* weapon, WeaponFullDef* fullDef)
     {
         fullDef->weapCompleteDef = *weapon;
@@ -357,23 +374,6 @@ namespace
         return converter.Convert();
     }
 
-    GenericGraph2D ConvertAccuracyGraph(std::string graphName, const vec2_t* originalKnots, const unsigned originalKnotCount)
-    {
-        GenericGraph2D graph;
-
-        graph.name = std::move(graphName);
-        graph.knots.resize(originalKnotCount);
-
-        for (auto i = 0u; i < originalKnotCount; i++)
-        {
-            auto& knot = graph.knots[i];
-            knot.x = originalKnots[i].x;
-            knot.y = originalKnots[i].y;
-        }
-
-        return graph;
-    }
-
     void DumpAccuracyGraphs(AssetDumpingContext& context, const XAssetInfo<WeaponCompleteDef>& asset)
     {
         auto* accuracyGraphWriter = context.GetZoneAssetDumperState<AccuracyGraphWriter>();
@@ -383,40 +383,41 @@ namespace
         if (!weapDef)
             return;
 
-        if (weapDef->aiVsAiAccuracyGraphName && weapDef->originalAiVsAiAccuracyGraphKnots)
+        if (weapDef->aiVsAiAccuracyGraphName && weapDef->originalAiVsAiAccuracyGraphKnots
+            && accuracyGraphWriter->ShouldDumpAiVsAiGraph(weapDef->aiVsAiAccuracyGraphName))
         {
-            auto graphName = weapon::GetAssetNameForAiVsAiAccuracyGraph(weapDef->aiVsAiAccuracyGraphName);
-            if (accuracyGraphWriter->ShouldDumpGraph(graphName))
-            {
-                const auto graph =
-                    ConvertAccuracyGraph(std::move(graphName), weapDef->originalAiVsAiAccuracyGraphKnots, weapDef->originalAiVsAiAccuracyGraphKnotCount);
-                AccuracyGraphWriter::DumpGraph(context, graph);
-            }
+            AccuracyGraphWriter::DumpAiVsAiGraph(context,
+                                                 ConvertAccuracyGraph(weapDef->aiVsAiAccuracyGraphName,
+                                                                      weapDef->originalAiVsAiAccuracyGraphKnots,
+                                                                      weapDef->originalAiVsAiAccuracyGraphKnotCount));
         }
 
-        if (weapDef->aiVsPlayerAccuracyGraphName && weapDef->originalAiVsPlayerAccuracyGraphKnots)
+        if (weapDef->aiVsPlayerAccuracyGraphName && weapDef->originalAiVsPlayerAccuracyGraphKnots
+            && accuracyGraphWriter->ShouldDumpAiVsPlayerGraph(weapDef->aiVsPlayerAccuracyGraphName))
         {
-            auto graphName = weapon::GetAssetNameForAiVsPlayerAccuracyGraph(weapDef->aiVsPlayerAccuracyGraphName);
-            if (accuracyGraphWriter->ShouldDumpGraph(graphName))
-            {
-                const auto graph = ConvertAccuracyGraph(
-                    std::move(graphName), weapDef->originalAiVsPlayerAccuracyGraphKnots, weapDef->originalAiVsPlayerAccuracyGraphKnotCount);
-                AccuracyGraphWriter::DumpGraph(context, graph);
-            }
+            AccuracyGraphWriter::DumpAiVsPlayerGraph(context,
+                                                     ConvertAccuracyGraph(weapDef->aiVsPlayerAccuracyGraphName,
+                                                                          weapDef->originalAiVsPlayerAccuracyGraphKnots,
+                                                                          weapDef->originalAiVsPlayerAccuracyGraphKnotCount));
         }
     }
 } // namespace
 
 namespace weapon
 {
+    DumperIW4::DumperIW4(const AssetPool<AssetWeapon::Type>& pool)
+        : AbstractAssetDumper(pool)
+    {
+    }
+
     void DumperIW4::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetWeapon::Type>& asset)
     {
         // Only dump raw when no gdt available
         if (context.m_gdt)
         {
             const auto infoString = CreateInfoString(asset);
-            GdtEntry gdtEntry(asset.m_name, GDF_FILENAME_WEAPON);
-            infoString.ToGdtProperties(INFO_STRING_PREFIX_WEAPON, gdtEntry);
+            GdtEntry gdtEntry(asset.m_name, ObjConstants::GDF_FILENAME_WEAPON);
+            infoString.ToGdtProperties(ObjConstants::INFO_STRING_PREFIX_WEAPON, gdtEntry);
             context.m_gdt->WriteEntry(gdtEntry);
         }
         else
@@ -428,7 +429,7 @@ namespace weapon
 
             auto& stream = *assetFile;
             const auto infoString = CreateInfoString(asset);
-            const auto stringValue = infoString.ToString(INFO_STRING_PREFIX_WEAPON);
+            const auto stringValue = infoString.ToString(ObjConstants::INFO_STRING_PREFIX_WEAPON);
             stream.write(stringValue.c_str(), stringValue.size());
         }
 

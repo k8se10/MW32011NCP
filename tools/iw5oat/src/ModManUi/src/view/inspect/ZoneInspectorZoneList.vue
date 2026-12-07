@@ -4,8 +4,7 @@ import ProgressBar from "primevue/progressbar";
 import Listbox from "primevue/listbox";
 import { computed } from "vue";
 import { useZoneStore } from "@/stores/ZoneStore";
-import { openFileDialog } from "@/native/DialogBinds.ts";
-import { unloadZone } from "@/native/ZoneBinds.ts";
+import { webviewBinds } from "@/native";
 
 interface SelectableZone {
   isLoading: boolean;
@@ -16,9 +15,7 @@ const zoneStore = useZoneStore();
 const selectedZone = defineModel<string | null>("selectedZone");
 
 async function openFastFileSelect() {
-  return await openFileDialog({
-    filters: [{ name: "Fastfiles", filter: "*.ff" }],
-  });
+  return await webviewBinds.openFileDialog({ filters: [{ name: "Fastfiles", filter: "*.ff" }] });
 }
 
 async function onOpenFastFileClick() {
@@ -54,7 +51,7 @@ const availableZones = computed<SelectableZone[]>(() => {
 function onUnloadClicked() {
   if (!selectedZone.value) return;
 
-  unloadZone(selectedZone.value).catch((e: string) => {
+  webviewBinds.unloadZone(selectedZone.value).catch((e: string) => {
     console.error("Failed to unload zone:", e);
   });
 }

@@ -1,6 +1,7 @@
 #include "DdsLoader.h"
 
 #include "Image/DdsTypes.h"
+#include "Utils/ClassUtils.h"
 #include "Utils/FileUtils.h"
 #include "Utils/Logging/Log.h"
 
@@ -8,13 +9,11 @@
 #include <iostream>
 #include <memory>
 
-using namespace image;
-
-namespace
+namespace dds
 {
     class DdsLoaderInternal
     {
-        static constexpr auto DDS_MAGIC = utils::MakeMagic32('D', 'D', 'S', ' ');
+        static constexpr auto DDS_MAGIC = FileUtils::MakeMagic32('D', 'D', 'S', ' ');
 
     public:
         explicit DdsLoaderInternal(std::istream& stream)
@@ -87,7 +86,7 @@ namespace
                 return false;
             }
 
-            for (const auto* imageFormat : format::ALL)
+            for (const auto* imageFormat : ImageFormat::ALL_FORMATS)
             {
                 if (imageFormat->GetDxgiFormat() == headerDx10.dxgiFormat)
                 {
@@ -104,29 +103,29 @@ namespace
         {
             switch (pf.dwFourCC)
             {
-            case utils::MakeMagic32('D', 'X', 'T', '1'):
-                m_format = &format::BC1;
+            case FileUtils::MakeMagic32('D', 'X', 'T', '1'):
+                m_format = &ImageFormat::FORMAT_BC1;
                 return true;
 
-            case utils::MakeMagic32('D', 'X', 'T', '3'):
-                m_format = &format::BC2;
+            case FileUtils::MakeMagic32('D', 'X', 'T', '3'):
+                m_format = &ImageFormat::FORMAT_BC2;
                 return true;
 
-            case utils::MakeMagic32('D', 'X', 'T', '5'):
-                m_format = &format::BC3;
+            case FileUtils::MakeMagic32('D', 'X', 'T', '5'):
+                m_format = &ImageFormat::FORMAT_BC3;
                 return true;
 
-            case utils::MakeMagic32('A', 'T', 'I', '1'):
-            case utils::MakeMagic32('B', 'C', '4', 'U'):
-                m_format = &format::BC4;
+            case FileUtils::MakeMagic32('A', 'T', 'I', '1'):
+            case FileUtils::MakeMagic32('B', 'C', '4', 'U'):
+                m_format = &ImageFormat::FORMAT_BC4;
                 return true;
 
-            case utils::MakeMagic32('A', 'T', 'I', '2'):
-            case utils::MakeMagic32('B', 'C', '5', 'U'):
-                m_format = &format::BC5;
+            case FileUtils::MakeMagic32('A', 'T', 'I', '2'):
+            case FileUtils::MakeMagic32('B', 'C', '5', 'U'):
+                m_format = &ImageFormat::FORMAT_BC5;
                 return true;
 
-            case utils::MakeMagic32('D', 'X', '1', '0'):
+            case FileUtils::MakeMagic32('D', 'X', '1', '0'):
                 return ReadDxt10Header();
 
             default:
@@ -165,7 +164,7 @@ namespace
             ExtractSizeAndOffsetFromMask(pf.dwBBitMask, bOffset, bSize);
             ExtractSizeAndOffsetFromMask(pf.dwABitMask, aOffset, aSize);
 
-            for (const auto* imageFormat : format::ALL)
+            for (const auto* imageFormat : ImageFormat::ALL_FORMATS)
             {
                 if (imageFormat->GetType() != ImageFormatType::UNSIGNED)
                     continue;
@@ -194,7 +193,7 @@ namespace
             return ReadPixelFormatUnsigned(pf);
         }
 
-        [[nodiscard]] bool ReadHeader()
+        _NODISCARD bool ReadHeader()
         {
             DDS_HEADER header{};
             m_stream.read(reinterpret_cast<char*>(&header), sizeof(header));
@@ -278,13 +277,10 @@ namespace
         unsigned m_depth;
         const ImageFormat* m_format;
     };
-} // namespace
 
-namespace image
-{
     std::unique_ptr<Texture> LoadDds(std::istream& stream)
     {
         DdsLoaderInternal internal(stream);
         return internal.LoadDds();
     }
-} // namespace image
+} // namespace dds

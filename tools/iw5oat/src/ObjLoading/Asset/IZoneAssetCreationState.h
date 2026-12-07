@@ -42,7 +42,7 @@ public:
 class ZoneAssetCreationStateContainer
 {
 public:
-    explicit ZoneAssetCreationStateContainer(Zone& zone)
+    ZoneAssetCreationStateContainer(Zone& zone)
         : m_injection(*this, zone)
     {
     }

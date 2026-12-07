@@ -14,6 +14,6 @@ namespace menu
         CommonEventHandlerScript();
         explicit CommonEventHandlerScript(std::string script);
 
-        [[nodiscard]] CommonEventHandlerElementType GetType() const override;
+        _NODISCARD CommonEventHandlerElementType GetType() const override;
     };
 } // namespace menu

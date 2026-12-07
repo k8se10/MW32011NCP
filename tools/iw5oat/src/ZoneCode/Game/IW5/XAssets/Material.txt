@@ -3,45 +3,30 @@
 // =========================================
 use Material;
 set block XFILE_BLOCK_TEMP;
-set allocalign Material 4;
 set string info::name;
 set reusable textureTable;
 set count textureTable textureCount;
-#if defined(ARCH_x64)
-set allocalign textureTable 4;
-#endif
 set reusable constantTable;
 set count constantTable constantCount;
 set reusable stateBitsTable;
 set count stateBitsTable stateBitsCount;
-// MW32011NCP / iw5oat, 2026-09-14: subMaterials removed from the real
-// Material struct (Common/Game/IW5/IW5_Assets.h) -- confirmed via direct
-// Ghidra decompile of iw5sp.exe's own real Material fill function
-// (FUN_140094730) that the native struct is exactly 0x80 (128) bytes,
-// ending at stateBitsTable, with no room for a trailing pointer field.
-// This "condition ... never" line (upstream's own, present before this
-// fork existed) only ever suppressed generating a Fill call for the
-// field -- it never affected sizeof(Material), which was the actual bug:
-// every LoadWithFill(sizeof(Material)) call was reading 8+ phantom bytes
-// beyond the real on-disk struct, desyncing every asset loaded after a
-// Material in the same zone. Full trail: re_notes/x64_migration/
-// fastfile_format_research.md (parent repo) SS5.9.
 
 // MaterialTextureDef
+#ifndef ARCH_x64
+use Material;
+set condition subMaterials never;
+#endif
+
 use MaterialTextureDef;
 set condition u::water semantic == TS_WATER_MAP;
 set reusable u::water;
-#if defined(ARCH_x64)
-set allocalign u::water 4;
-#endif
 
 // water_t
 use water_t;
-// NOTE 2026-09-26: upstream's own diff splits this into H0X/H0Y for x64 (a
-// genuine struct-level change to water_t this fork hasn't ported -- our own
-// IW5_Assets.h still declares a single `complex_s* H0` field). Left as the
-// original single-field form until/unless that struct change is confirmed
-// needed and ported too -- not required for the AddonMapEnts regression this
-// merge pass is actually chasing.
+#ifdef ARCH_x64
+set count H0X N * M;
+set count H0Y N * M;
+#else
 set count H0 N * M;
+#endif
 set count wTerm N * M;

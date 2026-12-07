@@ -1,12 +1,9 @@
 #include "CommentRemovingStreamProxy.h"
 
-#include "Parsing/ParsingException.h"
-
 CommentRemovingStreamProxy::CommentRemovingStreamProxy(IParserLineStream* stream)
     : m_stream(stream),
       m_inside_multi_line_comment(false),
-      m_next_line_is_comment(false),
-      m_multi_line_comment_pos_in_start_line(0u)
+      m_next_line_is_comment(false)
 {
 }
 
@@ -14,20 +11,13 @@ ParserLine CommentRemovingStreamProxy::NextLine()
 {
     auto line = m_stream->NextLine();
 
-    if (line.IsEof() && m_inside_multi_line_comment)
-    {
-        throw ParsingException(
-            TokenPos(*m_multi_line_comment_start_line.m_filename, m_multi_line_comment_start_line.m_line_number, m_multi_line_comment_pos_in_start_line + 1u),
-            "Unclosed multi-line comment");
-    }
-
     if (m_next_line_is_comment)
     {
         m_next_line_is_comment = !line.m_line.empty() && line.m_line[line.m_line.size() - 1] == '\\';
         return ParserLine(line.m_filename, line.m_line_number, std::string());
     }
 
-    auto multiLineCommentStartInCurrentLine = 0u;
+    auto multiLineCommentStart = 0u;
     auto inString = false;
     auto isEscaped = false;
     for (auto i = 0u; i < line.m_line.size(); i++)
@@ -38,9 +28,9 @@ ParserLine CommentRemovingStreamProxy::NextLine()
         {
             if (c == '*' && i + 1 < line.m_line.size() && line.m_line[i + 1] == '/')
             {
-                line.m_line.erase(multiLineCommentStartInCurrentLine, i + 2 - multiLineCommentStartInCurrentLine);
-                i = multiLineCommentStartInCurrentLine - 1;
-                multiLineCommentStartInCurrentLine = 0;
+                line.m_line.erase(multiLineCommentStart, i + 2 - multiLineCommentStart);
+                i = multiLineCommentStart - 1;
+                multiLineCommentStart = 0;
                 m_inside_multi_line_comment = false;
             }
         }
@@ -65,10 +55,8 @@ ParserLine CommentRemovingStreamProxy::NextLine()
 
                 if (c1 == '*')
                 {
-                    multiLineCommentStartInCurrentLine = i;
+                    multiLineCommentStart = i;
                     m_inside_multi_line_comment = true;
-                    m_multi_line_comment_start_line = line;
-                    m_multi_line_comment_pos_in_start_line = i;
                 }
                 else if (c1 == '/')
                 {
@@ -81,7 +69,7 @@ ParserLine CommentRemovingStreamProxy::NextLine()
     }
 
     if (m_inside_multi_line_comment)
-        line.m_line.erase(multiLineCommentStartInCurrentLine);
+        line.m_line.erase(multiLineCommentStart);
 
     return line;
 }

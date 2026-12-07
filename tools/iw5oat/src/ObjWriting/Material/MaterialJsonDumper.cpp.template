@@ -1,4 +1,4 @@
-#options GAME (IW3, IW4, IW5, T4, T5, T6)
+#options GAME (IW3, IW4, IW5, T5, T6)
 
 #filename "Game/" + GAME + "/Material/MaterialJsonDumper" + GAME + ".cpp"
 
@@ -14,10 +14,6 @@
 #define FEATURE_IW5
 #define HAS_WATER
 #define GAME_LOWER "iw5"
-#elif GAME == "T4"
-#define FEATURE_T4
-#define HAS_WATER
-#define GAME_LOWER "t4"
 #elif GAME == "T5"
 #define FEATURE_T5
 #define HAS_WATER
@@ -46,7 +42,11 @@
 #set CONSTANTS_HEADER "\"Game/" + GAME + "/Material/MaterialConstantZoneState" + GAME + ".h\""
 #include CONSTANTS_HEADER
 
+#if GAME == "IW5"
+#include "Game/IW5/WaterH0IW5.h"
+#endif
 #include <cassert>
+#include <vector>
 #include <iomanip>
 #include <nlohmann/json.hpp>
 
@@ -128,11 +128,20 @@ namespace
             jWater.codeConstant[2] = water.codeConstant[2];
             jWater.codeConstant[3] = water.codeConstant[3];
 
+#if GAME == "IW5"
+            // MW3 x64 fork: H0 is dumped as the interleaved complex_s array on x86 and x64 (see WaterH0IW5.h)
+            {
+                const auto h0 = GetWaterH0(water);
+                if (!h0.empty())
+                    jWater.h0 = base64::EncodeBase64(h0.data(), sizeof(complex_s) * h0.size());
+            }
+#else
             if (water.H0)
             {
                 const auto count = water.M * water.N;
                 jWater.h0 = base64::EncodeBase64(water.H0, sizeof(complex_s) * count);
             }
+#endif
 
             if (water.wTerm)
             {
@@ -157,7 +166,7 @@ namespace
             }
 
             jTextureDef.semantic = static_cast<TextureSemantic>(textureDef.semantic);
-#if defined(FEATURE_T4) || defined(FEATURE_T5) || defined(FEATURE_T6)
+#if defined(FEATURE_T5) || defined(FEATURE_T6)
             jTextureDef.isMatureContent = textureDef.isMatureContent;
 #endif
 
@@ -235,7 +244,7 @@ namespace
 
             assert(structured.alphaTestDisabled
                     || structured.alphaTest == GFXS_ALPHA_TEST_GT_0
-#if defined(FEATURE_IW3) || defined(FEATURE_IW4) || defined(FEATURE_IW5) || defined(FEATURE_T4)
+#if defined(FEATURE_IW3) || defined(FEATURE_IW4) || defined(FEATURE_IW5)
                     || structured.alphaTest == GFXS_ALPHA_TEST_LT_128
 #elif defined(FEATURE_T5)
                     || structured.alphaTest == GFXS_ALPHA_TEST_GE_255
@@ -245,7 +254,7 @@ namespace
                 jStateBitsTableEntry.alphaTest = JsonAlphaTest::DISABLED;
             else if (structured.alphaTest == GFXS_ALPHA_TEST_GT_0)
                 jStateBitsTableEntry.alphaTest = JsonAlphaTest::GT0;
-#if defined(FEATURE_IW3) || defined(FEATURE_IW4) || defined(FEATURE_IW5) || defined(FEATURE_T4)
+#if defined(FEATURE_IW3) || defined(FEATURE_IW4) || defined(FEATURE_IW5)
             else if (structured.alphaTest == GFXS_ALPHA_TEST_LT_128)
                 jStateBitsTableEntry.alphaTest = JsonAlphaTest::LT128;
 #elif defined(FEATURE_T5)
@@ -322,7 +331,7 @@ namespace
             jMaterial.textureAtlas->columns = material.info.textureAtlasColumnCount;
 
             jMaterial.surfaceTypeBits = material.info.surfaceTypeBits;
-#if defined(FEATURE_T4) || defined(FEATURE_T5) || defined(FEATURE_T6)
+#if defined(FEATURE_T5) || defined(FEATURE_T6)
             jMaterial.layeredSurfaceTypes = material.info.layeredSurfaceTypes;
 #endif
 #if defined(FEATURE_T6)
@@ -365,6 +374,11 @@ namespace
 
 namespace material
 {
+    CLASS_NAME::CLASS_NAME (const AssetPool<GAME::AssetMaterial::Type>& pool)
+        : AbstractAssetDumper(pool)
+    {
+    }
+
     void CLASS_NAME::Dump(AssetDumpingContext& context)
     {
         auto* materialConstantState = context.GetZoneAssetDumperState<MaterialConstantZoneState>();

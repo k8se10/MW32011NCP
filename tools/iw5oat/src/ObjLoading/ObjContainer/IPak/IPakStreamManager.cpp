@@ -8,8 +8,10 @@
 
 using namespace ipak_consts;
 
-namespace
+class IPakStreamManager::Impl final : public IPakStreamManagerActions
 {
+    static constexpr int CHUNK_BUFFER_COUNT_IDLE_LIMIT = 3;
+
     class ChunkBuffer
     {
     public:
@@ -30,116 +32,125 @@ namespace
         }
     };
 
-    constexpr int CHUNK_BUFFER_COUNT_IDLE_LIMIT = 3;
+    std::istream& m_stream;
 
-    class IPakStreamManagerImpl final : public IPakStreamManager, public IPakStreamManagerActions
+    std::mutex m_read_mutex;
+    std::mutex m_stream_mutex;
+
+    std::vector<ManagedStream> m_open_streams;
+    std::vector<ChunkBuffer*> m_chunk_buffers;
+
+public:
+    explicit Impl(std::istream& stream)
+        : m_stream(stream)
     {
-    public:
-        IPakStreamManagerImpl(std::istream& stream, const bool isLittleEndian)
-            : m_stream(stream),
-              m_little_endian(isLittleEndian)
+        m_chunk_buffers.push_back(new ChunkBuffer());
+    }
+
+    Impl(const Impl& other) = delete;
+    Impl(Impl&& other) noexcept = delete;
+
+    virtual ~Impl()
+    {
+        m_stream_mutex.lock();
+
+        for (const auto& openStream : m_open_streams)
         {
-            m_chunk_buffers.push_back(new ChunkBuffer());
+            openStream.m_stream->close();
         }
+        m_open_streams.clear();
 
-        ~IPakStreamManagerImpl() override
+        m_stream_mutex.unlock();
+    }
+
+    Impl& operator=(const Impl& other) = delete;
+    Impl& operator=(Impl&& other) noexcept = delete;
+
+    std::unique_ptr<iobjstream> OpenStream(const int64_t startPosition, const size_t length)
+    {
+        m_stream_mutex.lock();
+
+        ChunkBuffer* reservedChunkBuffer;
+        const auto freeChunkBuffer = std::ranges::find_if(m_chunk_buffers,
+                                                          [](ChunkBuffer* chunkBuffer)
+                                                          {
+                                                              return chunkBuffer->m_using_stream == nullptr;
+                                                          });
+
+        if (freeChunkBuffer == m_chunk_buffers.end())
         {
-            m_stream_mutex.lock();
+            reservedChunkBuffer = new ChunkBuffer();
+            m_chunk_buffers.push_back(reservedChunkBuffer);
+        }
+        else
+            reservedChunkBuffer = *freeChunkBuffer;
 
-            for (const auto& openStream : m_open_streams)
+        auto ipakEntryStream = std::make_unique<IPakEntryReadStream>(m_stream, this, reservedChunkBuffer->m_buffer, startPosition, length);
+
+        reservedChunkBuffer->m_using_stream = ipakEntryStream.get();
+
+        m_open_streams.emplace_back(ipakEntryStream.get(), reservedChunkBuffer);
+
+        m_stream_mutex.unlock();
+
+        return std::make_unique<iobjstream>(std::move(ipakEntryStream));
+    }
+
+    void StartReading() override
+    {
+        m_read_mutex.lock();
+    }
+
+    void StopReading() override
+    {
+        m_read_mutex.unlock();
+    }
+
+    void CloseStream(objbuf* stream) override
+    {
+        m_stream_mutex.lock();
+
+        const auto openStreamEntry = std::ranges::find_if(m_open_streams,
+                                                          [stream](const ManagedStream& managedStream)
+                                                          {
+                                                              return managedStream.m_stream == stream;
+                                                          });
+
+        if (openStreamEntry != m_open_streams.end())
+        {
+            auto* chunkBuffer = openStreamEntry->m_chunk_buffer;
+            m_open_streams.erase(openStreamEntry);
+            chunkBuffer->m_using_stream = nullptr;
+
+            // Only keep previously allocated chunk buffer if we did not get over the limit of idle chunk buffers
+            if (m_chunk_buffers.size() > CHUNK_BUFFER_COUNT_IDLE_LIMIT)
             {
-                openStream.m_stream->close();
-            }
-            m_open_streams.clear();
+                const auto chunkBufferEntry = std::ranges::find(m_chunk_buffers, chunkBuffer);
 
-            m_stream_mutex.unlock();
-        }
-
-        std::unique_ptr<iobjstream> OpenStream(const int64_t startPosition, const size_t length) override
-        {
-            m_stream_mutex.lock();
-
-            ChunkBuffer* reservedChunkBuffer;
-            const auto freeChunkBuffer = std::ranges::find_if(m_chunk_buffers,
-                                                              [](ChunkBuffer* chunkBuffer)
-                                                              {
-                                                                  return chunkBuffer->m_using_stream == nullptr;
-                                                              });
-
-            if (freeChunkBuffer == m_chunk_buffers.end())
-            {
-                reservedChunkBuffer = new ChunkBuffer();
-                m_chunk_buffers.push_back(reservedChunkBuffer);
-            }
-            else
-                reservedChunkBuffer = *freeChunkBuffer;
-
-            auto ipakEntryStream = std::make_unique<IPakEntryReadStream>(m_stream, m_little_endian, this, reservedChunkBuffer->m_buffer, startPosition, length);
-
-            reservedChunkBuffer->m_using_stream = ipakEntryStream.get();
-
-            m_open_streams.emplace_back(ipakEntryStream.get(), reservedChunkBuffer);
-
-            m_stream_mutex.unlock();
-
-            return std::make_unique<iobjstream>(std::move(ipakEntryStream));
-        }
-
-        void StartReading() override
-        {
-            m_read_mutex.lock();
-        }
-
-        void StopReading() override
-        {
-            m_read_mutex.unlock();
-        }
-
-        void CloseStream(objbuf* stream) override
-        {
-            m_stream_mutex.lock();
-
-            const auto openStreamEntry = std::ranges::find_if(m_open_streams,
-                                                              [stream](const ManagedStream& managedStream)
-                                                              {
-                                                                  return managedStream.m_stream == stream;
-                                                              });
-
-            if (openStreamEntry != m_open_streams.end())
-            {
-                auto* chunkBuffer = openStreamEntry->m_chunk_buffer;
-                m_open_streams.erase(openStreamEntry);
-                chunkBuffer->m_using_stream = nullptr;
-
-                // Only keep previously allocated chunk buffer if we did not get over the limit of idle chunk buffers
-                if (m_chunk_buffers.size() > CHUNK_BUFFER_COUNT_IDLE_LIMIT)
+                if (chunkBufferEntry != m_chunk_buffers.end())
                 {
-                    const auto chunkBufferEntry = std::ranges::find(m_chunk_buffers, chunkBuffer);
-
-                    if (chunkBufferEntry != m_chunk_buffers.end())
-                    {
-                        m_chunk_buffers.erase(chunkBufferEntry);
-                        delete chunkBuffer;
-                    }
+                    m_chunk_buffers.erase(chunkBufferEntry);
+                    delete chunkBuffer;
                 }
             }
-
-            m_stream_mutex.unlock();
         }
 
-    private:
-        std::istream& m_stream;
-        bool m_little_endian;
+        m_stream_mutex.unlock();
+    }
+};
 
-        std::mutex m_read_mutex;
-        std::mutex m_stream_mutex;
-
-        std::vector<ManagedStream> m_open_streams;
-        std::vector<ChunkBuffer*> m_chunk_buffers;
-    };
-} // namespace
-
-std::unique_ptr<IPakStreamManager> IPakStreamManager::Create(std::istream& stream, const bool isLittleEndian)
+IPakStreamManager::IPakStreamManager(std::istream& stream)
+    : m_impl(new Impl(stream))
 {
-    return std::make_unique<IPakStreamManagerImpl>(stream, isLittleEndian);
+}
+
+IPakStreamManager::~IPakStreamManager()
+{
+    delete m_impl;
+    m_impl = nullptr;
+}
+
+std::unique_ptr<iobjstream> IPakStreamManager::OpenStream(const int64_t startPosition, const size_t length) const
+{
+    return m_impl->OpenStream(startPosition, length);
 }

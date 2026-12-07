@@ -2,6 +2,7 @@
 
 #include "ContentLoaderT6.h"
 #include "Game/GameLanguage.h"
+#include "Game/T6/GameAssetPoolT6.h"
 #include "Game/T6/GameT6.h"
 #include "Game/T6/T6.h"
 #include "Game/T6/ZoneConstantsT6.h"
@@ -16,7 +17,6 @@
 #include "Loading/Steps/StepVerifyFileName.h"
 #include "Loading/Steps/StepVerifyMagic.h"
 #include "Loading/Steps/StepVerifySignature.h"
-#include "Utils/ClassUtils.h"
 #include "Utils/Endianness.h"
 #include "Utils/Logging/Log.h"
 #include "Zone/XChunk/XChunkProcessorInflate.h"
@@ -47,9 +47,8 @@ namespace
         ZoneCompressionTypeT6 m_compression_type;
     };
 
-    std::optional<ZoneLoaderInspectionResultT6> InspectZoneHeaderT6(ZoneDataPeeking& filePeek)
+    std::optional<ZoneLoaderInspectionResultT6> InspectZoneHeaderT6(const ZoneHeader& header)
     {
-        const auto& header = filePeek.PeekStruct<ZoneHeader>();
         if (endianness::FromLittleEndian(header.m_version) == ZoneConstants::ZONE_VERSION_PC)
         {
             if (!memcmp(header.m_magic, ZoneConstants::MAGIC_SIGNED_TREYARCH, 8))
@@ -153,44 +152,6 @@ namespace
                                                    .m_is_encrypted = true,
                                                    },
                     .m_compression_type = ZoneCompressionTypeT6::LZX,
-                };
-            }
-        }
-        else if (endianness::FromLittleEndian(header.m_version) == ZoneConstants::ZONE_VERSION_PS3)
-        {
-            if (!memcmp(header.m_magic, ZoneConstants::MAGIC_UNSIGNED_SERVER, 8))
-            {
-                return ZoneLoaderInspectionResultT6{
-                    .m_generic_result =
-                        ZoneLoaderInspectionResult{
-                                                   .m_game_id = GameId::T6,
-                                                   .m_endianness = GameEndianness::LE,
-                                                   .m_word_size = GameWordSize::ARCH_32,
-                                                   .m_platform = GamePlatform::PS3,
-                                                   .m_is_official = true,
-                                                   .m_is_signed = false,
-                                                   .m_is_encrypted = false,
-                                                   },
-                    .m_compression_type = ZoneCompressionTypeT6::DEFLATE,
-                };
-            }
-        }
-        else if (endianness::FromLittleEndian(header.m_version) == ZoneConstants::ZONE_VERSION_WIIU)
-        {
-            if (!memcmp(header.m_magic, ZoneConstants::MAGIC_UNSIGNED_SERVER, 8))
-            {
-                return ZoneLoaderInspectionResultT6{
-                    .m_generic_result =
-                        ZoneLoaderInspectionResult{
-                                                   .m_game_id = GameId::T6,
-                                                   .m_endianness = GameEndianness::LE,
-                                                   .m_word_size = GameWordSize::ARCH_32,
-                                                   .m_platform = GamePlatform::WIIU,
-                                                   .m_is_official = true,
-                                                   .m_is_signed = false,
-                                                   .m_is_encrypted = false,
-                                                   },
-                    .m_compression_type = ZoneCompressionTypeT6::DEFLATE,
                 };
             }
         }
@@ -305,35 +266,33 @@ namespace
     }
 } // namespace
 
-std::optional<ZoneLoaderInspectionResult> ZoneLoaderFactory::InspectZoneHeader(ZoneDataPeeking& filePeek) const
+std::optional<ZoneLoaderInspectionResult> ZoneLoaderFactory::InspectZoneHeader(const ZoneHeader& header) const
 {
-    auto resultT6 = InspectZoneHeaderT6(filePeek);
+    auto resultT6 = InspectZoneHeaderT6(header);
     if (!resultT6)
         return std::nullopt;
 
     return resultT6->m_generic_result;
 }
 
-std::unique_ptr<ZoneLoader> ZoneLoaderFactory::CreateLoaderForHeader(ZoneDataPeeking& filePeek,
+std::unique_ptr<ZoneLoader> ZoneLoaderFactory::CreateLoaderForHeader(const ZoneHeader& header,
                                                                      const std::string& fileName,
                                                                      std::optional<std::unique_ptr<ProgressCallback>> progressCallback) const
 {
-    const auto inspectResult = InspectZoneHeaderT6(filePeek);
+    const auto inspectResult = InspectZoneHeaderT6(header);
     if (!inspectResult)
         return nullptr;
 
     // Create new zone
     auto zone = std::make_unique<Zone>(fileName, 0, GameId::T6, inspectResult->m_generic_result.m_platform);
     auto* zonePtr = zone.get();
+    zone->m_pools = std::make_unique<GameAssetPoolT6>(zonePtr, 0);
     zone->m_language = GetZoneLanguage(fileName);
 
     // File is supported. Now setup all required steps for loading this file.
     auto zoneLoader = std::make_unique<ZoneLoader>(std::move(zone));
 
     SetupBlock(*zoneLoader);
-
-    // Skip the initial header that we peeked at before
-    zoneLoader->AddLoadingStep(step::CreateStepSkipBytes(sizeof(ZoneHeader)));
 
     // If file is signed setup a RSA instance.
     auto rsa = inspectResult->m_generic_result.m_is_signed ? SetupRsa(inspectResult->m_generic_result.m_is_official) : nullptr;

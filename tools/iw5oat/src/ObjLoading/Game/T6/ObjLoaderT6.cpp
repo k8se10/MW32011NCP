@@ -5,22 +5,16 @@
 #include "FontIcon/JsonLoaderFontIconT6.h"
 #include "Game/T6/AssetMarkerT6.h"
 #include "Game/T6/CommonT6.h"
-#include "Game/T6/Font/FontLoaderT6.h"
+#include "Game/T6/GameAssetPoolT6.h"
 #include "Game/T6/GameT6.h"
-#include "Game/T6/Image/ImageLoaderEmbeddedT6.h"
-#include "Game/T6/Image/ImageLoaderExternalT6.h"
 #include "Game/T6/T6.h"
-#include "Game/T6/Techset/PixelShaderLoaderT6.h"
-#include "Game/T6/Techset/VertexShaderLoaderT6.h"
-#include "Game/T6/Weapon/AccuracyGraphLoaderT6.h"
-#include "Game/T6/XAnim/XAnimLoaderT6.h"
 #include "Game/T6/XModel/LoaderXModelT6.h"
 #include "Image/Dx12TextureLoader.h"
 #include "Image/IwiLoader.h"
 #include "Image/IwiTypes.h"
+#include "Image/LoaderImageT6.h"
 #include "Image/Texture.h"
 #include "Leaderboard/JsonLoaderLeaderboardT6.h"
-#include "LightDef/LightDefLoaderT6.h"
 #include "Localize/LocalizeLoaderT6.h"
 #include "Material/LoaderMaterialT6.h"
 #include "ObjContainer/IPak/IPak.h"
@@ -45,7 +39,6 @@
 #include "Weapon/AttachmentUniqueGdtLoaderT6.h"
 #include "Weapon/AttachmentUniqueRawLoaderT6.h"
 #include "Weapon/CamoJsonLoaderT6.h"
-#include "Weapon/FlameTableLoaderT6.h"
 #include "Weapon/WeaponGdtLoaderT6.h"
 #include "Weapon/WeaponRawLoaderT6.h"
 #include "ZBarrier/GdtLoaderZBarrierT6.h"
@@ -242,29 +235,36 @@ namespace T6
 
     void ObjLoader::LoadReferencedContainersForZone(ISearchPath& searchPath, Zone& zone) const
     {
+        const auto* assetPoolT6 = dynamic_cast<GameAssetPoolT6*>(zone.m_pools.get());
         const auto zoneNameHash = Common::Com_HashKey(zone.m_name.c_str(), 64);
 
         LoadCommonIPaks(searchPath, zone);
 
-        for (auto* keyValuePairsEntry : zone.m_pools.PoolAssets<AssetKeyValuePairs>())
+        if (assetPoolT6->m_key_value_pairs != nullptr)
         {
-            const auto* keyValuePairs = keyValuePairsEntry->Asset();
-            for (auto variableIndex = 0u; variableIndex < keyValuePairs->numVariables; variableIndex++)
+            for (auto* keyValuePairsEntry : *assetPoolT6->m_key_value_pairs)
             {
-                auto* variable = &keyValuePairs->keyValuePairs[variableIndex];
-
-                if (variable->namespaceHash == zoneNameHash && variable->keyHash == IPAK_READ_HASH)
+                const auto* keyValuePairs = keyValuePairsEntry->Asset();
+                for (auto variableIndex = 0u; variableIndex < keyValuePairs->numVariables; variableIndex++)
                 {
-                    LoadIPakForZone(searchPath, variable->value, zone);
+                    auto* variable = &keyValuePairs->keyValuePairs[variableIndex];
+
+                    if (variable->namespaceHash == zoneNameHash && variable->keyHash == IPAK_READ_HASH)
+                    {
+                        LoadIPakForZone(searchPath, variable->value, zone);
+                    }
                 }
             }
         }
 
-        std::set<std::string> loadedSoundBanksForZone;
-
-        for (auto* sndBankAssetInfo : zone.m_pools.PoolAssets<AssetSoundBank>())
+        if (assetPoolT6->m_sound_bank != nullptr)
         {
-            LoadSoundBanksFromAsset(searchPath, *sndBankAssetInfo->Asset(), zone, loadedSoundBanksForZone);
+            std::set<std::string> loadedSoundBanksForZone;
+
+            for (auto* sndBankAssetInfo : *assetPoolT6->m_sound_bank)
+            {
+                LoadSoundBanksFromAsset(searchPath, *sndBankAssetInfo->Asset(), zone, loadedSoundBanksForZone);
+            }
         }
     }
 
@@ -390,12 +390,11 @@ namespace T6
             collection.AddAssetCreator(phys_constraints::CreateRawLoaderT6(memory, searchPath, zone));
             collection.AddAssetCreator(phys_constraints::CreateGdtLoaderT6(memory, searchPath, gdt, zone));
             // collection.AddAssetCreator(std::make_unique<AssetLoaderDestructibleDef>(memory));
-            collection.AddAssetCreator(xanim::CreateLoaderT6(memory, searchPath, zone));
+            // collection.AddAssetCreator(std::make_unique<AssetLoaderXAnim>(memory));
             collection.AddAssetCreator(xmodel::CreateLoaderT6(memory, searchPath, zone));
             collection.AddAssetCreator(material::CreateLoaderT6(memory, searchPath));
             // collection.AddAssetCreator(std::make_unique<AssetLoaderTechniqueSet>(memory));
-            collection.AddAssetCreator(image::CreateLoaderEmbeddedT6(memory, searchPath));
-            collection.AddAssetCreator(image::CreateLoaderExternalT6(memory, searchPath));
+            collection.AddAssetCreator(image::CreateLoaderT6(memory, searchPath));
             collection.AddAssetCreator(sound::CreateSoundBankLoaderT6(memory, searchPath));
             // collection.AddAssetCreator(std::make_unique<AssetLoaderSoundPatch>(memory));
             // collection.AddAssetCreator(std::make_unique<AssetLoaderClipMapPvs>(memory));
@@ -404,8 +403,8 @@ namespace T6
             // collection.AddAssetCreator(std::make_unique<AssetLoaderGameWorldMp>(memory));
             // collection.AddAssetCreator(std::make_unique<AssetLoaderMapEnts>(memory));
             // collection.AddAssetCreator(std::make_unique<AssetLoaderGfxWorld>(memory));
-            collection.AddAssetCreator(light_def::CreateLoaderT6(memory, searchPath));
-            collection.AddAssetCreator(font::CreateLoaderT6(memory, searchPath));
+            // collection.AddAssetCreator(std::make_unique<AssetLoaderLightDef>(memory));
+            // collection.AddAssetCreator(std::make_unique<AssetLoaderFont>(memory));
             collection.AddAssetCreator(font_icon::CreateCsvLoaderT6(memory, searchPath));
             collection.AddAssetCreator(font_icon::CreateJsonLoaderT6(memory, searchPath));
             // collection.AddAssetCreator(std::make_unique<AssetLoaderMenuList>(memory));
@@ -441,11 +440,6 @@ namespace T6
             // collection.AddAssetCreator(std::make_unique<AssetLoaderFootstepFxTable>(memory));
             collection.AddAssetCreator(z_barrier::CreateRawLoaderT6(memory, searchPath, zone));
             collection.AddAssetCreator(z_barrier::CreateGdtLoaderT6(memory, searchPath, gdt, zone));
-
-            collection.AddSubAssetCreator(techset::CreateVertexShaderLoaderT6(memory, searchPath));
-            collection.AddSubAssetCreator(techset::CreatePixelShaderLoaderT6(memory, searchPath));
-            collection.AddSubAssetCreator(weapon::CreateAccuracyGraphLoaderT6(memory, searchPath));
-            collection.AddSubAssetCreator(weapon::CreateFlameTableLoaderT6(memory, searchPath, zone));
         }
     } // namespace
 

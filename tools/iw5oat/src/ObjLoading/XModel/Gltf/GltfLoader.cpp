@@ -12,10 +12,10 @@
 #include <deque>
 #include <exception>
 #include <format>
+#include <iostream>
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <numbers>
-#include <numeric>
 #include <string>
 
 using namespace gltf;
@@ -302,8 +302,6 @@ namespace
             VerifyAccessorVertexCount("WEIGHTS_0", weightsAccessor, vertexCount);
             // clang-format on
 
-            const auto colorUsesVec3 = colorAccessor->GetType().has_value() && colorAccessor->GetType().value() == JsonAccessorType::VEC3;
-
             const auto vertexOffset = static_cast<unsigned>(common.m_vertices.size());
             common.m_vertices.reserve(vertexOffset + vertexCount);
             common.m_vertex_bone_weights.reserve(vertexOffset + vertexCount);
@@ -314,31 +312,11 @@ namespace
                 unsigned joints[4];
                 float weights[4];
 
-                if (!positionAccessor->GetFloatVec3(vertexIndex, vertex.coordinates))
-                    throw GltfLoadException("Failed to load vertex position data from accessors");
-                if (!normalAccessor->GetFloatVec3(vertexIndex, vertex.normal))
-                    throw GltfLoadException("Failed to load vertex normal data from accessors");
-                if (!uvAccessor->GetFloatVec2(vertexIndex, vertex.uv))
-                    throw GltfLoadException("Failed to load vertex uv data from accessors");
-                if (!jointsAccessor->GetUnsignedVec4(vertexIndex, joints))
-                    throw GltfLoadException("Failed to load vertex joints data from accessors");
-                if (!weightsAccessor->GetFloatVec4(vertexIndex, weights))
-                    throw GltfLoadException("Failed to load vertex weights data from accessors");
-
-                if (colorUsesVec3)
+                if (!positionAccessor->GetFloatVec3(vertexIndex, vertex.coordinates) || !normalAccessor->GetFloatVec3(vertexIndex, vertex.normal)
+                    || !colorAccessor->GetFloatVec4(vertexIndex, vertex.color) || !uvAccessor->GetFloatVec2(vertexIndex, vertex.uv)
+                    || !jointsAccessor->GetUnsignedVec4(vertexIndex, joints) || !weightsAccessor->GetFloatVec4(vertexIndex, weights))
                 {
-                    float colorVec3[3];
-                    if (!colorAccessor->GetFloatVec3(vertexIndex, colorVec3))
-                        throw GltfLoadException("Failed to load vertex color data from accessors");
-                    vertex.color[0] = colorVec3[0];
-                    vertex.color[1] = colorVec3[1];
-                    vertex.color[2] = colorVec3[2];
-                    vertex.color[3] = 1.0;
-                }
-                else
-                {
-                    if (!colorAccessor->GetFloatVec4(vertexIndex, vertex.color))
-                        throw GltfLoadException("Failed to load vertex color data from accessors");
+                    return false;
                 }
 
                 RhcToLhcCoordinates(vertex.coordinates);
@@ -352,16 +330,7 @@ namespace
                     if (std::abs(weights[i]) < std::numeric_limits<float>::epsilon())
                         continue;
 
-                    assert(joints[i] < m_gltf_to_common_joint_index_lookup.size());
-                    if (joints[i] >= m_gltf_to_common_joint_index_lookup.size())
-                    {
-                        throw GltfLoadException(std::format(
-                            "Vertex weight referenced joint {} (there are only {} joints in skin)", joints[i], m_gltf_to_common_joint_index_lookup.size()));
-                    }
-
-                    const auto xmodelBoneIndex = m_gltf_to_common_joint_index_lookup[joints[i]];
-
-                    common.m_bone_weight_data.weights.emplace_back(xmodelBoneIndex, weights[i]);
+                    common.m_bone_weight_data.weights.emplace_back(joints[i], weights[i]);
                     vertexWeights.weightCount++;
                 }
 
@@ -437,12 +406,13 @@ namespace
             return true;
         }
 
-        static std::vector<unsigned> GetRootNodesForSkin(const JsonRoot& jRoot, const JsonSkin& skin)
+        static std::optional<unsigned> GetRootNodeForSkin(const JsonRoot& jRoot, const JsonSkin& skin)
         {
             if (!jRoot.nodes || skin.joints.empty())
-                return {};
+                return std::nullopt;
 
             const auto jointCount = skin.joints.size();
+            auto rootCount = jointCount;
             std::vector<bool> isRoot(jointCount, true);
 
             for (const auto joint : skin.joints)
@@ -462,23 +432,26 @@ namespace
                             if (isRoot[foundChildJointIndex])
                             {
                                 isRoot[foundChildJointIndex] = false;
+                                rootCount--;
                             }
                         }
                     }
                 }
             }
 
-            std::vector<unsigned> result;
+            if (rootCount != 1)
+                throw GltfLoadException("Skins must have exactly one common root node");
+
             for (auto index = 0u; index < jointCount; index++)
             {
                 if (isRoot[index])
-                    result.emplace_back(skin.joints[index]);
+                    return skin.joints[index];
             }
 
-            return std::move(result);
+            return std::nullopt;
         }
 
-        void ApplyNodeMatrixTRS(const JsonNode& node, float (&localOffsetRhc)[3], float (&localRotationRhc)[4], float (&scaleRhc)[3]) const
+        void ApplyNodeMatrixTRS(const JsonNode& node, float (&localOffsetRhc)[3], float (&localRotationRhc)[4], float (&scaleRhc)[3])
         {
             const auto matrix = Eigen::Matrix4f({
                 {(*node.matrix)[0], (*node.matrix)[4], (*node.matrix)[8],  (*node.matrix)[12]},
@@ -519,7 +492,7 @@ namespace
             scaleRhc[2] = matrix.block<3, 1>(0, 2).norm();
         }
 
-        void ApplyNodeSeparateTRS(const JsonNode& node, float (&localOffsetRhc)[3], float (&localRotationRhc)[4], float (&scaleRhc)[3]) const
+        void ApplyNodeSeparateTRS(const JsonNode& node, float (&localOffsetRhc)[3], float (&localRotationRhc)[4], float (&scaleRhc)[3])
         {
             if (node.translation)
             {
@@ -639,61 +612,11 @@ namespace
                 {
                     if (!ConvertJoint(
                             jRoot, skin, common, skinBoneOffset, childIndex, commonBoneOffset, globalTranslationEigenRhc, globalRotationEigenRhc, bone.scale))
-                    {
                         return false;
-                    }
                 }
             }
 
             return true;
-        }
-
-        void ReorderBonesForXModels(XModelCommon& common)
-        {
-            const auto boneCount = common.m_bones.size();
-            m_gltf_to_common_joint_index_lookup.resize(boneCount);
-            auto reorderedBoneIndex = 0u;
-
-            std::deque<unsigned> parentIndicesToTraverse;
-            for (auto boneIndex = 0u; boneIndex < boneCount; ++boneIndex)
-            {
-                const auto& bone = common.m_bones[boneIndex];
-                if (!bone.parentIndex.has_value())
-                {
-                    parentIndicesToTraverse.emplace_back(boneIndex);
-                    m_gltf_to_common_joint_index_lookup[boneIndex] = reorderedBoneIndex++;
-                }
-            }
-
-            while (!parentIndicesToTraverse.empty())
-            {
-                const auto parentIndex = parentIndicesToTraverse.front();
-                parentIndicesToTraverse.pop_front();
-
-                for (auto boneIndex = 0u; boneIndex < boneCount; ++boneIndex)
-                {
-                    const auto& bone = common.m_bones[boneIndex];
-                    if (bone.parentIndex.has_value() && *bone.parentIndex == parentIndex)
-                    {
-                        parentIndicesToTraverse.emplace_back(boneIndex);
-                        m_gltf_to_common_joint_index_lookup[boneIndex] = reorderedBoneIndex++;
-                    }
-                }
-            }
-
-            assert(reorderedBoneIndex == boneCount);
-
-            std::vector<XModelBone> reorderedBones(boneCount);
-            for (size_t boneIndex = 0; boneIndex < boneCount; ++boneIndex)
-            {
-                auto& reorderedBone = reorderedBones[m_gltf_to_common_joint_index_lookup[boneIndex]];
-                reorderedBone = std::move(common.m_bones[boneIndex]);
-
-                if (reorderedBone.parentIndex.has_value())
-                    reorderedBone.parentIndex = m_gltf_to_common_joint_index_lookup[*reorderedBone.parentIndex];
-            }
-
-            common.m_bones = std::move(reorderedBones);
         }
 
         bool ConvertSkin(const JsonRoot& jRoot, const JsonSkin& skin, XModelCommon& common)
@@ -703,27 +626,18 @@ namespace
             if (!jRoot.nodes)
                 return false;
 
-            auto rootNodes = GetRootNodesForSkin(jRoot, skin);
-            if (rootNodes.empty())
-                rootNodes.emplace_back(skin.joints[0]);
+            const auto rootNode = GetRootNodeForSkin(jRoot, skin).value_or(skin.joints[0]);
+            const auto skinBoneOffset = static_cast<unsigned>(common.m_bones.size());
+            common.m_bones.resize(skinBoneOffset + skin.joints.size());
 
-            // Only one skin per GLTF allowed, more would require more complex mapping and reordering
-            assert(common.m_bones.empty());
-            common.m_bones.resize(skin.joints.size());
-
-            constexpr Eigen::Vector3f defaultTranslation(0.0f, 0.0f, 0.0f);
+            const Eigen::Vector3f defaultTranslation(0.0f, 0.0f, 0.0f);
             const Eigen::Quaternionf defaultRotation(1.0f, 0.0f, 0.0f, 0.0f);
             constexpr float defaultScale[3]{1.0f, 1.0f, 1.0f};
 
-            for (const auto rootNode : rootNodes)
-            {
-                if (!ConvertJoint(jRoot, skin, common, 0, rootNode, std::nullopt, defaultTranslation, defaultRotation, defaultScale))
-                    return false;
-            }
+            if (!ConvertJoint(jRoot, skin, common, skinBoneOffset, rootNode, std::nullopt, defaultTranslation, defaultRotation, defaultScale))
+                return false;
 
-            ReorderBonesForXModels(common);
             common.CalculateBoneLocalsFromGlobals();
-
             return true;
         }
 
@@ -918,15 +832,7 @@ namespace
         std::vector<std::unique_ptr<BufferView>> m_buffer_views;
         std::vector<std::unique_ptr<Buffer>> m_buffers;
 
-        // Old gltf support for OAT used bad formulas to calculate right-handed coordinate system rotations
-        // To make the fixed code be backwards compatible, old behaviour can be restored with this setting.
         bool m_bad_rotation_formulas;
-
-        // We may need to reorder bones to account for the constraints of xmodels:
-        // Root bones have the lowest indices and the index of the parent of each bone must be lower than its own.
-        // The index in this vector is the joint index of the gltf.
-        // The value is the index in the common xmodel.
-        std::vector<unsigned> m_gltf_to_common_joint_index_lookup;
     };
 } // namespace
 

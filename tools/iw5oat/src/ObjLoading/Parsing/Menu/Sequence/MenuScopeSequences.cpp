@@ -17,7 +17,7 @@
 
 using namespace menu;
 
-namespace
+namespace menu::menu_scope_sequences
 {
     class SequenceCloseBlock final : public MenuFileParser::sequence_t
     {
@@ -72,6 +72,8 @@ namespace
 
     class SequenceItemDef final : public MenuFileParser::sequence_t
     {
+        static constexpr auto CAPTURE_TOKEN = 1;
+
     public:
         SequenceItemDef()
         {
@@ -206,7 +208,9 @@ namespace
             state->m_current_menu->m_key_handlers.emplace(std::make_pair(keyValue, std::move(newEventHandlerSet)));
         }
     };
-} // namespace
+} // namespace menu::menu_scope_sequences
+
+using namespace menu_scope_sequences;
 
 MenuScopeSequences::MenuScopeSequences(std::vector<std::unique_ptr<MenuFileParser::sequence_t>>& allSequences,
                                        std::vector<MenuFileParser::sequence_t*>& scopeSequences)
@@ -214,7 +218,7 @@ MenuScopeSequences::MenuScopeSequences(std::vector<std::unique_ptr<MenuFileParse
 {
 }
 
-void MenuScopeSequences::AddSequences(const FeatureLevel featureLevel, const bool permissive) const
+void MenuScopeSequences::AddSequences(FeatureLevel featureLevel, bool permissive) const
 {
     AddSequence(std::make_unique<SequenceCloseBlock>());
     AddSequence(std::make_unique<SequenceItemDef>());
@@ -261,15 +265,6 @@ void MenuScopeSequences::AddSequences(const FeatureLevel featureLevel, const boo
         {
             return state->m_current_menu->m_on_open;
         }));
-    if (featureLevel == FeatureLevel::T4)
-    {
-        AddSequence(std::make_unique<GenericMenuEventHandlerSetPropertySequence>(
-            "onFocus",
-            [](const MenuFileParserState* state, const TokenPos&) -> std::unique_ptr<CommonEventHandlerSet>&
-            {
-                return state->m_current_menu->m_on_focus;
-            }));
-    }
     AddSequence(std::make_unique<GenericMenuEventHandlerSetPropertySequence>(
         "onClose",
         [](const MenuFileParserState* state, const TokenPos&) -> std::unique_ptr<CommonEventHandlerSet>&
@@ -299,32 +294,27 @@ void MenuScopeSequences::AddSequences(const FeatureLevel featureLevel, const boo
                                                                            state->m_current_menu->m_border_size = value;
                                                                        }));
     AddSequence(std::make_unique<GenericColorPropertySequence>("backcolor",
-                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor& value)
+                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor value)
                                                                {
                                                                    state->m_current_menu->m_back_color = value;
                                                                }));
     AddSequence(std::make_unique<GenericColorPropertySequence>("forecolor",
-                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor& value)
+                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor value)
                                                                {
                                                                    state->m_current_menu->m_fore_color = value;
                                                                }));
     AddSequence(std::make_unique<GenericColorPropertySequence>("bordercolor",
-                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor& value)
+                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor value)
                                                                {
                                                                    state->m_current_menu->m_border_color = value;
                                                                }));
     AddSequence(std::make_unique<GenericColorPropertySequence>("focuscolor",
-                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor& value)
+                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor value)
                                                                {
                                                                    state->m_current_menu->m_focus_color = value;
                                                                }));
-    AddSequence(std::make_unique<GenericColorPropertySequence>("disablecolor",
-                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor value)
-                                                               {
-                                                                   state->m_current_menu->m_disable_color = value;
-                                                               }));
     AddSequence(std::make_unique<GenericColorPropertySequence>("outlinecolor",
-                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor& value)
+                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor value)
                                                                {
                                                                    state->m_current_menu->m_outline_color = value;
                                                                }));

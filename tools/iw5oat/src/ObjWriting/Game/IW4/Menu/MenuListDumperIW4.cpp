@@ -7,8 +7,8 @@
 
 #include <cassert>
 #include <filesystem>
-#include <format>
-#include <unordered_set>
+#include <set>
+#include <sstream>
 
 namespace fs = std::filesystem;
 
@@ -19,7 +19,7 @@ namespace
     std::vector<const ExpressionSupportingData*> GetAllUniqueExpressionSupportingData(const MenuList* menuList)
     {
         std::vector<const ExpressionSupportingData*> result;
-        std::unordered_set<const ExpressionSupportingData*> alreadyAddedSupportingData;
+        std::set<const ExpressionSupportingData*> alreadyAddedSupportingData;
 
         if (menuList->menus == nullptr)
             return result;
@@ -34,9 +34,9 @@ namespace
             if (menu->expressionData == nullptr)
                 continue;
 
-            if (!alreadyAddedSupportingData.contains(menu->expressionData))
+            if (alreadyAddedSupportingData.find(menu->expressionData) == alreadyAddedSupportingData.end())
             {
-                result.emplace_back(menu->expressionData);
+                result.push_back(menu->expressionData);
                 alreadyAddedSupportingData.emplace(menu->expressionData);
             }
         }
@@ -59,10 +59,13 @@ namespace
             for (auto i = 0; i < supportingData->uifunctions.totalFunctions; i++)
             {
                 const auto* function = supportingData->uifunctions.functions[i];
-                if (!function)
-                    continue;
+                if (function != nullptr)
+                {
+                    std::stringstream ss;
+                    ss << "FUNC_" << functionIndex;
 
-                menuDumper.WriteFunctionDef(std::format("FUNC_{}", functionIndex), function);
+                    menuDumper.WriteFunctionDef(ss.str(), function);
+                }
 
                 functionIndex++;
             }
@@ -74,18 +77,13 @@ namespace
         for (auto menuNum = 0; menuNum < menuList->menuCount; menuNum++)
         {
             const auto* menu = menuList->menus[menuNum];
-            if (!menu)
-                continue;
 
             const auto menuDumpingState = zoneState->m_menu_dumping_state_map.find(menu);
             if (menuDumpingState == zoneState->m_menu_dumping_state_map.end())
                 continue;
 
-            const auto* menuAssetName = menu->window.name;
-            const auto isReference = menuAssetName && menuAssetName[0] == ',';
-
             // If the menu was embedded directly as menu list write its data in the menu list file
-            if (!isReference && menuDumpingState->second.m_alias_menu_list == menuList)
+            if (menuDumpingState->second.m_alias_menu_list == menuList)
                 menuDumper.WriteMenu(*menu);
             else
                 menuDumper.IncludeMenu(menuDumpingState->second.m_path);
@@ -97,12 +95,15 @@ namespace
         const auto* menuAssetName = menu->window.name;
 
         if (!menuAssetName)
-            return {};
+            return "";
 
         if (menuAssetName[0] == ',')
             menuAssetName = &menuAssetName[1];
 
-        return std::format("{}{}.menu", menuListParentPath, menuAssetName);
+        std::ostringstream ss;
+        ss << menuListParentPath << menuAssetName << ".menu";
+
+        return ss.str();
     }
 } // namespace
 
@@ -110,34 +111,32 @@ namespace menu
 {
     void CreateDumpingStateForMenuListIW4(MenuDumpingZoneState* zoneState, const MenuList* menuList)
     {
-        if (!menuList || menuList->menuCount <= 0 || !menuList->menus || !menuList->name)
+        if (menuList->menuCount <= 0 || menuList->menus == nullptr || menuList->name == nullptr)
             return;
 
         const std::string menuListName(menuList->name);
         const fs::path p(menuListName);
         std::string parentPath;
         if (p.has_parent_path())
-            parentPath = p.parent_path().generic_string() + "/";
+            parentPath = p.parent_path().string() + "/";
 
         for (auto i = 0; i < menuList->menuCount; i++)
         {
-            const auto* menu = menuList->menus[i];
+            auto* menu = menuList->menus[i];
 
-            if (!menu)
-                continue;
-
-            auto menuPath = PathForMenu(parentPath, menu);
-            if (menuPath.empty())
+            if (menu == nullptr)
                 continue;
 
             auto existingState = zoneState->m_menu_dumping_state_map.find(menu);
             if (existingState == zoneState->m_menu_dumping_state_map.end())
             {
+                auto menuPath = PathForMenu(parentPath, menu);
                 const auto isTheSameAsMenuList = menuPath == menuListName;
                 zoneState->CreateMenuDumpingState(menu, std::move(menuPath), isTheSameAsMenuList ? menuList : nullptr);
             }
-            else if (!existingState->second.m_alias_menu_list)
+            else if (existingState->second.m_alias_menu_list == nullptr)
             {
+                auto menuPath = PathForMenu(parentPath, menu);
                 const auto isTheSameAsMenuList = menuPath == menuListName;
                 if (isTheSameAsMenuList)
                 {
@@ -146,6 +145,11 @@ namespace menu
                 }
             }
         }
+    }
+
+    MenuListDumperIW4::MenuListDumperIW4(const AssetPool<AssetMenuList::Type>& pool)
+        : AbstractAssetDumper(pool)
+    {
     }
 
     void MenuListDumperIW4::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetMenuList::Type>& asset)
@@ -158,12 +162,15 @@ namespace menu
 
         auto* zoneState = context.GetZoneAssetDumperState<MenuDumpingZoneState>();
 
-        const auto menuWriter = CreateMenuWriterIW4(*assetFile);
+        auto menuWriter = CreateMenuWriterIW4(*assetFile);
 
         menuWriter->Start();
+
         if (!ObjWriting::Configuration.MenuLegacyMode)
             DumpFunctions(*menuWriter, menuList);
+
         DumpMenus(*menuWriter, zoneState, menuList);
+
         menuWriter->End();
     }
 
@@ -171,8 +178,7 @@ namespace menu
     {
         auto* zoneState = context.GetZoneAssetDumperState<MenuDumpingZoneState>();
 
-        const auto menuListAssets = context.m_zone.m_pools.PoolAssets<AssetMenuList>();
-        for (const auto* asset : menuListAssets)
+        for (const auto* asset : m_pool)
             CreateDumpingStateForMenuListIW4(zoneState, asset->Asset());
 
         AbstractAssetDumper::Dump(context);

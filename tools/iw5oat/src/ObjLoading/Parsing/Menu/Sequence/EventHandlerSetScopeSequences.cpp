@@ -14,7 +14,7 @@
 
 using namespace menu;
 
-namespace
+namespace menu
 {
     enum class ExpectedScriptToken
     {
@@ -31,7 +31,7 @@ namespace
         {
         }
 
-        [[nodiscard]] MatcherFactoryWrapper<SimpleParserValue> ScriptStrictNumeric() const
+        _NODISCARD MatcherFactoryWrapper<SimpleParserValue> ScriptStrictNumeric() const
         {
             return And({
                 MatcherFactoryWrapper<SimpleParserValue>(std::make_unique<MenuMatcherScriptNumeric>())
@@ -64,7 +64,7 @@ namespace
             });
         }
 
-        [[nodiscard]] MatcherFactoryWrapper<SimpleParserValue> ScriptNumeric() const
+        _NODISCARD MatcherFactoryWrapper<SimpleParserValue> ScriptNumeric() const
         {
             return Or({
                 ScriptStrictNumeric(),
@@ -81,7 +81,7 @@ namespace
             });
         }
 
-        [[nodiscard]] MatcherFactoryWrapper<SimpleParserValue> ScriptStrictInt() const
+        _NODISCARD MatcherFactoryWrapper<SimpleParserValue> ScriptStrictInt() const
         {
             return And({
                 MatcherFactoryWrapper<SimpleParserValue>(std::make_unique<MenuMatcherScriptInt>())
@@ -100,7 +100,7 @@ namespace
             });
         }
 
-        [[nodiscard]] MatcherFactoryWrapper<SimpleParserValue> ScriptChar(const char c) const
+        _NODISCARD MatcherFactoryWrapper<SimpleParserValue> ScriptChar(const char c) const
         {
             return Or({
                 Char(c),
@@ -118,7 +118,7 @@ namespace
             });
         }
 
-        [[nodiscard]] MatcherFactoryWrapper<SimpleParserValue> ScriptInt() const
+        _NODISCARD MatcherFactoryWrapper<SimpleParserValue> ScriptInt() const
         {
             return Or({
                 ScriptStrictInt(),
@@ -136,7 +136,7 @@ namespace
             });
         }
 
-        [[nodiscard]] MatcherFactoryWrapper<SimpleParserValue> ScriptText() const
+        _NODISCARD MatcherFactoryWrapper<SimpleParserValue> ScriptText() const
         {
             return Or({
                 Type(SimpleParserValueType::STRING),
@@ -154,12 +154,12 @@ namespace
             });
         }
 
-        [[nodiscard]] MatcherFactoryWrapper<SimpleParserValue> ScriptKeyword(std::string keyword) const
+        _NODISCARD MatcherFactoryWrapper<SimpleParserValue> ScriptKeyword(std::string keyword) const
         {
             return KeywordIgnoreCase(std::move(keyword));
         }
 
-        [[nodiscard]] MatcherFactoryWrapper<SimpleParserValue> ScriptColor() const
+        _NODISCARD MatcherFactoryWrapper<SimpleParserValue> ScriptColor() const
         {
             return And({
                 ScriptStrictNumeric(),
@@ -169,7 +169,7 @@ namespace
             });
         }
 
-        [[nodiscard]] MatcherFactoryWrapper<SimpleParserValue> ScriptLocalVarIntOrLiteral() const
+        _NODISCARD MatcherFactoryWrapper<SimpleParserValue> ScriptLocalVarIntOrLiteral() const
         {
             return Or({
                 And({
@@ -182,7 +182,7 @@ namespace
             });
         }
 
-        [[nodiscard]] MatcherFactoryWrapper<SimpleParserValue> ScriptLocalVarBoolOrLiteral() const
+        _NODISCARD MatcherFactoryWrapper<SimpleParserValue> ScriptLocalVarBoolOrLiteral() const
         {
             return Or({
                 And({
@@ -195,9 +195,14 @@ namespace
             });
         }
     };
+} // namespace menu
 
+namespace menu::event_handler_set_scope_sequences
+{
     class SequenceCloseBlock final : public MenuFileParser::sequence_t
     {
+        static constexpr auto CAPTURE_TOKEN = 1;
+
     public:
         SequenceCloseBlock()
         {
@@ -281,7 +286,7 @@ namespace
             AddMatchers({
                 create
                     .Or({
-                        create.ScriptStrictNumeric(),
+                        create.Numeric(),
                         create.String(),
                         create.Identifier(),
                         create.Type(SimpleParserValueType::CHARACTER),
@@ -917,7 +922,9 @@ namespace
             });
         }
     };
-} // namespace
+} // namespace menu::event_handler_set_scope_sequences
+
+using namespace event_handler_set_scope_sequences;
 
 EventHandlerSetScopeSequences::EventHandlerSetScopeSequences(std::vector<std::unique_ptr<MenuFileParser::sequence_t>>& allSequences,
                                                              std::vector<MenuFileParser::sequence_t*>& scopeSequences)
@@ -928,15 +935,6 @@ EventHandlerSetScopeSequences::EventHandlerSetScopeSequences(std::vector<std::un
 void EventHandlerSetScopeSequences::AddSequences(const FeatureLevel featureLevel, const bool permissive) const
 {
     AddSequence(std::make_unique<SequenceSkipEmptyStatements>());
-
-    // IW3 and T4 store event handlers as opaque script strings rather than structured handlers.
-    if (featureLevel == FeatureLevel::IW3 || featureLevel == FeatureLevel::T4)
-    {
-        AddSequence(std::make_unique<SequenceCloseBlock>());
-        AddSequence(std::make_unique<SequenceSkipScriptToken>());
-        return;
-    }
-
     // If else and stuff
 
     // Creating factory with no label supplier. Cannot use labels with it.

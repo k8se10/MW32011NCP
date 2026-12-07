@@ -1,14 +1,16 @@
 #include "InfoStringLoaderPhysPresetT6.h"
 
 #include "Game/T6/InfoString/InfoStringToStructConverter.h"
-#include "Game/T6/ObjConstantsT6.h"
-#include "Game/T6/PhysPreset/PhysPresetFieldsT6.h"
+#include "Game/T6/PhysPreset/PhysPresetFields.h"
 #include "Game/T6/T6.h"
 #include "Utils/Logging/Log.h"
 
 #include <algorithm>
 #include <cassert>
-#include <type_traits>
+#include <cstring>
+#include <format>
+#include <iostream>
+#include <limits>
 
 using namespace T6;
 
@@ -43,7 +45,7 @@ namespace
         physPreset.bounce = physPresetInfo.bounce;
 
         if (physPresetInfo.isFrictionInfinity != 0)
-            physPreset.friction = PHYS_PRESET_MAX_FRICTION;
+            physPreset.friction = std::numeric_limits<float>::infinity();
         else
             physPreset.friction = physPresetInfo.friction;
 
@@ -74,7 +76,8 @@ namespace phys_preset
 
         AssetRegistration<AssetPhysPreset> registration(assetName, physPreset);
 
-        PhysPresetInfo physPresetInfo{};
+        PhysPresetInfo physPresetInfo;
+        memset(&physPresetInfo, 0, sizeof(physPresetInfo));
         InfoStringToPhysPresetConverter converter(infoString,
                                                   physPresetInfo,
                                                   m_zone.m_script_strings,

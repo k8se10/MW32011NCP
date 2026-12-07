@@ -4,6 +4,7 @@
 #include "Game/IW3/CommonIW3.h"
 #include "Game/IW3/GameIW3.h"
 #include "NormalizedJson.h"
+#include "Pool/AssetPoolDynamic.h"
 #include "SearchPath/MockOutputPath.h"
 #include "SearchPath/MockSearchPath.h"
 #include "Utils/MemoryManager.h"
@@ -34,7 +35,7 @@ namespace
         return techset;
     }
 
-    void GivenMaterial(const std::string& name, Zone& zone, MemoryManager& memory)
+    void GivenMaterial(const std::string& name, AssetPool<Material>& pool, MemoryManager& memory)
     {
         auto* material = memory.Alloc<Material>();
         material->info.name = memory.Dup(name.c_str());
@@ -309,7 +310,7 @@ namespace
         stateBits6.loadBits.structured.stencilBackZFail = 0;
         stateBits6.loadBits.structured.stencilBackFunc = 0;
 
-        zone.m_pools.AddAsset(std::make_unique<XAssetInfo<Material>>(ASSET_TYPE_MATERIAL, name, material));
+        pool.AddAsset(std::make_unique<XAssetInfo<Material>>(ASSET_TYPE_MATERIAL, name, material));
     }
 
     TEST_CASE("DumperMaterial(IW3): Can dump material", "[iw3][material][assetdumper]")
@@ -557,9 +558,11 @@ namespace
         MockOutputPath mockOutput;
         AssetDumpingContext context(zone, "", mockOutput, mockObjPath, std::nullopt);
 
-        GivenMaterial("wc/ch_plasterwall_long", zone, memory);
+        AssetPoolDynamic<Material> materialPool(0);
 
-        material::JsonDumperIW3 dumper;
+        GivenMaterial("wc/ch_plasterwall_long", materialPool, memory);
+
+        material::JsonDumperIW3 dumper(materialPool);
         dumper.Dump(context);
 
         const auto* file = mockOutput.GetMockedFile("materials/wc/ch_plasterwall_long.json");

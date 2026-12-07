@@ -5,7 +5,7 @@
 
 using namespace menu;
 
-namespace
+namespace menu::global_scope_sequences
 {
     class SequenceCloseBlock final : public MenuFileParser::sequence_t
     {
@@ -98,7 +98,9 @@ namespace
             state->m_menus_to_load.emplace_back(menuNameToken.StringValue());
         }
     };
-} // namespace
+} // namespace menu::global_scope_sequences
+
+using namespace global_scope_sequences;
 
 GlobalScopeSequences::GlobalScopeSequences(std::vector<std::unique_ptr<MenuFileParser::sequence_t>>& allSequences,
                                            std::vector<MenuFileParser::sequence_t*>& scopeSequences)
@@ -106,11 +108,10 @@ GlobalScopeSequences::GlobalScopeSequences(std::vector<std::unique_ptr<MenuFileP
 {
 }
 
-void GlobalScopeSequences::AddSequences(const FeatureLevel featureLevel, const bool permissive) const
+void GlobalScopeSequences::AddSequences(FeatureLevel featureLevel, bool permissive) const
 {
     AddSequence(std::make_unique<SequenceCloseBlock>());
-    if (featureLevel != FeatureLevel::IW3 && featureLevel != FeatureLevel::T4)
-        AddSequence(std::make_unique<SequenceFunctionDef>());
+    AddSequence(std::make_unique<SequenceFunctionDef>());
     AddSequence(std::make_unique<SequenceMenuDef>());
     AddSequence(std::make_unique<SequenceLoadMenu>());
 }

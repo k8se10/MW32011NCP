@@ -1,5 +1,4 @@
 #pragma once
-
 #include "Game/IW4/IW4.h"
 #include "Writing/ContentWriterBase.h"
 #include "Writing/IContentWritingEntryPoint.h"
@@ -11,7 +10,7 @@ namespace IW4
     public:
         explicit ContentWriter(const Zone& zone);
 
-        void WriteContent(ZoneOutputStream& stream) override;
+        void WriteContent(IZoneOutputStream& stream) override;
 
     private:
         void CreateXAssetList(XAssetList& xAssetList, MemoryManager& memory) const;
@@ -24,9 +23,5 @@ namespace IW4
         XAssetList* varXAssetList;
         XAsset* varXAsset;
         ScriptStringList* varScriptStringList;
-
-        ZoneOutputOffset varXAssetListWritten;
-        ZoneOutputOffset varXAssetWritten;
-        ZoneOutputOffset varScriptStringListWritten;
     };
 } // namespace IW4

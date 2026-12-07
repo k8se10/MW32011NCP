@@ -3,6 +3,7 @@
 #include "Expression/SimpleExpressionMatchers.h"
 #include "Matcher/SimpleMatcherFactory.h"
 #include "Parsing/Impl/AbstractParser.h"
+#include "Utils/ClassUtils.h"
 
 class SimpleExpressionInterpreterParserState
 {
@@ -38,7 +39,7 @@ public:
     {
     }
 
-    [[nodiscard]] std::unique_ptr<ISimpleExpression> GetParsedExpression() const
+    _NODISCARD std::unique_ptr<ISimpleExpression> GetParsedExpression() const
     {
         return std::move(m_state->m_expression);
     }

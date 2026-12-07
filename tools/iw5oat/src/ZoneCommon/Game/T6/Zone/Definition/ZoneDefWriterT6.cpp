@@ -1,7 +1,9 @@
 #include "ZoneDefWriterT6.h"
 
 #include "Game/T6/CommonT6.h"
+#include "Game/T6/GameAssetPoolT6.h"
 
+#include <cassert>
 #include <iomanip>
 #include <sstream>
 
@@ -13,12 +15,12 @@ namespace
     {
     public:
         std::string m_key;
-        unsigned m_hash;
+        int m_hash;
 
         explicit KeyValuePairKnownKey(std::string key)
         {
             m_key = std::move(key);
-            m_hash = static_cast<unsigned>(Common::Com_HashKey(m_key.c_str(), 64));
+            m_hash = Common::Com_HashKey(m_key.c_str(), 64);
         }
     };
 
@@ -29,7 +31,7 @@ namespace
         KeyValuePairKnownKey("initial_materials"),
     };
 
-    void WriteKeyValuePair(const ZoneDefinitionOutputStream& stream, const KeyValuePair& kvp)
+    void WriteKeyValuePair(ZoneDefinitionOutputStream& stream, const KeyValuePair& kvp)
     {
         for (const auto& knownKey : KEY_VALUE_PAIR_KNOWN_KEYS)
         {
@@ -48,10 +50,10 @@ namespace
 
 void ZoneDefWriter::WriteMetaData(ZoneDefinitionOutputStream& stream, const Zone& zone) const
 {
-    auto kvpPoolAssets = zone.m_pools.PoolAssets<AssetKeyValuePairs>();
-    if (kvpPoolAssets.begin() != kvpPoolAssets.end())
+    const auto* assetPoolT6 = dynamic_cast<GameAssetPoolT6*>(zone.m_pools.get());
+    if (assetPoolT6 && !assetPoolT6->m_key_value_pairs->m_asset_lookup.empty())
     {
-        for (const auto* kvpAsset : kvpPoolAssets)
+        for (const auto* kvpAsset : *assetPoolT6->m_key_value_pairs)
         {
             const auto* keyValuePairs = kvpAsset->Asset();
             for (auto varIndex = 0u; varIndex < keyValuePairs->numVariables; varIndex++)
@@ -62,20 +64,20 @@ void ZoneDefWriter::WriteMetaData(ZoneDefinitionOutputStream& stream, const Zone
     }
 }
 
-void ZoneDefWriter::WriteContent(ZoneDefinitionOutputStream& stream, const Zone& zone, const ZoneDefFilter& filter) const
+void ZoneDefWriter::WriteContent(ZoneDefinitionOutputStream& stream, const Zone& zone) const
 {
-    const auto* game = IGame::GetGameById(zone.m_game_id);
+    const auto* pools = dynamic_cast<GameAssetPoolT6*>(zone.m_pools.get());
+
+    assert(pools);
+    if (!pools)
+        return;
 
     // Localized strings are all collected in one string file. So only add this to the zone file.
-    auto localizePoolAssets = zone.m_pools.PoolAssets<AssetLocalize>();
-    if (localizePoolAssets.begin() != localizePoolAssets.end())
-        stream.WriteEntry(*game->GetAssetTypeName(ASSET_TYPE_LOCALIZE_ENTRY), zone.m_name);
+    if (!pools->m_localize->m_asset_lookup.empty())
+        stream.WriteEntry(*pools->GetAssetTypeName(ASSET_TYPE_LOCALIZE_ENTRY), zone.m_name);
 
-    for (const auto& asset : zone.m_pools)
+    for (const auto& asset : *pools)
     {
-        if (!filter.ShouldWriteAsset(*asset))
-            continue;
-
         switch (asset->m_type)
         {
         case ASSET_TYPE_LOCALIZE_ENTRY:
@@ -83,7 +85,7 @@ void ZoneDefWriter::WriteContent(ZoneDefinitionOutputStream& stream, const Zone&
             break;
 
         default:
-            stream.WriteEntry(*game->GetAssetTypeName(asset->m_type), asset->m_name);
+            stream.WriteEntry(*pools->GetAssetTypeName(asset->m_type), asset->m_name);
             break;
         }
     }

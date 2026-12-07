@@ -1,12 +1,15 @@
 #include "LoaderMenuListIW4.h"
 
+#include "Game/IW4/IW4.h"
 #include "Game/IW4/Menu/MenuConversionZoneStateIW4.h"
 #include "Game/IW4/Menu/MenuConverterIW4.h"
 #include "ObjLoading.h"
 #include "Parsing/Menu/MenuFileReader.h"
 #include "Utils/Logging/Log.h"
 
-#include <deque>
+#include <cstring>
+#include <format>
+#include <iostream>
 
 using namespace IW4;
 
@@ -41,8 +44,7 @@ namespace
                 const auto menuListResult = ParseMenuFile(*file.m_stream, assetName, zoneState);
                 if (menuListResult)
                 {
-                    if (!ProcessParsedResults(assetName, context, *menuListResult, zoneState, conversionState, menus, registration))
-                        return AssetCreationResult::Failure();
+                    ProcessParsedResults(assetName, context, *menuListResult, zoneState, conversionState, menus, registration);
 
                     for (const auto& menuToLoad : menuListResult->m_menus_to_load)
                         menuLoadQueue.emplace_back(menuToLoad);
@@ -57,8 +59,7 @@ namespace
             {
                 const auto& menuFileToLoad = menuLoadQueue.front();
 
-                if (!LoadMenuFileFromQueue(menuFileToLoad, context, zoneState, conversionState, menus, registration))
-                    return AssetCreationResult::Failure();
+                LoadMenuFileFromQueue(menuFileToLoad, context, zoneState, conversionState, menus, registration);
 
                 menuLoadQueue.pop_front();
             }
@@ -107,8 +108,7 @@ namespace
             const auto menuFileResult = ParseMenuFile(*file.m_stream, menuFilePath, zoneState);
             if (menuFileResult)
             {
-                if (!ProcessParsedResults(menuFilePath, context, *menuFileResult, zoneState, conversionState, menus, registration))
-                    return false;
+                ProcessParsedResults(menuFilePath, context, *menuFileResult, zoneState, conversionState, menus, registration);
                 if (!menuFileResult->m_menus_to_load.empty())
                     con::warn("Menu file has menus to load even though it is not a menu list, ignoring: \"{}\"", menuFilePath);
 
@@ -158,7 +158,8 @@ namespace
                 auto* menuAsset = m_memory.Alloc<menuDef_t>();
                 AssetRegistration<AssetMenu> menuRegistration(commonMenu->m_name, menuAsset);
 
-                if (!converter->ConvertMenu(*commonMenu, *menuAsset, menuRegistration))
+                converter->ConvertMenu(*commonMenu, *menuAsset, menuRegistration);
+                if (menuAsset == nullptr)
                 {
                     con::error("Failed to convert menu file \"{}\"", commonMenu->m_name);
                     return false;

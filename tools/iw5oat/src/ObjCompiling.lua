@@ -15,7 +15,6 @@ end
 function ObjCompiling:link(links)
 	links:add(self:name())
 	links:linkto(minilzo)
-	links:linkto(stb)
 	links:linkto(Utils)
 	links:linkto(ObjCommon)
 	links:linkto(ObjLoading)
@@ -51,13 +50,9 @@ function ObjCompiling:project()
 				path.join(folder, "ObjCompiling")
 			}
 		}
-
-		ObjCommon:use()
-		useSourceTemplating("ObjCompiling")
 		
 		self:include(includes)
 		minilzo:include(includes)
 		Utils:include(includes)
 		json:include(includes)
-		stb:include(includes)
 end

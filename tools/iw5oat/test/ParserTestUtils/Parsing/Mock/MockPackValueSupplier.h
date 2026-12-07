@@ -1,9 +1,10 @@
 #pragma once
 
 #include "Parsing/IPackValueSupplier.h"
+#include "Utils/ClassUtils.h"
 
 class MockPackValueSupplier final : public IPackValueSupplier
 {
 public:
-    [[nodiscard]] int GetCurrentPack() const override;
+    _NODISCARD int GetCurrentPack() const override;
 };

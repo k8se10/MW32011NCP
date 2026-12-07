@@ -74,9 +74,9 @@ void CommandsParserState::AddBlock(std::unique_ptr<FastFileBlock> block) const
     m_repository->Add(std::move(block));
 }
 
-void CommandsParserState::SetWordSize(const WordSize wordSize) const
+void CommandsParserState::SetArchitecture(const Architecture architecture) const
 {
-    m_repository->SetWordSize(wordSize);
+    m_repository->SetArchitecture(architecture);
 }
 
 void CommandsParserState::SetGame(std::string gameName) const

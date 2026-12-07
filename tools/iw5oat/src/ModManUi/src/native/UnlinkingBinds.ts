@@ -1,5 +1,3 @@
-import { getBinds } from "@webwindowed/web-api";
-
 export interface ZoneUnlinkProgressDto {
   zoneName: string;
   /**
@@ -8,12 +6,10 @@ export interface ZoneUnlinkProgressDto {
   percentage: number;
 }
 
-type UnlinkingBinds = {
+export interface UnlinkingBinds {
   unlinkZone(zoneName: string): Promise<void>;
-};
+}
 
-export type UnlinkingEventMap = {
+export interface UnlinkingEventMap {
   zoneUnlinkProgress: ZoneUnlinkProgressDto;
-};
-
-export const { unlinkZone } = getBinds<UnlinkingBinds>();
+}

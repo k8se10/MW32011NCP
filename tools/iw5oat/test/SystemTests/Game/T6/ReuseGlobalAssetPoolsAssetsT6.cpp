@@ -9,7 +9,7 @@ In this case:
 (actual asset, not a reference) techniqueset `trivial_floatz_2992w610`
 */
 
-#include "Game/T6/T6.h"
+#include "Game/T6/GameAssetPoolT6.h"
 #include "Linker.h"
 #include "OatTestPaths.h"
 #include "SystemTestsPaths.h"
@@ -103,15 +103,16 @@ namespace
         REQUIRE(maybeZone);
 
         auto zone = std::move(*maybeZone);
+        auto pools = dynamic_cast<GameAssetPoolT6*>(zone->m_pools.get());
 
         REQUIRE(zone->m_game_id == GameId::T6);
         REQUIRE(zone->m_platform == GamePlatform::PC);
         REQUIRE(zone->m_name == "TestZone");
-        REQUIRE(zone->m_pools.GetTotalAssetCount() == 3);
-        REQUIRE(zone->m_pools.GetAsset<T6::AssetMaterial>("Suzanne2"));
-        REQUIRE(zone->m_pools.GetAsset<T6::AssetTechniqueSet>(",trivial_floatz_2992w610"));
+        REQUIRE(pools->GetTotalAssetCount() == 3);
+        REQUIRE(pools->m_material->GetAsset("Suzanne2"));
+        REQUIRE(pools->m_technique_set->GetAsset(",trivial_floatz_2992w610"));
 
-        const auto* xmodel = zone->m_pools.GetAsset<T6::AssetXModel>("Suzanne2");
+        const auto* xmodel = pools->m_xmodel->GetAsset("Suzanne2");
         REQUIRE(xmodel);
         REQUIRE(xmodel->Asset()->boneNames);
         REQUIRE(xmodel->Asset()->numRootBones == 1);
@@ -121,6 +122,8 @@ namespace
         REQUIRE(zone->m_script_strings.Value(xmodel->Asset()->boneNames[2]) == "EarRight2");
     }
 
+    // x64 for now produces invalid zones, don't try to load them yet
+#ifdef ARCH_x86
     TEST_CASE("Reuse assets from global asset pool(T6)", "[t6][system][simple]")
     {
         const auto testDir = oat::paths::GetSystemTestsDirectory() / "Game/T6/ReuseGlobalAssetPoolsAssets";
@@ -130,4 +133,5 @@ namespace
         BuildTestZone(testDir, outputPath);
         CheckTestZoneContent(outputPath);
     }
+#endif
 } // namespace

@@ -5,7 +5,7 @@
 #include <istream>
 #include <memory>
 
-namespace image
+namespace dds
 {
     std::unique_ptr<Texture> LoadDds(std::istream& stream);
 }

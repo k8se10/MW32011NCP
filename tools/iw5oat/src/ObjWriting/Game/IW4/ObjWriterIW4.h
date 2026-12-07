@@ -1,12 +1,11 @@
 #pragma once
-
-#include "ObjWriter.h"
+#include "IObjWriter.h"
 
 namespace IW4
 {
     class ObjWriter final : public IObjWriter
     {
-    protected:
-        void RegisterAssetDumpers(AssetDumpingContext& context) override;
+    public:
+        bool DumpZone(AssetDumpingContext& context) const override;
     };
 } // namespace IW4

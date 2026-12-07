@@ -3,6 +3,7 @@
 #include "Parsing/Matcher/AbstractMatcher.h"
 #include "Parsing/Matcher/MatcherResult.h"
 #include "Parsing/ParsingException.h"
+#include "Utils/ClassUtils.h"
 
 #include <concepts>
 #include <unordered_map>
@@ -40,7 +41,7 @@ public:
         }
     }
 
-    [[nodiscard]] int PeekTag() const
+    _NODISCARD int PeekTag() const
     {
         if (m_tag_offset < m_tags.size())
             return m_tags[m_tag_offset];
@@ -71,7 +72,7 @@ public:
         return AbstractMatcher<TokenType>::NO_ID;
     }
 
-    [[nodiscard]] bool HasNextCapture(int captureId)
+    _NODISCARD bool HasNextCapture(int captureId)
     {
         auto foundEntry = m_captures.find(captureId);
 

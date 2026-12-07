@@ -108,18 +108,15 @@ namespace
         {
         }
 
-        void DumpSndDriverGlobals(const XAssetInfo<SndDriverGlobals>* sndDriverGlobalsInfo)
+        void DumpPool(const AssetPool<SndDriverGlobals>& pool)
         {
-            const auto* sndDriverGlobals = sndDriverGlobalsInfo->Asset();
+            for (const auto* assetInfo : pool)
+            {
+                if (!assetInfo->m_name.empty() && assetInfo->m_name[0] == ',')
+                    continue;
 
-            DumpSndVolumesGroups(sndDriverGlobals->groups, sndDriverGlobals->groupCount);
-            DumpSndCurves(sndDriverGlobals->curves, sndDriverGlobals->curveCount);
-            DumpSndPans(sndDriverGlobals->pans, sndDriverGlobals->panCount);
-            DumpSndDuckGroups(sndDriverGlobals->duckGroups, sndDriverGlobals->duckGroupCount);
-            // DumpSndContexts(sndDriverGlobals->contexts, sndDriverGlobals->contextCount);
-            DumpSndMasters(sndDriverGlobals->masters, sndDriverGlobals->masterCount);
-            DumpSndSidechainDucks(sndDriverGlobals->voiceDucks, sndDriverGlobals->voiceDuckCount);
-            DumpSndFutz(sndDriverGlobals->futzes, sndDriverGlobals->futzCount);
+                DumpSndDriverGlobals(assetInfo);
+            }
         }
 
     private:
@@ -368,15 +365,36 @@ namespace
             }
         }
 
+        void DumpSndDriverGlobals(const XAssetInfo<SndDriverGlobals>* sndDriverGlobalsInfo)
+        {
+            const auto* sndDriverGlobals = sndDriverGlobalsInfo->Asset();
+
+            DumpSndVolumesGroups(sndDriverGlobals->groups, sndDriverGlobals->groupCount);
+            DumpSndCurves(sndDriverGlobals->curves, sndDriverGlobals->curveCount);
+            DumpSndPans(sndDriverGlobals->pans, sndDriverGlobals->panCount);
+            DumpSndDuckGroups(sndDriverGlobals->duckGroups, sndDriverGlobals->duckGroupCount);
+            // DumpSndContexts(sndDriverGlobals->contexts, sndDriverGlobals->contextCount);
+            DumpSndMasters(sndDriverGlobals->masters, sndDriverGlobals->masterCount);
+            DumpSndSidechainDucks(sndDriverGlobals->voiceDucks, sndDriverGlobals->voiceDuckCount);
+            DumpSndFutz(sndDriverGlobals->futzes, sndDriverGlobals->futzCount);
+        }
+
         AssetDumpingContext& m_context;
     };
 } // namespace
 
 namespace sound
 {
-    void SndDriverGlobalsDumperT6::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetSoundDriverGlobals::Type>& asset)
+    SndDriverGlobalsDumperT6::SndDriverGlobalsDumperT6(const AssetPool<AssetSoundDriverGlobals::Type>& pool)
+        : AbstractSingleProgressAssetDumper(pool)
+    {
+    }
+
+    void SndDriverGlobalsDumperT6::Dump(AssetDumpingContext& context)
     {
         Internal internal(context);
-        internal.DumpSndDriverGlobals(&asset);
+        internal.DumpPool(m_pool);
+
+        context.IncrementProgress();
     }
 } // namespace sound

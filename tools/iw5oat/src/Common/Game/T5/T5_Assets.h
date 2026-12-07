@@ -43,6 +43,58 @@ namespace T5
     struct Glasses;
     struct EmblemSet;
 
+    enum XAssetType
+    {
+        ASSET_TYPE_XMODELPIECES = 0x0,
+        ASSET_TYPE_PHYSPRESET = 0x1,
+        ASSET_TYPE_PHYSCONSTRAINTS = 0x2,
+        ASSET_TYPE_DESTRUCTIBLEDEF = 0x3,
+        ASSET_TYPE_XANIMPARTS = 0x4,
+        ASSET_TYPE_XMODEL = 0x5,
+        ASSET_TYPE_MATERIAL = 0x6,
+        ASSET_TYPE_TECHNIQUE_SET = 0x7,
+        ASSET_TYPE_IMAGE = 0x8,
+        ASSET_TYPE_SOUND = 0x9,
+        ASSET_TYPE_SOUND_PATCH = 0xA,
+        ASSET_TYPE_CLIPMAP = 0xB,
+        ASSET_TYPE_CLIPMAP_PVS = 0xC,
+        ASSET_TYPE_COMWORLD = 0xD,
+        ASSET_TYPE_GAMEWORLD_SP = 0xE,
+        ASSET_TYPE_GAMEWORLD_MP = 0xF,
+        ASSET_TYPE_MAP_ENTS = 0x10,
+        ASSET_TYPE_GFXWORLD = 0x11,
+        ASSET_TYPE_LIGHT_DEF = 0x12,
+        ASSET_TYPE_UI_MAP = 0x13,
+        ASSET_TYPE_FONT = 0x14,
+        ASSET_TYPE_MENULIST = 0x15,
+        ASSET_TYPE_MENU = 0x16,
+        ASSET_TYPE_LOCALIZE_ENTRY = 0x17,
+        ASSET_TYPE_WEAPON = 0x18,
+        ASSET_TYPE_WEAPONDEF = 0x19,
+        ASSET_TYPE_WEAPON_VARIANT = 0x1A,
+        ASSET_TYPE_SNDDRIVER_GLOBALS = 0x1B,
+        ASSET_TYPE_FX = 0x1C,
+        ASSET_TYPE_IMPACT_FX = 0x1D,
+        ASSET_TYPE_AITYPE = 0x1E,
+        ASSET_TYPE_MPTYPE = 0x1F,
+        ASSET_TYPE_MPBODY = 0x20,
+        ASSET_TYPE_MPHEAD = 0x21,
+        ASSET_TYPE_CHARACTER = 0x22,
+        ASSET_TYPE_XMODELALIAS = 0x23,
+        ASSET_TYPE_RAWFILE = 0x24,
+        ASSET_TYPE_STRINGTABLE = 0x25,
+        ASSET_TYPE_PACK_INDEX = 0x26,
+        ASSET_TYPE_XGLOBALS = 0x27,
+        ASSET_TYPE_DDL = 0x28,
+        ASSET_TYPE_GLASSES = 0x29,
+        ASSET_TYPE_EMBLEMSET = 0x2A,
+        ASSET_TYPE_COUNT = 0x2B,
+        ASSET_TYPE_STRING = 0x2B,
+        ASSET_TYPE_ASSETLIST = 0x2C,
+
+        ASSET_TYPE_FULL_COUNT
+    };
+
     enum XFileBlock
     {
         XFILE_BLOCK_TEMP,
@@ -177,23 +229,6 @@ namespace T5
         vec3_t buoyancyBoxMax;
     };
 
-    struct PhysPresetInfo
-    {
-        float mass;
-        float bounce;
-        float friction;
-        int isFrictionInfinity;
-        float bulletForceScale;
-        float explosiveForceScale;
-        float piecesSpreadFraction;
-        float piecesUpwardVelocity;
-        int canFloat;
-        float gravityScale;
-        vec3_t centerOfMassOffset;
-        vec3_t buoyancyBoxMin;
-        vec3_t buoyancyBoxMax;
-    };
-
     enum ConstraintType
     {
         CONSTRAINT_NONE = 0x0,
@@ -303,7 +338,7 @@ namespace T5
 
     union XAnimIndices
     {
-        unsigned char* _1;
+        char* _1;
         uint16_t* _2;
         void* data;
     };
@@ -325,14 +360,14 @@ namespace T5
 
     union XAnimDynamicIndicesTrans
     {
-        unsigned char _1[1];
+        char _1[1];
         uint16_t _2[1];
     };
 
     struct XAnimPartTransFrames
     {
-        vec3_t mins;
-        vec3_t size;
+        float mins[3];
+        float size[3];
         XAnimDynamicFrames frames;
         XAnimDynamicIndicesTrans indices;
     };
@@ -346,36 +381,31 @@ namespace T5
     struct XAnimPartTrans
     {
         uint16_t size;
-        unsigned char smallTrans;
+        char smallTrans;
         XAnimPartTransData u;
     };
 
     struct type_align(4) XQuat
-    {
-        int16_t value[4];
-    };
-
-    struct type_align(4) XQuat2
     {
         int16_t value[2];
     };
 
     union XAnimDynamicIndicesQuat
     {
-        unsigned char _1[1];
+        char _1[1];
         uint16_t _2[1];
     };
 
     struct XAnimDeltaPartQuatDataFrames
     {
-        XQuat2* frames;
+        XQuat* frames;
         XAnimDynamicIndicesQuat indices;
     };
 
     union XAnimDeltaPartQuatData
     {
         XAnimDeltaPartQuatDataFrames frames;
-        XQuat2 frame0;
+        XQuat frame0;
     };
 
     struct XAnimDeltaPartQuat
@@ -388,22 +418,6 @@ namespace T5
     {
         XAnimPartTrans* trans;
         XAnimDeltaPartQuat* quat;
-    };
-
-    enum XAnimPartType
-    {
-        PART_TYPE_NO_QUAT = 0x0,
-        PART_TYPE_HALF_QUAT = 0x1,
-        PART_TYPE_FULL_QUAT = 0x2,
-        PART_TYPE_HALF_QUAT_NO_SIZE = 0x3,
-        PART_TYPE_FULL_QUAT_NO_SIZE = 0x4,
-        PART_TYPE_SMALL_TRANS = 0x5,
-        PART_TYPE_TRANS = 0x6,
-        PART_TYPE_TRANS_NO_SIZE = 0x7,
-        PART_TYPE_NO_TRANS = 0x8,
-        PART_TYPE_ALL = 0x9,
-
-        PART_TYPE_COUNT
     };
 
     struct XAnimParts
@@ -420,9 +434,9 @@ namespace T5
         bool bLeftHandGripIK;
         bool bStreamable;
         unsigned int streamedFileSize;
-        unsigned char boneCount[PART_TYPE_COUNT];
+        unsigned char boneCount[10];
         unsigned char notifyCount;
-        unsigned char assetType;
+        char assetType;
         bool isDefault;
         unsigned int randomDataShortCount;
         unsigned int indexCount;
@@ -431,11 +445,11 @@ namespace T5
         float primedLength;
         float loopEntryTime;
         uint16_t* names;
-        unsigned char* dataByte;
+        char* dataByte;
         int16_t* dataShort;
         int* dataInt;
         int16_t* randomDataShort;
-        unsigned char* randomDataByte;
+        char* randomDataByte;
         int* randomDataInt;
         XAnimIndices indices;
         XAnimNotifyInfo* notify;
@@ -509,8 +523,8 @@ namespace T5
 
     struct XSurfaceCollisionTree
     {
-        vec3_t trans;
-        vec3_t scale;
+        float trans[3];
+        float scale[3];
         unsigned int nodeCount;
         XSurfaceCollisionNode* nodes;
         unsigned int leafCount;
@@ -600,7 +614,7 @@ namespace T5
 
     struct XModelHighMipBounds
     {
-        vec3_t center;
+        float center[3];
         float himipRadiusSq;
     };
 
@@ -1077,89 +1091,21 @@ namespace T5
         GfxStateBits* stateBitsTable;
     };
 
-    enum MaterialStreamStreamSource_e
-    {
-        STREAM_SRC_POSITION = 0x0,
-        STREAM_SRC_COLOR = 0x1,
-        STREAM_SRC_TEXCOORD_0 = 0x2,
-        STREAM_SRC_NORMAL = 0x3,
-        STREAM_SRC_TANGENT = 0x4,
-        STREAM_SRC_OPTIONAL_BEGIN = 0x5,
-        STREAM_SRC_PRE_OPTIONAL_BEGIN = 0x4,
-        STREAM_SRC_TEXCOORD_1 = 0x5,
-        STREAM_SRC_TEXCOORD_2 = 0x6,
-        STREAM_SRC_NORMAL_TRANSFORM_0 = 0x7,
-        STREAM_SRC_NORMAL_TRANSFORM_1 = 0x8,
-        STREAM_SRC_BLEND_WEIGHT = 0x9,
-
-        STREAM_SRC_COUNT
-    };
-
-    enum MaterialStreamDestination_e
-    {
-        STREAM_DST_POSITION = 0x0,
-        STREAM_DST_NORMAL = 0x1,
-        STREAM_DST_COLOR_0 = 0x2,
-        STREAM_DST_COLOR_1 = 0x3,
-        STREAM_DST_DEPTH = 0x4,
-        STREAM_DST_TEXCOORD_0 = 0x5,
-        STREAM_DST_TEXCOORD_1 = 0x6,
-        STREAM_DST_TEXCOORD_2 = 0x7,
-        STREAM_DST_TEXCOORD_3 = 0x8,
-        STREAM_DST_TEXCOORD_4 = 0x9,
-        STREAM_DST_TEXCOORD_5 = 0xA,
-        STREAM_DST_TEXCOORD_6 = 0xB,
-        STREAM_DST_TEXCOORD_7 = 0xC,
-        STREAM_DST_TEXCOORD_8 = 0xD,
-        STREAM_DST_TEXCOORD_9 = 0xE,
-        STREAM_DST_TEXCOORD_10 = 0xF,
-        STREAM_DST_TEXCOORD_11 = 0x10,
-        STREAM_DST_TEXCOORD_12 = 0x11,
-        STREAM_DST_TEXCOORD_13 = 0x12,
-        STREAM_DST_BLENDWEIGHT = 0x13,
-
-        STREAM_DST_COUNT
-    };
-
     struct MaterialStreamRouting
     {
-        unsigned char source;
-        unsigned char dest;
-    };
-
-    enum MaterialVertexDeclType
-    {
-        VERTDECL_GENERIC = 0x0,
-        VERTDECL_PACKED = 0x1,
-        VERTDECL_WORLD = 0x2,
-        VERTDECL_WORLD_T1N0 = 0x3,
-        VERTDECL_WORLD_T1N1 = 0x4,
-        VERTDECL_WORLD_T2N0 = 0x5,
-        VERTDECL_WORLD_T2N1 = 0x6,
-        VERTDECL_WORLD_T2N2 = 0x7,
-        VERTDECL_WORLD_T3N0 = 0x8,
-        VERTDECL_WORLD_T3N1 = 0x9,
-        VERTDECL_WORLD_T3N2 = 0xA,
-        VERTDECL_WORLD_T4N0 = 0xB,
-        VERTDECL_WORLD_T4N1 = 0xC,
-        VERTDECL_WORLD_T4N2 = 0xD,
-        VERTDECL_POS_TEX = 0xE,
-        VERTDECL_STATICMODELCACHE = 0xF,
-        VERTDECL_WATER = 0x10,
-        VERTDECL_PARTICLECLOUD = 0x11,
-
-        VERTDECL_COUNT
+        char source;
+        char dest;
     };
 
     struct MaterialVertexStreamRouting
     {
         MaterialStreamRouting data[16];
-        void /*IDirect3DVertexDeclaration9*/* decl[VERTDECL_COUNT];
+        void /*IDirect3DVertexDeclaration9*/* decl[18];
     };
 
     struct MaterialVertexDeclaration
     {
-        unsigned char streamCount;
+        char streamCount;
         bool hasOptionalSource;
         bool isLoaded;
         MaterialVertexStreamRouting routing;
@@ -1201,317 +1147,11 @@ namespace T5
         MaterialPixelShaderProgram prog;
     };
 
-    enum MaterialConstantSource : uint8_t
-    {
-        CONST_SRC_CODE_MAYBE_DIRTY_PS_BEGIN = 0x0,
-
-        CONST_SRC_CODE_LIGHT_POSITION = 0x0,
-        CONST_SRC_CODE_LIGHT_DIFFUSE = 0x1,
-        CONST_SRC_CODE_LIGHT_SPECULAR = 0x2,
-        CONST_SRC_CODE_LIGHT_SPOTDIR = 0x3,
-        CONST_SRC_CODE_LIGHT_SPOTFACTORS = 0x4,
-        CONST_SRC_CODE_LIGHT_ATTENUATION = 0x5,
-        CONST_SRC_CODE_LIGHT_FALLOFF_A = 0x6,
-        CONST_SRC_CODE_LIGHT_FALLOFF_B = 0x7,
-        CONST_SRC_CODE_LIGHT_SPOT_MATRIX0 = 0x8,
-        CONST_SRC_CODE_LIGHT_SPOT_MATRIX1 = 0x9,
-        CONST_SRC_CODE_LIGHT_SPOT_MATRIX2 = 0xA,
-        CONST_SRC_CODE_LIGHT_SPOT_MATRIX3 = 0xB,
-        CONST_SRC_CODE_LIGHT_SPOT_AABB = 0xC,
-        CONST_SRC_CODE_LIGHT_CONE_CONTROL1 = 0xD,
-        CONST_SRC_CODE_LIGHT_CONE_CONTROL2 = 0xE,
-        CONST_SRC_CODE_LIGHT_SPOT_COOKIE_SLIDE_CONTROL = 0xF,
-        CONST_SRC_CODE_NEARPLANE_ORG = 0x10,
-        CONST_SRC_CODE_NEARPLANE_DX = 0x11,
-        CONST_SRC_CODE_NEARPLANE_DY = 0x12,
-        CONST_SRC_CODE_SHADOW_PARMS = 0x13,
-        CONST_SRC_CODE_SHADOWMAP_POLYGON_OFFSET = 0x14,
-        CONST_SRC_CODE_RENDER_TARGET_SIZE = 0x15,
-        CONST_SRC_CODE_VPOSX_TO_WORLD = 0x16,
-        CONST_SRC_CODE_VPOSY_TO_WORLD = 0x17,
-        CONST_SRC_CODE_VPOS1_TO_WORLD = 0x18,
-        CONST_SRC_CODE_LIGHT_FALLOFF_PLACEMENT = 0x19,
-        CONST_SRC_CODE_DOF_EQUATION_VIEWMODEL_AND_FAR_BLUR = 0x1A,
-        CONST_SRC_CODE_DOF_EQUATION_SCENE = 0x1B,
-        CONST_SRC_CODE_DOF_LERP_SCALE = 0x1C,
-        CONST_SRC_CODE_DOF_LERP_BIAS = 0x1D,
-        CONST_SRC_CODE_DOF_ROW_DELTA = 0x1E,
-        CONST_SRC_CODE_PARTICLE_CLOUD_COLOR = 0x1F,
-        CONST_SRC_CODE_GAMETIME = 0x20,
-        CONST_SRC_CODE_ALPHA_FADE = 0x21,
-
-        CONST_SRC_CODE_MAYBE_DIRTY_PS_END = 0x22,
-        CONST_SRC_CODE_ALWAYS_DIRTY_PS_BEGIN = 0x22,
-
-        CONST_SRC_CODE_PIXEL_COST_FRACS = 0x22,
-        CONST_SRC_CODE_PIXEL_COST_DECODE = 0x23,
-        CONST_SRC_CODE_FILTER_TAP_0 = 0x24,
-        CONST_SRC_CODE_FILTER_TAP_1 = 0x25,
-        CONST_SRC_CODE_FILTER_TAP_2 = 0x26,
-        CONST_SRC_CODE_FILTER_TAP_3 = 0x27,
-        CONST_SRC_CODE_FILTER_TAP_4 = 0x28,
-        CONST_SRC_CODE_FILTER_TAP_5 = 0x29,
-        CONST_SRC_CODE_FILTER_TAP_6 = 0x2A,
-        CONST_SRC_CODE_FILTER_TAP_7 = 0x2B,
-        CONST_SRC_CODE_COLOR_MATRIX_R = 0x2C,
-        CONST_SRC_CODE_COLOR_MATRIX_G = 0x2D,
-        CONST_SRC_CODE_COLOR_MATRIX_B = 0x2E,
-
-        CONST_SRC_CODE_ALWAYS_DIRTY_PS_END = 0x2F,
-        CONST_SRC_CODE_NEVER_DIRTY_PS_BEGIN = 0x2F,
-
-        CONST_SRC_CODE_SHADOWMAP_SWITCH_PARTITION = 0x2F,
-        CONST_SRC_CODE_SHADOWMAP_SCALE = 0x30,
-        CONST_SRC_CODE_ZNEAR = 0x31,
-        CONST_SRC_CODE_SUN_POSITION = 0x32,
-        CONST_SRC_CODE_SUN_DIFFUSE = 0x33,
-        CONST_SRC_CODE_SUN_SPECULAR = 0x34,
-        CONST_SRC_CODE_LIGHTING_LOOKUP_SCALE = 0x35,
-        CONST_SRC_CODE_DEBUG_BUMPMAP = 0x36,
-        CONST_SRC_CODE_MATERIAL_COLOR = 0x37,
-        CONST_SRC_CODE_FOG = 0x38,
-        CONST_SRC_CODE_FOG2 = 0x39,
-        CONST_SRC_CODE_FOG_COLOR = 0x3A,
-        CONST_SRC_CODE_SUN_FOG = 0x3B,
-        CONST_SRC_CODE_SUN_FOG_DIR = 0x3C,
-        CONST_SRC_CODE_SUN_FOG_COLOR = 0x3D,
-        CONST_SRC_CODE_GLOW_SETUP = 0x3E,
-        CONST_SRC_CODE_GLOW_APPLY = 0x3F,
-        CONST_SRC_CODE_COLOR_BIAS = 0x40,
-        CONST_SRC_CODE_COLOR_TINT_BASE = 0x41,
-        CONST_SRC_CODE_COLOR_TINT_DELTA = 0x42,
-        CONST_SRC_CODE_OUTDOOR_FEATHER_PARMS = 0x43,
-        CONST_SRC_CODE_SKY_TRANSITION = 0x44,
-        CONST_SRC_CODE_ENVMAP_PARMS = 0x45,
-        CONST_SRC_CODE_SPOT_SHADOWMAP_PIXEL_ADJUST = 0x46,
-        CONST_SRC_CODE_DLIGHT_SPOT_SHADOWMAP_PIXEL_ADJUST = 0x47,
-        CONST_SRC_CODE_CLIP_SPACE_LOOKUP_SCALE = 0x48,
-        CONST_SRC_CODE_CLIP_SPACE_LOOKUP_OFFSET = 0x49,
-        CONST_SRC_CODE_PARTICLE_CLOUD_MATRIX = 0x4A,
-        CONST_SRC_CODE_DEPTH_FROM_CLIP = 0x4B,
-        CONST_SRC_CODE_CODE_MESH_ARG_0 = 0x4C,
-        CONST_SRC_CODE_CODE_MESH_ARG_1 = 0x4D,
-
-        CONST_SRC_CODE_CODE_MESH_ARG_LAST = 0x4D,
-
-        CONST_SRC_CODE_BASE_LIGHTING_COORDS = 0x4E,
-        CONST_SRC_CODE_WIND_DIRECTION = 0x4F,
-        CONST_SRC_CODE_WATER_PARMS = 0x50,
-        CONST_SRC_CODE_GRASS_PARMS = 0x51,
-        CONST_SRC_CODE_GRASS_FORCE0 = 0x52,
-        CONST_SRC_CODE_GRASS_FORCE1 = 0x53,
-        CONST_SRC_CODE_GRASS_WIND_FORCE0 = 0x54,
-        CONST_SRC_CODE_MOTIONBLUR_DIRECTION_AND_MAGNITUDE = 0x55,
-        CONST_SRC_CODE_COMPOSITE_FX_DISTORTION = 0x56,
-        CONST_SRC_CODE_GLOW_BLOOM_SCALE = 0x57,
-        CONST_SRC_CODE_COMPOSITE_FX_OVERLAY_TEXCOORD = 0x58,
-        CONST_SRC_CODE_COLOR_BIAS1 = 0x59,
-        CONST_SRC_CODE_COLOR_TINT_BASE1 = 0x5A,
-        CONST_SRC_CODE_COLOR_TINT_DELTA1 = 0x5B,
-        CONST_SRC_CODE_POSTFX_FADE_EFFECT = 0x5C,
-        CONST_SRC_CODE_VIEWPORT_DIMENSIONS = 0x5D,
-        CONST_SRC_CODE_FRAMEBUFFER_READ = 0x5E,
-        CONST_SRC_CODE_RESIZE_PARAMS1 = 0x5F,
-        CONST_SRC_CODE_RESIZE_PARAMS2 = 0x60,
-        CONST_SRC_CODE_RESIZE_PARAMS3 = 0x61,
-        CONST_SRC_CODE_VARIANT_WIND_SPRING_0 = 0x62,
-        CONST_SRC_CODE_VARIANT_WIND_SPRING_1 = 0x63,
-        CONST_SRC_CODE_VARIANT_WIND_SPRING_2 = 0x64,
-        CONST_SRC_CODE_VARIANT_WIND_SPRING_3 = 0x65,
-        CONST_SRC_CODE_VARIANT_WIND_SPRING_4 = 0x66,
-        CONST_SRC_CODE_VARIANT_WIND_SPRING_5 = 0x67,
-        CONST_SRC_CODE_VARIANT_WIND_SPRING_6 = 0x68,
-        CONST_SRC_CODE_VARIANT_WIND_SPRING_7 = 0x69,
-        CONST_SRC_CODE_VARIANT_WIND_SPRING_8 = 0x6A,
-        CONST_SRC_CODE_VARIANT_WIND_SPRING_9 = 0x6B,
-        CONST_SRC_CODE_VARIANT_WIND_SPRING_10 = 0x6C,
-        CONST_SRC_CODE_VARIANT_WIND_SPRING_11 = 0x6D,
-        CONST_SRC_CODE_VARIANT_WIND_SPRING_12 = 0x6E,
-        CONST_SRC_CODE_VARIANT_WIND_SPRING_13 = 0x6F,
-        CONST_SRC_CODE_VARIANT_WIND_SPRING_14 = 0x70,
-        CONST_SRC_CODE_VARIANT_WIND_SPRING_15 = 0x71,
-        CONST_SRC_CODE_DESTRUCTIBLE_PARMS = 0x72,
-        CONST_SRC_CODE_CLOUD_WORLD_AREA = 0x73,
-        CONST_SRC_CODE_WATER_SCROLL = 0x74,
-        CONST_SRC_CODE_CROSSFADE_PARMS = 0x75,
-        CONST_SRC_CODE_CHARACTER_CHARRED_AMOUNT = 0x76,
-        CONST_SRC_CODE_TREECANOPY_PARMS = 0x77,
-        CONST_SRC_CODE_MARKS_HIT_NORMAL = 0x78,
-        CONST_SRC_CODE_POSTFX_CONTROL0 = 0x79,
-        CONST_SRC_CODE_POSTFX_CONTROL1 = 0x7A,
-        CONST_SRC_CODE_POSTFX_CONTROL2 = 0x7B,
-        CONST_SRC_CODE_POSTFX_CONTROL3 = 0x7C,
-        CONST_SRC_CODE_POSTFX_CONTROL4 = 0x7D,
-        CONST_SRC_CODE_POSTFX_CONTROL5 = 0x7E,
-        CONST_SRC_CODE_POSTFX_CONTROL6 = 0x7F,
-        CONST_SRC_CODE_POSTFX_CONTROL7 = 0x80,
-        CONST_SRC_CODE_POSTFX_CONTROL8 = 0x81,
-        CONST_SRC_CODE_POSTFX_CONTROL9 = 0x82,
-        CONST_SRC_CODE_POSTFX_CONTROLA = 0x83,
-        CONST_SRC_CODE_POSTFX_CONTROLB = 0x84,
-        CONST_SRC_CODE_POSTFX_CONTROLC = 0x85,
-        CONST_SRC_CODE_POSTFX_CONTROLD = 0x86,
-        CONST_SRC_CODE_POSTFX_CONTROLE = 0x87,
-        CONST_SRC_CODE_POSTFX_CONTROLF = 0x88,
-        CONST_SRC_CODE_HDRCONTROL_0 = 0x89,
-        CONST_SRC_CODE_HDRCONTROL_1 = 0x8A,
-        CONST_SRC_CODE_GLIGHT_POSXS = 0x8B,
-        CONST_SRC_CODE_GLIGHT_POSYS = 0x8C,
-        CONST_SRC_CODE_GLIGHT_POSZS = 0x8D,
-        CONST_SRC_CODE_GLIGHT_FALLOFFS = 0x8E,
-        CONST_SRC_CODE_GLIGHT_REDS = 0x8F,
-        CONST_SRC_CODE_GLIGHT_GREENS = 0x90,
-        CONST_SRC_CODE_GLIGHT_BLUES = 0x91,
-        CONST_SRC_CODE_DLIGHT_POSITION = 0x92,
-        CONST_SRC_CODE_DLIGHT_DIFFUSE = 0x93,
-        CONST_SRC_CODE_DLIGHT_SPECULAR = 0x94,
-        CONST_SRC_CODE_DLIGHT_ATTENUATION = 0x95,
-        CONST_SRC_CODE_DLIGHT_FALLOFF = 0x96,
-        CONST_SRC_CODE_DLIGHT_SPOT_MATRIX_0 = 0x97,
-        CONST_SRC_CODE_DLIGHT_SPOT_MATRIX_1 = 0x98,
-        CONST_SRC_CODE_DLIGHT_SPOT_MATRIX_2 = 0x99,
-        CONST_SRC_CODE_DLIGHT_SPOT_MATRIX_3 = 0x9A,
-        CONST_SRC_CODE_DLIGHT_SPOT_DIR = 0x9B,
-        CONST_SRC_CODE_DLIGHT_SPOT_FACTORS = 0x9C,
-        CONST_SRC_CODE_DLIGHT_SHADOW_LOOKUP_MATRIX_0 = 0x9D,
-        CONST_SRC_CODE_DLIGHT_SHADOW_LOOKUP_MATRIX_1 = 0x9E,
-        CONST_SRC_CODE_DLIGHT_SHADOW_LOOKUP_MATRIX_2 = 0x9F,
-        CONST_SRC_CODE_DLIGHT_SHADOW_LOOKUP_MATRIX_3 = 0xA0,
-        CONST_SRC_CODE_CLOUD_LAYER_CONTROL0 = 0xA1,
-        CONST_SRC_CODE_CLOUD_LAYER_CONTROL1 = 0xA2,
-        CONST_SRC_CODE_CLOUD_LAYER_CONTROL2 = 0xA3,
-        CONST_SRC_CODE_CLOUD_LAYER_CONTROL3 = 0xA4,
-        CONST_SRC_CODE_CLOUD_LAYER_CONTROL4 = 0xA5,
-        CONST_SRC_CODE_HERO_LIGHTING_R = 0xA6,
-        CONST_SRC_CODE_HERO_LIGHTING_G = 0xA7,
-        CONST_SRC_CODE_HERO_LIGHTING_B = 0xA8,
-        CONST_SRC_CODE_LIGHT_HERO_SCALE = 0xA9,
-        CONST_SRC_CODE_CINEMATIC_BLUR_BOX = 0xAA,
-        CONST_SRC_CODE_CINEMATIC_BLUR_BOX2 = 0xAB,
-        CONST_SRC_CODE_ADSZSCALE = 0xAC,
-        CONST_SRC_CODE_UI3D_UV_SETUP_0 = 0xAD,
-        CONST_SRC_CODE_UI3D_UV_SETUP_1 = 0xAE,
-        CONST_SRC_CODE_UI3D_UV_SETUP_2 = 0xAF,
-        CONST_SRC_CODE_UI3D_UV_SETUP_3 = 0xB0,
-        CONST_SRC_CODE_UI3D_UV_SETUP_4 = 0xB1,
-        CONST_SRC_CODE_UI3D_UV_SETUP_5 = 0xB2,
-        CONST_SRC_CODE_CHARACTER_DISSOLVE_COLOR = 0xB3,
-        CONST_SRC_CODE_CAMERA_LOOK = 0xB4,
-        CONST_SRC_CODE_CAMERA_UP = 0xB5,
-        CONST_SRC_CODE_CAMERA_SIDE = 0xB6,
-        CONST_SRC_CODE_GENERIC_PARAM0 = 0xB7,
-        CONST_SRC_CODE_GENERIC_PARAM1 = 0xB8,
-        CONST_SRC_CODE_GENERIC_PARAM2 = 0xB9,
-        CONST_SRC_CODE_GENERIC_PARAM3 = 0xBA,
-        CONST_SRC_CODE_GENERIC_PARAM4 = 0xBB,
-        CONST_SRC_CODE_GENERIC_PARAM5 = 0xBC,
-        CONST_SRC_CODE_GENERIC_PARAM6 = 0xBD,
-        CONST_SRC_CODE_GENERIC_PARAM7 = 0xBE,
-        CONST_SRC_CODE_EYEOFFSET = 0xBF,
-        CONST_SRC_CODE_CUSTOMWIND_CENTER = 0xC0,
-        CONST_SRC_CODE_CUSTOMWIND_SPRING = 0xC1,
-        CONST_SRC_CODE_SKY_COLOR_MULTIPLIER = 0xC2,
-        CONST_SRC_CODE_EXTRA_CAM_PARAM = 0xC3,
-        CONST_SRC_CODE_EMBLEM_LUT_SELECTOR = 0xC4,
-
-        CONST_SRC_CODE_NEVER_DIRTY_PS_END = 0xC5,
-        CONST_SRC_CODE_COUNT_FLOAT4 = 0xC5,
-        CONST_SRC_FIRST_CODE_MATRIX = 0xC5,
-
-        CONST_SRC_CODE_WORLD_MATRIX = 0xC5,
-        CONST_SRC_CODE_INVERSE_WORLD_MATRIX = 0xC6,
-        CONST_SRC_CODE_TRANSPOSE_WORLD_MATRIX = 0xC7,
-        CONST_SRC_CODE_INVERSE_TRANSPOSE_WORLD_MATRIX = 0xC8,
-        CONST_SRC_CODE_VIEW_MATRIX = 0xC9,
-        CONST_SRC_CODE_INVERSE_VIEW_MATRIX = 0xCA,
-        CONST_SRC_CODE_TRANSPOSE_VIEW_MATRIX = 0xCB,
-        CONST_SRC_CODE_INVERSE_TRANSPOSE_VIEW_MATRIX = 0xCC,
-        CONST_SRC_CODE_PROJECTION_MATRIX = 0xCD,
-        CONST_SRC_CODE_INVERSE_PROJECTION_MATRIX = 0xCE,
-        CONST_SRC_CODE_TRANSPOSE_PROJECTION_MATRIX = 0xCF,
-        CONST_SRC_CODE_INVERSE_TRANSPOSE_PROJECTION_MATRIX = 0xD0,
-        CONST_SRC_CODE_WORLD_VIEW_MATRIX = 0xD1,
-        CONST_SRC_CODE_INVERSE_WORLD_VIEW_MATRIX = 0xD2,
-        CONST_SRC_CODE_TRANSPOSE_WORLD_VIEW_MATRIX = 0xD3,
-        CONST_SRC_CODE_INVERSE_TRANSPOSE_WORLD_VIEW_MATRIX = 0xD4,
-        CONST_SRC_CODE_VIEW_PROJECTION_MATRIX = 0xD5,
-        CONST_SRC_CODE_INVERSE_VIEW_PROJECTION_MATRIX = 0xD6,
-        CONST_SRC_CODE_TRANSPOSE_VIEW_PROJECTION_MATRIX = 0xD7,
-        CONST_SRC_CODE_INVERSE_TRANSPOSE_VIEW_PROJECTION_MATRIX = 0xD8,
-        CONST_SRC_CODE_WORLD_VIEW_PROJECTION_MATRIX = 0xD9,
-        CONST_SRC_CODE_INVERSE_WORLD_VIEW_PROJECTION_MATRIX = 0xDA,
-        CONST_SRC_CODE_TRANSPOSE_WORLD_VIEW_PROJECTION_MATRIX = 0xDB,
-        CONST_SRC_CODE_INVERSE_TRANSPOSE_WORLD_VIEW_PROJECTION_MATRIX = 0xDC,
-        CONST_SRC_CODE_SHADOW_LOOKUP_MATRIX = 0xDD,
-        CONST_SRC_CODE_INVERSE_SHADOW_LOOKUP_MATRIX = 0xDE,
-        CONST_SRC_CODE_TRANSPOSE_SHADOW_LOOKUP_MATRIX = 0xDF,
-        CONST_SRC_CODE_INVERSE_TRANSPOSE_SHADOW_LOOKUP_MATRIX = 0xE0,
-        CONST_SRC_CODE_WORLD_OUTDOOR_LOOKUP_MATRIX = 0xE1,
-        CONST_SRC_CODE_INVERSE_WORLD_OUTDOOR_LOOKUP_MATRIX = 0xE2,
-        CONST_SRC_CODE_TRANSPOSE_WORLD_OUTDOOR_LOOKUP_MATRIX = 0xE3,
-        CONST_SRC_CODE_INVERSE_TRANSPOSE_WORLD_OUTDOOR_LOOKUP_MATRIX = 0xE4,
-
-        CONST_SRC_TOTAL_COUNT,
-        CONST_SRC_NONE
-    };
-
-    enum MaterialTextureSource
-    {
-        TEXTURE_SRC_CODE_BLACK = 0x0,
-        TEXTURE_SRC_CODE_WHITE = 0x1,
-        TEXTURE_SRC_CODE_IDENTITY_NORMAL_MAP = 0x2,
-        TEXTURE_SRC_CODE_MODEL_LIGHTING = 0x3,
-        TEXTURE_SRC_CODE_LIGHTMAP_PRIMARY = 0x4,
-        TEXTURE_SRC_CODE_LIGHTMAP_SECONDARY = 0x5,
-        TEXTURE_SRC_CODE_SHADOWMAP_SUN = 0x6,
-        TEXTURE_SRC_CODE_SHADOWMAP_SPOT = 0x7,
-        TEXTURE_SRC_CODE_FEEDBACK = 0x8,
-        TEXTURE_SRC_CODE_RESOLVED_POST_SUN = 0x9,
-        TEXTURE_SRC_CODE_RESOLVED_SCENE = 0xA,
-        TEXTURE_SRC_CODE_POST_EFFECT_SRC = 0xB,
-        TEXTURE_SRC_CODE_POST_EFFECT_GODRAYS = 0xC,
-        TEXTURE_SRC_CODE_POST_EFFECT_0 = 0xD,
-        TEXTURE_SRC_CODE_POST_EFFECT_1 = 0xE,
-        TEXTURE_SRC_CODE_SKY = 0xF,
-        TEXTURE_SRC_CODE_LIGHT_ATTENUATION = 0x10,
-        TEXTURE_SRC_CODE_DLIGHT_ATTENUATION = 0x11,
-        TEXTURE_SRC_CODE_OUTDOOR = 0x12,
-        TEXTURE_SRC_CODE_FLOATZ = 0x13,
-        TEXTURE_SRC_CODE_PROCESSED_FLOATZ = 0x14,
-        TEXTURE_SRC_CODE_RAW_FLOATZ = 0x15,
-        TEXTURE_SRC_CODE_CASE_TEXTURE = 0x16,
-        TEXTURE_SRC_CODE_CINEMATIC_Y = 0x17,
-        TEXTURE_SRC_CODE_CINEMATIC_CR = 0x18,
-        TEXTURE_SRC_CODE_CINEMATIC_CB = 0x19,
-        TEXTURE_SRC_CODE_CINEMATIC_A = 0x1A,
-        TEXTURE_SRC_CODE_REFLECTION_PROBE = 0x1B,
-        TEXTURE_SRC_CODE_FEATHER_FLOAT_Z = 0x1C,
-        TEXTURE_SRC_CODE_TERRAIN_SCORCH_TEXTURE_0 = 0x1D,
-        TEXTURE_SRC_CODE_TERRAIN_SCORCH_TEXTURE_1 = 0x1E,
-        TEXTURE_SRC_CODE_TERRAIN_SCORCH_TEXTURE_2 = 0x1F,
-        TEXTURE_SRC_CODE_TERRAIN_SCORCH_TEXTURE_3 = 0x20,
-
-        TEXTURE_SRC_CODE_TERRAIN_SCORCH_TEXTURE_LAST = 0x20,
-
-        TEXTURE_SRC_CODE_LIGHTMAP_SECONDARYB = 0x21,
-        TEXTURE_SRC_CODE_TEXTURE_0 = 0x22,
-        TEXTURE_SRC_CODE_TEXTURE_1 = 0x23,
-        TEXTURE_SRC_CODE_TEXTURE_2 = 0x24,
-        TEXTURE_SRC_CODE_TEXTURE_3 = 0x25,
-        TEXTURE_SRC_CODE_IMPACT_MASK = 0x26,
-        TEXTURE_SRC_CODE_UI3D = 0x27,
-        TEXTURE_SRC_CODE_MISSILE_CAM = 0x28,
-        TEXTURE_SRC_CODE_COMPOSITE_RESULT = 0x29,
-        TEXTURE_SRC_CODE_HEATMAP = 0x2A,
-
-        TEXTURE_SRC_CODE_COUNT
-    };
-
     struct MaterialArgumentCodeConst
     {
         uint16_t index;
-        unsigned char firstRow;
-        unsigned char rowCount;
+        char firstRow;
+        char rowCount;
     };
 
     union MaterialArgumentDef
@@ -1527,15 +1167,11 @@ namespace T5
         MTL_ARG_MATERIAL_VERTEX_CONST = 0x0,
         MTL_ARG_LITERAL_VERTEX_CONST = 0x1,
         MTL_ARG_MATERIAL_PIXEL_SAMPLER = 0x2,
-
         MTL_ARG_CODE_PRIM_BEGIN = 0x3,
-
         MTL_ARG_CODE_VERTEX_CONST = 0x3,
         MTL_ARG_CODE_PIXEL_SAMPLER = 0x4,
         MTL_ARG_CODE_PIXEL_CONST = 0x5,
-
         MTL_ARG_CODE_PRIM_END = 0x6,
-
         MTL_ARG_MATERIAL_PIXEL_CONST = 0x6,
         MTL_ARG_LITERAL_PIXEL_CONST = 0x7,
 
@@ -1549,67 +1185,15 @@ namespace T5
         MaterialArgumentDef u;
     };
 
-    enum CustomSampler
-    {
-        CUSTOM_SAMPLER_REFLECTION_PROBE = 0x0,
-        CUSTOM_SAMPLER_LIGHTMAP_PRIMARY = 0x1,
-        CUSTOM_SAMPLER_LIGHTMAP_SECONDARY = 0x2,
-        CUSTOM_SAMPLER_LIGHTMAP_SECONDARYB = 0x3,
-
-        CUSTOM_SAMPLER_COUNT
-    };
-
-    enum MaterialType : unsigned char
-    {
-        MTL_TYPE_DEFAULT = 0x0,
-        MTL_TYPE_MODEL,
-        MTL_TYPE_MODEL_VERTCOL,
-        MTL_TYPE_WORLD,
-        MTL_TYPE_WORLD_VERTCOL,
-
-        MTL_TYPE_COUNT
-    };
-
-    struct MaterialTypeInfo
-    {
-        const char* materialPrefix;
-        const char* techniqueSetPrefix;
-    };
-
-    enum TechniqueFlags
-    {
-        MTL_TECHFLAG_NEEDS_RESOLVED_POST_SUN = 0x1,
-        MTL_TECHFLAG_NEEDS_RESOLVED_SCENE = 0x2,
-        MTL_TECHFLAG_ZPREPASS = 0x4,
-
-        // Vertex decl has optional source
-        MTL_TECHFLAG_DECL_HAS_OPTIONAL_SOURCE = 0x8,
-
-        MTL_TECHFLAG_USES_LIGHT_SPOT_FACTORS = 0x10,
-        MTL_TECHFLAG_USES_GRASS = 0x20,
-        MTL_TECHFLAG_USES_FLOATZ = 0x40,
-
-        // Any material that has statebits according to any of the following sets this:
-        // - GFXS1_DEPTHWRITE set
-        // - Any depth test (No GFXS1_DEPTHTEST_DISABLE set)
-        // - Any polygon offset that is not GFXS1_POLYGON_OFFSET_0
-        TECHNIQUE_FLAG_80 = 0x80,
-
-        // Uses marksHitNormal
-        MTL_TECHFLAG_USES_MARKS_HIT_NORMAL = 0x100,
-        // Uses __characterCharredAmount or destructibleParms. Not sure how those two relate?
-        MTL_TECHFLAG_200 = 0x200,
-    };
-
     struct MaterialPass
     {
         MaterialVertexDeclaration* vertexDecl;
         MaterialVertexShader* vertexShader;
         MaterialPixelShader* pixelShader;
-        unsigned char perPrimArgCount;
-        unsigned char perObjArgCount;
-        unsigned char stableArgCount;
-        unsigned char customSamplerFlags;
+        char perPrimArgCount;
+        char perObjArgCount;
+        char stableArgCount;
+        char customSamplerFlags;
         MaterialShaderArgument* args;
     };
 
@@ -1621,171 +1205,10 @@ namespace T5
         MaterialPass passArray[1];
     };
 
-    enum MaterialTechniqueType
-    {
-        TECHNIQUE_DEPTH_PREPASS = 0x0,
-        TECHNIQUE_BUILD_FLOAT_Z = 0x1,
-        TECHNIQUE_BUILD_SHADOWMAP_DEPTH = 0x2,
-        TECHNIQUE_BUILD_SHADOWMAP_COLOR = 0x3,
-        TECHNIQUE_UNLIT = 0x4,
-        TECHNIQUE_EMISSIVE = 0x5,
-        TECHNIQUE_EMISSIVE_SHADOW = 0x6,
-        TECHNIQUE_EMISSIVE_NV_INTZ = 0x7,
-        TECHNIQUE_EMISSIVE_SHADOW_NV_INTZ = 0x8,
-        TECHNIQUE_EMISSIVE_REFLECTED = 0x9,
-
-        TECHNIQUE_LIT_BEGIN = 0xA,
-
-        TECHNIQUE_LIT = 0xA,
-        TECHNIQUE_LIT_SUN = 0xB,
-        TECHNIQUE_LIT_SUN_SHADOW = 0xC,
-        TECHNIQUE_LIT_SPOT = 0xD,
-        TECHNIQUE_LIT_SPOT_SHADOW = 0xE,
-        TECHNIQUE_LIT_OMNI = 0xF,
-        TECHNIQUE_LIT_OMNI_SHADOW = 0x10,
-        TECHNIQUE_LIT_DLIGHT = 0x11,
-        TECHNIQUE_LIT_SUN_DLIGHT = 0x12,
-        TECHNIQUE_LIT_SUN_SHADOW_DLIGHT = 0x13,
-        TECHNIQUE_LIT_SPOT_DLIGHT = 0x14,
-        TECHNIQUE_LIT_SPOT_SHADOW_DLIGHT = 0x15,
-        TECHNIQUE_LIT_OMNI_DLIGHT = 0x16,
-        TECHNIQUE_LIT_OMNI_SHADOW_DLIGHT = 0x17,
-        TECHNIQUE_LIT_GLIGHT = 0x18,
-        TECHNIQUE_LIT_SUN_GLIGHT = 0x19,
-        TECHNIQUE_LIT_SUN_SHADOW_GLIGHT = 0x1A,
-        TECHNIQUE_LIT_SPOT_GLIGHT = 0x1B,
-        TECHNIQUE_LIT_SPOT_SHADOW_GLIGHT = 0x1C,
-        TECHNIQUE_LIT_OMNI_GLIGHT = 0x1D,
-        TECHNIQUE_LIT_OMNI_SHADOW_GLIGHT = 0x1E,
-        TECHNIQUE_LIT_DLIGHT_GLIGHT = 0x1F,
-        TECHNIQUE_LIT_SUN_DLIGHT_GLIGHT = 0x20,
-        TECHNIQUE_LIT_SUN_SHADOW_DLIGHT_GLIGHT = 0x21,
-        TECHNIQUE_LIT_SPOT_DLIGHT_GLIGHT = 0x22,
-        TECHNIQUE_LIT_SPOT_SHADOW_DLIGHT_GLIGHT = 0x23,
-        TECHNIQUE_LIT_OMNI_DLIGHT_GLIGHT = 0x24,
-        TECHNIQUE_LIT_OMNI_SHADOW_DLIGHT_GLIGHT = 0x25,
-        TECHNIQUE_LIT_ALPHA = 0x26,
-        TECHNIQUE_LIT_SUN_ALPHA = 0x27,
-        TECHNIQUE_LIT_SUN_SHADOW_ALPHA = 0x28,
-        TECHNIQUE_LIT_SPOT_ALPHA = 0x29,
-        TECHNIQUE_LIT_SPOT_SHADOW_ALPHA = 0x2A,
-        TECHNIQUE_LIT_OMNI_ALPHA = 0x2B,
-        TECHNIQUE_LIT_OMNI_SHADOW_ALPHA = 0x2C,
-        TECHNIQUE_LIT_REMAP = 0x2D,
-        TECHNIQUE_LIT_SUN_REMAP = 0x2E,
-        TECHNIQUE_LIT_SUN_SHADOW_REMAP = 0x2F,
-        TECHNIQUE_LIT_SPOT_REMAP = 0x30,
-        TECHNIQUE_LIT_SPOT_SHADOW_REMAP = 0x31,
-        TECHNIQUE_LIT_OMNI_REMAP = 0x32,
-        TECHNIQUE_LIT_OMNI_SHADOW_REMAP = 0x33,
-        TECHNIQUE_LIT_NO_HDR_SUPPORT = 0x34,
-        TECHNIQUE_LIT_FADE = 0x34,
-        TECHNIQUE_LIT_SUN_FADE = 0x35,
-        TECHNIQUE_LIT_SUN_SHADOW_FADE = 0x36,
-        TECHNIQUE_LIT_SPOT_FADE = 0x37,
-        TECHNIQUE_LIT_SPOT_SHADOW_FADE = 0x38,
-        TECHNIQUE_LIT_OMNI_FADE = 0x39,
-        TECHNIQUE_LIT_OMNI_SHADOW_FADE = 0x3A,
-        TECHNIQUE_LIT_CHARRED = 0x3B,
-        TECHNIQUE_LIT_FADE_CHARRED = 0x3C,
-        TECHNIQUE_LIT_SUN_CHARRED = 0x3D,
-        TECHNIQUE_LIT_SUN_FADE_CHARRED = 0x3E,
-        TECHNIQUE_LIT_SUN_SHADOW_CHARRED = 0x3F,
-        TECHNIQUE_LIT_SUN_SHADOW_FADE_CHARRED = 0x40,
-        TECHNIQUE_LIT_SPOT_CHARRED = 0x41,
-        TECHNIQUE_LIT_SPOT_FADE_CHARRED = 0x42,
-        TECHNIQUE_LIT_SPOT_SHADOW_CHARRED = 0x43,
-        TECHNIQUE_LIT_SPOT_SHADOW_FADE_CHARRED = 0x44,
-        TECHNIQUE_LIT_OMNI_CHARRED = 0x45,
-        TECHNIQUE_LIT_OMNI_FADE_CHARRED = 0x46,
-        TECHNIQUE_LIT_OMNI_SHADOW_CHARRED = 0x47,
-        TECHNIQUE_LIT_OMNI_SHADOW_FADE_CHARRED = 0x48,
-        TECHNIQUE_LIT_INSTANCED = 0x49,
-        TECHNIQUE_LIT_INSTANCED_SUN = 0x4A,
-        TECHNIQUE_LIT_INSTANCED_SUN_SHADOW = 0x4B,
-        TECHNIQUE_LIT_INSTANCED_SPOT = 0x4C,
-        TECHNIQUE_LIT_INSTANCED_SPOT_SHADOW = 0x4D,
-        TECHNIQUE_LIT_INSTANCED_OMNI = 0x4E,
-        TECHNIQUE_LIT_INSTANCED_OMNI_SHADOW = 0x4F,
-
-        TECHNIQUE_LIT_NV_BEGIN = 0x50,
-
-        TECHNIQUE_LIT_NV_INTZ = 0x50,
-        TECHNIQUE_LIT_SUN_NV_INTZ = 0x51,
-        TECHNIQUE_LIT_SUN_SHADOW_NV_INTZ = 0x52,
-        TECHNIQUE_LIT_SPOT_NV_INTZ = 0x53,
-        TECHNIQUE_LIT_SPOT_SHADOW_NV_INTZ = 0x54,
-        TECHNIQUE_LIT_OMNI_NV_INTZ = 0x55,
-        TECHNIQUE_LIT_OMNI_SHADOW_NV_INTZ = 0x56,
-        TECHNIQUE_LIT_DLIGHT_NV_INTZ = 0x57,
-        TECHNIQUE_LIT_SUN_DLIGHT_NV_INTZ = 0x58,
-        TECHNIQUE_LIT_SUN_SHADOW_DLIGHT_NV_INTZ = 0x59,
-        TECHNIQUE_LIT_SPOT_DLIGHT_NV_INTZ = 0x5A,
-        TECHNIQUE_LIT_SPOT_SHADOW_DLIGHT_NV_INTZ = 0x5B,
-        TECHNIQUE_LIT_OMNI_DLIGHT_NV_INTZ = 0x5C,
-        TECHNIQUE_LIT_OMNI_SHADOW_DLIGHT_NV_INTZ = 0x5D,
-        TECHNIQUE_LIT_GLIGHT_NV_INTZ = 0x5E,
-        TECHNIQUE_LIT_SUN_GLIGHT_NV_INTZ = 0x5F,
-        TECHNIQUE_LIT_SUN_SHADOW_GLIGHT_NV_INTZ = 0x60,
-        TECHNIQUE_LIT_SPOT_GLIGHT_NV_INTZ = 0x61,
-        TECHNIQUE_LIT_SPOT_SHADOW_GLIGHT_NV_INTZ = 0x62,
-        TECHNIQUE_LIT_OMNI_GLIGHT_NV_INTZ = 0x63,
-        TECHNIQUE_LIT_OMNI_SHADOW_GLIGHT_NV_INTZ = 0x64,
-        TECHNIQUE_LIT_DLIGHT_GLIGHT_NV_INTZ = 0x65,
-        TECHNIQUE_LIT_SUN_DLIGHT_GLIGHT_NV_INTZ = 0x66,
-        TECHNIQUE_LIT_SUN_SHADOW_DLIGHT_GLIGHT_NV_INTZ = 0x67,
-        TECHNIQUE_LIT_SPOT_DLIGHT_GLIGHT_NV_INTZ = 0x68,
-        TECHNIQUE_LIT_SPOT_SHADOW_DLIGHT_GLIGHT_NV_INTZ = 0x69,
-        TECHNIQUE_LIT_OMNI_DLIGHT_GLIGHT_NV_INTZ = 0x6A,
-        TECHNIQUE_LIT_OMNI_SHADOW_DLIGHT_GLIGHT_NV_INTZ = 0x6B,
-        TECHNIQUE_LIT_INSTANCED_NV_INTZ = 0x6C,
-        TECHNIQUE_LIT_INSTANCED_SUN_NV_INTZ = 0x6D,
-        TECHNIQUE_LIT_INSTANCED_SUN_SHADOW_NV_INTZ = 0x6E,
-        TECHNIQUE_LIT_INSTANCED_SPOT_NV_INTZ = 0x6F,
-        TECHNIQUE_LIT_INSTANCED_SPOT_SHADOW_NV_INTZ = 0x70,
-        TECHNIQUE_LIT_INSTANCED_OMNI_NV_INTZ = 0x71,
-        TECHNIQUE_LIT_INSTANCED_OMNI_SHADOW_NV_INTZ = 0x72,
-
-        TECHNIQUE_LIT_NV_END = 0x73,
-
-        TECHNIQUE_LIT_END = 0x73,
-
-        TECHNIQUE_LIGHT_SPOT = 0x73,
-        TECHNIQUE_LIGHT_OMNI = 0x74,
-        TECHNIQUE_LIGHT_SPOT_SHADOW = 0x75,
-        TECHNIQUE_LIGHT_SPOT_CHARRED = 0x76,
-        TECHNIQUE_LIGHT_OMNI_CHARRED = 0x77,
-        TECHNIQUE_LIGHT_SPOT_SHADOW_CHARRED = 0x78,
-        TECHNIQUE_FAKELIGHT_NORMAL = 0x79,
-        TECHNIQUE_FAKELIGHT_VIEW = 0x7A,
-        TECHNIQUE_SUNLIGHT_PREVIEW = 0x7B,
-        TECHNIQUE_CASE_TEXTURE = 0x7C,
-        TECHNIQUE_WIREFRAME_SOLID = 0x7D,
-        TECHNIQUE_WIREFRAME_SHADED = 0x7E,
-        TECHNIQUE_DEBUG_BUMPMAP = 0x7F,
-        TECHNIQUE_DEBUG_BUMPMAP_INSTANCED = 0x80,
-        TECHNIQUE_IMPACT_MASK = 0x81,
-
-        TECHNIQUE_COUNT
-    };
-
-    enum MaterialWorldVertexFormat : unsigned char
-    {
-        MTL_WORLDVERT_TEX_1_NRM_1 = 0x0,
-        MTL_WORLDVERT_TEX_2_NRM_1 = 0x1,
-        MTL_WORLDVERT_TEX_2_NRM_2 = 0x2,
-        MTL_WORLDVERT_TEX_3_NRM_1 = 0x3,
-        MTL_WORLDVERT_TEX_3_NRM_2 = 0x4,
-        MTL_WORLDVERT_TEX_3_NRM_3 = 0x5,
-        MTL_WORLDVERT_TEX_4_NRM_1 = 0x6,
-        MTL_WORLDVERT_TEX_4_NRM_2 = 0x7,
-        MTL_WORLDVERT_TEX_4_NRM_3 = 0x8,
-    };
-
     struct MaterialTechniqueSet
     {
         const char* name;
-        MaterialWorldVertexFormat worldVertFormat;
+        char worldVertFormat;
         char unused[1];
         uint16_t techsetFlags;
         MaterialTechnique* techniques[130];
@@ -1817,18 +1240,6 @@ namespace T5
     struct CardMemory
     {
         int platform[2];
-    };
-
-    enum MapType
-    {
-        MAPTYPE_NONE = 0x0,
-        MAPTYPE_INVALID1 = 0x1,
-        MAPTYPE_INVALID2 = 0x2,
-        MAPTYPE_2D = 0x3,
-        MAPTYPE_3D = 0x4,
-        MAPTYPE_CUBE = 0x5,
-
-        MAPTYPE_COUNT
     };
 
     enum TextureSemantic
@@ -3148,7 +2559,7 @@ namespace T5
         unsigned int dynEntClientWordCount[2];
         unsigned int dynEntClientCount[2];
         unsigned int* dynEntCellBits[2];
-        raw_byte16* dynEntVisData[2][3];
+        char* dynEntVisData[2][3];
     };
 
     struct GfxWorldLodChain
@@ -3334,9 +2745,9 @@ namespace T5
         uint16_t letter;
         char x0;
         char y0;
-        unsigned char dx;
-        unsigned char pixelWidth;
-        unsigned char pixelHeight;
+        char dx;
+        char pixelWidth;
+        char pixelHeight;
         float s0;
         float t0;
         float s1;
@@ -3802,8 +3213,7 @@ namespace T5
         WEAPON_ICON_RATIO_1TO1 = 0x0,
         WEAPON_ICON_RATIO_2TO1 = 0x1,
         WEAPON_ICON_RATIO_4TO1 = 0x2,
-
-        WEAPON_ICON_RATIO_NUM,
+        WEAPON_ICON_RATIO_COUNT = 0x3,
     };
 
     enum weapType_t
@@ -3816,8 +3226,7 @@ namespace T5
         WEAPTYPE_BOMB = 0x5,
         WEAPTYPE_MINE = 0x6,
         WEAPTYPE_MELEE = 0x7,
-
-        WEAPTYPE_NUM,
+        WEAPTYPE_NUM = 0x8,
     };
 
     enum weapClass_t
@@ -3835,8 +3244,7 @@ namespace T5
         WEAPCLASS_ITEM = 0xA,
         WEAPCLASS_MELEE = 0xB,
         WEAPCLASS_KILLSTREAK_ALT_STORED_WEAPON = 0xC,
-
-        WEAPCLASS_NUM,
+        WEAPCLASS_NUM = 0xD,
     };
 
     enum PenetrateType
@@ -3845,8 +3253,7 @@ namespace T5
         PENETRATE_TYPE_SMALL = 0x1,
         PENETRATE_TYPE_MEDIUM = 0x2,
         PENETRATE_TYPE_LARGE = 0x3,
-
-        PENETRATE_TYPE_NUM,
+        PENETRATE_TYPE_COUNT = 0x4,
     };
 
     enum ImpactType
@@ -3867,8 +3274,7 @@ namespace T5
         IMPACT_TYPE_TANK_SHELL = 0xD,
         IMPACT_TYPE_BOLT = 0xE,
         IMPACT_TYPE_BLADE = 0xF,
-
-        IMPACT_TYPE_NUM,
+        IMPACT_TYPE_COUNT = 0x10,
     };
 
     enum weapInventoryType_t
@@ -3878,8 +3284,7 @@ namespace T5
         WEAPINVENTORY_ITEM = 0x2,
         WEAPINVENTORY_ALTMODE = 0x3,
         WEAPINVENTORY_MELEE = 0x4,
-
-        WEAPINVENTORY_NUM,
+        WEAPINVENTORYCOUNT = 0x5,
     };
 
     enum weapFireType_t
@@ -3891,8 +3296,7 @@ namespace T5
         WEAPON_FIRETYPE_BURSTFIRE4 = 0x4,
         WEAPON_FIRETYPE_STACKED = 0x5,
         WEAPON_FIRETYPE_MINIGUN = 0x6,
-
-        WEAPON_FIRETYPE_NUM,
+        WEAPON_FIRETYPECOUNT = 0x7,
     };
 
     enum weapClipType_t
@@ -3903,8 +3307,7 @@ namespace T5
         WEAPON_CLIPTYPE_DP28 = 0x3,
         WEAPON_CLIPTYPE_PTRS = 0x4,
         WEAPON_CLIPTYPE_LMG = 0x5,
-
-        WEAPON_CLIPTYPE_NUM,
+        WEAPON_CLIPTYPECOUNT = 0x6,
     };
 
     enum OffhandClass
@@ -3914,8 +3317,7 @@ namespace T5
         OFFHAND_CLASS_SMOKE_GRENADE = 0x2,
         OFFHAND_CLASS_FLASH_GRENADE = 0x3,
         OFFHAND_CLASS_GEAR = 0x4,
-
-        OFFHAND_CLASS_NUM,
+        OFFHAND_CLASS_COUNT = 0x5,
     };
 
     enum OffhandSlot
@@ -3925,8 +3327,7 @@ namespace T5
         OFFHAND_SLOT_TACTICAL_GRENADE = 0x2,
         OFFHAND_SLOT_EQUIPMENT = 0x3,
         OFFHAND_SLOT_SPECIFIC_USE = 0x4,
-
-        OFFHAND_SLOT_NUM,
+        OFFHAND_SLOT_COUNT = 0x5,
     };
 
     enum weapStance_t
@@ -3934,8 +3335,7 @@ namespace T5
         WEAPSTANCE_STAND = 0x0,
         WEAPSTANCE_DUCK = 0x1,
         WEAPSTANCE_PRONE = 0x2,
-
-        WEAPSTANCE_NUM,
+        WEAPSTANCE_NUM = 0x3,
     };
 
     enum activeReticleType_t
@@ -3943,8 +3343,7 @@ namespace T5
         VEH_ACTIVE_RETICLE_NONE = 0x0,
         VEH_ACTIVE_RETICLE_PIP_ON_A_STICK = 0x1,
         VEH_ACTIVE_RETICLE_BOUNCING_DIAMOND = 0x2,
-
-        VEH_ACTIVE_RETICLE_NUM,
+        VEH_ACTIVE_RETICLE_COUNT = 0x3,
     };
 
     enum ammoCounterClipType_t
@@ -3956,16 +3355,14 @@ namespace T5
         AMMO_COUNTER_CLIP_ROCKET = 0x4,
         AMMO_COUNTER_CLIP_BELTFED = 0x5,
         AMMO_COUNTER_CLIP_ALTWEAPON = 0x6,
-
-        AMMO_COUNTER_CLIP_NUM,
+        AMMO_COUNTER_CLIP_COUNT = 0x7,
     };
 
     enum weapOverlayReticle_t
     {
         WEAPOVERLAYRETICLE_NONE = 0x0,
         WEAPOVERLAYRETICLE_CROSSHAIR = 0x1,
-
-        WEAPOVERLAYRETICLE_NUM,
+        WEAPOVERLAYRETICLE_NUM = 0x2,
     };
 
     enum WeapOverlayInteface_t
@@ -3973,8 +3370,7 @@ namespace T5
         WEAPOVERLAYINTERFACE_NONE = 0x0,
         WEAPOVERLAYINTERFACE_JAVELIN = 0x1,
         WEAPOVERLAYINTERFACE_TURRETSCOPE = 0x2,
-
-        WEAPOVERLAYINTERFACE_NUM,
+        WEAPOVERLAYINTERFACECOUNT = 0x3,
     };
 
     enum weapProjExposion_t
@@ -3989,8 +3385,7 @@ namespace T5
         WEAPPROJEXP_FIRE = 0x7,
         WEAPPROJEXP_NAPALMBLOB = 0x8,
         WEAPPROJEXP_BOLT = 0x9,
-
-        WEAPPROJEXP_NUM,
+        WEAPPROJEXP_NUM = 0xA,
     };
 
     enum WeapStickinessType
@@ -4001,8 +3396,7 @@ namespace T5
         WEAPSTICKINESS_GROUND = 0x3,
         WEAPSTICKINESS_GROUND_WITH_YAW = 0x4,
         WEAPSTICKINESS_FLESH = 0x5,
-
-        WEAPSTICKINESS_NUM,
+        WEAPSTICKINESS_COUNT = 0x6,
     };
 
     enum WeapRotateType
@@ -4010,8 +3404,7 @@ namespace T5
         WEAPROTATE_GRENADE_ROTATE = 0x0,
         WEAPROTATE_BLADE_ROTATE = 0x1,
         WEAPROTATE_CYLINDER_ROTATE = 0x2,
-
-        WEAPROTATE_NUM,
+        WEAPROTATE_COUNT = 0x3,
     };
 
     enum guidedMissileType_t
@@ -4023,8 +3416,7 @@ namespace T5
         MISSILE_GUIDANCE_BALLISTIC = 0x4,
         MISSILE_GUIDANCE_WIREGUIDED = 0x5,
         MISSILE_GUIDANCE_TVGUIDED = 0x6,
-
-        MISSILE_GUIDANCE_NUM,
+        MISSILE_GUIDANCE_COUNT = 0x7,
     };
 
     enum weapAnimFiles_t
@@ -4161,7 +3553,7 @@ namespace T5
         HITLOC_COUNT
     };
 
-    struct FlameTable
+    struct flameTable
     {
         float flameVar_streamChunkGravityStart;
         float flameVar_streamChunkGravityEnd;
@@ -4784,8 +4176,8 @@ namespace T5
         int scanPauseTime;
         const char* flameTableFirstPerson;
         const char* flameTableThirdPerson;
-        FlameTable* flameTableFirstPersonPtr;
-        FlameTable* flameTableThirdPersonPtr;
+        flameTable* flameTableFirstPersonPtr;
+        flameTable* flameTableThirdPersonPtr;
         FxEffectDef* tagFx_preparationEffect;
         FxEffectDef* tagFlash_preparationEffect;
         bool doGibbing;
@@ -5104,23 +4496,22 @@ namespace T5
 
     enum FxElemType : char
     {
-        FX_ELEM_TYPE_SPRITE_BILLBOARD,
-        FX_ELEM_TYPE_SPRITE_ORIENTED,
-        FX_ELEM_TYPE_SPRITE_ROTATED,
-        FX_ELEM_TYPE_TAIL,
-        FX_ELEM_TYPE_LINE,
-        FX_ELEM_TYPE_TRAIL,
-        FX_ELEM_TYPE_CLOUD,
-        FX_ELEM_TYPE_MODEL,
-        FX_ELEM_TYPE_OMNI_LIGHT,
-        FX_ELEM_TYPE_SPOT_LIGHT,
-        FX_ELEM_TYPE_SOUND,
-        FX_ELEM_TYPE_DECAL,
-        FX_ELEM_TYPE_RUNNER,
-
-        FX_ELEM_TYPE_COUNT,
-        FX_ELEM_TYPE_LAST_SPRITE = FX_ELEM_TYPE_TRAIL,
-        FX_ELEM_TYPE_LAST_DRAWN = FX_ELEM_TYPE_SPOT_LIGHT,
+        FX_ELEM_TYPE_SPRITE_BILLBOARD = 0x0,
+        FX_ELEM_TYPE_SPRITE_ORIENTED = 0x1,
+        FX_ELEM_TYPE_SPRITE_ROTATED = 0x2,
+        FX_ELEM_TYPE_TAIL = 0x3,
+        FX_ELEM_TYPE_LINE = 0x4,
+        FX_ELEM_TYPE_TRAIL = 0x5,
+        FX_ELEM_TYPE_CLOUD = 0x6,
+        FX_ELEM_TYPE_MODEL = 0x7,
+        FX_ELEM_TYPE_OMNI_LIGHT = 0x8,
+        FX_ELEM_TYPE_SPOT_LIGHT = 0x9,
+        FX_ELEM_TYPE_SOUND = 0xA,
+        FX_ELEM_TYPE_DECAL = 0xB,
+        FX_ELEM_TYPE_RUNNER = 0xC,
+        FX_ELEM_TYPE_COUNT = 0xD,
+        FX_ELEM_TYPE_LAST_SPRITE = 0x5,
+        FX_ELEM_TYPE_LAST_DRAWN = 0x9,
     };
 
     struct FxElemDef

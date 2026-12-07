@@ -2,6 +2,7 @@
 
 #include "Parsing/IParserLineStream.h"
 #include "SearchPath/ISearchPath.h"
+#include "Zone/AssetNameResolver.h"
 #include "Zone/Definition/ZoneDefinition.h"
 
 #include <memory>
@@ -14,7 +15,7 @@ class ZoneDefinitionParserState
 public:
     ZoneDefinitionParserState(std::string targetName, ISearchPath& searchPath, IParserLineStream& underlyingStream);
 
-    void SetGame(GameId gameId);
+    void SetGame(GameId game);
 
     void StartIPak(std::string ipakName);
     void StartIwd(std::string iwdName);
@@ -25,7 +26,7 @@ public:
     IParserLineStream& m_underlying_stream;
     std::unordered_set<std::string> m_inclusions;
 
-    std::optional<IGame*> m_game;
+    const IAssetNameResolver* m_asset_name_resolver;
 
     std::optional<ZoneDefinitionObjContainer> m_current_ipak;
     std::optional<ZoneDefinitionObjContainer> m_current_iwd;

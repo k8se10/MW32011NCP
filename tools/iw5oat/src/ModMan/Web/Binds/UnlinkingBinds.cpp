@@ -1,7 +1,7 @@
 #include "UnlinkingBinds.h"
 
 #include "Context/ModManContext.h"
-#include "ObjWriter.h"
+#include "IObjWriter.h"
 #include "SearchPath/OutputPathFilesystem.h"
 #include "SearchPath/SearchPaths.h"
 #include "Utils/PathUtils.h"
@@ -50,25 +50,21 @@ namespace
         double m_last_progress;
     };
 
-    std::expected<void, std::string> UnlinkZoneInDbThread(const std::string& zoneName)
+    result::Expected<NoResult, std::string> UnlinkZoneInDbThread(const std::string& zoneName)
     {
-        Zone* zone;
-        {
-            auto& context = ModManContext::Get().m_fast_file;
-            const auto loadedZones = context.GetLoadedZones();
-            const auto existingZone = std::ranges::find_if(loadedZones.Data(),
-                                                           [&zoneName](const std::unique_ptr<LoadedZoneInformation>& loadedZone)
-                                                           {
-                                                               return loadedZone->GetZone().m_name == zoneName;
-                                                           });
+        const auto& context = ModManContext::Get().m_fast_file;
+        const auto existingZone = std::ranges::find_if(context.m_loaded_zones,
+                                                       [&zoneName](const std::unique_ptr<LoadedZone>& loadedZone)
+                                                       {
+                                                           return loadedZone->m_zone->m_name == zoneName;
+                                                       });
 
-            if (existingZone == loadedZones.Data().end())
-                return std::unexpected(std::format("No zone with name {} loaded", zoneName));
+        if (existingZone == context.m_loaded_zones.end())
+            return result::Unexpected(std::format("No zone with name {} loaded", zoneName));
 
-            zone = &existingZone->get()->GetZone();
-        }
+        const auto& loadedZone = *existingZone->get();
 
-        auto* objWriter = IObjWriter::GetObjWriterForGame(zone->m_game_id);
+        const auto* objWriter = IObjWriter::GetObjWriterForGame(loadedZone.m_zone->m_game_id);
 
         const auto outputFolderPath = fs::path(utils::GetExecutablePath()).parent_path() / "zone_dump" / zoneName;
         const auto outputFolderPathStr = outputFolderPath.string();
@@ -76,30 +72,28 @@ namespace
         OutputPathFilesystem outputFolderOutputPath(outputFolderPath);
         SearchPaths searchPaths;
         AssetDumpingContext dumpingContext(
-            *zone, outputFolderPathStr, outputFolderOutputPath, searchPaths, std::make_unique<UnlinkingEventProgressReporter>(zoneName));
+            *loadedZone.m_zone, outputFolderPathStr, outputFolderOutputPath, searchPaths, std::make_unique<UnlinkingEventProgressReporter>(zoneName));
         objWriter->DumpZone(dumpingContext);
 
-        return {};
+        return NoResult();
     }
 
-    void UnlinkZone(webwindowed::detail::window_base& calling_window,
-                    std::string id,
-                    std::string zoneName) // NOLINT(performance-unnecessary-value-param) Copy is made for thread safety
+    void UnlinkZone(webview::webview& wv, std::string id, std::string zoneName) // NOLINT(performance-unnecessary-value-param) Copy is made for thread safety
     {
         ModManContext::Get().m_db_thread.Dispatch(
-            [&calling_window, id, zoneName]
+            [&wv, id, zoneName]
             {
                 auto result = UnlinkZoneInDbThread(zoneName);
 
                 if (result)
                 {
                     con::debug("Unlinked zone \"{}\"", zoneName);
-                    ui::PromiseResolve(calling_window, id, true);
+                    ui::PromiseResolve(wv, id, true);
                 }
                 else
                 {
                     con::warn("Failed to unlink zone \"{}\": {}", zoneName, result.error());
-                    ui::PromiseReject(calling_window, id, std::move(result).error());
+                    ui::PromiseReject(wv, id, std::move(result).error());
                 }
             });
     }
@@ -113,16 +107,16 @@ namespace ui
             .zoneName = std::move(zoneName),
             .percentage = percentage,
         };
-        Notify(*ModManContext::Get().m_main_window, "zoneUnlinkProgress", dto);
+        Notify(*ModManContext::Get().m_main_webview, "zoneUnlinkProgress", dto);
     }
 
-    void RegisterUnlinkingBinds(webwindowed::commands_builder& commands)
+    void RegisterUnlinkingBinds(webview::webview& wv)
     {
-        BindAsync<std::string>(commands,
+        BindAsync<std::string>(wv,
                                "unlinkZone",
-                               [](const std::string& id, webwindowed::detail::window_base& calling_window, std::string zoneName)
+                               [&wv](const std::string& id, std::string zoneName)
                                {
-                                   UnlinkZone(calling_window, id, std::move(zoneName));
+                                   UnlinkZone(wv, id, std::move(zoneName));
                                });
     }
 } // namespace ui

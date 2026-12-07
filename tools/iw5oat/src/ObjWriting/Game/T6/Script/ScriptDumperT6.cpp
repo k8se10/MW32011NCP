@@ -4,6 +4,11 @@ using namespace T6;
 
 namespace script
 {
+    DumperT6::DumperT6(const AssetPool<AssetScript::Type>& pool)
+        : AbstractAssetDumper(pool)
+    {
+    }
+
     void DumperT6::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetScript::Type>& asset)
     {
         const auto* scriptParseTree = asset.Asset();

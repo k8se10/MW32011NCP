@@ -39,17 +39,11 @@ void MenuFileReader::SetupDefinesProxy()
     defines->AddDefine(DefinesStreamProxy::Define("PC", "1"));
     switch (m_feature_level)
     {
-    case FeatureLevel::IW3:
-        defines->AddDefine(DefinesStreamProxy::Define("FEATURE_LEVEL_IW3", "1"));
-        break;
     case FeatureLevel::IW4:
         defines->AddDefine(DefinesStreamProxy::Define("FEATURE_LEVEL_IW4", "1"));
         break;
     case FeatureLevel::IW5:
         defines->AddDefine(DefinesStreamProxy::Define("FEATURE_LEVEL_IW5", "1"));
-        break;
-    case FeatureLevel::T4:
-        defines->AddDefine(DefinesStreamProxy::Define("FEATURE_LEVEL_T4", "1"));
         break;
     default:
         assert(false);

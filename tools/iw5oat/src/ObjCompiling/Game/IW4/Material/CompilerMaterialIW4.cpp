@@ -8,13 +8,16 @@
 #include "Game/IW4/Techset/TechsetConstantsIW4.h"
 #include "Gdt/AbstractGdtEntryReader.h"
 #include "Gdt/IGdtQueryable.h"
+#include "ObjLoading.h"
 #include "Pool/GlobalAssetPool.h"
-#include "Techset/StateMap/StateMapHandler.h"
-#include "Techset/StateMap/TechniqueStateMapCache.h"
+#include "StateMap/StateMapFromTechniqueExtractor.h"
+#include "StateMap/StateMapHandler.h"
+#include "Techset/TechniqueFileReader.h"
+#include "Techset/TechniqueStateMapCache.h"
 #include "Techset/TechsetCommon.h"
+#include "Techset/TechsetDefinitionCache.h"
 #include "Utils/Logging/Log.h"
 
-#include <cassert>
 #include <cmath>
 #include <cstring>
 #include <format>
@@ -25,7 +28,6 @@ using namespace IW4;
 
 namespace
 {
-    /*
     class SkipMaterialException final : public std::exception
     {
     };
@@ -793,7 +795,7 @@ namespace
             m_registration.AddDependency(techset);
             m_material.techniqueSet = techset->Asset();
 
-            auto& definitionCache = m_context.GetZoneAssetCreationState<::techset::CommonTechsetCache>();
+            auto& definitionCache = m_context.GetZoneAssetCreationState<::techset::TechsetDefinitionCache>();
 
             bool failure = false;
             const auto* techsetDefinition = m_techset_creator->LoadTechsetDefinition(techsetName, m_context, failure);
@@ -806,12 +808,12 @@ namespace
             SetTechniqueSetCameraRegion(techsetDefinition);
         }
 
-        void SetTechniqueSetStateBits(const techset::CommonTechset* commonTechset)
+        void SetTechniqueSetStateBits(const ::techset::TechsetDefinition* techsetDefinition)
         {
             for (auto i = 0; i < TECHNIQUE_COUNT; i++)
             {
-                auto techniqueName = commonTechset->m_technique_names[i];
-                if (!techniqueName.empty())
+                std::string techniqueName;
+                if (techsetDefinition->GetTechniqueByIndex(i, techniqueName))
                 {
                     const auto stateBitsForTechnique = GetStateBitsForTechnique(techniqueName);
                     const auto foundStateBits = std::ranges::find_if(m_state_bits,
@@ -890,17 +892,17 @@ namespace
             return outBits;
         }
 
-        void SetTechniqueSetCameraRegion(const techset::CommonTechset* commonTechset) const
+        void SetTechniqueSetCameraRegion(const ::techset::TechsetDefinition* techsetDefinition) const
         {
             std::string tempName;
-            if (!commonTechset->m_technique_names[TECHNIQUE_LIT].empty())
+            if (techsetDefinition->GetTechniqueByIndex(TECHNIQUE_LIT, tempName))
             {
                 if (m_material.info.sortKey >= SORTKEY_TRANS_START)
                     m_material.cameraRegion = CAMERA_REGION_LIT_TRANS;
                 else
                     m_material.cameraRegion = CAMERA_REGION_LIT_OPAQUE;
             }
-            else if (!commonTechset->m_technique_names[TECHNIQUE_EMISSIVE].empty())
+            else if (techsetDefinition->GetTechniqueByIndex(TECHNIQUE_EMISSIVE, tempName))
             {
                 m_material.cameraRegion = CAMERA_REGION_EMISSIVE;
             }
@@ -1326,23 +1328,20 @@ namespace
 
         std::unique_ptr<techset::ICreatorIW4> m_techset_creator;
     };
-    */
 
     class MaterialLoader final : public AssetCreator<AssetMaterial>
     {
     public:
         MaterialLoader(MemoryManager& memory, ISearchPath& searchPath, IGdtQueryable& gdt)
             : m_memory(memory),
-              m_search_path(searchPath),
+              m_search_path(m_search_path),
               m_gdt(gdt)
         {
         }
 
         AssetCreationResult CreateAsset(const std::string& assetName, AssetCreationContext& context) override
         {
-            return AssetCreationResult::NoAction();
-            /*
-            const auto* entry = m_gdt.GetGdtEntryByGdfAndName(GDF_FILENAME_MATERIAL, assetName);
+            const auto* entry = m_gdt.GetGdtEntryByGdfAndName(ObjConstants::GDF_FILENAME_MATERIAL, assetName);
             if (!entry)
                 return AssetCreationResult::NoAction();
 
@@ -1368,7 +1367,6 @@ namespace
             }
 
             return AssetCreationResult::Failure();
-            */
         }
 
     private:

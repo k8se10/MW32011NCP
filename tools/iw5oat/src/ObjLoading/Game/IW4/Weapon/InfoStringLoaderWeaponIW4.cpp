@@ -5,7 +5,7 @@
 #include "Game/IW4/InfoString/InfoStringToStructConverter.h"
 #include "Game/IW4/Weapon/WeaponFields.h"
 #include "Utils/Logging/Log.h"
-#include "Weapon/WeaponCommon.h"
+#include "Weapon/AccuracyGraphLoader.h"
 
 #include <cassert>
 #include <cstring>
@@ -59,7 +59,7 @@ namespace
             return true;
         }
 
-        [[nodiscard]] bool ConvertBounceSounds(const cspField_t& field, const std::string& value) const
+        _NODISCARD bool ConvertBounceSounds(const cspField_t& field, const std::string& value) const
         {
             auto** bounceSound = reinterpret_cast<SndAliasCustom**>(reinterpret_cast<uintptr_t>(m_structure) + field.iOffset);
             if (value.empty())
@@ -81,7 +81,7 @@ namespace
             return true;
         }
 
-        [[nodiscard]] bool ConvertNotetrackMap(const cspField_t& field, const std::string& value, const char* mapName, const size_t keyAndValueCount)
+        _NODISCARD bool ConvertNotetrackMap(const cspField_t& field, const std::string& value, const char* mapName, const size_t keyAndValueCount)
         {
             std::vector<std::array<std::string, 2>> pairs;
             if (!ParseAsArray(value, pairs))
@@ -367,58 +367,57 @@ namespace
         }
     }
 
-    bool LoadAccuracyGraph(const std::string& graphName,
-                           vec2_t*& originalGraphKnots,
-                           uint16_t& originalGraphKnotCount,
-                           vec2_t*& graphKnots,
-                           uint16_t& graphKnotCount,
-                           AssetCreationContext& context)
+    void ConvertAccuracyGraph(const GenericGraph2D& graph,
+                              vec2_t*& originalGraphKnots,
+                              uint16_t& originalGraphKnotCount,
+                              vec2_t*& graphKnots,
+                              uint16_t& graphKnotCount,
+                              MemoryManager& memory)
     {
-        auto* accuracyGraphAsset = context.LoadSubAsset<SubAssetAccuracyGraph>(graphName);
-        if (!accuracyGraphAsset)
-            return false;
+        originalGraphKnotCount = static_cast<uint16_t>(graph.knots.size());
+        originalGraphKnots = memory.Alloc<vec2_t>(originalGraphKnotCount);
 
-        const auto* accuracyGraph = accuracyGraphAsset->Asset();
+        for (auto i = 0u; i < originalGraphKnotCount; i++)
+        {
+            const auto& commonKnot = graph.knots[i];
+            originalGraphKnots[i].x = static_cast<float>(commonKnot.x);
+            originalGraphKnots[i].y = static_cast<float>(commonKnot.y);
+        }
 
-        assert(accuracyGraphAsset->m_dependencies.empty());
-        assert(accuracyGraphAsset->m_used_script_strings.empty());
-        assert(accuracyGraphAsset->m_indirect_asset_references.empty());
-
-        originalGraphKnots = accuracyGraph->graphKnots;
-        originalGraphKnotCount = static_cast<uint16_t>(accuracyGraph->graphKnotCount);
-
-        graphKnots = accuracyGraph->graphKnots;
-        graphKnotCount = static_cast<uint16_t>(accuracyGraph->graphKnotCount);
-
-        return true;
+        graphKnots = originalGraphKnots;
+        graphKnotCount = originalGraphKnotCount;
     }
 
     bool LoadAccuracyGraphs(WeaponFullDef& weaponFullDef, MemoryManager& memory, ISearchPath& searchPath, AssetCreationContext& context)
     {
+        auto& accuracyGraphLoader = context.GetZoneAssetCreationState<AccuracyGraphLoader>();
+
         if (weaponFullDef.weapDef.aiVsAiAccuracyGraphName && weaponFullDef.weapDef.aiVsAiAccuracyGraphName[0])
         {
-            if (!LoadAccuracyGraph(weapon::GetAssetNameForAiVsAiAccuracyGraph(weaponFullDef.weapDef.aiVsAiAccuracyGraphName),
-                                   weaponFullDef.weapDef.originalAiVsAiAccuracyGraphKnots,
-                                   weaponFullDef.weapDef.originalAiVsAiAccuracyGraphKnotCount,
-                                   weaponFullDef.weapCompleteDef.aiVsAiAccuracyGraphKnots,
-                                   weaponFullDef.weapCompleteDef.aiVsAiAccuracyGraphKnotCount,
-                                   context))
-            {
+            const auto* graph = accuracyGraphLoader.LoadAiVsAiGraph(searchPath, weaponFullDef.weapDef.aiVsAiAccuracyGraphName);
+            if (!graph)
                 return false;
-            }
+
+            ConvertAccuracyGraph(*graph,
+                                 weaponFullDef.weapDef.originalAiVsAiAccuracyGraphKnots,
+                                 weaponFullDef.weapDef.originalAiVsAiAccuracyGraphKnotCount,
+                                 weaponFullDef.weapCompleteDef.aiVsAiAccuracyGraphKnots,
+                                 weaponFullDef.weapCompleteDef.aiVsAiAccuracyGraphKnotCount,
+                                 memory);
         }
 
         if (weaponFullDef.weapDef.aiVsPlayerAccuracyGraphName && weaponFullDef.weapDef.aiVsPlayerAccuracyGraphName[0])
         {
-            if (!LoadAccuracyGraph(weapon::GetAssetNameForAiVsPlayerAccuracyGraph(weaponFullDef.weapDef.aiVsPlayerAccuracyGraphName),
-                                   weaponFullDef.weapDef.originalAiVsPlayerAccuracyGraphKnots,
-                                   weaponFullDef.weapDef.originalAiVsPlayerAccuracyGraphKnotCount,
-                                   weaponFullDef.weapCompleteDef.aiVsPlayerAccuracyGraphKnots,
-                                   weaponFullDef.weapCompleteDef.aiVsPlayerAccuracyGraphKnotCount,
-                                   context))
-            {
+            const auto* graph = accuracyGraphLoader.LoadAiVsPlayerGraph(searchPath, weaponFullDef.weapDef.aiVsPlayerAccuracyGraphName);
+            if (!graph)
                 return false;
-            }
+
+            ConvertAccuracyGraph(*graph,
+                                 weaponFullDef.weapDef.originalAiVsPlayerAccuracyGraphKnots,
+                                 weaponFullDef.weapDef.originalAiVsPlayerAccuracyGraphKnotCount,
+                                 weaponFullDef.weapCompleteDef.aiVsPlayerAccuracyGraphKnots,
+                                 weaponFullDef.weapCompleteDef.aiVsPlayerAccuracyGraphKnotCount,
+                                 memory);
         }
 
         return true;

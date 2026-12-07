@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Utils/ClassUtils.h"
+
 #include <cstddef>
 #include <map>
 #include <vector>
@@ -39,7 +41,7 @@ public:
         return false;
     }
 
-    [[nodiscard]] size_t GetDistinctPositionByInputPosition(const size_t inputPosition) const
+    _NODISCARD size_t GetDistinctPositionByInputPosition(const size_t inputPosition) const
     {
         if (inputPosition >= m_distinct_position_by_input_position.size())
             return 0;
@@ -47,7 +49,7 @@ public:
         return m_distinct_position_by_input_position[inputPosition];
     }
 
-    [[nodiscard]] T GetDistinctValueByInputPosition(const size_t inputPosition) const
+    _NODISCARD T GetDistinctValueByInputPosition(const size_t inputPosition) const
     {
         if (inputPosition >= m_distinct_values.size())
             return T{};
@@ -55,7 +57,7 @@ public:
         return m_distinct_values[inputPosition];
     }
 
-    [[nodiscard]] size_t GetInputPositionByDistinctPosition(const size_t distinctPosition) const
+    _NODISCARD size_t GetInputPositionByDistinctPosition(const size_t distinctPosition) const
     {
         if (distinctPosition >= m_input_position_by_distinct_position.size())
             return 0;
@@ -63,17 +65,17 @@ public:
         return m_input_position_by_distinct_position[distinctPosition];
     }
 
-    [[nodiscard]] const std::vector<T>& GetDistinctValues() const
+    _NODISCARD const std::vector<T>& GetDistinctValues() const
     {
         return m_distinct_values;
     }
 
-    [[nodiscard]] size_t GetInputValueCount() const
+    _NODISCARD size_t GetInputValueCount() const
     {
         return m_input_entry_index;
     }
 
-    [[nodiscard]] size_t GetDistinctValueCount() const
+    _NODISCARD size_t GetDistinctValueCount() const
     {
         return m_distinct_entry_index;
     }

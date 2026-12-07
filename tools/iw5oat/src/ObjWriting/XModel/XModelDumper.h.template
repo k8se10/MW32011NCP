@@ -1,4 +1,4 @@
-#options GAME (IW3, IW4, IW5, QOS, T4, T5, T6)
+#options GAME (IW3, IW4, IW5, T5, T6)
 
 #filename "Game/" + GAME + "/XModel/XModelDumper" + GAME + ".h"
 
@@ -19,6 +19,9 @@ namespace xmodel
 {
     class CLASS_NAME final : public AbstractAssetDumper<GAME::AssetXModel>
     {
+    public:
+        explicit CLASS_NAME (const AssetPool<GAME::AssetXModel::Type>& pool);
+
     protected:
         void DumpAsset(AssetDumpingContext& context, const XAssetInfo<GAME::AssetXModel::Type>& asset) override;
     };

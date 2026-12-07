@@ -5,7 +5,7 @@
 
 using namespace menu;
 
-namespace
+namespace menu::no_scope_sequences
 {
     class SequenceOpenGlobalScope final : public MenuFileParser::sequence_t
     {
@@ -25,7 +25,9 @@ namespace
             state->m_in_global_scope = true;
         }
     };
-} // namespace
+} // namespace menu::no_scope_sequences
+
+using namespace no_scope_sequences;
 
 NoScopeSequences::NoScopeSequences(std::vector<std::unique_ptr<MenuFileParser::sequence_t>>& allSequences,
                                    std::vector<MenuFileParser::sequence_t*>& scopeSequences)
@@ -33,7 +35,7 @@ NoScopeSequences::NoScopeSequences(std::vector<std::unique_ptr<MenuFileParser::s
 {
 }
 
-void NoScopeSequences::AddSequences(const FeatureLevel featureLevel, const bool permissive) const
+void NoScopeSequences::AddSequences(FeatureLevel featureLevel, bool permissive) const
 {
     AddSequence(std::make_unique<SequenceOpenGlobalScope>());
 }

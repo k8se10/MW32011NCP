@@ -1,19 +1,16 @@
 #include "CodeGenerator.h"
 
 #include "Domain/Computations/StructureComputations.h"
-#include "Parsing/PostProcessing/CalculateSizeAndAlignPostProcessor.h"
-#include "Parsing/PostProcessing/CrossPlatformStructurePostProcessor.h"
 #include "Templates/AssetStructTestsTemplate.h"
 #include "Templates/ZoneLoadTemplate.h"
 #include "Templates/ZoneMarkTemplate.h"
 #include "Templates/ZoneWriteTemplate.h"
-#include "Utils/FileUtils.h"
 #include "Utils/Logging/Log.h"
-#include "Utils/StringUtils.h"
 
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iostream>
 
 namespace fs = std::filesystem;
 
@@ -31,69 +28,34 @@ void CodeGenerator::SetupTemplates()
     m_template_mapping["assetstructtests"] = std::make_unique<AssetStructTestsTemplate>();
 }
 
-utils::TextFileCheckDirtyResult CodeGenerator::GenerateCodeOncePerTemplate(const OncePerTemplateRenderingContext& context, ICodeTemplate* codeTemplate) const
+bool CodeGenerator::GenerateCodeForTemplate(const RenderingContext& context, ICodeTemplate* codeTemplate) const
 {
-    bool wroteAtLeastOneFile = false;
-    for (const auto& codeFile : codeTemplate->GetFilesToRenderOncePerTemplate(context))
+    for (const auto& codeFile : codeTemplate->GetFilesToRender(context))
     {
-        fs::path outputPath(m_args->m_output_directory);
-        outputPath.append(codeFile.m_file_name);
+        fs::path p(m_args->m_output_directory);
+        p.append(codeFile.m_file_name);
 
-        utils::TextFileCheckDirtyOutput out(outputPath);
-        if (!out.Open())
+        auto parentFolder(p);
+        parentFolder.remove_filename();
+        create_directories(parentFolder);
+
+        std::ofstream stream(p, std::fstream::out | std::fstream::binary);
+
+        if (!stream.is_open())
         {
-            con::error("Failed to open file '{}'", outputPath.string());
-            return utils::TextFileCheckDirtyResult::FAILURE;
+            con::error("Failed to open file '{}'", p.string());
+            return false;
         }
 
-        codeTemplate->RenderOncePerTemplateFile(out.Stream(), codeFile.m_tag, context);
+        codeTemplate->RenderFile(stream, codeFile.m_tag, context);
 
-        const auto fileResult = out.Close();
-        if (fileResult == utils::TextFileCheckDirtyResult::FAILURE)
-        {
-            con::error("Failed to write file '{}'", outputPath.string());
-            return utils::TextFileCheckDirtyResult::FAILURE;
-        }
-
-        if (fileResult == utils::TextFileCheckDirtyResult::OUTPUT_WRITTEN)
-            wroteAtLeastOneFile = true;
+        stream.close();
     }
 
-    return wroteAtLeastOneFile ? utils::TextFileCheckDirtyResult::OUTPUT_WRITTEN : utils::TextFileCheckDirtyResult::OUTPUT_WAS_UP_TO_DATE;
+    return true;
 }
 
-utils::TextFileCheckDirtyResult CodeGenerator::GenerateCodeOncePerAsset(const OncePerAssetRenderingContext& context, ICodeTemplate* codeTemplate) const
-{
-    bool wroteAtLeastOneFile = false;
-    for (const auto& codeFile : codeTemplate->GetFilesToRenderOncePerAsset(context))
-    {
-        fs::path outputPath(m_args->m_output_directory);
-        outputPath.append(codeFile.m_file_name);
-
-        utils::TextFileCheckDirtyOutput out(outputPath);
-        if (!out.Open())
-        {
-            con::error("Failed to open file '{}'", outputPath.string());
-            return utils::TextFileCheckDirtyResult::FAILURE;
-        }
-
-        codeTemplate->RenderOncePerAssetFile(out.Stream(), codeFile.m_tag, context);
-
-        const auto fileResult = out.Close();
-        if (fileResult == utils::TextFileCheckDirtyResult::FAILURE)
-        {
-            con::error("Failed to write file '{}'", outputPath.string());
-            return utils::TextFileCheckDirtyResult::FAILURE;
-        }
-
-        if (fileResult == utils::TextFileCheckDirtyResult::OUTPUT_WRITTEN)
-            wroteAtLeastOneFile = true;
-    }
-
-    return wroteAtLeastOneFile ? utils::TextFileCheckDirtyResult::OUTPUT_WRITTEN : utils::TextFileCheckDirtyResult::OUTPUT_WAS_UP_TO_DATE;
-}
-
-bool CodeGenerator::GetAssetWithName(const IDataRepository* repository, const std::string& name, StructureInformation*& asset)
+bool CodeGenerator::GetAssetWithName(IDataRepository* repository, const std::string& name, StructureInformation*& asset)
 {
     auto* def = repository->GetDataDefinitionByName(name);
     if (def == nullptr)
@@ -102,7 +64,7 @@ bool CodeGenerator::GetAssetWithName(const IDataRepository* repository, const st
         return false;
     }
 
-    const auto* defWithMembers = dynamic_cast<DefinitionWithMembers*>(def);
+    auto* defWithMembers = dynamic_cast<DefinitionWithMembers*>(def);
     asset = defWithMembers != nullptr ? repository->GetInformationFor(defWithMembers) : nullptr;
     if (asset == nullptr)
     {
@@ -123,49 +85,6 @@ bool CodeGenerator::GenerateCode(IDataRepository* repository)
 {
     std::vector<StructureInformation*> assets;
 
-    // A zone may contain a structure graph serialized with a different ABI than
-    // the surrounding asset. Preserve that layout alongside the native one so
-    // generated fill code can select it from the accessor's pointer width.
-    const auto repositoryWordSize = repository->GetWordSize();
-
-    // Alias insertion slots can use a narrower word size than otherwise native
-    // structures. The setting is a property of the zone ABI, so one asset-level
-    // declaration applies to every generated structure in that game.
-    for (auto* rootInfo : repository->GetAllStructureInformation())
-    {
-        if (rootInfo->m_alias_word_size == WordSize::UNKNOWN)
-            continue;
-
-        for (auto* info : repository->GetAllStructureInformation())
-            info->m_alias_word_size = rootInfo->m_alias_word_size;
-        break;
-    }
-
-    for (auto* rootInfo : repository->GetAllStructureInformation())
-    {
-        if (rootInfo->m_word_size == WordSize::UNKNOWN || rootInfo->m_word_size == repositoryWordSize)
-            continue;
-
-        repository->SetWordSize(rootInfo->m_word_size);
-        if (!CalculateSizeAndAlignPostProcessor().PostProcess(repository))
-            return false;
-
-        for (auto* info : repository->GetAllStructureInformation())
-        {
-            info->m_serialized_word_size = rootInfo->m_word_size;
-            info->m_serialized_size = info->m_definition->GetSize();
-            for (const auto& member : info->m_ordered_members)
-            {
-                member->m_serialized_offset = member->m_member->m_offset;
-                member->m_serialized_type_size = member->m_member->m_type_declaration->m_type->GetSize();
-            }
-        }
-    }
-
-    repository->SetWordSize(repositoryWordSize);
-    if (!CalculateSizeAndAlignPostProcessor().PostProcess(repository) || !CrossPlatformStructurePostProcessor().PostProcess(repository))
-        return false;
-
     for (auto* info : repository->GetAllStructureInformation())
     {
         StructureComputations computations(info);
@@ -174,71 +93,46 @@ bool CodeGenerator::GenerateCode(IDataRepository* repository)
     }
 
     const auto start = std::chrono::steady_clock::now();
-    for (const auto& templateName : m_args->m_template_names)
+    for (const auto& generationTask : m_args->m_generation_tasks)
     {
-        std::string lowerTemplateName(templateName);
-        utils::MakeStringLowerCase(lowerTemplateName);
+        auto templateName = generationTask.m_template_name;
+        for (auto& c : templateName)
+            c = static_cast<char>(tolower(c));
 
-        const auto foundTemplate = m_template_mapping.find(lowerTemplateName);
+        const auto foundTemplate = m_template_mapping.find(templateName);
         if (foundTemplate == m_template_mapping.end())
         {
-            con::error("Unknown template '{}'", templateName);
+            con::error("Unknown template '{}'.", generationTask.m_template_name);
             return false;
         }
 
-        for (auto* asset : assets)
+        if (generationTask.m_all_assets)
         {
-            auto context = OncePerAssetRenderingContext::BuildContext(repository, asset);
-            const auto result = GenerateCodeOncePerAsset(*context, foundTemplate->second.get());
-
-            switch (result)
+            for (auto* asset : assets)
             {
-            case utils::TextFileCheckDirtyResult::OUTPUT_WRITTEN:
+                auto context = RenderingContext::BuildContext(repository, asset);
+                if (!GenerateCodeForTemplate(*context, foundTemplate->second.get()))
+                {
+                    con::error("Failed to generate code for asset '{}' with preset '{}'", asset->m_definition->GetFullName(), foundTemplate->first);
+                    return false;
+                }
+
                 con::info("Successfully generated code for asset '{}' with preset '{}'", asset->m_definition->GetFullName(), foundTemplate->first);
-                break;
-            case utils::TextFileCheckDirtyResult::OUTPUT_WAS_UP_TO_DATE:
-                con::info("Code was up to date for asset '{}' with preset '{}'", asset->m_definition->GetFullName(), foundTemplate->first);
-                break;
-            case utils::TextFileCheckDirtyResult::FAILURE:
-                con::error("Failed to generate code for asset '{}' with preset '{}'", asset->m_definition->GetFullName(), foundTemplate->first);
-                return false;
             }
-        }
-
-        {
-            auto context = OncePerTemplateRenderingContext::BuildContext(repository);
-            const auto result = GenerateCodeOncePerTemplate(*context, foundTemplate->second.get());
-            switch (result)
-            {
-            case utils::TextFileCheckDirtyResult::OUTPUT_WRITTEN:
-                con::info("Successfully generated code with preset '{}'", foundTemplate->first);
-                break;
-            case utils::TextFileCheckDirtyResult::OUTPUT_WAS_UP_TO_DATE:
-                con::info("Code was up to date for preset '{}'", foundTemplate->first);
-                break;
-            case utils::TextFileCheckDirtyResult::FAILURE:
-                con::error("Failed to generate code with preset '{}'", foundTemplate->first);
-                return false;
-            }
-        }
-    }
-    const auto end = std::chrono::steady_clock::now();
-    const auto timeInMs = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
-    con::debug("Generating code took {}ms", timeInMs);
-
-    if (!m_args->m_build_log_file.empty())
-    {
-        std::ofstream buildLogFile(m_args->m_build_log_file);
-        if (buildLogFile.is_open())
-        {
-            buildLogFile << "Generating code took " << timeInMs << "ms\n";
-            buildLogFile.close();
         }
         else
         {
-            con::error("Failed to open build log file");
+            StructureInformation* asset;
+            if (!GetAssetWithName(repository, generationTask.m_asset_name, asset))
+                return false;
+
+            auto context = RenderingContext::BuildContext(repository, asset);
+            if (!GenerateCodeForTemplate(*context, foundTemplate->second.get()))
+                return false;
         }
     }
+    const auto end = std::chrono::steady_clock::now();
+    con::debug("Generating code took {}ms", std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count());
 
     return true;
 }

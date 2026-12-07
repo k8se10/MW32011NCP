@@ -1,8 +1,9 @@
 #pragma once
 
+#include <typeinfo>
+
 #include "Loading/Exception/InvalidLookupPositionException.h"
 #include "Loading/ILoadingStream.h"
-#include "Utils/Logging/Log.h"
 #include "Utils/MemoryManager.h"
 #include "Utils/ProgressCallback.h"
 #include "Zone/Stream/IZoneStream.h"
@@ -25,7 +26,6 @@ public:
 
     [[nodiscard]] ZoneStreamFillReadAccessor AtOffset(size_t offset) const;
     [[nodiscard]] size_t Offset() const;
-    [[nodiscard]] unsigned PointerByteCount() const;
     [[nodiscard]] void* BlockBuffer(size_t offset) const;
 
     template<typename T> void Fill(T& value, const size_t offset) const
@@ -88,25 +88,7 @@ public:
     [[nodiscard]] T* Expect() const
     {
         if (!m_valid)
-        {
-            // MW32011NCP / iw5oat, 2026-09-16: was an unconditional throw, aborting
-            // the whole zone load on any unresolved lookup -- see
-            // re_notes/x64_migration/fastfile_format_research.md SS5.41 (parent
-            // repo) for the full rationale. Every real caller of ConvertOffsetToPointerLookup
-            // (this function's own real-world usage, confirmed by direct inspection
-            // of several generated *_load_db.cpp call sites) already gates its own
-            // dereference behind `if (field) { ... }`, matching the exact
-            // "0/null is a normal, valid, absent-reference outcome" convention this
-            // whole format already uses everywhere else -- the same shape
-            // ConvertOffsetToAliasLookup's own already-proven-safe (full 41-zone
-            // sweep, zero new crashes) graceful degradation relies on. Warn and
-            // return null instead of throwing, rather than aborting the entire
-            // remaining zone over one genuine forward reference.
-            con::warn("Zone tried to lookup at block {}, offset {} that was not recorded -- "
-                      "leaving the reference null and continuing (MaybePointerFromLookup::Expect).",
-                      static_cast<int>(m_block), m_offset);
-            return nullptr;
-        }
+            throw InvalidLookupPositionException(m_block, m_offset);
 
         return static_cast<T*>(m_ptr);
     }
@@ -192,17 +174,23 @@ public:
      */
     virtual void LoadDataInBlock(void* dst, size_t size) = 0;
     virtual void LoadNullTerminated(void* dst) = 0;
-    virtual ZoneStreamFillReadAccessor LoadWithFill(size_t size, unsigned pointerByteCount = 0) = 0;
+    virtual ZoneStreamFillReadAccessor LoadWithFill(size_t size) = 0;
     virtual ZoneStreamFillReadAccessor AppendToFill(size_t appendSize) = 0;
     virtual ZoneStreamFillReadAccessor GetLastFill() = 0;
 
+    // MW3 x64 fork: optional trace of every struct load (set env OAT_TRACE=1)
+    virtual void TraceLoad(const char* typeName, size_t elemSize, size_t count) {}
+    virtual void LogBlockUsage() const {}
+
     template<typename T> void Load(T* dst)
     {
+        TraceLoad(typeid(T).name(), sizeof(T), 1u);
         LoadDataInBlock(const_cast<void*>(reinterpret_cast<const void*>(dst)), sizeof(T));
     }
 
     template<typename T> void Load(T* dst, const size_t count)
     {
+        TraceLoad(typeid(T).name(), sizeof(T), count);
         LoadDataInBlock(const_cast<void*>(reinterpret_cast<const void*>(dst)), count * sizeof(T));
     }
 
@@ -228,60 +216,11 @@ public:
         return static_cast<T*>(ConvertOffsetToPointerNative(static_cast<const void*>(offset)));
     }
 
-    /**
-     * \brief Attempts to resolve an already-resolved (non-FOLLOWING/INSERT) offset-encoded
-     * zone pointer to a NATIVE STRING specifically, for the narrow case where the standard
-     * (stream-native-pointer-width) decode would fail bounds validation but the raw offset
-     * value's own top bits above 32 are exactly zero -- the confirmed empirical signature of
-     * a pointer genuinely encoded at 32-bit width on the wire rather than this stream's
-     * configured native width (see re_notes/x64_migration/fastfile_format_research.md SS5.16
-     * in the parent repo for the full root-cause trail; found via MaterialPixelShader::name in
-     * code_post_gfx.ff, an interned/shared shader-filename cross-reference).
-     *
-     * Deliberately scoped to STRING resolution only, not the general pointer-conversion path:
-     * unlike an arbitrary struct pointer, a resolved string can be validated (a real
-     * null-terminated, printable run of bytes within the target block's real remaining size)
-     * before being trusted, which keeps this safe to try as a fallback without risking silently
-     * accepting garbage for a case that's actually a different, unrelated bug (e.g. a genuine
-     * forward reference into a block that simply hasn't been written yet -- confirmed to also
-     * exhibit the same "top 32 bits zero" shape for hamburg.ff/common.ff's own, separate
-     * failures per SS5.17, where naively trusting the 32-bit decode would read real, in-bounds,
-     * but all-zero/unwritten memory as if it were valid).
-     *
-     * Only ever consulted when the standard ConvertOffsetToPointerNative resolution for this
-     * exact offset would throw -- never overrides an already-successful standard resolution.
-     * Returns nullptr (not a thrown exception) if the fallback itself doesn't produce a
-     * validated string, so the caller can fall through to the original, honestly-failing
-     * ConvertOffsetToPointerNative call to get the real exception.
-     */
-    virtual const char* TryConvertOffsetToStringPointerNative(const void* offset) = 0;
-
     virtual void* ConvertOffsetToAliasNative(const void* offset) = 0;
 
     template<typename T> T* ConvertOffsetToAliasNative(T* offset)
     {
         return static_cast<T*>(ConvertOffsetToAliasNative(static_cast<const void*>(offset)));
-    }
-
-    // 2026-09-26 CORRECTION: initially skipped as "dead code" (see git history), reasoning
-    // it would only matter once wired into the generated loader output -- that reasoning was
-    // WRONG. Once the real IW5 asset .txt DSL files (upstream PR #1007) were also ported, the
-    // regenerated ZoneLoadTemplate.cpp output calls these two methods directly for every asset
-    // with aliases -- confirmed live via real C2039 link errors across ~30+ generated
-    // *_load_db.cpp files once the .txt ABI-width directives were merged. Genuinely required,
-    // not optional. See known_issues_x64.md issue #4's newest round for the full trail.
-    virtual bool ResolveOffsetToAliasNative(void** alias) = 0;
-
-    template<typename T> bool ResolveOffsetToAliasNative(T** alias)
-    {
-        return ResolveOffsetToAliasNative(reinterpret_cast<void**>(alias));
-    }
-
-    virtual void NotifyPointerResolved(void** pointer) = 0;
-
-    template<typename T> void NotifyPointerResolved(T** pointer)
-    {
-        NotifyPointerResolved(reinterpret_cast<void**>(pointer));
     }
 
     /**
@@ -315,6 +254,5 @@ public:
                                                    block_t insertBlock,
                                                    ILoadingStream& stream,
                                                    MemoryManager& memory,
-                                                   std::optional<std::unique_ptr<ProgressCallback>> progressCallback,
-                                                   unsigned offsetPointerBitCount = 0);
+                                                   std::optional<std::unique_ptr<ProgressCallback>> progressCallback);
 };

@@ -11,43 +11,42 @@
 #include "Parsing/Simple/Expression/SimpleExpressionBinaryOperation.h"
 #include "Parsing/Simple/Expression/SimpleExpressionConditionalOperator.h"
 #include "Parsing/Simple/Expression/SimpleExpressionUnaryOperation.h"
+#include "Utils/ClassUtils.h"
 #include "Utils/StringUtils.h"
 
-#include <algorithm>
 #include <cassert>
 #include <cstring>
 #include <format>
 #include <sstream>
-#include <vector>
 
 using namespace IW4;
 using namespace menu;
 
 namespace
 {
-    class MenuConverter final : public AbstractMenuConverter, public IMenuConverter
+    class MenuConverter : public AbstractMenuConverter, public IMenuConverter
     {
         [[nodiscard]] static rectDef_s ConvertRectDef(const CommonRect& rect)
         {
             return rectDef_s{
-                .x = static_cast<float>(rect.x),
-                .y = static_cast<float>(rect.y),
-                .w = static_cast<float>(rect.w),
-                .h = static_cast<float>(rect.h),
-                .horzAlign = static_cast<unsigned char>(rect.horizontalAlign),
-                .vertAlign = static_cast<unsigned char>(rect.verticalAlign),
+                static_cast<float>(rect.x),
+                static_cast<float>(rect.y),
+                static_cast<float>(rect.w),
+                static_cast<float>(rect.h),
+                static_cast<unsigned char>(rect.horizontalAlign),
+                static_cast<unsigned char>(rect.verticalAlign),
             };
         }
 
-        [[nodiscard]] static rectDef_s ConvertRectDefRelativeTo(const rectDef_s& rect, const rectDef_s& relativeTo)
+        [[nodiscard]] static rectDef_s ConvertRectDefRelativeTo(const CommonRect& rect, const CommonRect& rectRelativeTo)
         {
             return rectDef_s{
-                .x = relativeTo.x + rect.x,
-                .y = relativeTo.y + rect.y,
-                .w = static_cast<float>(rect.w),
-                .h = static_cast<float>(rect.h),
-                .horzAlign = static_cast<unsigned char>(rect.horzAlign),
-                .vertAlign = static_cast<unsigned char>(rect.vertAlign),
+                static_cast<float>(rectRelativeTo.x + rect.x),
+                static_cast<float>(rectRelativeTo.y + rect.y),
+                static_cast<float>(rect.w),
+                static_cast<float>(rect.h),
+                static_cast<unsigned char>(rect.horizontalAlign),
+                static_cast<unsigned char>(rect.verticalAlign),
             };
         }
 
@@ -59,12 +58,22 @@ namespace
             output[3] = static_cast<float>(input.a);
         }
 
-        static void ApplyFlag(unsigned& flags, const bool shouldApply, const unsigned flagValue)
+        static void ApplyFlag(int& flags, const bool shouldApply, const int flagValue)
         {
             if (!shouldApply)
                 return;
 
             flags |= flagValue;
+        }
+
+        static int ConvertItemType(const int input)
+        {
+            return input;
+        }
+
+        static int ConvertTextFont(const int input)
+        {
+            return input;
         }
 
         [[nodiscard]] Material* ConvertMaterial(const std::string& materialName, const CommonMenuDef* menu, const CommonItemDef* item = nullptr) const
@@ -91,14 +100,181 @@ namespace
             return soundDependency->Asset();
         }
 
-        constexpr static expressionOperatorType_e UNARY_OPERATION_MAPPING[]{
+        bool HandleStaticDvarFunctionCall(Statement_s* gameStatement,
+                                          std::vector<expressionEntry>& entries,
+                                          const CommonExpressionBaseFunctionCall* functionCall,
+                                          const int targetFunctionIndex) const
+        {
+            if (functionCall->m_args.size() != 1)
+                return false;
+
+            const auto* dvarNameExpression = functionCall->m_args[0].get();
+            if (!dvarNameExpression->IsStatic())
+                return false;
+
+            const auto staticDvarNameExpressionValue = dvarNameExpression->EvaluateStatic();
+            if (staticDvarNameExpressionValue.m_type != SimpleExpressionValue::Type::STRING)
+                return false;
+
+            expressionEntry functionEntry{};
+            functionEntry.type = EET_OPERATOR;
+            functionEntry.data.op = targetFunctionIndex;
+            entries.emplace_back(functionEntry);
+
+            expressionEntry staticDvarIndexEntry{};
+            staticDvarIndexEntry.type = EET_OPERAND;
+            staticDvarIndexEntry.data.operand.dataType = VAL_INT;
+            staticDvarIndexEntry.data.operand.internals.intVal =
+                static_cast<int>(m_conversion_zone_state.AddStaticDvar(*staticDvarNameExpressionValue.m_string_value));
+            entries.emplace_back(staticDvarIndexEntry);
+
+            expressionEntry parenRight{};
+            parenRight.type = EET_OPERATOR;
+            parenRight.data.op = OP_RIGHTPAREN;
+            entries.emplace_back(parenRight);
+
+            gameStatement->supportingData = m_conversion_zone_state.m_supporting_data;
+
+            return true;
+        }
+
+        bool HandleSpecialBaseFunctionCall(Statement_s* gameStatement,
+                                           std::vector<expressionEntry>& entries,
+                                           const CommonExpressionBaseFunctionCall* functionCall,
+                                           const CommonMenuDef* menu,
+                                           const CommonItemDef* item) const
+        {
+            switch (functionCall->m_function_index)
+            {
+            case EXP_FUNC_DVAR_INT:
+                return HandleStaticDvarFunctionCall(gameStatement, entries, functionCall, EXP_FUNC_STATIC_DVAR_INT);
+            case EXP_FUNC_DVAR_BOOL:
+                return HandleStaticDvarFunctionCall(gameStatement, entries, functionCall, EXP_FUNC_STATIC_DVAR_BOOL);
+            case EXP_FUNC_DVAR_FLOAT:
+                return HandleStaticDvarFunctionCall(gameStatement, entries, functionCall, EXP_FUNC_STATIC_DVAR_FLOAT);
+            case EXP_FUNC_DVAR_STRING:
+                return HandleStaticDvarFunctionCall(gameStatement, entries, functionCall, EXP_FUNC_STATIC_DVAR_STRING);
+            default:
+                break;
+            }
+
+            return false;
+        }
+
+        void ConvertExpressionEntryBaseFunctionCall(Statement_s* gameStatement,
+                                                    std::vector<expressionEntry>& entries,
+                                                    const CommonExpressionBaseFunctionCall* functionCall,
+                                                    const CommonMenuDef* menu,
+                                                    const CommonItemDef* item) const
+        {
+            if (!HandleSpecialBaseFunctionCall(gameStatement, entries, functionCall, menu, item))
+            {
+                expressionEntry functionEntry{};
+                functionEntry.type = EET_OPERATOR;
+                functionEntry.data.op = static_cast<int>(functionCall->m_function_index);
+                entries.emplace_back(functionEntry);
+
+                auto firstArg = true;
+                for (const auto& arg : functionCall->m_args)
+                {
+                    if (!firstArg)
+                    {
+                        expressionEntry argSeparator{};
+                        argSeparator.type = EET_OPERATOR;
+                        argSeparator.data.op = OP_COMMA;
+                        entries.emplace_back(argSeparator);
+                    }
+                    else
+                        firstArg = false;
+
+                    ConvertExpressionEntry(gameStatement, entries, arg.get(), menu, item);
+                }
+
+                expressionEntry parenRight{};
+                parenRight.type = EET_OPERATOR;
+                parenRight.data.op = OP_RIGHTPAREN;
+                entries.emplace_back(parenRight);
+            }
+        }
+
+        void ConvertExpressionEntryCustomFunctionCall(Statement_s* gameStatement,
+                                                      std::vector<expressionEntry>& entries,
+                                                      const CommonExpressionCustomFunctionCall* functionCall,
+                                                      const CommonMenuDef* menu,
+                                                      const CommonItemDef* item) const
+        {
+            std::string lowerCaseFunctionName(functionCall->m_function_name);
+            utils::MakeStringLowerCase(lowerCaseFunctionName);
+
+            Statement_s* functionStatement = m_conversion_zone_state.FindFunction(lowerCaseFunctionName);
+
+            if (functionStatement == nullptr)
+            {
+                // Function was not converted yet: Convert it now
+                const auto foundCommonFunction = m_parsing_zone_state.m_functions_by_name.find(lowerCaseFunctionName);
+
+                if (foundCommonFunction == m_parsing_zone_state.m_functions_by_name.end())
+                    throw MenuConversionException("Failed to find definition for custom function \"" + functionCall->m_function_name + "\"", menu, item);
+
+                functionStatement = ConvertExpression(foundCommonFunction->second->m_value.get(), menu, item);
+                functionStatement = m_conversion_zone_state.AddFunction(foundCommonFunction->second->m_name, functionStatement);
+            }
+
+            expressionEntry functionEntry{};
+            functionEntry.type = EET_OPERAND;
+            functionEntry.data.operand.dataType = VAL_FUNCTION;
+            functionEntry.data.operand.internals.function = functionStatement;
+            entries.emplace_back(functionEntry);
+
+            // Statement uses custom function so it needs supporting data
+            gameStatement->supportingData = m_conversion_zone_state.m_supporting_data;
+        }
+
+        constexpr static expressionOperatorType_e UNARY_OPERATION_MAPPING[static_cast<unsigned>(SimpleUnaryOperationId::COUNT)]{
             OP_NOT,
             OP_BITWISENOT,
             OP_SUBTRACT,
         };
-        static_assert(std::size(UNARY_OPERATION_MAPPING) == static_cast<unsigned>(SimpleUnaryOperationId::COUNT));
 
-        constexpr static expressionOperatorType_e BINARY_OPERATION_MAPPING[]{
+        bool IsOperation(const ISimpleExpression* expression) const
+        {
+            if (!m_disable_optimizations && expression->IsStatic())
+                return false;
+
+            return dynamic_cast<const SimpleExpressionBinaryOperation*>(expression) || dynamic_cast<const SimpleExpressionUnaryOperation*>(expression);
+        }
+
+        void ConvertExpressionEntryUnaryOperation(Statement_s* gameStatement,
+                                                  std::vector<expressionEntry>& entries,
+                                                  const SimpleExpressionUnaryOperation* unaryOperation,
+                                                  const CommonMenuDef* menu,
+                                                  const CommonItemDef* item) const
+        {
+            assert(static_cast<unsigned>(unaryOperation->m_operation_type->m_id) < static_cast<unsigned>(SimpleUnaryOperationId::COUNT));
+            expressionEntry operation{};
+            operation.type = EET_OPERATOR;
+            operation.data.op = UNARY_OPERATION_MAPPING[static_cast<unsigned>(unaryOperation->m_operation_type->m_id)];
+            entries.emplace_back(operation);
+
+            if (IsOperation(unaryOperation->m_operand.get()))
+            {
+                expressionEntry parenLeft{};
+                parenLeft.type = EET_OPERATOR;
+                parenLeft.data.op = OP_LEFTPAREN;
+                entries.emplace_back(parenLeft);
+
+                ConvertExpressionEntry(gameStatement, entries, unaryOperation->m_operand.get(), menu, item);
+
+                expressionEntry parenRight{};
+                parenRight.type = EET_OPERATOR;
+                parenRight.data.op = OP_RIGHTPAREN;
+                entries.emplace_back(parenRight);
+            }
+            else
+                ConvertExpressionEntry(gameStatement, entries, unaryOperation->m_operand.get(), menu, item);
+        }
+
+        constexpr static expressionOperatorType_e BINARY_OPERATION_MAPPING[static_cast<unsigned>(SimpleBinaryOperationId::COUNT)]{
             OP_ADD,
             OP_SUBTRACT,
             OP_MULTIPLY,
@@ -117,195 +293,75 @@ namespace
             OP_AND,
             OP_OR,
         };
-        static_assert(std::size(BINARY_OPERATION_MAPPING) == static_cast<unsigned>(SimpleBinaryOperationId::COUNT));
-
-        [[nodiscard]] bool IsOperation(const ISimpleExpression* expression) const
-        {
-            if (!m_disable_optimizations && expression->IsStatic())
-                return false;
-
-            return dynamic_cast<const SimpleExpressionBinaryOperation*>(expression) != nullptr
-                   || dynamic_cast<const SimpleExpressionUnaryOperation*>(expression) != nullptr;
-        }
-
-        bool HandleStaticDvarFunctionCall(Statement_s* gameStatement,
-                                          std::vector<expressionEntry>& entries,
-                                          const CommonExpressionBaseFunctionCall* functionCall,
-                                          const int targetFunctionIndex) const
-        {
-            if (functionCall->m_args.size() != 1)
-                return false;
-
-            const auto* dvarNameExpression = functionCall->m_args[0].get();
-            if (!dvarNameExpression->IsStatic())
-                return false;
-
-            const auto staticDvarNameExpressionValue = dvarNameExpression->EvaluateStatic();
-            if (staticDvarNameExpressionValue.m_type != SimpleExpressionValue::Type::STRING)
-                return false;
-
-            entries.emplace_back(expressionEntry{.type = EET_OPERATOR, .data = {.op = targetFunctionIndex}});
-
-            const auto dvarIntVal = static_cast<int>(m_conversion_zone_state.AddStaticDvar(*staticDvarNameExpressionValue.m_string_value));
-            entries.emplace_back(expressionEntry{.type = EET_OPERAND, .data = {.operand = {.dataType = VAL_INT, .internals = {.intVal = dvarIntVal}}}});
-
-            entries.emplace_back(expressionEntry{.type = EET_OPERATOR, .data = {.op = OP_RIGHTPAREN}});
-
-            gameStatement->supportingData = m_conversion_zone_state.m_supporting_data;
-
-            return true;
-        }
-
-        bool HandleSpecialBaseFunctionCall(Statement_s* gameStatement,
-                                           std::vector<expressionEntry>& entries,
-                                           const CommonExpressionBaseFunctionCall* baseFunction) const
-        {
-            switch (baseFunction->m_function_index)
-            {
-            case EXP_FUNC_DVAR_INT:
-                return HandleStaticDvarFunctionCall(gameStatement, entries, baseFunction, EXP_FUNC_STATIC_DVAR_INT);
-            case EXP_FUNC_DVAR_BOOL:
-                return HandleStaticDvarFunctionCall(gameStatement, entries, baseFunction, EXP_FUNC_STATIC_DVAR_BOOL);
-            case EXP_FUNC_DVAR_FLOAT:
-                return HandleStaticDvarFunctionCall(gameStatement, entries, baseFunction, EXP_FUNC_STATIC_DVAR_FLOAT);
-            case EXP_FUNC_DVAR_STRING:
-                return HandleStaticDvarFunctionCall(gameStatement, entries, baseFunction, EXP_FUNC_STATIC_DVAR_STRING);
-            default:
-                break;
-            }
-
-            return false;
-        }
-
-        void ConvertExpressionEntryBaseFunctionCall(Statement_s* gameStatement,
-                                                    std::vector<expressionEntry>& entries,
-                                                    const CommonExpressionBaseFunctionCall* baseFunction,
-                                                    const CommonMenuDef* menu,
-                                                    const CommonItemDef* item) const
-        {
-            if (!HandleSpecialBaseFunctionCall(gameStatement, entries, baseFunction))
-            {
-                entries.emplace_back(expressionEntry{.type = EET_OPERATOR, .data = {.op = static_cast<int>(baseFunction->m_function_index)}});
-
-                auto firstArg = true;
-                for (const auto& arg : baseFunction->m_args)
-                {
-                    if (firstArg)
-                        firstArg = false;
-                    else
-                        entries.emplace_back(expressionEntry{.type = EET_OPERATOR, .data = {.op = OP_COMMA}});
-
-                    ConvertExpressionEntry(gameStatement, entries, arg.get(), menu, item);
-                }
-
-                entries.emplace_back(expressionEntry{.type = EET_OPERATOR, .data = {.op = OP_RIGHTPAREN}});
-            }
-        }
-
-        void ConvertExpressionEntryCustomFunctionCall(Statement_s* gameStatement,
-                                                      std::vector<expressionEntry>& entries,
-                                                      const CommonExpressionCustomFunctionCall* customFunction,
-                                                      const CommonMenuDef* menu,
-                                                      const CommonItemDef* item) const
-        {
-            std::string lowerCaseFunctionName(customFunction->m_function_name);
-            utils::MakeStringLowerCase(lowerCaseFunctionName);
-
-            auto* functionStatement = m_conversion_zone_state.FindFunction(lowerCaseFunctionName);
-
-            if (!functionStatement)
-            {
-                // Function was not converted yet: Convert it now
-                const auto foundCommonFunction = m_parsing_zone_state.m_functions_by_name.find(lowerCaseFunctionName);
-
-                if (foundCommonFunction == m_parsing_zone_state.m_functions_by_name.end())
-                {
-                    throw MenuConversionException(
-                        std::format("Failed to find definition for custom function \"{}\"", customFunction->m_function_name), menu, item);
-                }
-
-                functionStatement = ConvertExpression(foundCommonFunction->second->m_value.get(), menu, item);
-                functionStatement = m_conversion_zone_state.AddFunction(foundCommonFunction->second->m_name, functionStatement);
-            }
-
-            entries.emplace_back(expressionEntry{
-                .type = EET_OPERAND,
-                .data = {.operand = {.dataType = VAL_FUNCTION, .internals = {.function = functionStatement}}},
-            });
-
-            // Statement uses custom function so it needs supporting data
-            gameStatement->supportingData = m_conversion_zone_state.m_supporting_data;
-        }
-
-        void ConvertExpressionEntryUnaryOperation(Statement_s* gameStatement,
-                                                  std::vector<expressionEntry>& entries,
-                                                  const SimpleExpressionUnaryOperation* unary,
-                                                  const CommonMenuDef* menu,
-                                                  const CommonItemDef* item) const
-        {
-            assert(static_cast<unsigned>(unary->m_operation_type->m_id) < static_cast<unsigned>(SimpleUnaryOperationId::COUNT));
-
-            entries.emplace_back(expressionEntry{
-                .type = EET_OPERATOR,
-                .data = {.op = UNARY_OPERATION_MAPPING[static_cast<unsigned>(unary->m_operation_type->m_id)]},
-            });
-
-            const auto wrapOperand = IsOperation(unary->m_operand.get());
-            if (wrapOperand)
-                entries.emplace_back(expressionEntry{.type = EET_OPERATOR, .data = {.op = OP_LEFTPAREN}});
-            ConvertExpressionEntry(gameStatement, entries, unary->m_operand.get(), menu, item);
-            if (wrapOperand)
-                entries.emplace_back(expressionEntry{.type = EET_OPERATOR, .data = {.op = OP_RIGHTPAREN}});
-        }
 
         void ConvertExpressionEntryBinaryOperation(Statement_s* gameStatement,
                                                    std::vector<expressionEntry>& entries,
-                                                   const SimpleExpressionBinaryOperation* binary,
+                                                   const SimpleExpressionBinaryOperation* binaryOperation,
                                                    const CommonMenuDef* menu,
                                                    const CommonItemDef* item) const
         {
             // Game needs all nested operations to have parenthesis
-            const auto wrapLeft = IsOperation(binary->m_operand1.get());
-            if (wrapLeft)
-                entries.emplace_back(expressionEntry{.type = EET_OPERATOR, .data = {.op = OP_LEFTPAREN}});
-            ConvertExpressionEntry(gameStatement, entries, binary->m_operand1.get(), menu, item);
-            if (wrapLeft)
-                entries.emplace_back(expressionEntry{.type = EET_OPERATOR, .data = {.op = OP_RIGHTPAREN}});
+            if (IsOperation(binaryOperation->m_operand1.get()))
+            {
+                expressionEntry parenLeft{};
+                parenLeft.type = EET_OPERATOR;
+                parenLeft.data.op = OP_LEFTPAREN;
+                entries.emplace_back(parenLeft);
 
-            assert(static_cast<unsigned>(binary->m_operation_type->m_id) < static_cast<unsigned>(SimpleBinaryOperationId::COUNT));
-            entries.emplace_back(expressionEntry{
-                .type = EET_OPERATOR,
-                .data = {.op = BINARY_OPERATION_MAPPING[static_cast<unsigned>(binary->m_operation_type->m_id)]},
-            });
+                ConvertExpressionEntry(gameStatement, entries, binaryOperation->m_operand1.get(), menu, item);
+
+                expressionEntry parenRight{};
+                parenRight.type = EET_OPERATOR;
+                parenRight.data.op = OP_RIGHTPAREN;
+                entries.emplace_back(parenRight);
+            }
+            else
+                ConvertExpressionEntry(gameStatement, entries, binaryOperation->m_operand1.get(), menu, item);
+
+            assert(static_cast<unsigned>(binaryOperation->m_operation_type->m_id) < static_cast<unsigned>(SimpleBinaryOperationId::COUNT));
+            expressionEntry operation{};
+            operation.type = EET_OPERATOR;
+            operation.data.op = BINARY_OPERATION_MAPPING[static_cast<unsigned>(binaryOperation->m_operation_type->m_id)];
+            entries.emplace_back(operation);
 
             // Game needs all nested operations to have parenthesis
-            const auto wrapRight = IsOperation(binary->m_operand2.get());
-            if (wrapRight)
-                entries.emplace_back(expressionEntry{.type = EET_OPERATOR, .data = {.op = OP_LEFTPAREN}});
-            ConvertExpressionEntry(gameStatement, entries, binary->m_operand2.get(), menu, item);
-            if (wrapRight)
-                entries.emplace_back(expressionEntry{.type = EET_OPERATOR, .data = {.op = OP_RIGHTPAREN}});
+            if (IsOperation(binaryOperation->m_operand2.get()))
+            {
+                expressionEntry parenLeft{};
+                parenLeft.type = EET_OPERATOR;
+                parenLeft.data.op = OP_LEFTPAREN;
+                entries.emplace_back(parenLeft);
+
+                ConvertExpressionEntry(gameStatement, entries, binaryOperation->m_operand2.get(), menu, item);
+
+                expressionEntry parenRight{};
+                parenRight.type = EET_OPERATOR;
+                parenRight.data.op = OP_RIGHTPAREN;
+                entries.emplace_back(parenRight);
+            }
+            else
+                ConvertExpressionEntry(gameStatement, entries, binaryOperation->m_operand2.get(), menu, item);
         }
 
-        void ConvertExpressionValue(std::vector<expressionEntry>& entries, const SimpleExpressionValue& value) const
+        void ConvertExpressionEntryExpressionValue(std::vector<expressionEntry>& entries, const SimpleExpressionValue* expressionValue) const
         {
             expressionEntry entry{};
             entry.type = EET_OPERAND;
 
-            switch (value.m_type)
+            if (expressionValue->m_type == SimpleExpressionValue::Type::INT)
             {
-            case SimpleExpressionValue::Type::INT:
                 entry.data.operand.dataType = VAL_INT;
-                entry.data.operand.internals.intVal = value.m_int_value;
-                break;
-            case SimpleExpressionValue::Type::DOUBLE:
+                entry.data.operand.internals.intVal = expressionValue->m_int_value;
+            }
+            else if (expressionValue->m_type == SimpleExpressionValue::Type::DOUBLE)
+            {
                 entry.data.operand.dataType = VAL_FLOAT;
-                entry.data.operand.internals.floatVal = static_cast<float>(value.m_double_value);
-                break;
-            case SimpleExpressionValue::Type::STRING:
+                entry.data.operand.internals.floatVal = static_cast<float>(expressionValue->m_double_value);
+            }
+            else if (expressionValue->m_type == SimpleExpressionValue::Type::STRING)
+            {
                 entry.data.operand.dataType = VAL_STRING;
-                entry.data.operand.internals.stringVal.string = m_conversion_zone_state.AddString(*value.m_string_value);
-                break;
+                entry.data.operand.internals.stringVal.string = m_conversion_zone_state.AddString(*expressionValue->m_string_value);
             }
 
             entries.emplace_back(entry);
@@ -319,28 +375,28 @@ namespace
         {
             if (!m_disable_optimizations && expression->IsStatic())
             {
-                const auto staticValue = expression->EvaluateStatic();
-                ConvertExpressionValue(entries, staticValue);
+                const auto expressionStaticValue = expression->EvaluateStatic();
+                ConvertExpressionEntryExpressionValue(entries, &expressionStaticValue);
             }
-            else if (const auto* value = dynamic_cast<const SimpleExpressionValue*>(expression))
+            else if (const auto* expressionValue = dynamic_cast<const SimpleExpressionValue*>(expression))
             {
-                ConvertExpressionValue(entries, *value);
+                ConvertExpressionEntryExpressionValue(entries, expressionValue);
             }
-            else if (const auto* binary = dynamic_cast<const SimpleExpressionBinaryOperation*>(expression))
+            else if (const auto* binaryOperation = dynamic_cast<const SimpleExpressionBinaryOperation*>(expression))
             {
-                ConvertExpressionEntryBinaryOperation(gameStatement, entries, binary, menu, item);
+                ConvertExpressionEntryBinaryOperation(gameStatement, entries, binaryOperation, menu, item);
             }
-            else if (const auto* unary = dynamic_cast<const SimpleExpressionUnaryOperation*>(expression))
+            else if (const auto* unaryOperation = dynamic_cast<const SimpleExpressionUnaryOperation*>(expression))
             {
-                ConvertExpressionEntryUnaryOperation(gameStatement, entries, unary, menu, item);
+                ConvertExpressionEntryUnaryOperation(gameStatement, entries, unaryOperation, menu, item);
             }
-            else if (const auto* baseFunction = dynamic_cast<const CommonExpressionBaseFunctionCall*>(expression))
+            else if (const auto* baseFunctionCall = dynamic_cast<const CommonExpressionBaseFunctionCall*>(expression))
             {
-                ConvertExpressionEntryBaseFunctionCall(gameStatement, entries, baseFunction, menu, item);
+                ConvertExpressionEntryBaseFunctionCall(gameStatement, entries, baseFunctionCall, menu, item);
             }
-            else if (const auto* customFunction = dynamic_cast<const CommonExpressionCustomFunctionCall*>(expression))
+            else if (const auto* customFunctionCall = dynamic_cast<const CommonExpressionCustomFunctionCall*>(expression))
             {
-                ConvertExpressionEntryCustomFunctionCall(gameStatement, entries, customFunction, menu, item);
+                ConvertExpressionEntryCustomFunctionCall(gameStatement, entries, customFunctionCall, menu, item);
             }
             else if (dynamic_cast<const SimpleExpressionConditionalOperator*>(expression))
             {
@@ -353,20 +409,24 @@ namespace
             }
         }
 
-        [[nodiscard]] Statement_s* ConvertExpression(const ISimpleExpression* expression, const CommonMenuDef* menu, const CommonItemDef* item = nullptr) const
+        _NODISCARD Statement_s* ConvertExpression(const ISimpleExpression* expression, const CommonMenuDef* menu, const CommonItemDef* item = nullptr) const
         {
             if (!expression)
                 return nullptr;
 
             auto* statement = m_memory.Alloc<Statement_s>();
-            std::vector<expressionEntry> entries;
-            ConvertExpressionEntry(statement, entries, expression, menu, item);
+            statement->lastResult = Operand{};
+            statement->lastExecuteTime = 0;
+            statement->supportingData = nullptr; // Supporting data is set upon using it
 
-            auto* outEntries = m_memory.Alloc<expressionEntry>(entries.size());
-            std::memcpy(outEntries, entries.data(), sizeof(expressionEntry) * entries.size());
+            std::vector<expressionEntry> expressionEntries;
+            ConvertExpressionEntry(statement, expressionEntries, expression, menu, item);
 
-            statement->numEntries = static_cast<int>(entries.size());
-            statement->entries = outEntries;
+            auto* outputExpressionEntries = m_memory.Alloc<expressionEntry>(expressionEntries.size());
+            std::memcpy(outputExpressionEntries, expressionEntries.data(), sizeof(expressionEntry) * expressionEntries.size());
+
+            statement->entries = outputExpressionEntries;
+            statement->numEntries = static_cast<int>(expressionEntries.size());
 
             return statement;
         }
@@ -376,20 +436,26 @@ namespace
                                                            const CommonMenuDef* menu,
                                                            const CommonItemDef* item = nullptr) const
         {
+            if (m_disable_optimizations)
+                return ConvertExpression(expression, menu, item);
+
             if (!expression)
                 return nullptr;
 
-            if (!m_disable_optimizations && expression->IsStatic())
+            if (expression->IsStatic())
             {
                 const auto value = expression->EvaluateStatic();
-
-                if (value.m_type == SimpleExpressionValue::Type::INT)
-                    staticValue = static_cast<float>(value.m_int_value);
-                else if (value.m_type == SimpleExpressionValue::Type::DOUBLE)
+                switch (value.m_type)
+                {
+                case SimpleExpressionValue::Type::DOUBLE:
                     staticValue = static_cast<float>(value.m_double_value);
-                else
+                    break;
+                case SimpleExpressionValue::Type::INT:
+                    staticValue = static_cast<float>(value.m_int_value);
+                    break;
+                case SimpleExpressionValue::Type::STRING:
                     throw MenuConversionException("Cannot convert string expression value to floating point", menu, item);
-
+                }
                 return nullptr;
             }
 
@@ -401,17 +467,25 @@ namespace
                                                            const CommonMenuDef* menu,
                                                            const CommonItemDef* item = nullptr) const
         {
+            if (m_disable_optimizations)
+                return ConvertExpression(expression, menu, item);
+
             if (!expression)
                 return nullptr;
 
-            if (!m_disable_optimizations && expression->IsStatic())
+            if (expression->IsStatic())
             {
                 const auto value = expression->EvaluateStatic();
-                if (value.m_type != SimpleExpressionValue::Type::STRING)
+                switch (value.m_type)
+                {
+                case SimpleExpressionValue::Type::STRING:
+                    staticValue = m_memory.Dup(value.m_string_value->c_str());
+                    break;
+
+                case SimpleExpressionValue::Type::DOUBLE:
+                case SimpleExpressionValue::Type::INT:
                     throw MenuConversionException("Cannot convert numeric expression value to string", menu, item);
-
-                staticValue = m_memory.Dup(value.m_string_value->c_str());
-
+                }
                 return nullptr;
             }
 
@@ -423,29 +497,37 @@ namespace
                                                            const CommonMenuDef* menu,
                                                            const CommonItemDef* item = nullptr) const
         {
+            if (m_disable_optimizations)
+                return ConvertExpression(expression, menu, item);
+
             if (!expression)
                 return nullptr;
 
-            if (!m_disable_optimizations && expression->IsStatic())
+            if (expression->IsStatic())
             {
                 const auto value = expression->EvaluateStatic();
-                if (value.m_type != SimpleExpressionValue::Type::STRING)
-                    throw MenuConversionException("Cannot convert numeric expression value to material", menu, item);
+                switch (value.m_type)
+                {
+                case SimpleExpressionValue::Type::STRING:
+                    staticValue = ConvertMaterial(*value.m_string_value, menu, item);
+                    break;
 
-                staticValue = ConvertMaterial(*value.m_string_value, menu, item);
-
+                case SimpleExpressionValue::Type::DOUBLE:
+                case SimpleExpressionValue::Type::INT:
+                    throw MenuConversionException("Cannot convert numeric expression value to string", menu, item);
+                }
                 return nullptr;
             }
 
             return ConvertExpression(expression, menu, item);
         }
 
-        [[nodiscard]] Statement_s* ConvertVisibleExpression(windowDef_t& window,
+        [[nodiscard]] Statement_s* ConvertVisibleExpression(windowDef_t* window,
                                                             const ISimpleExpression* expression,
                                                             const CommonMenuDef* commonMenu,
                                                             const CommonItemDef* commonItem = nullptr) const
         {
-            if (!expression)
+            if (expression == nullptr)
                 return nullptr;
 
             bool isStatic;
@@ -466,11 +548,11 @@ namespace
             if (isStatic)
             {
                 if (isTruthy)
-                    window.dynamicFlags[0] |= WINDOW_FLAG_VISIBLE;
+                    window->dynamicFlags[0] |= WINDOW_FLAG_VISIBLE;
                 return nullptr;
             }
 
-            window.dynamicFlags[0] |= WINDOW_FLAG_VISIBLE;
+            window->dynamicFlags[0] |= WINDOW_FLAG_VISIBLE;
             return ConvertExpression(expression, commonMenu, commonItem);
         }
 
@@ -556,7 +638,7 @@ namespace
                 outputCondition->eventExpression = ConvertExpression(condition->m_condition.get(), menu, item);
                 outputCondition->eventHandlerSet = ConvertEventHandlerSet(condition->m_condition_elements.get(), menu, item);
 
-                elements.emplace_back(outputHandler);
+                elements.push_back(outputHandler);
 
                 if (condition->m_else_elements)
                 {
@@ -564,7 +646,7 @@ namespace
                     outputElseHandler->eventType = EVENT_ELSE;
                     outputElseHandler->eventData.elseScript = ConvertEventHandlerSet(condition->m_else_elements.get(), menu, item);
 
-                    elements.emplace_back(outputElseHandler);
+                    elements.push_back(outputElseHandler);
                 }
             }
         }
@@ -664,158 +746,40 @@ namespace
             };
 
             FloatExpressionLocation locations[]{
-                {
-                 .m_expression = commonItem->m_rect_x_exp.get(),
-                 .m_expression_is_static = false,
-                 .m_target = ITEM_FLOATEXP_TGT_RECT_X,
-                 .m_static_value = &item->window.rectClient.x,
-                 .m_static_value_array_size = 1,
-                 .m_dynamic_flags_to_set = 0,
-                 },
-                {
-                 .m_expression = commonItem->m_rect_y_exp.get(),
-                 .m_expression_is_static = false,
-                 .m_target = ITEM_FLOATEXP_TGT_RECT_Y,
-                 .m_static_value = &item->window.rectClient.y,
-                 .m_static_value_array_size = 1,
-                 .m_dynamic_flags_to_set = 0,
-                 },
-                {
-                 .m_expression = commonItem->m_rect_w_exp.get(),
-                 .m_expression_is_static = false,
-                 .m_target = ITEM_FLOATEXP_TGT_RECT_W,
-                 .m_static_value = &item->window.rectClient.w,
-                 .m_static_value_array_size = 1,
-                 .m_dynamic_flags_to_set = 0,
-                 },
-                {
-                 .m_expression = commonItem->m_rect_h_exp.get(),
-                 .m_expression_is_static = false,
-                 .m_target = ITEM_FLOATEXP_TGT_RECT_H,
-                 .m_static_value = &item->window.rectClient.h,
-                 .m_static_value_array_size = 1,
-                 .m_dynamic_flags_to_set = 0,
-                 },
-                {
-                 .m_expression = commonItem->m_forecolor_expressions.m_r_exp.get(),
-                 .m_expression_is_static = false,
-                 .m_target = ITEM_FLOATEXP_TGT_FORECOLOR_R,
-                 .m_static_value = &item->window.foreColor[0],
-                 .m_static_value_array_size = 1,
-                 .m_dynamic_flags_to_set = WINDOW_FLAG_NON_DEFAULT_FORECOLOR,
-                 },
-                {
-                 .m_expression = commonItem->m_forecolor_expressions.m_g_exp.get(),
-                 .m_expression_is_static = false,
-                 .m_target = ITEM_FLOATEXP_TGT_FORECOLOR_G,
-                 .m_static_value = &item->window.foreColor[1],
-                 .m_static_value_array_size = 1,
-                 .m_dynamic_flags_to_set = WINDOW_FLAG_NON_DEFAULT_FORECOLOR,
-                 },
-                {
-                 .m_expression = commonItem->m_forecolor_expressions.m_b_exp.get(),
-                 .m_expression_is_static = false,
-                 .m_target = ITEM_FLOATEXP_TGT_FORECOLOR_B,
-                 .m_static_value = &item->window.foreColor[2],
-                 .m_static_value_array_size = 1,
-                 .m_dynamic_flags_to_set = WINDOW_FLAG_NON_DEFAULT_FORECOLOR,
-                 },
-                {
-                 .m_expression = commonItem->m_forecolor_expressions.m_a_exp.get(),
-                 .m_expression_is_static = false,
-                 .m_target = ITEM_FLOATEXP_TGT_FORECOLOR_A,
-                 .m_static_value = &item->window.foreColor[3],
-                 .m_static_value_array_size = 1,
-                 .m_dynamic_flags_to_set = WINDOW_FLAG_NON_DEFAULT_FORECOLOR,
-                 },
-                {
-                 .m_expression = commonItem->m_forecolor_expressions.m_rgb_exp.get(),
-                 .m_expression_is_static = false,
-                 .m_target = ITEM_FLOATEXP_TGT_FORECOLOR_RGB,
-                 .m_static_value = &item->window.foreColor[0],
-                 .m_static_value_array_size = 3,
-                 .m_dynamic_flags_to_set = WINDOW_FLAG_NON_DEFAULT_FORECOLOR,
-                 },
-                {
-                 .m_expression = commonItem->m_glowcolor_expressions.m_r_exp.get(),
-                 .m_expression_is_static = false,
-                 .m_target = ITEM_FLOATEXP_TGT_GLOWCOLOR_R,
-                 .m_static_value = &item->glowColor[0],
-                 .m_static_value_array_size = 1,
-                 .m_dynamic_flags_to_set = 0,
-                 },
-                {
-                 .m_expression = commonItem->m_glowcolor_expressions.m_g_exp.get(),
-                 .m_expression_is_static = false,
-                 .m_target = ITEM_FLOATEXP_TGT_GLOWCOLOR_G,
-                 .m_static_value = &item->glowColor[1],
-                 .m_static_value_array_size = 1,
-                 .m_dynamic_flags_to_set = 0,
-                 },
-                {
-                 .m_expression = commonItem->m_glowcolor_expressions.m_b_exp.get(),
-                 .m_expression_is_static = false,
-                 .m_target = ITEM_FLOATEXP_TGT_GLOWCOLOR_B,
-                 .m_static_value = &item->glowColor[2],
-                 .m_static_value_array_size = 1,
-                 .m_dynamic_flags_to_set = 0,
-                 },
-                {
-                 .m_expression = commonItem->m_glowcolor_expressions.m_a_exp.get(),
-                 .m_expression_is_static = false,
-                 .m_target = ITEM_FLOATEXP_TGT_GLOWCOLOR_A,
-                 .m_static_value = &item->glowColor[3],
-                 .m_static_value_array_size = 1,
-                 .m_dynamic_flags_to_set = 0,
-                 },
-                {
-                 .m_expression = commonItem->m_glowcolor_expressions.m_rgb_exp.get(),
-                 .m_expression_is_static = false,
-                 .m_target = ITEM_FLOATEXP_TGT_GLOWCOLOR_RGB,
-                 .m_static_value = &item->glowColor[0],
-                 .m_static_value_array_size = 3,
-                 .m_dynamic_flags_to_set = 0,
-                 },
-                {
-                 .m_expression = commonItem->m_backcolor_expressions.m_r_exp.get(),
-                 .m_expression_is_static = false,
-                 .m_target = ITEM_FLOATEXP_TGT_BACKCOLOR_R,
-                 .m_static_value = &item->window.backColor[0],
-                 .m_static_value_array_size = 1,
-                 .m_dynamic_flags_to_set = 0,
-                 },
-                {
-                 .m_expression = commonItem->m_backcolor_expressions.m_g_exp.get(),
-                 .m_expression_is_static = false,
-                 .m_target = ITEM_FLOATEXP_TGT_BACKCOLOR_G,
-                 .m_static_value = &item->window.backColor[1],
-                 .m_static_value_array_size = 1,
-                 .m_dynamic_flags_to_set = 0,
-                 },
-                {
-                 .m_expression = commonItem->m_backcolor_expressions.m_b_exp.get(),
-                 .m_expression_is_static = false,
-                 .m_target = ITEM_FLOATEXP_TGT_BACKCOLOR_B,
-                 .m_static_value = &item->window.backColor[2],
-                 .m_static_value_array_size = 1,
-                 .m_dynamic_flags_to_set = 0,
-                 },
-                {
-                 .m_expression = commonItem->m_backcolor_expressions.m_a_exp.get(),
-                 .m_expression_is_static = false,
-                 .m_target = ITEM_FLOATEXP_TGT_BACKCOLOR_A,
-                 .m_static_value = &item->window.backColor[3],
-                 .m_static_value_array_size = 1,
-                 .m_dynamic_flags_to_set = 0,
-                 },
-                {
-                 .m_expression = commonItem->m_backcolor_expressions.m_rgb_exp.get(),
-                 .m_expression_is_static = false,
-                 .m_target = ITEM_FLOATEXP_TGT_BACKCOLOR_RGB,
-                 .m_static_value = &item->window.backColor[0],
-                 .m_static_value_array_size = 3,
-                 .m_dynamic_flags_to_set = 0,
-                 },
+                {commonItem->m_rect_x_exp.get(),                      false, ITEM_FLOATEXP_TGT_RECT_X,        &item->window.rectClient.x, 1, 0                                },
+                {commonItem->m_rect_y_exp.get(),                      false, ITEM_FLOATEXP_TGT_RECT_Y,        &item->window.rectClient.y, 1, 0                                },
+                {commonItem->m_rect_w_exp.get(),                      false, ITEM_FLOATEXP_TGT_RECT_W,        &item->window.rectClient.w, 1, 0                                },
+                {commonItem->m_rect_h_exp.get(),                      false, ITEM_FLOATEXP_TGT_RECT_H,        &item->window.rectClient.h, 1, 0                                },
+                {commonItem->m_forecolor_expressions.m_r_exp.get(),
+                 false,                                                      ITEM_FLOATEXP_TGT_FORECOLOR_R,
+                 &item->window.foreColor[0],
+                 1,                                                                                                                          WINDOW_FLAG_NON_DEFAULT_FORECOLOR},
+                {commonItem->m_forecolor_expressions.m_g_exp.get(),
+                 false,                                                      ITEM_FLOATEXP_TGT_FORECOLOR_G,
+                 &item->window.foreColor[1],
+                 1,                                                                                                                          WINDOW_FLAG_NON_DEFAULT_FORECOLOR},
+                {commonItem->m_forecolor_expressions.m_b_exp.get(),
+                 false,                                                      ITEM_FLOATEXP_TGT_FORECOLOR_B,
+                 &item->window.foreColor[2],
+                 1,                                                                                                                          WINDOW_FLAG_NON_DEFAULT_FORECOLOR},
+                {commonItem->m_forecolor_expressions.m_a_exp.get(),
+                 false,                                                      ITEM_FLOATEXP_TGT_FORECOLOR_A,
+                 &item->window.foreColor[3],
+                 1,                                                                                                                          WINDOW_FLAG_NON_DEFAULT_FORECOLOR},
+                {commonItem->m_forecolor_expressions.m_rgb_exp.get(),
+                 false,                                                      ITEM_FLOATEXP_TGT_FORECOLOR_RGB,
+                 &item->window.foreColor[0],
+                 3,                                                                                                                          WINDOW_FLAG_NON_DEFAULT_FORECOLOR},
+                {commonItem->m_glowcolor_expressions.m_r_exp.get(),   false, ITEM_FLOATEXP_TGT_GLOWCOLOR_R,   &item->glowColor[0],        1, 0                                },
+                {commonItem->m_glowcolor_expressions.m_g_exp.get(),   false, ITEM_FLOATEXP_TGT_GLOWCOLOR_G,   &item->glowColor[1],        1, 0                                },
+                {commonItem->m_glowcolor_expressions.m_b_exp.get(),   false, ITEM_FLOATEXP_TGT_GLOWCOLOR_B,   &item->glowColor[2],        1, 0                                },
+                {commonItem->m_glowcolor_expressions.m_a_exp.get(),   false, ITEM_FLOATEXP_TGT_GLOWCOLOR_A,   &item->glowColor[3],        1, 0                                },
+                {commonItem->m_glowcolor_expressions.m_rgb_exp.get(), false, ITEM_FLOATEXP_TGT_GLOWCOLOR_RGB, &item->glowColor[0],        3, 0                                },
+                {commonItem->m_backcolor_expressions.m_r_exp.get(),   false, ITEM_FLOATEXP_TGT_BACKCOLOR_R,   &item->window.backColor[0], 1, 0                                },
+                {commonItem->m_backcolor_expressions.m_g_exp.get(),   false, ITEM_FLOATEXP_TGT_BACKCOLOR_G,   &item->window.backColor[1], 1, 0                                },
+                {commonItem->m_backcolor_expressions.m_b_exp.get(),   false, ITEM_FLOATEXP_TGT_BACKCOLOR_B,   &item->window.backColor[2], 1, 0                                },
+                {commonItem->m_backcolor_expressions.m_a_exp.get(),   false, ITEM_FLOATEXP_TGT_BACKCOLOR_A,   &item->window.backColor[3], 1, 0                                },
+                {commonItem->m_backcolor_expressions.m_rgb_exp.get(), false, ITEM_FLOATEXP_TGT_BACKCOLOR_RGB, &item->window.backColor[0], 3, 0                                },
             };
 
             floatExpressionCount = 0;
@@ -930,11 +894,11 @@ namespace
         }
 
         [[nodiscard]] listBoxDef_s* ConvertListBoxFeatures(itemDef_s* item,
-                                                           const CommonItemFeaturesListBox* commonListBox,
+                                                           CommonItemFeaturesListBox* commonListBox,
                                                            const CommonMenuDef& parentMenu,
                                                            const CommonItemDef& commonItem) const
         {
-            if (!commonListBox)
+            if (commonListBox == nullptr)
                 return nullptr;
 
             auto* listBox = m_memory.Alloc<listBoxDef_s>();
@@ -949,7 +913,7 @@ namespace
             ConvertColor(listBox->selectBorder, commonListBox->m_select_border);
             listBox->selectIcon = ConvertMaterial(commonListBox->m_select_icon, &parentMenu, &commonItem);
 
-            listBox->numColumns = static_cast<int>(std::min(std::size(listBox->columnInfo), commonListBox->m_columns.size()));
+            listBox->numColumns = static_cast<int>(std::min(std::extent_v<decltype(listBoxDef_s::columnInfo)>, commonListBox->m_columns.size()));
             for (auto i = 0; i < listBox->numColumns; i++)
             {
                 auto& col = listBox->columnInfo[i];
@@ -964,9 +928,12 @@ namespace
             return listBox;
         }
 
-        [[nodiscard]] editFieldDef_s* ConvertEditFieldFeatures(itemDef_s* item, const CommonItemFeaturesEditField* commonEditField) const
+        [[nodiscard]] editFieldDef_s* ConvertEditFieldFeatures(itemDef_s* item,
+                                                               CommonItemFeaturesEditField* commonEditField,
+                                                               const CommonMenuDef& parentMenu,
+                                                               const CommonItemDef& commonItem) const
         {
-            if (!commonEditField)
+            if (commonEditField == nullptr)
                 return nullptr;
 
             auto* editField = m_memory.Alloc<editFieldDef_s>();
@@ -981,13 +948,16 @@ namespace
             return editField;
         }
 
-        [[nodiscard]] multiDef_s* ConvertMultiValueFeatures(const CommonItemFeaturesMultiValue* commonMultiValue) const
+        [[nodiscard]] multiDef_s* ConvertMultiValueFeatures(itemDef_s* item,
+                                                            CommonItemFeaturesMultiValue* commonMultiValue,
+                                                            const CommonMenuDef& parentMenu,
+                                                            const CommonItemDef& commonItem) const
         {
-            if (!commonMultiValue)
+            if (commonMultiValue == nullptr)
                 return nullptr;
 
             auto* multiValue = m_memory.Alloc<multiDef_s>();
-            multiValue->count = static_cast<int>(std::min(std::size(multiValue->dvarList), commonMultiValue->m_step_names.size()));
+            multiValue->count = static_cast<int>(std::min(std::extent_v<decltype(multiDef_s::dvarList)>, commonMultiValue->m_step_names.size()));
             multiValue->strDef = !commonMultiValue->m_string_values.empty() ? 1 : 0;
 
             for (auto i = 0; i < multiValue->count; i++)
@@ -1009,9 +979,12 @@ namespace
             return multiValue;
         }
 
-        [[nodiscard]] newsTickerDef_s* ConvertNewsTickerFeatures(const CommonItemFeaturesNewsTicker* commonNewsTicker) const
+        [[nodiscard]] newsTickerDef_s* ConvertNewsTickerFeatures(itemDef_s* item,
+                                                                 CommonItemFeaturesNewsTicker* commonNewsTicker,
+                                                                 const CommonMenuDef& parentMenu,
+                                                                 const CommonItemDef& commonItem) const
         {
-            if (!commonNewsTicker)
+            if (commonNewsTicker == nullptr)
                 return nullptr;
 
             auto* newsTicker = m_memory.Alloc<newsTickerDef_s>();
@@ -1022,26 +995,27 @@ namespace
             return newsTicker;
         }
 
-        [[nodiscard]] itemDef_s* ConvertItem(const CommonMenuDef& commonParentMenu, menuDef_t& parentMenu, const CommonItemDef& commonItem) const
+        [[nodiscard]] itemDef_s* ConvertItem(const CommonMenuDef& parentMenu, const CommonItemDef& commonItem) const
         {
             auto* item = m_memory.Alloc<itemDef_s>();
 
             item->window.name = ConvertString(commonItem.m_name);
-            item->text = commonItem.m_text ? m_memory.Dup(commonItem.m_text->c_str()) : nullptr;
+            item->text = ConvertString(commonItem.m_text);
             ApplyFlag(item->itemFlags, commonItem.m_text_save_game, ITEM_FLAG_SAVE_GAME_INFO);
             ApplyFlag(item->itemFlags, commonItem.m_text_cinematic_subtitle, ITEM_FLAG_CINEMATIC_SUBTITLE);
             item->window.group = ConvertString(commonItem.m_group);
             item->window.rectClient = ConvertRectDef(commonItem.m_rect);
+            item->window.rect = ConvertRectDefRelativeTo(commonItem.m_rect, parentMenu.m_rect);
             item->window.style = commonItem.m_style;
             ApplyFlag(item->window.staticFlags, commonItem.m_decoration, WINDOW_FLAG_DECORATION);
             ApplyFlag(item->window.staticFlags, commonItem.m_auto_wrapped, WINDOW_FLAG_AUTO_WRAPPED);
             ApplyFlag(item->window.staticFlags, commonItem.m_horizontal_scroll, WINDOW_FLAG_HORIZONTAL_SCROLL);
-            item->type = commonItem.m_type;
-            item->dataType = commonItem.m_type;
+            item->type = ConvertItemType(commonItem.m_type);
+            item->dataType = item->type;
             item->window.border = commonItem.m_border;
             item->window.borderSize = static_cast<float>(commonItem.m_border_size);
-            item->visibleExp = ConvertVisibleExpression(item->window, commonItem.m_visible_expression.get(), &commonParentMenu, &commonItem);
-            item->disabledExp = ConvertExpression(commonItem.m_disabled_expression.get(), &commonParentMenu, &commonItem);
+            item->visibleExp = ConvertVisibleExpression(&item->window, commonItem.m_visible_expression.get(), &parentMenu, &commonItem);
+            item->disabledExp = ConvertExpression(commonItem.m_disabled_expression.get(), &parentMenu, &commonItem);
             item->window.ownerDraw = commonItem.m_owner_draw;
             item->window.ownerDrawFlags = commonItem.m_owner_draw_flags;
             item->alignment = commonItem.m_align;
@@ -1050,52 +1024,53 @@ namespace
             item->textaligny = static_cast<float>(commonItem.m_text_align_y);
             item->textscale = static_cast<float>(commonItem.m_text_scale);
             item->textStyle = commonItem.m_text_style;
-            item->fontEnum = commonItem.m_text_font;
+            item->fontEnum = ConvertTextFont(commonItem.m_text_font);
             ConvertColor(item->window.backColor, commonItem.m_back_color);
 
             ConvertColor(item->window.foreColor, commonItem.m_fore_color);
-            ApplyFlag(item->window.dynamicFlags[0], !commonItem.m_fore_color.Equals(CommonColor(1.0, 1.0, 1.0, 1.0)), WINDOW_FLAG_NON_DEFAULT_FORECOLOR);
+            if (!commonItem.m_fore_color.Equals(CommonColor(1.0, 1.0, 1.0, 1.0)))
+                item->window.dynamicFlags[0] |= WINDOW_FLAG_NON_DEFAULT_FORECOLOR;
 
             ConvertColor(item->window.borderColor, commonItem.m_border_color);
             ConvertColor(item->window.outlineColor, commonItem.m_outline_color);
             ConvertColor(item->window.disableColor, commonItem.m_disable_color);
             ConvertColor(item->glowColor, commonItem.m_glow_color);
-            item->window.background = ConvertMaterial(commonItem.m_background, &commonParentMenu, &commonItem);
-            item->onFocus = ConvertEventHandlerSet(commonItem.m_on_focus.get(), &commonParentMenu, &commonItem);
-            item->leaveFocus = ConvertEventHandlerSet(commonItem.m_on_leave_focus.get(), &commonParentMenu, &commonItem);
-            item->mouseEnter = ConvertEventHandlerSet(commonItem.m_on_mouse_enter.get(), &commonParentMenu, &commonItem);
-            item->mouseExit = ConvertEventHandlerSet(commonItem.m_on_mouse_exit.get(), &commonParentMenu, &commonItem);
-            item->mouseEnterText = ConvertEventHandlerSet(commonItem.m_on_mouse_enter_text.get(), &commonParentMenu, &commonItem);
-            item->mouseExitText = ConvertEventHandlerSet(commonItem.m_on_mouse_exit_text.get(), &commonParentMenu, &commonItem);
-            item->action = ConvertEventHandlerSet(commonItem.m_on_action.get(), &commonParentMenu, &commonItem);
-            item->onAccept = ConvertEventHandlerSet(commonItem.m_on_accept.get(), &commonParentMenu, &commonItem);
-            item->focusSound = ConvertSound(commonItem.m_focus_sound, &commonParentMenu, &commonItem);
-            item->dvar = ConvertString(commonItem.m_dvar);
+            item->window.background = ConvertMaterial(commonItem.m_background, &parentMenu, &commonItem);
+            item->onFocus = ConvertEventHandlerSet(commonItem.m_on_focus.get(), &parentMenu, &commonItem);
+            item->leaveFocus = ConvertEventHandlerSet(commonItem.m_on_leave_focus.get(), &parentMenu, &commonItem);
+            item->mouseEnter = ConvertEventHandlerSet(commonItem.m_on_mouse_enter.get(), &parentMenu, &commonItem);
+            item->mouseExit = ConvertEventHandlerSet(commonItem.m_on_mouse_exit.get(), &parentMenu, &commonItem);
+            item->mouseEnterText = ConvertEventHandlerSet(commonItem.m_on_mouse_enter_text.get(), &parentMenu, &commonItem);
+            item->mouseExitText = ConvertEventHandlerSet(commonItem.m_on_mouse_exit_text.get(), &parentMenu, &commonItem);
+            item->action = ConvertEventHandlerSet(commonItem.m_on_action.get(), &parentMenu, &commonItem);
+            item->accept = ConvertEventHandlerSet(commonItem.m_on_accept.get(), &parentMenu, &commonItem);
+            item->focusSound = ConvertSound(commonItem.m_focus_sound, &parentMenu, &commonItem);
             item->dvarTest = ConvertString(commonItem.m_dvar_test);
             item->enableDvar = ConvertEnableDvar(commonItem, item->dvarFlags);
-            item->onKey = ConvertKeyHandler(commonItem.m_key_handlers, &commonParentMenu, &commonItem);
-            item->textExp = ConvertOrApplyStatement(item->text, commonItem.m_text_expression.get(), &commonParentMenu, &commonItem);
-            item->materialExp = ConvertOrApplyStatement(item->window.background, commonItem.m_material_expression.get(), &commonParentMenu, &commonItem);
-            item->disabledExp = ConvertExpression(commonItem.m_disabled_expression.get(), &commonParentMenu, &commonItem);
-            item->floatExpressions = ConvertFloatExpressions(&commonItem, item, &commonParentMenu, item->floatExpressionCount);
+            item->onKey = ConvertKeyHandler(commonItem.m_key_handlers, &parentMenu, &commonItem);
+            item->textExp = ConvertOrApplyStatement(item->text, commonItem.m_text_expression.get(), &parentMenu, &commonItem);
+            item->materialExp = ConvertOrApplyStatement(item->window.background, commonItem.m_material_expression.get(), &parentMenu, &commonItem);
+            item->disabledExp = ConvertExpression(commonItem.m_disabled_expression.get(), &parentMenu, &commonItem);
+            item->floatExpressions = ConvertFloatExpressions(&commonItem, item, &parentMenu, item->floatExpressionCount);
             item->gameMsgWindowIndex = commonItem.m_game_message_window_index;
             item->gameMsgWindowMode = commonItem.m_game_message_window_mode;
             item->fxLetterTime = commonItem.m_fx_letter_time;
             item->fxDecayStartTime = commonItem.m_fx_decay_start_time;
             item->fxDecayDuration = commonItem.m_fx_decay_duration;
+            item->dvar = ConvertString(commonItem.m_dvar);
 
             switch (commonItem.m_feature_type)
             {
             case CommonItemFeatureType::LISTBOX:
-                item->typeData.listBox = ConvertListBoxFeatures(item, commonItem.m_list_box_features.get(), commonParentMenu, commonItem);
+                item->typeData.listBox = ConvertListBoxFeatures(item, commonItem.m_list_box_features.get(), parentMenu, commonItem);
                 break;
 
             case CommonItemFeatureType::EDIT_FIELD:
-                item->typeData.editField = ConvertEditFieldFeatures(item, commonItem.m_edit_field_features.get());
+                item->typeData.editField = ConvertEditFieldFeatures(item, commonItem.m_edit_field_features.get(), parentMenu, commonItem);
                 break;
 
             case CommonItemFeatureType::MULTI_VALUE:
-                item->typeData.multi = ConvertMultiValueFeatures(commonItem.m_multi_value_features.get());
+                item->typeData.multi = ConvertMultiValueFeatures(item, commonItem.m_multi_value_features.get(), parentMenu, commonItem);
                 break;
 
             case CommonItemFeatureType::ENUM_DVAR:
@@ -1103,7 +1078,7 @@ namespace
                 break;
 
             case CommonItemFeatureType::NEWS_TICKER:
-                item->typeData.ticker = ConvertNewsTickerFeatures(commonItem.m_news_ticker_features.get());
+                item->typeData.ticker = ConvertNewsTickerFeatures(item, commonItem.m_news_ticker_features.get(), parentMenu, commonItem);
                 break;
 
             case CommonItemFeatureType::NONE:
@@ -1114,15 +1089,10 @@ namespace
                 break;
             }
 
-            // Do this last so any optimizations are considered
-            item->window.rect = ConvertRectDefRelativeTo(item->window.rectClient, parentMenu.window.rect);
-
-            item->parent = &parentMenu;
-
             return item;
         }
 
-        itemDef_s** ConvertMenuItems(const CommonMenuDef& commonMenu, menuDef_t& menu, int& itemCount) const
+        itemDef_s** ConvertMenuItems(const CommonMenuDef& commonMenu, int& itemCount) const
         {
             if (commonMenu.m_items.empty())
             {
@@ -1132,7 +1102,7 @@ namespace
 
             auto* items = m_memory.Alloc<itemDef_s*>(commonMenu.m_items.size());
             for (auto i = 0u; i < commonMenu.m_items.size(); i++)
-                items[i] = ConvertItem(commonMenu, menu, *commonMenu.m_items[i]);
+                items[i] = ConvertItem(commonMenu, *commonMenu.m_items[i]);
 
             itemCount = static_cast<int>(commonMenu.m_items.size());
 
@@ -1147,16 +1117,15 @@ namespace
         {
         }
 
-        bool ConvertMenu(const CommonMenuDef& commonMenu, menuDef_t& menu, AssetRegistration<AssetMenu>& registration) override
+        void ConvertMenu(const menu::CommonMenuDef& commonMenu, menuDef_t& menu, AssetRegistration<AssetMenu>& registration) override
         {
             try
             {
                 menu.window.name = m_memory.Dup(commonMenu.m_name.c_str());
-                menu.fullScreen = commonMenu.m_full_screen ? 1 : 0;
+                menu.fullScreen = commonMenu.m_full_screen;
                 ApplyFlag(menu.window.staticFlags, commonMenu.m_screen_space, WINDOW_FLAG_SCREEN_SPACE);
                 ApplyFlag(menu.window.staticFlags, commonMenu.m_decoration, WINDOW_FLAG_DECORATION);
                 menu.window.rect = ConvertRectDef(commonMenu.m_rect);
-                menu.window.rectClient = menu.window.rect;
                 menu.window.style = commonMenu.m_style;
                 menu.window.border = commonMenu.m_border;
                 menu.window.borderSize = static_cast<float>(commonMenu.m_border_size);
@@ -1181,7 +1150,7 @@ namespace
                 ApplyFlag(menu.window.staticFlags, commonMenu.m_hidden_during_ui, WINDOW_FLAG_HIDDEN_DURING_UI);
                 menu.allowedBinding = ConvertString(commonMenu.m_allowed_binding);
                 ApplyFlag(menu.window.staticFlags, commonMenu.m_text_only_focus, WINDOW_FLAG_TEXT_ONLY_FOCUS);
-                menu.visibleExp = ConvertVisibleExpression(menu.window, commonMenu.m_visible_expression.get(), &commonMenu);
+                menu.visibleExp = ConvertVisibleExpression(&menu.window, commonMenu.m_visible_expression.get(), &commonMenu);
                 menu.rectXExp = ConvertOrApplyStatement(menu.window.rect.x, commonMenu.m_rect_x_exp.get(), &commonMenu);
                 menu.rectYExp = ConvertOrApplyStatement(menu.window.rect.y, commonMenu.m_rect_y_exp.get(), &commonMenu);
                 menu.rectWExp = ConvertOrApplyStatement(menu.window.rect.w, commonMenu.m_rect_w_exp.get(), &commonMenu);
@@ -1193,16 +1162,13 @@ namespace
                 menu.onCloseRequest = ConvertEventHandlerSet(commonMenu.m_on_request_close.get(), &commonMenu);
                 menu.onESC = ConvertEventHandlerSet(commonMenu.m_on_esc.get(), &commonMenu);
                 menu.onKey = ConvertKeyHandler(commonMenu.m_key_handlers, &commonMenu);
-                menu.items = ConvertMenuItems(commonMenu, menu, menu.itemCount);
+                menu.items = ConvertMenuItems(commonMenu, menu.itemCount);
                 menu.expressionData = m_conversion_zone_state.m_supporting_data;
             }
             catch (const MenuConversionException& e)
             {
                 PrintConversionExceptionDetails(e);
-                return false;
             }
-
-            return true;
         }
 
         MenuConversionZoneState& m_conversion_zone_state;
@@ -1210,8 +1176,7 @@ namespace
     };
 } // namespace
 
-std::unique_ptr<IMenuConverter>
-    IMenuConverter::Create(const bool disableOptimizations, ISearchPath& searchPath, MemoryManager& memory, AssetCreationContext& context)
+std::unique_ptr<IMenuConverter> IMenuConverter::Create(bool disableOptimizations, ISearchPath& searchPath, MemoryManager& memory, AssetCreationContext& context)
 {
     return std::make_unique<MenuConverter>(disableOptimizations, searchPath, memory, context);
 }

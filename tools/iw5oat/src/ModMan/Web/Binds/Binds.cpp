@@ -7,11 +7,11 @@
 
 namespace ui
 {
-    void RegisterAllBinds(webwindowed::commands_builder& commands)
+    void RegisterAllBinds(webview::webview& wv)
     {
-        RegisterAssetBinds(commands);
-        RegisterDialogHandlerBinds(commands);
-        RegisterUnlinkingBinds(commands);
-        RegisterZoneBinds(commands);
+        RegisterAssetBinds(wv);
+        RegisterDialogHandlerBinds(wv);
+        RegisterUnlinkingBinds(wv);
+        RegisterZoneBinds(wv);
     }
 } // namespace ui

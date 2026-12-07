@@ -1,8 +1,8 @@
 #pragma once
 
-#include "Web/WebWindowedLib.h"
+#include "Web/WebViewLib.h"
 
 namespace ui
 {
-    void RegisterDialogHandlerBinds(webwindowed::commands_builder& commands);
+    void RegisterDialogHandlerBinds(webview::webview& wv);
 }

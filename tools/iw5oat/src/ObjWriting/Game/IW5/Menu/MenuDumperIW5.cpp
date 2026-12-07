@@ -1,49 +1,80 @@
 #include "MenuDumperIW5.h"
 
-#include "MenuListDumperIW5.h"
+#include "Game/IW5/GameAssetPoolIW5.h"
+#include "Game/IW5/Menu/MenuDumperIW5.h"
 #include "MenuWriterIW5.h"
 #include "ObjWriting.h"
 
+#include <filesystem>
 #include <format>
 #include <string>
+
+namespace fs = std::filesystem;
 
 using namespace IW5;
 
 namespace
 {
-    std::string GetPathForMenu(menu::MenuDumpingZoneState* zoneState, const XAssetInfo<menuDef_t>& asset)
+    const MenuList* GetParentMenuList(const XAssetInfo<menuDef_t>& asset)
     {
-        const auto menuDumpingState = zoneState->m_menu_dumping_state_map.find(asset.Asset());
+        const auto* menu = asset.Asset();
+        const auto* gameAssetPool = dynamic_cast<GameAssetPoolIW5*>(asset.m_zone->m_pools.get());
+        for (const auto* menuList : *gameAssetPool->m_menu_list)
+        {
+            const auto* menuListAsset = menuList->Asset();
 
-        if (menuDumpingState == zoneState->m_menu_dumping_state_map.end())
+            for (auto menuIndex = 0; menuIndex < menuListAsset->menuCount; menuIndex++)
+            {
+                if (menuListAsset->menus[menuIndex] == menu)
+                    return menuListAsset;
+            }
+        }
+
+        return nullptr;
+    }
+
+    std::string GetPathForMenu(const XAssetInfo<menuDef_t>& asset)
+    {
+        const auto* list = GetParentMenuList(asset);
+
+        if (!list)
             return std::format("ui_mp/{}.menu", asset.Asset()->window.name);
 
-        return menuDumpingState->second.m_path;
+        const fs::path p(list->name);
+        std::string parentPath;
+        if (p.has_parent_path())
+            parentPath = p.parent_path().string() + "/";
+
+        return std::format("{}{}.menu", parentPath, asset.Asset()->window.name);
     }
 } // namespace
 
 namespace menu
 {
+    MenuDumperIW5::MenuDumperIW5(const AssetPool<AssetMenu::Type>& pool)
+        : AbstractAssetDumper(pool)
+    {
+    }
+
     void MenuDumperIW5::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetMenu::Type>& asset)
     {
         const auto* menu = asset.Asset();
-        auto* zoneState = context.GetZoneAssetDumperState<MenuDumpingZoneState>();
+        const auto menuFilePath = GetPathForMenu(asset);
 
         if (ObjWriting::ShouldHandleAssetType(ASSET_TYPE_MENULIST))
         {
-            // Make sure menu paths based on menu lists are created
-            const auto menuListAssets = context.m_zone.m_pools.PoolAssets<AssetMenuList>();
-            for (auto* menuListAsset : menuListAssets)
-                CreateDumpingStateForMenuListIW5(zoneState, menuListAsset->Asset());
+            // Don't dump menu file separately if the name matches the menu list
+            const auto* menuListParent = GetParentMenuList(asset);
+            if (menuListParent && menuFilePath == menuListParent->name)
+                return;
         }
 
-        const auto menuFilePath = GetPathForMenu(zoneState, asset);
         const auto assetFile = context.OpenAssetFile(menuFilePath);
 
         if (!assetFile)
             return;
 
-        const auto menuWriter = CreateMenuWriterIW5(*assetFile);
+        auto menuWriter = CreateMenuWriterIW5(*assetFile);
 
         menuWriter->Start();
         menuWriter->WriteMenu(*menu);

@@ -31,6 +31,7 @@ namespace
             assert(entryPoint);
 
             entryPoint->Load();
+            inputStream->LogBlockUsage();
         }
 
     private:

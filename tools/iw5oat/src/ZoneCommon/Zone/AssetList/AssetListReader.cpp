@@ -3,6 +3,7 @@
 #include "Csv/CsvStream.h"
 #include "Game/IGame.h"
 #include "Utils/Logging/Log.h"
+#include "Zone/AssetNameResolver.h"
 
 #include <format>
 
@@ -11,9 +12,9 @@ namespace
     class AssetListInputStream
     {
     public:
-        AssetListInputStream(std::istream& stream, const GameId gameId)
+        AssetListInputStream(std::istream& stream, GameId game)
             : m_stream(stream),
-              m_game(*IGame::GetGameById(gameId))
+              m_asset_name_resolver(IAssetNameResolver::GetResolverForGame(game))
         {
         }
 
@@ -32,7 +33,7 @@ namespace
                     continue;
 
                 const auto& typeName = row[0];
-                const auto maybeType = m_game.FindAssetTypeByName(typeName);
+                const auto maybeType = m_asset_name_resolver->GetAssetTypeByName(typeName);
                 if (!maybeType)
                 {
                     con::error("Unknown asset type name \"{}\"", typeName);
@@ -59,7 +60,7 @@ namespace
 
     private:
         CsvInputStream m_stream;
-        IGame& m_game;
+        const IAssetNameResolver* m_asset_name_resolver;
     };
 } // namespace
 

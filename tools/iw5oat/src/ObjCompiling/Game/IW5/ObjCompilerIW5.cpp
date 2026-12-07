@@ -1,10 +1,6 @@
 #include "ObjCompilerIW5.h"
 
-#include "Game/IW5/Font/FontCompilerIW5.h"
 #include "Game/IW5/IW5.h"
-#include "Game/IW5/Techset/TechniqueCompilerIW5.h"
-#include "Game/IW5/Techset/TechsetCompilerIW5.h"
-#include "Game/IW5/Techset/VertexDeclCompilerIW5.h"
 #include "Image/ImageIwdPostProcessor.h"
 
 #include <memory>
@@ -17,11 +13,7 @@ namespace
     {
         auto& memory = zone.Memory();
 
-        collection.AddAssetCreator(techset::CreateVertexDeclCompilerIW5(memory));
-        collection.AddAssetCreator(techset::CreateTechsetCompilerIW5(memory, searchPath));
-        collection.AddAssetCreator(font::CreateCompilerIW5(memory, searchPath));
-
-        collection.AddSubAssetCreator(techset::CreateTechniqueCompilerIW5(memory, zone, searchPath));
+        // No compilers yet
     }
 
     void ConfigurePostProcessors(AssetCreatorCollection& collection,
@@ -47,6 +39,5 @@ void ObjCompiler::ConfigureCreatorCollection(AssetCreatorCollection& collection,
                                              IOutputPath& outDir,
                                              IOutputPath& cacheDir) const
 {
-    ConfigureCompilers(collection, zone, searchPath);
     ConfigurePostProcessors(collection, zone, zoneDefinition, searchPath, zoneStates, outDir);
 }

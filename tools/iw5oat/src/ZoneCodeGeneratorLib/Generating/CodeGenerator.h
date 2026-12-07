@@ -1,7 +1,6 @@
 #pragma once
 
 #include "ICodeTemplate.h"
-#include "Utils/FileUtils.h"
 #include "ZoneCodeGeneratorArguments.h"
 
 #include <memory>
@@ -18,10 +17,8 @@ public:
 private:
     void SetupTemplates();
 
-    utils::TextFileCheckDirtyResult GenerateCodeOncePerTemplate(const OncePerTemplateRenderingContext& context, ICodeTemplate* codeTemplate) const;
-    utils::TextFileCheckDirtyResult GenerateCodeOncePerAsset(const OncePerAssetRenderingContext& context, ICodeTemplate* codeTemplate) const;
-
-    static bool GetAssetWithName(const IDataRepository* repository, const std::string& name, StructureInformation*& asset);
+    bool GenerateCodeForTemplate(const RenderingContext& context, ICodeTemplate* codeTemplate) const;
+    static bool GetAssetWithName(IDataRepository* repository, const std::string& name, StructureInformation*& asset);
 
     const ZoneCodeGeneratorArguments* m_args;
     std::unordered_map<std::string, std::unique_ptr<ICodeTemplate>> m_template_mapping;

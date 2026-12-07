@@ -1,7 +1,6 @@
 import { ref } from "vue";
 import { defineStore } from "pinia";
-import { addEventListener } from "@/native/Events.ts";
-import { unlinkZone as nativeUnlinkZone } from "@/native/UnlinkingBinds.ts";
+import { webviewAddEventListener, webviewBinds } from "@/native";
 
 export const useUnlinkingStore = defineStore("unlinking", () => {
   const isUnlinking = ref(false);
@@ -12,8 +11,8 @@ export const useUnlinkingStore = defineStore("unlinking", () => {
     isUnlinking.value = true;
     lastPercentage.value = 0;
     failureMessage.value = null;
-
-    return nativeUnlinkZone(zoneName)
+    return webviewBinds
+      .unlinkZone(zoneName)
       .catch((e: string) => {
         console.error("Failed to unlink fastfile:", e);
         failureMessage.value = e;
@@ -24,7 +23,7 @@ export const useUnlinkingStore = defineStore("unlinking", () => {
       });
   }
 
-  addEventListener("zoneUnlinkProgress", (dto) => {
+  webviewAddEventListener("zoneUnlinkProgress", (dto) => {
     lastPercentage.value = dto.percentage;
   });
 

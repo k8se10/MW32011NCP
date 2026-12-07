@@ -170,12 +170,12 @@ namespace graph2d
         }
 
     public:
-        [[nodiscard]] GenericGraph2D& GetResult() const
+        _NODISCARD GenericGraph2D& GetResult() const
         {
             return m_state->m_result;
         }
 
-        [[nodiscard]] bool HasExpectedKnotCount() const
+        _NODISCARD bool HasExpectedKnotCount() const
         {
             return GetExpectedKnotCount() == GetActualKnotCount();
         }

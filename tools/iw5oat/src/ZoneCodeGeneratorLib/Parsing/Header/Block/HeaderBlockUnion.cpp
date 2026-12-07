@@ -61,15 +61,15 @@ void HeaderBlockUnion::OnClose(HeaderParserState* state)
     m_union_definition = unionDefinition.get();
 
     if (m_is_anonymous)
-        unionDefinition->m_flags |= DefinitionWithMembers::FLAG_ANONYMOUS;
+        unionDefinition->m_anonymous = true;
 
     for (auto& member : m_members)
         unionDefinition->m_members.emplace_back(std::move(member));
 
     if (m_has_custom_align)
     {
-        unionDefinition->m_alignment = static_cast<unsigned>(m_custom_alignment);
-        unionDefinition->m_flags |= DefinitionWithMembers::FLAG_ALIGNMENT_FORCED;
+        unionDefinition->m_alignment_override = static_cast<unsigned>(m_custom_alignment);
+        unionDefinition->m_has_alignment_override = true;
     }
 
     state->AddDataType(std::move(unionDefinition));

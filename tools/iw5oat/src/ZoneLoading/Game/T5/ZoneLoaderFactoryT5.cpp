@@ -2,6 +2,7 @@
 
 #include "ContentLoaderT5.h"
 #include "Game/GameLanguage.h"
+#include "Game/T5/GameAssetPoolT5.h"
 #include "Game/T5/GameT5.h"
 #include "Game/T5/T5.h"
 #include "Game/T5/ZoneConstantsT5.h"
@@ -10,9 +11,9 @@
 #include "Loading/Steps/StepAllocXBlocks.h"
 #include "Loading/Steps/StepLoadZoneContent.h"
 #include "Loading/Steps/StepLoadZoneSizes.h"
-#include "Loading/Steps/StepSkipBytes.h"
 #include "Utils/ClassUtils.h"
 
+#include <cassert>
 #include <cstring>
 #include <type_traits>
 
@@ -36,9 +37,8 @@ namespace
     }
 } // namespace
 
-std::optional<ZoneLoaderInspectionResult> ZoneLoaderFactory::InspectZoneHeader(ZoneDataPeeking& filePeek) const
+std::optional<ZoneLoaderInspectionResult> ZoneLoaderFactory::InspectZoneHeader(const ZoneHeader& header) const
 {
-    const auto& header = filePeek.PeekStruct<ZoneHeader>();
     if (header.m_version != ZoneConstants::ZONE_VERSION)
         return std::nullopt;
 
@@ -59,26 +59,24 @@ std::optional<ZoneLoaderInspectionResult> ZoneLoaderFactory::InspectZoneHeader(Z
     return std::nullopt;
 }
 
-std::unique_ptr<ZoneLoader> ZoneLoaderFactory::CreateLoaderForHeader(ZoneDataPeeking& filePeek,
+std::unique_ptr<ZoneLoader> ZoneLoaderFactory::CreateLoaderForHeader(const ZoneHeader& header,
                                                                      const std::string& fileName,
                                                                      std::optional<std::unique_ptr<ProgressCallback>> progressCallback) const
 {
-    const auto inspectResult = InspectZoneHeader(filePeek);
+    const auto inspectResult = InspectZoneHeader(header);
     if (!inspectResult)
         return nullptr;
 
     // Create new zone
     auto zone = std::make_unique<Zone>(fileName, 0, GameId::T5, inspectResult->m_platform);
     auto* zonePtr = zone.get();
+    zone->m_pools = std::make_unique<GameAssetPoolT5>(zonePtr, 0);
     zone->m_language = GameLanguage::LANGUAGE_NONE;
 
     // File is supported. Now setup all required steps for loading this file.
     auto zoneLoader = std::make_unique<ZoneLoader>(std::move(zone));
 
     SetupBlock(*zoneLoader);
-
-    // Skip the initial header that we peeked at before
-    zoneLoader->AddLoadingStep(step::CreateStepSkipBytes(sizeof(ZoneHeader)));
 
     zoneLoader->AddLoadingStep(step::CreateStepAddProcessor(processor::CreateProcessorInflate(ZoneConstants::AUTHED_CHUNK_SIZE)));
 

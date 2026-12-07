@@ -1,5 +1,3 @@
-import { getBinds } from "@webwindowed/web-api";
-
 export interface FileDialogFilterDto {
   name: string;
   filter: string;
@@ -13,10 +11,8 @@ export interface SaveFileDialogDto {
   filters?: FileDialogFilterDto[];
 }
 
-type DialogBinds = {
+export interface DialogBinds {
   openFileDialog(options?: OpenFileDialogDto): Promise<string | null>;
   saveFileDialog(options?: SaveFileDialogDto): Promise<string | null>;
   folderSelectDialog(): Promise<string | null>;
-};
-
-export const { openFileDialog, saveFileDialog, folderSelectDialog } = getBinds<DialogBinds>();
+}

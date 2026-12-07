@@ -50,14 +50,19 @@ namespace
 
 namespace z_barrier
 {
+    DumperT6::DumperT6(const AssetPool<AssetZBarrier::Type>& pool)
+        : AbstractAssetDumper(pool)
+    {
+    }
+
     void DumperT6::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetZBarrier::Type>& asset)
     {
         // Only dump raw when no gdt available
         if (context.m_gdt)
         {
             const auto infoString = CreateInfoString(asset);
-            GdtEntry gdtEntry(asset.m_name, GDF_FILENAME_ZBARRIER);
-            infoString.ToGdtProperties(INFO_STRING_PREFIX_ZBARRIER, gdtEntry);
+            GdtEntry gdtEntry(asset.m_name, ObjConstants::GDF_FILENAME_ZBARRIER);
+            infoString.ToGdtProperties(ObjConstants::INFO_STRING_PREFIX_ZBARRIER, gdtEntry);
             context.m_gdt->WriteEntry(gdtEntry);
         }
         else
@@ -69,7 +74,7 @@ namespace z_barrier
 
             auto& stream = *assetFile;
             const auto infoString = CreateInfoString(asset);
-            const auto stringValue = infoString.ToString(INFO_STRING_PREFIX_ZBARRIER);
+            const auto stringValue = infoString.ToString(ObjConstants::INFO_STRING_PREFIX_ZBARRIER);
             stream.write(stringValue.c_str(), stringValue.size());
         }
     }

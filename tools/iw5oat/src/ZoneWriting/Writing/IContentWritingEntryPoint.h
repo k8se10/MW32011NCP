@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Zone/Stream/ZoneOutputStream.h"
+#include "Zone/Stream/IZoneOutputStream.h"
 
 class IContentWritingEntryPoint
 {
@@ -12,5 +12,5 @@ public:
     IContentWritingEntryPoint& operator=(const IContentWritingEntryPoint& other) = default;
     IContentWritingEntryPoint& operator=(IContentWritingEntryPoint&& other) noexcept = default;
 
-    virtual void WriteContent(ZoneOutputStream& stream) = 0;
+    virtual void WriteContent(IZoneOutputStream& stream) = 0;
 };

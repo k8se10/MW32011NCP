@@ -265,7 +265,7 @@ namespace gltf
         std::optional<unsigned> WEIGHTS_0;
     };
 
-    NLOHMANN_DEFINE_TYPE_EXTENSION(JsonMeshPrimitivesAttributes, POSITION, NORMAL, COLOR_0, TEXCOORD_0, JOINTS_0, WEIGHTS_0);
+    NLOHMANN_DEFINE_TYPE_EXTENSION(JsonMeshPrimitivesAttributes, POSITION, NORMAL, TEXCOORD_0, JOINTS_0, WEIGHTS_0);
 
     class JsonMeshPrimitives
     {
@@ -325,21 +325,21 @@ namespace gltf
     class JsonRoot
     {
     public:
-        JsonAsset asset;
-        std::optional<unsigned> scene;
-        std::optional<std::vector<JsonScene>> scenes;
-        std::optional<std::vector<JsonNode>> nodes;
+        std::optional<std::vector<JsonAccessor>> accessors;
         std::optional<std::vector<JsonAnimation>> animations;
+        JsonAsset asset;
+        std::optional<std::vector<JsonBuffer>> buffers;
+        std::optional<std::vector<JsonBufferView>> bufferViews;
+        std::optional<std::vector<JsonImage>> images;
         std::optional<std::vector<JsonMaterial>> materials;
         std::optional<std::vector<JsonMesh>> meshes;
-        std::optional<std::vector<JsonTexture>> textures;
-        std::optional<std::vector<JsonImage>> images;
+        std::optional<std::vector<JsonNode>> nodes;
         std::optional<std::vector<JsonSkin>> skins;
-        std::optional<std::vector<JsonAccessor>> accessors;
-        std::optional<std::vector<JsonBufferView>> bufferViews;
-        std::optional<std::vector<JsonBuffer>> buffers;
+        std::optional<unsigned> scene;
+        std::optional<std::vector<JsonScene>> scenes;
+        std::optional<std::vector<JsonTexture>> textures;
     };
 
     NLOHMANN_DEFINE_TYPE_EXTENSION(
-        JsonRoot, asset, scene, scenes, nodes, animations, materials, meshes, textures, images, skins, accessors, bufferViews, buffers);
+        JsonRoot, accessors, animations, asset, buffers, bufferViews, images, materials, meshes, nodes, skins, scene, scenes, textures);
 } // namespace gltf

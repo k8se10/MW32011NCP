@@ -3,7 +3,7 @@
 #include <cassert>
 #include <ostream>
 
-using namespace image::iwi27;
+using namespace iwi27;
 
 IwiWriter::IwiWriter() = default;
 
@@ -13,7 +13,7 @@ IwiFormat IwiWriter::GetIwiFormatForImageFormat(const ImageFormat* imageFormat)
 {
     switch (imageFormat->GetId())
     {
-    case ImageFormatId::B8_G8_R8: // This is a guess, idk the byte order as PC does not support this
+    case ImageFormatId::R8_G8_B8:
         return IwiFormat::IMG_FORMAT_BITMAP_RGB;
 
     case ImageFormatId::R8_G8_B8_A8:
@@ -37,12 +37,6 @@ IwiFormat IwiWriter::GetIwiFormatForImageFormat(const ImageFormat* imageFormat)
     case ImageFormatId::BC5:
         return IwiFormat::IMG_FORMAT_DXN;
 
-    case ImageFormatId::R8_A8:
-        return IwiFormat::IMG_FORMAT_BITMAP_LUMINANCE_ALPHA;
-
-    case ImageFormatId::R8:
-        return IwiFormat::IMG_FORMAT_BITMAP_LUMINANCE;
-
     default:
         return IwiFormat::IMG_FORMAT_INVALID;
     }
@@ -60,13 +54,13 @@ std::string IwiWriter::GetFileExtension()
 
 void IwiWriter::WriteVersion(std::ostream& stream)
 {
-    IwiVersionHeader version{};
+    IwiVersion version{};
     version.tag[0] = 'I';
     version.tag[1] = 'W';
     version.tag[2] = 'i';
     version.version = 27;
 
-    stream.write(reinterpret_cast<char*>(&version), sizeof(IwiVersionHeader));
+    stream.write(reinterpret_cast<char*>(&version), sizeof(IwiVersion));
 }
 
 void IwiWriter::FillHeader2D(IwiHeader& header, const Texture2D& texture)
@@ -110,7 +104,7 @@ void IwiWriter::DumpImage(std::ostream& stream, const Texture* texture)
     for (auto& i : header.maxGlossForMip)
         i = 0;
 
-    auto currentFileSize = sizeof(IwiVersionHeader) + sizeof(IwiHeader);
+    auto currentFileSize = sizeof(IwiVersion) + sizeof(IwiHeader);
 
     const auto textureMipCount = texture->HasMipMaps() ? texture->GetMipMapCount() : 1;
     for (auto currentMipLevel = textureMipCount - 1; currentMipLevel >= 0; currentMipLevel--)

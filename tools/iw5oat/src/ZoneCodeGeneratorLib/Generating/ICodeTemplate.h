@@ -1,25 +1,22 @@
 #pragma once
 
-#include "OncePerAssetRenderingContext.h"
-#include "OncePerTemplateRenderingContext.h"
+#include "RenderingContext.h"
 
 #include <ostream>
 #include <string>
 #include <vector>
 
-typedef unsigned CodeTemplateFileTag;
-
 class CodeTemplateFile
 {
 public:
-    CodeTemplateFile(std::string fileName, const CodeTemplateFileTag tag)
+    CodeTemplateFile(std::string fileName, const int tag)
         : m_file_name(std::move(fileName)),
           m_tag(tag)
     {
     }
 
     std::string m_file_name;
-    CodeTemplateFileTag m_tag;
+    int m_tag;
 };
 
 class ICodeTemplate
@@ -32,17 +29,6 @@ public:
     ICodeTemplate& operator=(const ICodeTemplate& other) = default;
     ICodeTemplate& operator=(ICodeTemplate&& other) noexcept = default;
 
-    virtual std::vector<CodeTemplateFile> GetFilesToRenderOncePerTemplate(const OncePerTemplateRenderingContext& context)
-    {
-        return {};
-    }
-
-    virtual void RenderOncePerTemplateFile(std::ostream& stream, CodeTemplateFileTag fileTag, const OncePerTemplateRenderingContext& context) {}
-
-    virtual std::vector<CodeTemplateFile> GetFilesToRenderOncePerAsset(const OncePerAssetRenderingContext& context)
-    {
-        return {};
-    }
-
-    virtual void RenderOncePerAssetFile(std::ostream& stream, CodeTemplateFileTag fileTag, const OncePerAssetRenderingContext& context) {}
+    virtual std::vector<CodeTemplateFile> GetFilesToRender(const RenderingContext& context) = 0;
+    virtual void RenderFile(std::ostream& stream, int fileTag, const RenderingContext& context) = 0;
 };

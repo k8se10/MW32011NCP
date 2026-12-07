@@ -1,12 +1,7 @@
 import { computed, ref } from "vue";
 import { defineStore } from "pinia";
-import {
-  getZones,
-  loadFastFile as nativeLoadFastFile,
-  type ZoneDto,
-  type ZoneLoadedDto,
-} from "@/native/ZoneBinds";
-import { addEventListener } from "@/native/Events.ts";
+import { webviewAddEventListener, webviewBinds } from "@/native";
+import type { ZoneDto, ZoneLoadedDto } from "@/native/ZoneBinds";
 
 export const useZoneStore = defineStore("zone", () => {
   const loadedZones = ref<ZoneDto[]>([]);
@@ -26,7 +21,8 @@ export const useZoneStore = defineStore("zone", () => {
     zonesCurrentlyBeingLoaded.value.push(expectedZoneName);
     lastPercentageByZoneName.value[expectedZoneName] = 0;
 
-    return nativeLoadFastFile(fastFilePath)
+    return webviewBinds
+      .loadFastFile(fastFilePath)
       .catch((e: string) => {
         console.error("Failed to load fastfile:", e);
       })
@@ -48,21 +44,21 @@ export const useZoneStore = defineStore("zone", () => {
   }
 
   // Initially get all loaded zones
-  getZones().then((allZones) => {
+  webviewBinds.getZones().then((allZones) => {
     loadedZones.value = allZones;
   });
 
-  addEventListener("zoneLoadProgress", (dto) => {
+  webviewAddEventListener("zoneLoadProgress", (dto) => {
     if (lastPercentageByZoneName.value[dto.zoneName] !== undefined) {
       lastPercentageByZoneName.value[dto.zoneName] = dto.percentage;
     }
   });
 
-  addEventListener("zoneLoaded", (dto) => {
+  webviewAddEventListener("zoneLoaded", (dto) => {
     loadedZones.value.push(dto.zone);
   });
 
-  addEventListener("zoneUnloaded", (dto) => {
+  webviewAddEventListener("zoneUnloaded", (dto) => {
     const index = loadedZones.value.findIndex((zone) => zone.name === dto.zoneName);
     if (index >= 0) {
       loadedZones.value.splice(index, 1);

@@ -1,13 +1,17 @@
 #include "CompilerTechsetIW4.h"
 
 #include "Game/IW4/IW4.h"
+#include "Game/IW4/Shader/LoaderPixelShaderIW4.h"
+#include "Game/IW4/Shader/LoaderVertexShaderIW4.h"
 #include "Game/IW4/Techset/TechsetConstantsIW4.h"
 #include "Shader/D3D9ShaderAnalyser.h"
 #include "Shader/ShaderCommon.h"
-#include "Techset/CommonTechsetLoader.h"
-#include "Techset/StateMap/StateMapReader.h"
-#include "Techset/StateMap/TechniqueStateMapCache.h"
+#include "StateMap/StateMapReader.h"
+#include "Techset/TechniqueFileReader.h"
+#include "Techset/TechniqueStateMapCache.h"
 #include "Techset/TechsetCommon.h"
+#include "Techset/TechsetDefinitionCache.h"
+#include "Techset/TechsetFileReader.h"
 #include "Utils/Alignment.h"
 #include "Utils/Logging/Log.h"
 
@@ -28,7 +32,6 @@ using namespace std::string_literals;
 
 namespace
 {
-    /*
     class LoadedTechnique
     {
     public:
@@ -404,7 +407,7 @@ namespace
 
                                   if (arg1.m_arg.type == MTL_ARG_MATERIAL_VERTEX_CONST || arg1.m_arg.type == MTL_ARG_MATERIAL_PIXEL_CONST
                                       || arg1.m_arg.type == MTL_ARG_MATERIAL_PIXEL_SAMPLER)
-                                      return arg1.m_arg.u.nameHash < arg2.m_arg.u.nameHash;
+                                      return arg1.m_arg.u.codeSampler < arg2.m_arg.u.codeSampler;
 
                                   return arg1.m_arg.dest < arg2.m_arg.dest;
                               });
@@ -1039,7 +1042,7 @@ namespace
         {
         }
 
-        [[nodiscard]] const LoadedTechnique* LoadMaterialTechnique(const std::string& techniqueName) const
+        _NODISCARD const LoadedTechnique* LoadMaterialTechnique(const std::string& techniqueName) const
         {
             auto* technique = m_zone_state.FindLoadedTechnique(techniqueName);
             if (technique)
@@ -1060,13 +1063,13 @@ namespace
             // The other ones might be handled by the game in the same fashion because there is not recognizable pattern that connects the shaders with the same
             // flags
             static std::unordered_map<std::string, size_t> flagsByTechniqueName({
-                {"zprepass",                       MTL_TECHFLAG_ZPREPASS | TECHNIQUE_FLAG_200 },
-                {"build_floatz",                   MTL_TECHFLAG_BUILD_FLOATZ                      },
-                {"build_shadowmap_depth",          MTL_TECHFLAG_BUILD_SHADOW_MAP_DEPTH_OR_MODEL | TECHNIQUE_FLAG_200},
-                {"build_shadowmap_model",          MTL_TECHFLAG_BUILD_SHADOW_MAP_DEPTH_OR_MODEL | TECHNIQUE_FLAG_200},
-                {"distortion_scale_ua_zfeather",   MTL_TECHFLAG_USES_DISTORTION_FLOATZ                    },
-                {"distortion_scale_zfeather",      MTL_TECHFLAG_USES_DISTORTION_FLOATZ                    },
-                {"distortion_scale_zfeather_dtex", MTL_TECHFLAG_USES_DISTORTION_FLOATZ                    },
+                {"zprepass",                       TECHNIQUE_FLAG_4 | TECHNIQUE_FLAG_200 },
+                {"build_floatz",                   TECHNIQUE_FLAG_8                      },
+                {"build_shadowmap_depth",          TECHNIQUE_FLAG_10 | TECHNIQUE_FLAG_200},
+                {"build_shadowmap_model",          TECHNIQUE_FLAG_10 | TECHNIQUE_FLAG_200},
+                {"distortion_scale_ua_zfeather",   TECHNIQUE_FLAG_100                    },
+                {"distortion_scale_zfeather",      TECHNIQUE_FLAG_100                    },
+                {"distortion_scale_zfeather_dtex", TECHNIQUE_FLAG_100                    },
                 {"alternate_scene_overlay",        TECHNIQUE_FLAG_200                    },
                 {"blur_apply",                     TECHNIQUE_FLAG_200                    },
                 {"build_floatz",                   TECHNIQUE_FLAG_200                    },
@@ -1117,7 +1120,7 @@ namespace
                 const auto& pass = technique.passArray[i];
                 if (pass.vertexDecl && pass.vertexDecl->hasOptionalSource)
                 {
-                    technique.flags |= MTL_TECHFLAG_DECL_HAS_OPTIONAL_SOURCE;
+                    technique.flags |= TECHNIQUE_FLAG_20;
                     break;
                 }
             }
@@ -1130,16 +1133,16 @@ namespace
                 switch (arg.m_arg.u.codeSampler)
                 {
                 case TEXTURE_SRC_CODE_RESOLVED_POST_SUN:
-                    techniqueFlags |= MTL_TECHFLAG_NEEDS_RESOLVED_POST_SUN;
+                    techniqueFlags |= TECHNIQUE_FLAG_1;
                     break;
                 case TEXTURE_SRC_CODE_RESOLVED_SCENE:
-                    techniqueFlags |= MTL_TECHFLAG_NEEDS_RESOLVED_SCENE;
+                    techniqueFlags |= TECHNIQUE_FLAG_2;
                     break;
                 case TEXTURE_SRC_CODE_FLOATZ:
                 case TEXTURE_SRC_CODE_PROCESSED_FLOATZ:
                 case TEXTURE_SRC_CODE_RAW_FLOATZ:
-                    if ((techniqueFlags & MTL_TECHFLAG_USES_DISTORTION_FLOATZ) == 0)
-                        techniqueFlags |= MTL_TECHFLAG_USES_FLOATZ;
+                    if ((techniqueFlags & TECHNIQUE_FLAG_100) == 0)
+                        techniqueFlags |= TECHNIQUE_FLAG_80;
                     break;
                 default:
                     break;
@@ -1151,7 +1154,7 @@ namespace
                 {
                 case CONST_SRC_CODE_LIGHT_SPOTDIR:
                 case CONST_SRC_CODE_LIGHT_SPOTFACTORS:
-                    techniqueFlags |= MTL_TECHFLAG_USES_LIGHT_SPOT_FACTORS;
+                    techniqueFlags |= TECHNIQUE_FLAG_40;
                     break;
                 default:
                     break;
@@ -1260,7 +1263,7 @@ namespace
         TechniqueZoneLoadingState& m_zone_state;
         techset::ICreatorIW4* m_techset_creator;
     };
-    */
+
     class TechsetLoader final : public techset::ICreatorIW4
     {
     public:
@@ -1272,19 +1275,16 @@ namespace
 
         AssetCreationResult CreateAsset(const std::string& assetName, AssetCreationContext& context) override
         {
-            return AssetCreationResult::NoAction();
-            /*
             bool failure = false;
             const auto* techsetDefinition = LoadTechsetDefinition(assetName, context, failure);
             if (!techsetDefinition)
                 return failure ? AssetCreationResult::Failure() : AssetCreationResult::NoAction();
 
             return CreateTechsetFromDefinition(assetName, *techsetDefinition, context);
-            */
         }
 
-        /*
-        AssetCreationResult CreateTechsetFromDefinition(const std::string& assetName, const CommonTechset& definition, AssetCreationContext& context)
+    private:
+        AssetCreationResult CreateTechsetFromDefinition(const std::string& assetName, const TechsetDefinition& definition, AssetCreationContext& context)
         {
             auto* techset = m_memory.Alloc<MaterialTechniqueSet>();
             techset->name = m_memory.Dup(assetName.c_str());
@@ -1294,8 +1294,8 @@ namespace
             const TechniqueLoader techniqueLoader(m_search_path, m_memory, context, this);
             for (auto i = 0u; i < std::extent_v<decltype(MaterialTechniqueSet::techniques)>; i++)
             {
-                const auto& techniqueName = definition.m_technique_names[i];
-                if (!techniqueName.empty())
+                std::string techniqueName;
+                if (definition.GetTechniqueByIndex(i, techniqueName))
                 {
                     auto* technique = techniqueLoader.LoadMaterialTechnique(techniqueName);
 
@@ -1311,13 +1311,11 @@ namespace
 
             return AssetCreationResult::Success(context.AddAsset(std::move(registration)));
         }
-        */
 
-        CommonTechset* LoadTechsetDefinition(const std::string& assetName, AssetCreationContext& context, bool& failure) override
+        TechsetDefinition* LoadTechsetDefinition(const std::string& assetName, AssetCreationContext& context, bool& failure) override
         {
-            /*
             failure = false;
-            auto& definitionCache = context.GetZoneAssetCreationState<CommonTechsetCache>();
+            auto& definitionCache = context.GetZoneAssetCreationState<TechsetDefinitionCache>();
             auto* cachedTechsetDefinition = definitionCache.GetCachedTechsetDefinition(assetName);
             if (cachedTechsetDefinition)
                 return cachedTechsetDefinition;
@@ -1327,22 +1325,23 @@ namespace
             if (!file.IsOpen())
                 return nullptr;
 
-            auto techsetDefinition = LoadCommonTechset(assetName, commonTechniqueTypeNames, m_search_path, failure);
+            const TechsetFileReader reader(*file.m_stream, techsetFileName, techniqueTypeNames, std::extent_v<decltype(techniqueTypeNames)>);
+            auto techsetDefinition = reader.ReadTechsetDefinition();
             if (!techsetDefinition)
+            {
+                failure = true;
                 return nullptr;
+            }
 
             auto* techsetDefinitionPtr = techsetDefinition.get();
 
-            definitionCache.AddCommonTechsetToCache(assetName, std::move(techsetDefinition));
+            definitionCache.AddTechsetDefinitionToCache(assetName, std::move(techsetDefinition));
 
             return techsetDefinitionPtr;
-            */
-            return nullptr;
         }
 
         const state_map::StateMapDefinition* LoadStateMapDefinition(const std::string& stateMapName, AssetCreationContext& context) override
         {
-            /*
             auto& stateMapCache = context.GetZoneAssetCreationState<TechniqueStateMapCache>();
             auto* cachedStateMap = stateMapCache.GetCachedStateMap(stateMapName);
             if (cachedStateMap)
@@ -1363,8 +1362,6 @@ namespace
             stateMapCache.AddStateMapToCache(std::move(stateMapDefinition));
 
             return stateMapDefinitionPtr;
-            */
-            return nullptr;
         }
 
     private:

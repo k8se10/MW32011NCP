@@ -7,21 +7,18 @@
 
 NLOHMANN_JSON_SERIALIZE_ENUM(GameId,
                              {
-                                 {GameId::IW3, "iw3"},
-                                 {GameId::IW4, "iw4"},
-                                 {GameId::IW5, "iw5"},
-                                 {GameId::QOS, "qos"},
-                                 {GameId::T4,  "t4" },
-                                 {GameId::T5,  "t5" },
-                                 {GameId::T6,  "t6" },
+                                 {GameId::IW3, "IW3"},
+                                 {GameId::IW4, "IW4"},
+                                 {GameId::IW5, "IW5"},
+                                 {GameId::T5,  "T5" },
+                                 {GameId::T6,  "T6" },
 });
 
 NLOHMANN_JSON_SERIALIZE_ENUM(GamePlatform,
                              {
-                                 {GamePlatform::PC,   "pc"  },
-                                 {GamePlatform::XBOX, "xbox"},
-                                 {GamePlatform::PS3,  "ps3" },
-                                 {GamePlatform::WIIU, "wiiu"},
+                                 {GamePlatform::PC,   "PC"  },
+                                 {GamePlatform::XBOX, "XBOX"},
+                                 {GamePlatform::PS3,  "PS3" },
 });
 
 namespace
@@ -62,13 +59,13 @@ namespace
 
     NLOHMANN_DEFINE_TYPE_EXTENSION(ZoneUnloadedDto, zoneName);
 
-    ZoneDto CreateZoneDto(const LoadedZoneInformation& loadedZone)
+    ZoneDto CreateZoneDto(const LoadedZone& loadedZone)
     {
         return ZoneDto{
-            .name = loadedZone.GetZone().m_name,
-            .filePath = loadedZone.GetFilePath(),
-            .game = loadedZone.GetZone().m_game_id,
-            .platform = loadedZone.GetZone().m_platform,
+            .name = loadedZone.m_zone->m_name,
+            .filePath = loadedZone.m_file_path,
+            .game = loadedZone.m_zone->m_game_id,
+            .platform = loadedZone.m_zone->m_platform,
         };
     }
 
@@ -79,10 +76,10 @@ namespace
         std::vector<ZoneDto> result;
 
         {
-            const auto loadedZones = context.GetLoadedZones();
-            result.reserve(loadedZones.Data().size());
+            std::shared_lock lock(context.m_zone_lock);
+            result.reserve(context.m_loaded_zones.size());
 
-            for (const auto& loadedZone : loadedZones.Data())
+            for (const auto& loadedZone : context.m_loaded_zones)
             {
                 result.emplace_back(CreateZoneDto(*loadedZone));
             }
@@ -91,49 +88,45 @@ namespace
         return result;
     }
 
-    void LoadFastFile(webwindowed::detail::window_base& calling_window,
-                      std::string id,
-                      std::string path) // NOLINT(performance-unnecessary-value-param) Copy is made for thread safety
+    void LoadFastFile(webview::webview& wv, std::string id, std::string path) // NOLINT(performance-unnecessary-value-param) Copy is made for thread safety
     {
         ModManContext::Get().m_db_thread.Dispatch(
-            [&calling_window, id, path]
+            [&wv, id, path]
             {
                 auto maybeZone = ModManContext::Get().m_fast_file.LoadFastFile(path);
 
                 if (maybeZone)
                 {
-                    ui::PromiseResolve(calling_window,
+                    ui::PromiseResolve(wv,
                                        id,
                                        ZoneLoadedDto{
                                            .zone = CreateZoneDto(*maybeZone.value()),
                                        });
-                    con::debug("Loaded zone \"{}\"", maybeZone.value()->GetZone().m_name);
+                    con::debug("Loaded zone \"{}\"", maybeZone.value()->m_zone->m_name);
                 }
                 else
                 {
                     con::warn("Failed to load zone \"{}\": {}", path, maybeZone.error());
-                    ui::PromiseReject(calling_window, id, std::move(maybeZone).error());
+                    ui::PromiseReject(wv, id, std::move(maybeZone).error());
                 }
             });
     }
 
-    void UnloadZone(webwindowed::detail::window_base& calling_window,
-                    std::string id,
-                    std::string zoneName) // NOLINT(performance-unnecessary-value-param) Copy is made for thread safety
+    void UnloadZone(webview::webview& wv, std::string id, std::string zoneName) // NOLINT(performance-unnecessary-value-param) Copy is made for thread safety
     {
         ModManContext::Get().m_db_thread.Dispatch(
-            [&calling_window, id, zoneName]
+            [&wv, id, zoneName]
             {
                 auto result = ModManContext::Get().m_fast_file.UnloadZone(zoneName);
                 if (result)
                 {
                     con::debug("Unloaded zone \"{}\"", zoneName);
-                    ui::PromiseResolve(calling_window, id, true);
+                    ui::PromiseResolve(wv, id, true);
                 }
                 else
                 {
                     con::warn("Failed unloading zone {}: {}", zoneName, result.error());
-                    ui::PromiseReject(calling_window, id, std::move(result).error());
+                    ui::PromiseReject(wv, id, std::move(result).error());
                 }
             });
     }
@@ -147,15 +140,15 @@ namespace ui
             .zoneName = std::move(zoneName),
             .percentage = percentage,
         };
-        Notify(*ModManContext::Get().m_main_window, "zoneLoadProgress", dto);
+        Notify(*ModManContext::Get().m_main_webview, "zoneLoadProgress", dto);
     }
 
-    void NotifyZoneLoaded(const LoadedZoneInformation& loadedZone)
+    void NotifyZoneLoaded(const LoadedZone& loadedZone)
     {
         const ZoneLoadedDto dto{
             .zone = CreateZoneDto(loadedZone),
         };
-        Notify(*ModManContext::Get().m_main_window, "zoneLoaded", dto);
+        Notify(*ModManContext::Get().m_main_webview, "zoneLoaded", dto);
     }
 
     void NotifyZoneUnloaded(std::string zoneName)
@@ -163,30 +156,30 @@ namespace ui
         const ZoneUnloadedDto dto{
             .zoneName = std::move(zoneName),
         };
-        Notify(*ModManContext::Get().m_main_window, "zoneUnloaded", dto);
+        Notify(*ModManContext::Get().m_main_webview, "zoneUnloaded", dto);
     }
 
-    void RegisterZoneBinds(webwindowed::commands_builder& commands)
+    void RegisterZoneBinds(webview::webview& wv)
     {
-        BindRetOnly<std::vector<ZoneDto>>(commands,
+        BindRetOnly<std::vector<ZoneDto>>(wv,
                                           "getZones",
-                                          [](webwindowed::detail::window_base& calling_window)
+                                          []
                                           {
                                               return GetLoadedZones();
                                           });
 
-        BindAsync<std::string>(commands,
+        BindAsync<std::string>(wv,
                                "loadFastFile",
-                               [](const std::string& id, webwindowed::detail::window_base& calling_window, std::string path)
+                               [&wv](const std::string& id, std::string path)
                                {
-                                   LoadFastFile(calling_window, id, std::move(path));
+                                   LoadFastFile(wv, id, std::move(path));
                                });
 
-        BindAsync<std::string>(commands,
+        BindAsync<std::string>(wv,
                                "unloadZone",
-                               [](const std::string& id, webwindowed::detail::window_base& calling_window, std::string zoneName)
+                               [&wv](const std::string& id, std::string zoneName)
                                {
-                                   UnloadZone(calling_window, id, std::move(zoneName));
+                                   UnloadZone(wv, id, std::move(zoneName));
                                });
     }
 } // namespace ui

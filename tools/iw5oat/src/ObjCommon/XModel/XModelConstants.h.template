@@ -1,4 +1,4 @@
-#options GAME (IW3, IW4, IW5, T4, T5, T6)
+#options GAME (IW3, IW4, IW5, T5, T6)
 
 #filename "Game/" + GAME + "/XModel/XModelConstants" + GAME + ".h"
 
@@ -10,8 +10,6 @@
 #define FEATURE_IW4
 #elif GAME == "IW5"
 #define FEATURE_IW5
-#elif GAME == "T4"
-#define FEATURE_T4
 #elif GAME == "T5"
 #define FEATURE_T5
 #elif GAME == "T6"
@@ -19,7 +17,7 @@
 #endif
 
 // This file was templated.
-// See XModelConstants.h.template.
+// See JsonXModel.h.template.
 // Do not modify, changes will be lost.
 #pragma once
 
@@ -50,9 +48,11 @@ namespace GAME
         "left_leg_lower",
         "right_foot",
         "left_foot",
+#if defined(FEATURE_IW4) || defined(FEATURE_IW5) || defined(FEATURE_T5) || defined(FEATURE_T6)
         "gun",
 #if defined(FEATURE_IW4) || defined(FEATURE_IW5) || defined(FEATURE_T6)
         "shield",
+#endif
 #endif
     };
     static_assert(std::extent_v<decltype(HITLOC_NAMES)> == HITLOC_COUNT);

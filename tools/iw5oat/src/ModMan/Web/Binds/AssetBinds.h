@@ -1,8 +1,8 @@
 #pragma once
 
-#include "Web/WebWindowedLib.h"
+#include "Web/WebViewLib.h"
 
 namespace ui
 {
-    void RegisterAssetBinds(webwindowed::commands_builder& commands);
+    void RegisterAssetBinds(webview::webview& wv);
 } // namespace ui

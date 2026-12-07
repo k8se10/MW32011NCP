@@ -1,8 +1,49 @@
 #include "ContentLoaderIW5.h"
 
-#include "Game/IW5/AssetLoaderIW5.h"
 #include "Game/IW5/IW5.h"
+#include "Game/IW5/XAssets/addonmapents/addonmapents_load_db.h"
+#include "Game/IW5/XAssets/clipmap_t/clipmap_t_load_db.h"
+#include "Game/IW5/XAssets/comworld/comworld_load_db.h"
+#include "Game/IW5/XAssets/font_s/font_s_load_db.h"
+#include "Game/IW5/XAssets/fxeffectdef/fxeffectdef_load_db.h"
+#include "Game/IW5/XAssets/fximpacttable/fximpacttable_load_db.h"
+#include "Game/IW5/XAssets/fxworld/fxworld_load_db.h"
+#include "Game/IW5/XAssets/gfximage/gfximage_load_db.h"
+#include "Game/IW5/XAssets/gfxlightdef/gfxlightdef_load_db.h"
+#include "Game/IW5/XAssets/gfxworld/gfxworld_load_db.h"
+#include "Game/IW5/XAssets/glassworld/glassworld_load_db.h"
+#include "Game/IW5/XAssets/leaderboarddef/leaderboarddef_load_db.h"
+#include "Game/IW5/XAssets/loadedsound/loadedsound_load_db.h"
+#include "Game/IW5/XAssets/localizeentry/localizeentry_load_db.h"
+#include "Game/IW5/XAssets/mapents/mapents_load_db.h"
+#include "Game/IW5/XAssets/material/material_load_db.h"
+#include "Game/IW5/XAssets/materialpixelshader/materialpixelshader_load_db.h"
+#include "Game/IW5/XAssets/materialtechniqueset/materialtechniqueset_load_db.h"
+#include "Game/IW5/XAssets/materialvertexdeclaration/materialvertexdeclaration_load_db.h"
+#include "Game/IW5/XAssets/materialvertexshader/materialvertexshader_load_db.h"
+#include "Game/IW5/XAssets/menudef_t/menudef_t_load_db.h"
+#include "Game/IW5/XAssets/menulist/menulist_load_db.h"
+#include "Game/IW5/XAssets/pathdata/pathdata_load_db.h"
+#include "Game/IW5/XAssets/physcollmap/physcollmap_load_db.h"
+#include "Game/IW5/XAssets/physpreset/physpreset_load_db.h"
+#include "Game/IW5/XAssets/rawfile/rawfile_load_db.h"
+#include "Game/IW5/XAssets/scriptfile/scriptfile_load_db.h"
+#include "Game/IW5/XAssets/snd_alias_list_t/snd_alias_list_t_load_db.h"
+#include "Game/IW5/XAssets/sndcurve/sndcurve_load_db.h"
+#include "Game/IW5/XAssets/stringtable/stringtable_load_db.h"
+#include "Game/IW5/XAssets/structureddatadefset/structureddatadefset_load_db.h"
+#include "Game/IW5/XAssets/surfacefxtable/surfacefxtable_load_db.h"
+#include "Game/IW5/XAssets/tracerdef/tracerdef_load_db.h"
+#include "Game/IW5/XAssets/vehicledef/vehicledef_load_db.h"
+#include "Game/IW5/XAssets/vehicletrack/vehicletrack_load_db.h"
+#include "Game/IW5/XAssets/weaponattachment/weaponattachment_load_db.h"
+#include "Game/IW5/XAssets/weaponcompletedef/weaponcompletedef_load_db.h"
+#include "Game/IW5/XAssets/xanimparts/xanimparts_load_db.h"
+#include "Game/IW5/XAssets/xmodel/xmodel_load_db.h"
+#include "Game/IW5/XAssets/xmodelsurfs/xmodelsurfs_load_db.h"
 #include "Loading/Exception/UnsupportedAssetTypeException.h"
+
+#include "Utils/Logging/Log.h"
 
 #include <cassert>
 
@@ -24,8 +65,8 @@ void ContentLoader::LoadScriptStringList(const bool atStreamStart)
     {
         assert(GetZonePointerType(varScriptStringList->strings) == ZonePointerType::FOLLOWING);
 
-#ifdef ARCH_x86
-        varScriptStringList->strings = m_stream.Alloc<const char*>(4);
+#if 1 // MW3 x64 fork: zone pointers are 8 bytes like the x64 host, so load natively
+        varScriptStringList->strings = m_stream.Alloc<const char*>(4); // x86 zone alignment kept by the x64 game
 #else
         varScriptStringList->strings = m_stream.AllocOutOfBlock<const char*>(4, varScriptStringList->count);
 #endif
@@ -44,10 +85,8 @@ void ContentLoader::LoadXAsset(const bool atStreamStart) const
 #define LOAD_ASSET(type_index, typeName, headerEntry)                                                                                                          \
     case type_index:                                                                                                                                           \
     {                                                                                                                                                          \
-        fprintf(stderr, "[asset-diag] loading type=%d (" #typeName ")\n", (int)type_index);                                                                   \
         Loader_##typeName loader(m_zone, m_stream);                                                                                                            \
         loader.Load(&varXAsset->header.headerEntry);                                                                                                           \
-        fprintf(stderr, "[asset-diag] done type=%d (" #typeName ")\n", (int)type_index);                                                                      \
         break;                                                                                                                                                 \
     }
 #define SKIP_ASSET(type_index)                                                                                                                                 \
@@ -118,35 +157,25 @@ void ContentLoader::LoadXAssetArray(const bool atStreamStart, const size_t count
 
     if (atStreamStart)
     {
-#ifdef ARCH_x86
+#if 1 // MW3 x64 fork: zone pointers are 8 bytes like the x64 host, so load natively
         m_stream.Load<XAsset>(varXAsset, count);
 #else
-        // MW32011NCP / iw5oat, 2026-09-14: the pre-existing ARCH_x64 branch here used
-        // an 8-byte stride with the data pointer at +4u -- x86's own record layout,
-        // still wrong for the current retail x64 build this fork targets. MW3
-        // (2011)'s 2026-09-03 x64 recompile widened this per-asset dispatch record
-        // to a genuine 16 bytes: { int32 type; int32 pad; int64 dataPtr; } -- the
-        // pointer sits at byte offset +8, with 4 bytes of alignment padding after
-        // the type field, not immediately after it. Confirmed via direct decompile
-        // of iw5sp.exe's own real zone-loading dispatch (FUN_14009bce0) and cross-
-        // validated against this fork's own ASSET_TYPE_* enum length (the native
-        // switch's real case range, 0-0x2d, matches exactly, index for index). This
-        // was the direct, confirmed cause of the real-content-zone segfault this
-        // fork exists to fix -- see re_notes/x64_migration/fastfile_format_research.md
-        // (parent repo) SS5 for the complete trail.
-        const auto fill = m_stream.LoadWithFill(16u * count);
+        const auto fill = m_stream.LoadWithFill(8u * count);
 
         for (size_t index = 0; index < count; index++)
         {
-            fill.Fill(varXAsset[index].type, 16u * index);
-            fill.FillPtr(varXAsset[index].header.data, 16u * index + 8u);
-            m_stream.AddPointerLookup(&varXAsset[index].header.data, fill.BlockBuffer(16u * index + 8u));
+            fill.Fill(varXAsset[index].type, 8u * index);
+            fill.FillPtr(varXAsset[index].header.data, 8u * index + 4u);
+            m_stream.AddPointerLookup(&varXAsset[index].header.data, fill.BlockBuffer(8u * index + 4u));
         }
 #endif
     }
 
     for (size_t index = 0; index < count; index++)
     {
+#ifdef DEBUG_OFFSETS
+        con::debug("Loading asset {} type {}", index, static_cast<int>(varXAsset->type));
+#endif
         LoadXAsset(false);
         varXAsset++;
 
@@ -161,27 +190,16 @@ void ContentLoader::Load()
     XAssetList assetList{};
     varXAssetList = &assetList;
 
-#ifdef ARCH_x86
+#if 1 // MW3 x64 fork: zone pointers are 8 bytes like the x64 host, so load natively
     m_stream.LoadDataRaw(&assetList, sizeof(assetList));
 #else
-    // MW32011NCP / iw5oat, 2026-09-14: same real bug class as LoadXAssetArray's own
-    // ARCH_x64 branch above -- this used x86's own 16-byte XAssetList layout
-    // (count/strings/assetCount/assets each still at their x86 offsets). Confirmed
-    // via direct decompile of iw5sp.exe's own header-read call (FUN_14008eba0 ->
-    // FUN_14008ef80(&header, 0x20) -- a genuine 32-byte read) and the exact byte
-    // offsets the real dispatch loop consumes afterward (assetCount read at +0x10,
-    // the assets pointer at +0x18, both confirmed live in the disassembly): the
-    // real x64 layout is { int32 stringCount; int32 pad; int64* strings; int32
-    // assetCount; int32 pad; XAsset* assets; } = 32 bytes, not 16 -- every pointer
-    // field pushed 4 bytes later than this branch previously assumed. Full trail:
-    // re_notes/x64_migration/fastfile_format_research.md (parent repo) SS5.
-    const auto fillAccessor = m_stream.LoadWithFill(32u);
+    const auto fillAccessor = m_stream.LoadWithFill(16u);
     varScriptStringList = &varXAssetList->stringList;
     fillAccessor.Fill(varScriptStringList->count, 0u);
-    fillAccessor.FillPtr(varScriptStringList->strings, 8u);
+    fillAccessor.FillPtr(varScriptStringList->strings, 4u);
 
-    fillAccessor.Fill(varXAssetList->assetCount, 16u);
-    fillAccessor.FillPtr(varXAssetList->assets, 24u);
+    fillAccessor.Fill(varXAssetList->assetCount, 8u);
+    fillAccessor.FillPtr(varXAssetList->assets, 12u);
 #endif
 
     m_stream.PushBlock(XFILE_BLOCK_VIRTUAL);
@@ -193,8 +211,8 @@ void ContentLoader::Load()
     {
         assert(GetZonePointerType(assetList.assets) == ZonePointerType::FOLLOWING);
 
-#ifdef ARCH_x86
-        assetList.assets = m_stream.Alloc<XAsset>(4);
+#if 1 // MW3 x64 fork: zone pointers are 8 bytes like the x64 host, so load natively
+        assetList.assets = m_stream.Alloc<XAsset>(4); // x86 zone alignment kept by the x64 game
 #else
         assetList.assets = m_stream.AllocOutOfBlock<XAsset>(4, assetList.assetCount);
 #endif

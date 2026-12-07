@@ -2,19 +2,8 @@
 
 #include "Asset/GlobalAssetPoolsLoader.h"
 #include "Game/IW4/AssetMarkerIW4.h"
-#include "Game/IW4/Font/FontLoaderIW4.h"
 #include "Game/IW4/GameIW4.h"
 #include "Game/IW4/IW4.h"
-#include "Game/IW4/Image/ImageLoaderEmbeddedIW4.h"
-#include "Game/IW4/Image/ImageLoaderExternalIW4.h"
-#include "Game/IW4/Techset/PixelShaderLoaderIW4.h"
-#include "Game/IW4/Techset/VertexShaderLoaderIW4.h"
-#include "Game/IW4/Tracer/GdtLoaderTracerIW4.h"
-#include "Game/IW4/Tracer/RawLoaderTracerIW4.h"
-#include "Game/IW4/Vehicle/GdtLoaderVehicleIW4.h"
-#include "Game/IW4/Vehicle/RawLoaderVehicleIW4.h"
-#include "Game/IW4/Weapon/AccuracyGraphLoaderIW4.h"
-#include "Game/IW4/XAnim/XAnimLoaderIW4.h"
 #include "Game/IW4/XModel/LoaderXModelIW4.h"
 #include "Leaderboard/LoaderLeaderboardIW4.h"
 #include "LightDef/LightDefLoaderIW4.h"
@@ -25,6 +14,8 @@
 #include "PhysPreset/GdtLoaderPhysPresetIW4.h"
 #include "PhysPreset/RawLoaderPhysPresetIW4.h"
 #include "RawFile/LoaderRawFileIW4.h"
+#include "Shader/LoaderPixelShaderIW4.h"
+#include "Shader/LoaderVertexShaderIW4.h"
 #include "Sound/LoaderSoundCurveIW4.h"
 #include "StringTable/LoaderStringTableIW4.h"
 #include "StructuredDataDef/LoaderStructuredDataDefIW4.h"
@@ -132,14 +123,14 @@ namespace
         collection.AddAssetCreator(phys_preset::CreateRawLoaderIW4(memory, searchPath, zone));
         collection.AddAssetCreator(phys_preset::CreateGdtLoaderIW4(memory, gdt, zone));
         // collection.AddAssetCreator(std::make_unique<AssetLoaderPhysCollMap>(memory));
-        collection.AddAssetCreator(xanim::CreateLoaderIW4(memory, searchPath, zone));
+        // collection.AddAssetCreator(std::make_unique<AssetLoaderXAnim>(memory));
+        // collection.AddAssetCreator(std::make_unique<AssetLoaderXModelSurfs>(memory));
         collection.AddAssetCreator(xmodel::CreateLoaderIW4(memory, searchPath, zone));
         collection.AddAssetCreator(material::CreateLoaderIW4(memory, searchPath));
-        collection.AddAssetCreator(techset::CreateVertexShaderLoaderIW4(memory, searchPath));
-        collection.AddAssetCreator(techset::CreatePixelShaderLoaderIW4(memory, searchPath));
+        collection.AddAssetCreator(shader::CreatePixelShaderLoaderIW4(memory, searchPath));
+        collection.AddAssetCreator(shader::CreateVertexShaderLoaderIW4(memory, searchPath));
         // collection.AddAssetCreator(std::make_unique<AssetLoaderTechset>(memory));
-        collection.AddAssetCreator(image::CreateLoaderEmbeddedIW4(memory, searchPath));
-        collection.AddAssetCreator(image::CreateLoaderExternalIW4(memory, searchPath));
+        // collection.AddAssetCreator(std::make_unique<AssetLoaderImage>(memory));
         // collection.AddAssetCreator(std::make_unique<AssetLoaderSound>(memory));
         collection.AddAssetCreator(sound_curve::CreateLoaderIW4(memory, searchPath));
         // collection.AddAssetCreator(std::make_unique<AssetLoaderLoadedSound>(memory));
@@ -151,7 +142,7 @@ namespace
         // collection.AddAssetCreator(std::make_unique<AssetLoaderFxWorld>(memory));
         // collection.AddAssetCreator(std::make_unique<AssetLoaderGfxWorld>(memory));
         collection.AddAssetCreator(light_def::CreateLoaderIW4(memory, searchPath));
-        collection.AddAssetCreator(font::CreateLoaderIW4(memory, searchPath));
+        // collection.AddAssetCreator(std::make_unique<AssetLoaderFont>(memory));
         collection.AddAssetCreator(menu::CreateMenuListLoaderIW4(memory, searchPath));
         // collection.AddAssetCreator(std::make_unique<AssetLoaderMenu>(memory));
         collection.AddAssetCreator(localize::CreateLoaderIW4(memory, searchPath, zone));
@@ -163,13 +154,9 @@ namespace
         collection.AddAssetCreator(string_table::CreateLoaderIW4(memory, searchPath));
         collection.AddAssetCreator(leaderboard::CreateLoaderIW4(memory, searchPath));
         collection.AddAssetCreator(structured_data_def::CreateLoaderIW4(memory, searchPath));
-        collection.AddAssetCreator(tracer::CreateRawLoaderIW4(memory, searchPath, zone));
-        collection.AddAssetCreator(tracer::CreateGdtLoaderIW4(memory, gdt, zone));
-        collection.AddAssetCreator(vehicle::CreateRawLoaderIW4(memory, searchPath, zone));
-        collection.AddAssetCreator(vehicle::CreateGdtLoaderIW4(memory, gdt, zone));
+        // collection.AddAssetCreator(std::make_unique<AssetLoaderTracer>(memory));
+        // collection.AddAssetCreator(std::make_unique<AssetLoaderVehicle>(memory));
         // collection.AddAssetCreator(std::make_unique<AssetLoaderAddonMapEnts>(memory));
-
-        collection.AddSubAssetCreator(weapon::CreateAccuracyGraphLoaderIW4(memory, searchPath));
     }
 } // namespace
 

@@ -1,8 +1,6 @@
 #include "AccuracyGraphWriter.h"
 
-#include "Game/IW4/Weapon/WeaponDumperIW4.h"
 #include "Utils/Logging/Log.h"
-#include "Weapon/WeaponCommon.h"
 
 #include <format>
 
@@ -23,12 +21,12 @@ namespace
         return false;
     }
 
-    void DumpAccuracyGraph(const AssetDumpingContext& context, const GenericGraph2D& graph)
+    void DumpAccuracyGraph(const AssetDumpingContext& context, const GenericGraph2D& graph, const std::string& subFolder)
     {
-        const auto file = context.OpenAssetFile(weapon::GetFileNameForAccuracyGraph(graph.name));
+        const auto file = context.OpenAssetFile(std::format("accuracy/{}/{}", subFolder, graph.name));
         if (!file)
         {
-            con::error("Failed to open file for accuracy graph: {}", graph.name);
+            con::error("Failed to open file for accuracy graph: {}/{}", subFolder, graph.name);
             return;
         }
 
@@ -40,12 +38,22 @@ namespace
     }
 } // namespace
 
-bool AccuracyGraphWriter::ShouldDumpGraph(const std::string& graphName)
+bool AccuracyGraphWriter::ShouldDumpAiVsAiGraph(const std::string& graphName)
 {
-    return ShouldDumpAccuracyGraph(m_dumped_graphs, graphName);
+    return ShouldDumpAccuracyGraph(m_dumped_ai_vs_ai_graphs, graphName);
 }
 
-void AccuracyGraphWriter::DumpGraph(const AssetDumpingContext& context, const GenericGraph2D& aiVsAiGraph)
+bool AccuracyGraphWriter::ShouldDumpAiVsPlayerGraph(const std::string& graphName)
 {
-    DumpAccuracyGraph(context, aiVsAiGraph);
+    return ShouldDumpAccuracyGraph(m_dumped_ai_vs_player_graphs, graphName);
+}
+
+void AccuracyGraphWriter::DumpAiVsAiGraph(const AssetDumpingContext& context, const GenericGraph2D& aiVsAiGraph)
+{
+    DumpAccuracyGraph(context, aiVsAiGraph, "aivsai");
+}
+
+void AccuracyGraphWriter::DumpAiVsPlayerGraph(const AssetDumpingContext& context, const GenericGraph2D& aiVsPlayerGraph)
+{
+    DumpAccuracyGraph(context, aiVsPlayerGraph, "aivsplayer");
 }

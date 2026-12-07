@@ -3,62 +3,67 @@
 #include "Game/IAsset.h"
 #include "IAssetDumper.h"
 #include "Pool/AssetPool.h"
-#include "Utils/Logging/Log.h"
 
-template<AssetDefinition Asset_t> class AbstractAssetDumper : public IAssetDumper
+template<class AssetType> class AbstractAssetDumper : public IAssetDumper
 {
+    static_assert(std::is_base_of_v<IAssetBase, AssetType>);
+
 public:
-    using AssetType_t = Asset_t;
+    using AssetType_t = AssetType;
 
-    [[nodiscard]] std::optional<asset_type_t> GetHandlingAssetType() const override
+    [[nodiscard]] size_t GetProgressTotalCount() const override
     {
-        return Asset_t::EnumEntry;
-    }
-
-    [[nodiscard]] size_t GetProgressTotalCount(AssetDumpingContext& context) const override
-    {
-        return context.m_zone.m_pools.PoolAssets<Asset_t>().size();
+        return m_pool.m_asset_lookup.size();
     }
 
     void Dump(AssetDumpingContext& context) override
     {
-        const auto assetTypeName = IGame::GetGameById(context.m_zone.m_game_id)->GetAssetTypeName(Asset_t::EnumEntry).value_or("unknown");
-
-        for (const auto* assetInfo : context.m_zone.m_pools.PoolAssets<Asset_t>())
+        for (const auto* assetInfo : m_pool)
         {
-            if (assetInfo->IsReference() || !ShouldDump(*assetInfo))
+            if (assetInfo->m_name[0] == ',' || !ShouldDump(*assetInfo))
             {
                 context.IncrementProgress();
                 continue;
             }
 
             DumpAsset(context, *assetInfo);
-            con::info("Dumped {} \"{}\"", assetTypeName, assetInfo->m_name);
             context.IncrementProgress();
         }
     }
 
 protected:
-    virtual bool ShouldDump(const XAssetInfo<typename Asset_t::Type>& asset)
+    explicit AbstractAssetDumper(const AssetPool<typename AssetType::Type>& pool)
+        : m_pool(pool)
+    {
+    }
+
+    virtual bool ShouldDump(const XAssetInfo<typename AssetType::Type>& asset)
     {
         return true;
     }
 
-    virtual void DumpAsset(AssetDumpingContext& context, const XAssetInfo<typename Asset_t::Type>& asset) = 0;
+    virtual void DumpAsset(AssetDumpingContext& context, const XAssetInfo<typename AssetType::Type>& asset) = 0;
+
+    const AssetPool<typename AssetType::Type>& m_pool;
 };
 
-template<AssetDefinition Asset_t> class AbstractSingleProgressAssetDumper : public IAssetDumper
+template<class AssetType> class AbstractSingleProgressAssetDumper : public IAssetDumper
 {
+    static_assert(std::is_base_of_v<IAssetBase, AssetType>);
+
 public:
-    using AssetType_t = Asset_t;
+    using AssetType_t = AssetType;
 
-    [[nodiscard]] std::optional<asset_type_t> GetHandlingAssetType() const override
+    [[nodiscard]] size_t GetProgressTotalCount() const override
     {
-        return Asset_t::EnumEntry;
+        return m_pool.m_asset_lookup.empty() ? 0uz : 1uz;
     }
 
-    [[nodiscard]] size_t GetProgressTotalCount(AssetDumpingContext& context) const override
+protected:
+    explicit AbstractSingleProgressAssetDumper(const AssetPool<typename AssetType::Type>& pool)
+        : m_pool(pool)
     {
-        return context.m_zone.m_pools.PoolAssets<Asset_t>().empty() ? 0uz : 1uz;
     }
+
+    const AssetPool<typename AssetType::Type>& m_pool;
 };

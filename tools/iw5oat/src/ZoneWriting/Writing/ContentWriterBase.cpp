@@ -10,7 +10,7 @@ ContentWriterBase::ContentWriterBase(const Zone& zone)
 {
 }
 
-ContentWriterBase::ContentWriterBase(const Zone& zone, ZoneOutputStream& stream)
+ContentWriterBase::ContentWriterBase(const Zone& zone, IZoneOutputStream& stream)
     : m_zone(zone),
       m_stream(&stream),
       varXString(nullptr),
@@ -23,36 +23,34 @@ void ContentWriterBase::WriteXString(const bool atStreamStart)
     if (atStreamStart)
     {
         assert(varXString != nullptr);
-        varXStringWritten = m_stream->WriteWithFill(m_stream->GetPointerByteCount()).Offset();
+        varXStringWritten = m_stream->Write<const char*>(varXString);
     }
 
-    assert(varXStringWritten.Offset() != nullptr);
+    assert(varXStringWritten != nullptr);
 
-    if (m_stream->ReusableShouldWrite(*varXString, varXStringWritten))
+    if (m_stream->ReusableShouldWrite(varXStringWritten))
     {
-        m_stream->Align(1);
-        m_stream->ReusableAddOffset(*varXString);
-        m_stream->WriteNullTerminated(*varXString);
+        m_stream->Align(alignof(const char));
+        m_stream->ReusableAddOffset(*varXStringWritten);
+        m_stream->WriteNullTerminated(*varXStringWritten);
 
-        m_stream->MarkFollowing(varXStringWritten);
+        m_stream->MarkFollowing(*varXStringWritten);
     }
 }
 
 void ContentWriterBase::WriteXStringArray(const bool atStreamStart, const size_t count)
 {
-    const auto pointerByteCount = m_stream->GetPointerByteCount();
     if (atStreamStart)
     {
         assert(varXString != nullptr);
-        varXStringWritten = m_stream->WriteWithFill(pointerByteCount * count).Offset();
+        varXStringWritten = m_stream->Write<const char*>(varXString, count);
     }
 
-    assert(varXStringWritten.Offset() != nullptr);
+    assert(varXStringWritten != nullptr);
 
     for (size_t index = 0; index < count; index++)
     {
         WriteXString(false);
-        varXString++;
-        varXStringWritten.Inc(pointerByteCount);
+        varXStringWritten++;
     }
 }

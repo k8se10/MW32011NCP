@@ -3,13 +3,13 @@
 #include "Impl/HeaderLexer.h"
 #include "Impl/HeaderParser.h"
 #include "Parsing/Impl/CommentRemovingStreamProxy.h"
+#include "Domain/Environment/Architecture.h"
 #include "Parsing/Impl/DefinesStreamProxy.h"
 #include "Parsing/Impl/IncludingStreamProxy.h"
 #include "Parsing/Impl/PackDefinitionStreamProxy.h"
 #include "Parsing/Impl/ParserFilesystemStream.h"
 #include "Parsing/PostProcessing/CreateMemberInformationPostProcessor.h"
 #include "Parsing/PostProcessing/CreateStructureInformationPostProcessor.h"
-#include "Parsing/PostProcessing/CreateTypeInformationPostProcessor.h"
 #include "Parsing/PostProcessing/IPostProcessor.h"
 #include "Utils/Logging/Log.h"
 
@@ -22,11 +22,6 @@ namespace
 {
     constexpr const char* ZONE_CODE_GENERATOR_DEFINE_NAME = "__zonecodegenerator";
     constexpr const char* ZONE_CODE_GENERATOR_DEFINE_VALUE = "1";
-#if defined(ARCH_x64)
-    constexpr const char* ARCHITECTURE_DEFINE_NAME = "ARCH_x64";
-#else
-    constexpr const char* ARCHITECTURE_DEFINE_NAME = "ARCH_x86";
-#endif
 } // namespace
 
 HeaderFileReader::HeaderFileReader(const ZoneCodeGeneratorArguments* args, std::string filename)
@@ -59,7 +54,9 @@ void HeaderFileReader::SetupStreamProxies()
     auto packProxy = std::make_unique<PackDefinitionStreamProxy>(includeProxy.get());
     auto definesProxy = std::make_unique<DefinesStreamProxy>(packProxy.get());
     definesProxy->AddDefine(DefinesStreamProxy::Define(ZONE_CODE_GENERATOR_DEFINE_NAME, ZONE_CODE_GENERATOR_DEFINE_VALUE));
-    definesProxy->AddDefine(DefinesStreamProxy::Define(ARCHITECTURE_DEFINE_NAME, "1"));
+    // MW3 x64 fork: lets IW5 headers/commands select the x86 or x64 layout like the C++ build does
+    if (OWN_ARCHITECTURE == Architecture::X64)
+        definesProxy->AddDefine(DefinesStreamProxy::Define("ARCH_x64", "1"));
 
     m_pack_value_supplier = packProxy.get();
     m_stream = definesProxy.get();
@@ -73,7 +70,6 @@ void HeaderFileReader::SetupStreamProxies()
 void HeaderFileReader::SetupPostProcessors()
 {
     // Order is important
-    m_post_processors.emplace_back(std::make_unique<CreateTypeInformationPostProcessor>());
     m_post_processors.emplace_back(std::make_unique<CreateStructureInformationPostProcessor>());
     m_post_processors.emplace_back(std::make_unique<CreateMemberInformationPostProcessor>());
 }

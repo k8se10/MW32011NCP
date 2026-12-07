@@ -65,13 +65,8 @@ namespace
                 break;
             }
 
-            case AUFT_NUM_FIELD_TYPES:
             default:
                 assert(false);
-                break;
-
-            case AUFT_ANIM_NAME:
-                FillFromString(std::string(field.szName), field.iOffset);
                 break;
             }
         }
@@ -136,14 +131,19 @@ namespace
 
 namespace attachment_unique
 {
+    DumperT6::DumperT6(const AssetPool<AssetAttachmentUnique::Type>& pool)
+        : AbstractAssetDumper(pool)
+    {
+    }
+
     void DumperT6::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetAttachmentUnique::Type>& asset)
     {
         // Only dump raw when no gdt available
         if (context.m_gdt)
         {
             const auto infoString = CreateInfoString(asset);
-            GdtEntry gdtEntry(asset.m_name, GDF_FILENAME_WEAPON_ATTACHMENT_UNIQUE);
-            infoString.ToGdtProperties(INFO_STRING_PREFIX_WEAPON_ATTACHMENT_UNIQUE, gdtEntry);
+            GdtEntry gdtEntry(asset.m_name, ObjConstants::GDF_FILENAME_WEAPON_ATTACHMENT_UNIQUE);
+            infoString.ToGdtProperties(ObjConstants::INFO_STRING_PREFIX_WEAPON_ATTACHMENT_UNIQUE, gdtEntry);
             context.m_gdt->WriteEntry(gdtEntry);
         }
         else
@@ -155,7 +155,7 @@ namespace attachment_unique
 
             auto& stream = *assetFile;
             const auto infoString = CreateInfoString(asset);
-            const auto stringValue = infoString.ToString(INFO_STRING_PREFIX_WEAPON_ATTACHMENT_UNIQUE);
+            const auto stringValue = infoString.ToString(ObjConstants::INFO_STRING_PREFIX_WEAPON_ATTACHMENT_UNIQUE);
             stream.write(stringValue.c_str(), stringValue.size());
         }
     }

@@ -1,5 +1,4 @@
 #pragma once
-
 #include "ICommonEventHandlerElement.h"
 #include "Parsing/Simple/Expression/ISimpleExpression.h"
 
@@ -27,6 +26,6 @@ namespace menu
         CommonEventHandlerSetLocalVar();
         CommonEventHandlerSetLocalVar(SetLocalVarType type, std::string varName, std::unique_ptr<ISimpleExpression> value);
 
-        [[nodiscard]] CommonEventHandlerElementType GetType() const override;
+        _NODISCARD CommonEventHandlerElementType GetType() const override;
     };
 } // namespace menu

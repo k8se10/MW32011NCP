@@ -1,13 +1,13 @@
 #pragma once
 
 #include "Context/FastFileContext.h"
-#include "Web/WebWindowedLib.h"
+#include "Web/WebViewLib.h"
 
 namespace ui
 {
     void NotifyZoneLoadProgress(std::string zoneName, double percentage);
-    void NotifyZoneLoaded(const LoadedZoneInformation& loadedZone);
+    void NotifyZoneLoaded(const LoadedZone& loadedZone);
     void NotifyZoneUnloaded(std::string zoneName);
 
-    void RegisterZoneBinds(webwindowed::commands_builder& commands);
+    void RegisterZoneBinds(webview::webview& wv);
 } // namespace ui

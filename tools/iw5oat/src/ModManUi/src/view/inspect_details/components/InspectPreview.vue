@@ -1,19 +1,8 @@
-<script setup lang="ts">
-import XModelPreview from "@/components/assets/xmodel/XModelPreview.vue";
-import type { AssetDto } from "@/native/AssetBinds.ts";
-import ImagePreview from "@/components/assets/image/ImagePreview.vue";
-
-defineProps<{
-  asset?: AssetDto;
-  zoneName: string;
-}>();
-</script>
+<script setup lang="ts"></script>
 
 <template>
   <div class="preview">
-    <ImagePreview v-if="asset?.type === 'image'" :asset :zone-name />
-    <XModelPreview v-else-if="asset?.type === 'xmodel'" :asset :zone-name />
-    <span v-else>No preview available</span>
+    <span>No preview available</span>
   </div>
 </template>
 

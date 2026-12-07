@@ -2,6 +2,7 @@
 
 #include "CommonStructuredDataEnum.h"
 #include "CommonStructuredDataStruct.h"
+#include "Utils/ClassUtils.h"
 
 #include <memory>
 #include <vector>
@@ -22,5 +23,5 @@ public:
     CommonStructuredDataDef();
     explicit CommonStructuredDataDef(int version);
 
-    [[nodiscard]] uint32_t CalculateChecksum() const;
+    _NODISCARD uint32_t CalculateChecksum() const;
 };

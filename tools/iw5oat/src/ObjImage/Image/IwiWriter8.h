@@ -1,11 +1,11 @@
 #pragma once
 
+#include "IImageWriter.h"
 #include "Image/IwiTypes.h"
-#include "ImageWriter.h"
 
-namespace image::iwi8
+namespace iwi8
 {
-    class IwiWriter final : public ImageWriter
+    class IwiWriter final : public IImageWriter
     {
         static IwiFormat GetIwiFormatForImageFormat(const ImageFormat* imageFormat);
 
@@ -27,4 +27,4 @@ namespace image::iwi8
         std::string GetFileExtension() override;
         void DumpImage(std::ostream& stream, const Texture* texture) override;
     };
-} // namespace image::iwi8
+} // namespace iwi8

@@ -1,18 +1,12 @@
 #pragma once
+#include "IImageWriter.h"
 
-#include "ImageWriter.h"
-
-#include <memory>
-
-namespace image
+class DdsWriter final : public IImageWriter
 {
-    std::unique_ptr<Texture> ConvertTextureForDdsFileOutputIfNecessary(const Texture* texture);
+public:
+    ~DdsWriter() override;
 
-    class DdsWriter final : public ImageWriter
-    {
-    public:
-        bool SupportsImageFormat(const ImageFormat* imageFormat) override;
-        std::string GetFileExtension() override;
-        void DumpImage(std::ostream& stream, const Texture* texture) override;
-    };
-} // namespace image
+    bool SupportsImageFormat(const ImageFormat* imageFormat) override;
+    std::string GetFileExtension() override;
+    void DumpImage(std::ostream& stream, const Texture* texture) override;
+};

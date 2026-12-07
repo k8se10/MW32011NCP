@@ -1,3 +1,4 @@
+#define NOMINMAX
 #include "AddonMapEntsDumperIW5.h"
 
 #include <algorithm>
@@ -6,6 +7,11 @@ using namespace IW5;
 
 namespace addon_map_ents
 {
+    DumperIW5::DumperIW5(const AssetPool<AssetAddonMapEnts::Type>& pool)
+        : AbstractAssetDumper(pool)
+    {
+    }
+
     void DumperIW5::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetAddonMapEnts::Type>& asset)
     {
         const auto* addonMapEnts = asset.Asset();

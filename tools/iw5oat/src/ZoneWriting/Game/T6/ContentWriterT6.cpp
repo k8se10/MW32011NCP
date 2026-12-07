@@ -1,6 +1,53 @@
 #include "ContentWriterT6.h"
 
-#include "Game/T6/AssetWriterT6.h"
+#include "Game/T6/XAssets/addonmapents/addonmapents_write_db.h"
+#include "Game/T6/XAssets/clipmap_t/clipmap_t_write_db.h"
+#include "Game/T6/XAssets/comworld/comworld_write_db.h"
+#include "Game/T6/XAssets/ddlroot_t/ddlroot_t_write_db.h"
+#include "Game/T6/XAssets/destructibledef/destructibledef_write_db.h"
+#include "Game/T6/XAssets/emblemset/emblemset_write_db.h"
+#include "Game/T6/XAssets/font_s/font_s_write_db.h"
+#include "Game/T6/XAssets/fonticon/fonticon_write_db.h"
+#include "Game/T6/XAssets/footstepfxtabledef/footstepfxtabledef_write_db.h"
+#include "Game/T6/XAssets/footsteptabledef/footsteptabledef_write_db.h"
+#include "Game/T6/XAssets/fxeffectdef/fxeffectdef_write_db.h"
+#include "Game/T6/XAssets/fximpacttable/fximpacttable_write_db.h"
+#include "Game/T6/XAssets/gameworldmp/gameworldmp_write_db.h"
+#include "Game/T6/XAssets/gameworldsp/gameworldsp_write_db.h"
+#include "Game/T6/XAssets/gfximage/gfximage_write_db.h"
+#include "Game/T6/XAssets/gfxlightdef/gfxlightdef_write_db.h"
+#include "Game/T6/XAssets/gfxworld/gfxworld_write_db.h"
+#include "Game/T6/XAssets/glasses/glasses_write_db.h"
+#include "Game/T6/XAssets/keyvaluepairs/keyvaluepairs_write_db.h"
+#include "Game/T6/XAssets/leaderboarddef/leaderboarddef_write_db.h"
+#include "Game/T6/XAssets/localizeentry/localizeentry_write_db.h"
+#include "Game/T6/XAssets/mapents/mapents_write_db.h"
+#include "Game/T6/XAssets/material/material_write_db.h"
+#include "Game/T6/XAssets/materialtechniqueset/materialtechniqueset_write_db.h"
+#include "Game/T6/XAssets/memoryblock/memoryblock_write_db.h"
+#include "Game/T6/XAssets/menudef_t/menudef_t_write_db.h"
+#include "Game/T6/XAssets/menulist/menulist_write_db.h"
+#include "Game/T6/XAssets/physconstraints/physconstraints_write_db.h"
+#include "Game/T6/XAssets/physpreset/physpreset_write_db.h"
+#include "Game/T6/XAssets/qdb/qdb_write_db.h"
+#include "Game/T6/XAssets/rawfile/rawfile_write_db.h"
+#include "Game/T6/XAssets/scriptparsetree/scriptparsetree_write_db.h"
+#include "Game/T6/XAssets/skinnedvertsdef/skinnedvertsdef_write_db.h"
+#include "Game/T6/XAssets/slug/slug_write_db.h"
+#include "Game/T6/XAssets/sndbank/sndbank_write_db.h"
+#include "Game/T6/XAssets/snddriverglobals/snddriverglobals_write_db.h"
+#include "Game/T6/XAssets/sndpatch/sndpatch_write_db.h"
+#include "Game/T6/XAssets/stringtable/stringtable_write_db.h"
+#include "Game/T6/XAssets/tracerdef/tracerdef_write_db.h"
+#include "Game/T6/XAssets/vehicledef/vehicledef_write_db.h"
+#include "Game/T6/XAssets/weaponattachment/weaponattachment_write_db.h"
+#include "Game/T6/XAssets/weaponattachmentunique/weaponattachmentunique_write_db.h"
+#include "Game/T6/XAssets/weaponcamo/weaponcamo_write_db.h"
+#include "Game/T6/XAssets/weaponvariantdef/weaponvariantdef_write_db.h"
+#include "Game/T6/XAssets/xanimparts/xanimparts_write_db.h"
+#include "Game/T6/XAssets/xglobals/xglobals_write_db.h"
+#include "Game/T6/XAssets/xmodel/xmodel_write_db.h"
+#include "Game/T6/XAssets/zbarrierdef/zbarrierdef_write_db.h"
 #include "Writing/WritingException.h"
 
 #include <cassert>
@@ -36,15 +83,15 @@ void ContentWriter::CreateXAssetList(XAssetList& xAssetList, MemoryManager& memo
     xAssetList.dependCount = 0;
     xAssetList.depends = nullptr;
 
-    const auto assetCount = m_zone.m_pools.GetTotalAssetCount();
+    const auto assetCount = m_zone.m_pools->GetTotalAssetCount();
     if (assetCount > 0)
     {
         xAssetList.assetCount = static_cast<int>(assetCount);
         xAssetList.assets = memory.Alloc<XAsset>(assetCount);
 
-        const auto end = m_zone.m_pools.end();
+        const auto end = m_zone.m_pools->end();
         auto index = 0u;
-        for (auto i = m_zone.m_pools.begin(); i != end; ++i)
+        for (auto i = m_zone.m_pools->begin(); i != end; ++i)
         {
             auto& asset = xAssetList.assets[index++];
             asset.type = static_cast<XAssetType>((*i)->m_type);
@@ -60,38 +107,37 @@ void ContentWriter::CreateXAssetList(XAssetList& xAssetList, MemoryManager& memo
 
 void ContentWriter::WriteScriptStringList(const bool atStreamStart)
 {
-    assert(!atStreamStart);
+    m_stream->PushBlock(XFILE_BLOCK_VIRTUAL);
+
+    if (atStreamStart)
+        varScriptStringList = m_stream->Write(varScriptStringList);
 
     if (varScriptStringList->strings != nullptr)
     {
-        m_stream->Align(4);
+        m_stream->Align(alignof(const char*));
         varXString = varScriptStringList->strings;
         WriteXStringArray(true, varScriptStringList->count);
 
-#ifdef ARCH_x86
-        static_assert(offsetof(ScriptStringList, strings) == 4u);
-#endif
-        m_stream->MarkFollowing(varScriptStringListWritten.AtOffset(4));
+        m_stream->MarkFollowing(varScriptStringList->strings);
     }
+
+    m_stream->PopBlock();
 }
 
 void ContentWriter::WriteXAsset(const bool atStreamStart)
 {
-#ifdef ARCH_x86
-    static_assert(offsetof(XAsset, header.data) == 4u);
-#endif
 #define WRITE_ASSET(type_index, typeName, headerEntry)                                                                                                         \
     case type_index:                                                                                                                                           \
     {                                                                                                                                                          \
         Writer_##typeName writer(varXAsset->header.headerEntry, m_zone, *m_stream);                                                                            \
-        writer.Write(varXAsset->header.headerEntry, varXAssetWritten.AtOffset(4));                                                                             \
+        writer.Write(&varXAsset->header.headerEntry);                                                                                                          \
         break;                                                                                                                                                 \
     }
 
     assert(varXAsset != nullptr);
 
     if (atStreamStart)
-        varXAssetWritten = m_stream->Write(varXAsset);
+        varXAsset = m_stream->Write(varXAsset);
 
     switch (varXAsset->type)
     {
@@ -157,89 +203,47 @@ void ContentWriter::WriteXAsset(const bool atStreamStart)
 void ContentWriter::WriteXAssetArray(const bool atStreamStart, const size_t count)
 {
     assert(varXAsset != nullptr);
-#ifdef ARCH_x86
-    static_assert(sizeof(XAsset) == 8u);
-#endif
 
     if (atStreamStart)
-    {
-#ifdef ARCH_x86
-        varXAssetWritten = m_stream->Write(varXAsset, count);
-#else
-        const auto fill = m_stream->WriteWithFill(8u * count);
-        varXAssetWritten = fill.Offset();
-
-        for (size_t index = 0; index < count; index++)
-            fill.Fill(varXAsset[index].type, 8u * index);
-#endif
-    }
+        varXAsset = m_stream->Write(varXAsset, count);
 
     for (size_t index = 0; index < count; index++)
     {
         WriteXAsset(false);
         varXAsset++;
-        varXAssetWritten.Inc(8u);
     }
 }
 
-void ContentWriter::WriteContent(ZoneOutputStream& stream)
+void ContentWriter::WriteContent(IZoneOutputStream& stream)
 {
     m_stream = &stream;
+
+    m_stream->PushBlock(XFILE_BLOCK_VIRTUAL);
 
     MemoryManager memory;
     XAssetList assetList{};
 
     CreateXAssetList(assetList, memory);
 
-    varXAssetList = &assetList;
-
-#ifdef ARCH_x86
-    static_assert(sizeof(XAssetList) == 24);
-    static_assert(offsetof(XAssetList, dependCount) == 8u);
-    static_assert(offsetof(XAssetList, assetCount) == 16u);
-    varXAssetListWritten = m_stream->WriteDataRaw(&assetList, sizeof(assetList));
-#else
-    const auto fillAccessor = m_stream->WriteWithFill(24u);
-    varXAssetListWritten = fillAccessor.Offset();
+    varXAssetList = static_cast<XAssetList*>(m_stream->WriteDataRaw(&assetList, sizeof(assetList)));
 
     varScriptStringList = &varXAssetList->stringList;
-    fillAccessor.Fill(varScriptStringList->count, 0u);
-
-    fillAccessor.Fill(varXAssetList->dependCount, 8u);
-    fillAccessor.Fill(varXAssetList->assetCount, 16u);
-#endif
-
-    m_stream->PushBlock(XFILE_BLOCK_VIRTUAL);
-
-#ifdef ARCH_x86
-    static_assert(offsetof(XAssetList, stringList) == 0u);
-#endif
-    varScriptStringList = &varXAssetList->stringList;
-    varScriptStringListWritten = varXAssetListWritten.AtOffset(0);
     WriteScriptStringList(false);
 
     if (varXAssetList->depends != nullptr)
     {
-        m_stream->Align(4);
+        m_stream->Align(alignof(const char*));
         varXString = varXAssetList->depends;
         WriteXStringArray(true, varXAssetList->dependCount);
-
-#ifdef ARCH_x86
-        static_assert(offsetof(XAssetList, depends) == 12u);
-#endif
-        m_stream->MarkFollowing(varXAssetListWritten.AtOffset(12));
+        m_stream->MarkFollowing(varXAssetList->depends);
     }
 
     if (varXAssetList->assets != nullptr)
     {
-        m_stream->Align(4);
+        m_stream->Align(alignof(XAsset));
         varXAsset = varXAssetList->assets;
         WriteXAssetArray(true, varXAssetList->assetCount);
-
-#ifdef ARCH_x86
-        static_assert(offsetof(XAssetList, assets) == 20u);
-#endif
-        m_stream->MarkFollowing(varXAssetListWritten.AtOffset(20));
+        m_stream->MarkFollowing(varXAssetList->assets);
     }
 
     m_stream->PopBlock();

@@ -1,118 +1,53 @@
 #include "Unlinker.h"
 
 #include "ContentLister/ContentPrinter.h"
-#include "Game/AutoSearchPaths.h"
+#include "Diag/TechsetInfo.h"
+#include "GscDecompile/GscDecompileIW5x64.h"
+#include "Game/IW5/ZoneArchIW5.h"
 #include "IObjLoader.h"
-#include "ObjWriter.h"
+#include "IObjWriter.h"
 #include "ObjWriting.h"
+#include "SearchPath/IWD.h"
 #include "SearchPath/OutputPathFilesystem.h"
-#include "SearchPath/SharedSearchPaths.h"
 #include "UnlinkerArgs.h"
+#include "UnlinkerPaths.h"
+#include "Utils/ClassUtils.h"
 #include "Utils/Logging/Log.h"
+#include "Utils/ObjFileStream.h"
 #include "Zone/Definition/ZoneDefWriter.h"
-#include "Zone/LoadedZoneInformation.h"
 #include "ZoneLoading.h"
 
+#include <algorithm>
+#include <cassert>
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <ranges>
+#include <regex>
 
 namespace fs = std::filesystem;
 
 namespace
 {
-    class ReferencedSearchPaths
-    {
-    public:
-        ReferencedSearchPaths()
-            : m_shared_search_paths(nullptr)
-        {
-        }
-
-        ReferencedSearchPaths(SharedSearchPaths& sharedSearchPaths, std::vector<std::string> searchPaths)
-            : m_shared_search_paths(&sharedSearchPaths),
-              m_search_paths(std::move(searchPaths))
-        {
-        }
-
-        ~ReferencedSearchPaths()
-        {
-            Clear();
-        }
-
-        ReferencedSearchPaths(const ReferencedSearchPaths& other) = delete;
-
-        ReferencedSearchPaths(ReferencedSearchPaths&& other) noexcept
-            : m_shared_search_paths(other.m_shared_search_paths),
-              m_search_paths(std::move(other.m_search_paths))
-        {
-            other.m_shared_search_paths = nullptr;
-        }
-
-        ReferencedSearchPaths& operator=(const ReferencedSearchPaths& other) = delete;
-
-        ReferencedSearchPaths& operator=(ReferencedSearchPaths&& other) noexcept
-        {
-            m_shared_search_paths = other.m_shared_search_paths;
-            other.m_shared_search_paths = nullptr;
-            m_search_paths = std::move(other.m_search_paths);
-
-            return *this;
-        }
-
-        void Clear()
-        {
-            if (m_shared_search_paths)
-            {
-                for (const auto& searchPath : m_search_paths)
-                    m_shared_search_paths->UnrefSearchPath(searchPath);
-            }
-            m_shared_search_paths = nullptr;
-        }
-
-    private:
-        SharedSearchPaths* m_shared_search_paths;
-        std::vector<std::string> m_search_paths;
-    };
-
-    [[nodiscard]] std::vector<std::string> GetSearchPathsForZone(const std::string& zonePath, const GameId gameId)
-    {
-        return AutoSearchPaths::GetForGame(gameId)->GetSearchPathsForZonePath(zonePath);
-    }
-
-    void LogLoadedZone(const Zone& zone)
-    {
-        const auto* game = IGame::GetGameById(zone.m_game_id);
-
-        con::info("Loaded zone \"{}\" ({})", zone.m_name, game->GetShortName());
-    }
-
     class UnlinkerImpl : public Unlinker
     {
     public:
-        explicit UnlinkerImpl(UnlinkerArgs args)
+        UnlinkerImpl(UnlinkerArgs args)
             : m_args(std::move(args))
         {
         }
 
         bool Start() override
         {
-            SharedSearchPaths paths;
-            for (const auto& userPath : m_args.m_user_search_paths)
-                paths.RefSearchPath(userPath);
+            UnlinkerPaths paths;
+            if (!paths.LoadUserPaths(m_args))
+                return false;
 
             if (!LoadZones(paths))
                 return false;
 
             const auto result = UnlinkZones(paths);
 
-            UnloadZones(paths);
-
-            paths.Clear();
-
-            Summarize(result);
-
+            UnloadZones();
             return result;
         }
 
@@ -136,7 +71,7 @@ namespace
             }
 
             const auto* zoneDefWriter = IZoneDefWriter::GetZoneDefWriterForGame(zone.m_game_id);
-            zoneDefWriter->WriteZoneDef(zoneDefinitionFile, zone, m_args.m_use_gdt, m_args.m_minimal_zone_def);
+            zoneDefWriter->WriteZoneDef(zoneDefinitionFile, zone, m_args.m_use_gdt);
 
             zoneDefinitionFile.close();
 
@@ -165,26 +100,34 @@ namespace
 
         void UpdateAssetIncludesAndExcludes(const AssetDumpingContext& context) const
         {
-            const auto gameId = context.m_zone.m_game_id;
-            const auto* game = IGame::GetGameById(gameId);
-            const auto assetTypeCount = game->GetAssetTypeCount();
+            const auto assetTypeCount = context.m_zone.m_pools->GetAssetTypeCount();
 
-            const auto initialValue = m_args.m_asset_type_handling == UnlinkerArgs::AssetTypeHandling::EXCLUDE;
-            ObjWriting::Configuration.AssetTypesToHandleBitfield = std::vector(assetTypeCount, initialValue);
+            ObjWriting::Configuration.AssetTypesToHandleBitfield = std::vector<bool>(assetTypeCount);
 
             std::vector<bool> handledSpecifiedAssets(m_args.m_specified_asset_types.size());
-            auto anySpecifiedValueInvalid = false;
-            for (const auto& specifiedValue : m_args.m_specified_asset_types)
+            for (auto i = 0u; i < assetTypeCount; i++)
             {
-                const auto maybeAssetType = game->FindAssetTypeByName(specifiedValue);
-                if (!maybeAssetType)
-                {
-                    con::error("Unknown asset type \"{}\"", specifiedValue);
-                    anySpecifiedValueInvalid = true;
-                    continue;
-                }
+                const auto assetTypeName = std::string(*context.m_zone.m_pools->GetAssetTypeName(i));
 
-                ObjWriting::Configuration.AssetTypesToHandleBitfield[*maybeAssetType] = !initialValue;
+                const auto foundSpecifiedEntry = m_args.m_specified_asset_type_map.find(assetTypeName);
+                if (foundSpecifiedEntry != m_args.m_specified_asset_type_map.end())
+                {
+                    ObjWriting::Configuration.AssetTypesToHandleBitfield[i] = m_args.m_asset_type_handling == UnlinkerArgs::AssetTypeHandling::INCLUDE;
+                    assert(foundSpecifiedEntry->second < handledSpecifiedAssets.size());
+                    handledSpecifiedAssets[foundSpecifiedEntry->second] = true;
+                }
+                else
+                    ObjWriting::Configuration.AssetTypesToHandleBitfield[i] = m_args.m_asset_type_handling == UnlinkerArgs::AssetTypeHandling::EXCLUDE;
+            }
+
+            auto anySpecifiedValueInvalid = false;
+            for (auto i = 0u; i < handledSpecifiedAssets.size(); i++)
+            {
+                if (!handledSpecifiedAssets[i])
+                {
+                    con::error("Unknown asset type \"{}\"", m_args.m_specified_asset_types[i]);
+                    anySpecifiedValueInvalid = true;
+                }
             }
 
             if (anySpecifiedValueInvalid)
@@ -195,7 +138,7 @@ namespace
                 std::ostringstream ss;
                 for (auto i = 0u; i < assetTypeCount; i++)
                 {
-                    const auto assetTypeName = std::string(*game->GetAssetTypeName(i));
+                    const auto assetTypeName = std::string(*context.m_zone.m_pools->GetAssetTypeName(i));
 
                     if (first)
                         first = false;
@@ -252,9 +195,8 @@ namespace
 
                 UpdateAssetIncludesAndExcludes(context);
 
-                auto* objWriter = IObjWriter::GetObjWriterForGame(zone.m_game_id);
+                const auto* objWriter = IObjWriter::GetObjWriterForGame(zone.m_game_id);
 
-                con::info("Dumping zone {} into folder \"{}\"", zone.m_name, outputFolderPath.string());
                 auto result = objWriter->DumpZone(context);
 
                 if (m_args.m_use_gdt)
@@ -268,12 +210,26 @@ namespace
                     con::error("Dumping zone failed!");
                     return false;
                 }
+
+                // MW3 x64 fork: also write decompiled .gsc files to <dump>/decompiled/<zone>
+                if (zone.m_game_id == GameId::IW5 && !m_args.m_skip_gsc_decompile)
+                    #ifdef ARCH_x64
+                    gsc_decompile::DecompileZoneScripts(outputFolderPath, zone.m_name, true);
+#else
+                    gsc_decompile::DecompileZoneScripts(outputFolderPath, zone.m_name, false);
+#endif
+                if (zone.m_game_id == GameId::IW5)
+                    #ifdef ARCH_x64
+                    WriteOriginMarker(outputFolderPath, IW5::zone_arch::FastFileKind::MW3_X64);
+#else
+                    WriteOriginMarker(outputFolderPath, IW5::zone_arch::FastFileKind::MW3_X86);
+#endif
             }
 
             return true;
         }
 
-        bool LoadZones(SharedSearchPaths& paths)
+        bool LoadZones(UnlinkerPaths& paths)
         {
             for (const auto& zonePath : m_args.m_zones_to_load)
             {
@@ -285,6 +241,7 @@ namespace
 
                 auto absoluteZoneDirectory = absolute(std::filesystem::path(zonePath).remove_filename()).string();
 
+                auto searchPathsForZone = paths.GetSearchPathsForZone(absoluteZoneDirectory);
                 auto maybeZone = ZoneLoading::LoadZone(zonePath, std::nullopt);
                 if (!maybeZone)
                 {
@@ -294,53 +251,75 @@ namespace
 
                 auto zone = std::move(*maybeZone);
 
-                LogLoadedZone(*zone);
-
-                auto searchPathsForZone = GetSearchPathsForZone(absoluteZoneDirectory, zone->m_game_id);
-                for (const auto& searchPath : searchPathsForZone)
-                    paths.RefSearchPath(searchPath);
+                con::debug("Loaded zone \"{}\"", zone->m_name);
 
                 if (ShouldLoadObj())
                 {
                     const auto* objLoader = IObjLoader::GetObjLoaderForGame(zone->m_game_id);
-                    objLoader->LoadReferencedContainersForZone(paths.GetSearchPath(), *zone);
+                    objLoader->LoadReferencedContainersForZone(*searchPathsForZone, *zone);
                 }
 
-                m_loaded_zones.emplace_back(
-                    std::make_unique<LoadedZoneInformation>(std::move(zone), std::move(absoluteZoneDirectory), std::move(searchPathsForZone)));
+                m_loaded_zones.emplace_back(std::move(zone));
             }
 
             return true;
         }
 
-        void UnloadZones(SharedSearchPaths& paths)
+        void UnloadZones()
         {
-            for (auto& loadedZone : std::ranges::reverse_view(m_loaded_zones))
+            for (auto i = m_loaded_zones.rbegin(); i != m_loaded_zones.rend(); ++i)
             {
+                auto& loadedZone = *i;
+
                 // Copy zone name since we deallocate before logging
-                const auto zoneName = loadedZone->GetZone().m_name;
+                const auto zoneName = loadedZone->m_name;
 
                 if (ShouldLoadObj())
                 {
-                    const auto* objLoader = IObjLoader::GetObjLoaderForGame(loadedZone->GetZone().m_game_id);
-                    objLoader->UnloadContainersOfZone(loadedZone->GetZone());
+                    const auto* objLoader = IObjLoader::GetObjLoaderForGame(loadedZone->m_game_id);
+                    objLoader->UnloadContainersOfZone(*loadedZone);
                 }
-
-                for (const auto& searchPath : loadedZone->GetSearchPaths())
-                    paths.UnrefSearchPath(searchPath);
 
                 loadedZone.reset();
 
-                con::info("Unloaded zone \"{}\"", zoneName);
+                con::debug("Unloaded zone \"{}\"", zoneName);
             }
-
             m_loaded_zones.clear();
         }
 
-        bool UnlinkZones(SharedSearchPaths& paths) const
+        // Tells the Linker which game/architecture this dump came from ("x86", "x64" or "mw2")
+        static void WriteOriginMarker(const fs::path& outputFolder, const IW5::zone_arch::FastFileKind kind)
         {
-            ReferencedSearchPaths previousSearchPaths;
+            std::ofstream marker(outputFolder / IW5::zone_arch::DUMP_MARKER_FILE_NAME, std::ios::binary);
+            marker << IW5::zone_arch::ToString(kind) << std::endl;
+        }
 
+        bool UnlinkX86Zone(const std::string& zonePath, const IW5::zone_arch::FastFileKind kind) const
+        {
+            auto args = m_args.m_passthrough_args;
+            args.emplace_back(zonePath);
+            const auto result = gsc_decompile::RunBundledX86Tool("Unlinker.exe", args);
+            if (result != 0)
+            {
+                con::error("The 32-bit OAT could not handle \"{}\"", zonePath);
+                return false;
+            }
+
+            if (m_args.m_task == UnlinkerArgs::ProcessingTask::DUMP && !m_args.m_skip_gsc_decompile)
+            {
+                const auto zoneName = fs::path(zonePath).stem().string();
+                const fs::path outputFolder(m_args.GetOutputFolderPathForZoneName(zoneName));
+                if (fs::is_directory(outputFolder))
+                {
+                    // the bundled 32-bit build of this fork decompiles the scripts itself
+                    WriteOriginMarker(outputFolder, kind == IW5::zone_arch::FastFileKind::UNKNOWN ? IW5::zone_arch::FastFileKind::MW3_X86 : kind);
+                }
+            }
+            return true;
+        }
+
+        bool UnlinkZones(UnlinkerPaths& paths) const
+        {
             for (const auto& zonePath : m_args.m_zones_to_unlink)
             {
                 if (!fs::is_regular_file(zonePath))
@@ -354,29 +333,64 @@ namespace
                     zoneDirectory = fs::current_path();
                 auto absoluteZoneDirectory = absolute(zoneDirectory).string();
 
+                auto searchPathsForZone = paths.GetSearchPathsForZone(absoluteZoneDirectory);
+
+                // MW3 x64 fork: MW3 x86 and MW2 zones are handled by the bundled 32-bit OAT
+                const auto kind = IW5::zone_arch::Detect(zonePath);
+#ifndef ARCH_x64
+                // 32-bit build: handles MW3 x86 and MW2 itself, cannot read MW3 x64 zones
+                if (kind == IW5::zone_arch::FastFileKind::MW3_X64)
+                {
+                    con::error("\"{}\" is an MW3 x64 zone, use the 64-bit Unlinker.exe", zonePath);
+                    return false;
+                }
+#endif
+#ifdef ARCH_x64
+                if (!diag::IsTechsetInfoRequested() && (kind == IW5::zone_arch::FastFileKind::MW3_X86 || kind == IW5::zone_arch::FastFileKind::MW2))
+#else
+                if (false)
+#endif
+                {
+                    con::info("\"{}\" is a {} zone, using the 32-bit OAT",
+                              zonePath,
+                              kind == IW5::zone_arch::FastFileKind::MW2 ? "MW2 (IW4)" : "32-bit (x86) MW3");
+                    if (!UnlinkX86Zone(zonePath, kind))
+                        return false;
+                    continue;
+                }
+
                 auto maybeZone = ZoneLoading::LoadZone(zonePath, std::nullopt);
                 if (!maybeZone)
                 {
+#ifdef ARCH_x64
+                    if (kind == IW5::zone_arch::FastFileKind::UNKNOWN)
+#else
+                    if (false)
+#endif
+                    {
+                        con::info("Could not load \"{}\" as an x64 zone ({}), trying the 32-bit OAT", zonePath, maybeZone.error());
+                        if (UnlinkX86Zone(zonePath, kind))
+                            continue;
+                    }
                     con::error("Failed to load zone \"{}\": {}", zonePath, maybeZone.error());
                     return false;
                 }
 
                 auto zone = std::move(*maybeZone);
 
-                LogLoadedZone(*zone);
+                con::debug("Loaded zone \"{}\"", zone->m_name);
 
-                auto searchPathsForZone = GetSearchPathsForZone(absoluteZoneDirectory, zone->m_game_id);
-                for (const auto& searchPath : searchPathsForZone)
-                    paths.RefSearchPath(searchPath);
-
-                previousSearchPaths.Clear();
-                previousSearchPaths = ReferencedSearchPaths(paths, std::move(searchPathsForZone));
+                if (diag::IsTechsetInfoRequested())
+                {
+                    diag::PrintTechsetInfo(*zone);
+                    continue;
+                }
 
                 const auto* objLoader = IObjLoader::GetObjLoaderForGame(zone->m_game_id);
                 if (ShouldLoadObj())
-                    objLoader->LoadReferencedContainersForZone(paths.GetSearchPath(), *zone);
+                    objLoader->LoadReferencedContainersForZone(*searchPathsForZone, *zone);
 
-                if (!HandleZone(paths.GetSearchPath(), *zone))
+                if (!HandleZone(*searchPathsForZone, *zone))
                     return false;
 
                 if (ShouldLoadObj())
@@ -385,22 +399,14 @@ namespace
                 // Copy zone name for using it after freeing the zone
                 std::string zoneName = zone->m_name;
                 zone.reset();
-                con::info("Unloaded zone \"{}\"", zoneName);
+                con::debug("Unloaded zone \"{}\"", zoneName);
             }
-
-            previousSearchPaths.Clear();
 
             return true;
         }
 
-        static void Summarize(const bool result)
-        {
-            const char* resultStr = result ? "Finished" : "Failed";
-            con::info("{} with {} warnings, {} errors", resultStr, con::warning_count(), con::error_count());
-        }
-
         UnlinkerArgs m_args;
-        std::vector<std::unique_ptr<LoadedZoneInformation>> m_loaded_zones;
+        std::vector<std::unique_ptr<Zone>> m_loaded_zones;
     };
 } // namespace
 

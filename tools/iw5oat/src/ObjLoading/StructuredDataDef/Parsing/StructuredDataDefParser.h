@@ -5,6 +5,7 @@
 #include "Parsing/Simple/SimpleParserValue.h"
 #include "StructuredDataDef/CommonStructuredDataDef.h"
 #include "StructuredDataDefParserState.h"
+#include "Utils/ClassUtils.h"
 
 namespace sdd
 {
@@ -23,6 +24,6 @@ namespace sdd
 
     public:
         explicit StructuredDataDefParser(SimpleLexer* lexer);
-        [[nodiscard]] std::vector<std::unique_ptr<CommonStructuredDataDef>> GetDefs() const;
+        _NODISCARD std::vector<std::unique_ptr<CommonStructuredDataDef>> GetDefs() const;
     };
 } // namespace sdd

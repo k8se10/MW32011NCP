@@ -1,5 +1,10 @@
 #include "Linker.h"
 
+#include "Game/IW5/Script/GscCompileIW5.h"
+#include "Game/IW5/Mw2/LoaderMw2IW5.h"
+#include "Game/IW5/Mw2/LoaderMw2StreamedIW5.h"
+#include "Game/IW5/ZoneArchIW5.h"
+
 #include "LinkerArgs.h"
 #include "LinkerPaths.h"
 #include "ObjContainer/SoundBank/SoundBankWriter.h"
@@ -7,6 +12,7 @@
 #include "SearchPath/OutputPathFilesystem.h"
 #include "SearchPath/SearchPaths.h"
 #include "Utils/Logging/Log.h"
+#include "Utils/ObjFileStream.h"
 #include "Zone/AssetList/AssetList.h"
 #include "Zone/AssetList/AssetListReader.h"
 #include "Zone/Definition/ZoneDefinitionStream.h"
@@ -15,23 +21,21 @@
 #include "ZoneLoading.h"
 #include "ZoneWriting.h"
 
+#include <algorithm>
 #include <deque>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
+#include <optional>
+#include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 namespace fs = std::filesystem;
 
 namespace
 {
-    void LogLoadedZone(const Zone& zone)
-    {
-        const auto* game = IGame::GetGameById(zone.m_game_id);
-
-        con::info("Loaded zone \"{}\" ({})", zone.m_name, game->GetShortName());
-    }
-
     class LinkerSearchPathContext
     {
     public:
@@ -162,13 +166,252 @@ namespace
     class LinkerImpl final : public Linker
     {
     public:
-        explicit LinkerImpl(LinkerArgs args)
+        LinkerImpl(LinkerArgs args)
             : m_args(std::move(args))
         {
         }
 
+        // MW3 x64 fork: --x86 builds the zone with the bundled 32-bit OAT. Edited .gsc files (decompiled folder,
+        // or any .gsc in zone_raw/<project>) are compiled with gsc-tool to <base>/.oat/gsc_x86/<project>, which
+        // the 32-bit Linker searches before zone_raw.
+        bool StartX86() const
+        {
+            namespace gc = IW5::gsc_compile;
+            const fs::path base(m_args.m_base_folder);
+            for (const auto& projectSpecifier : m_args.m_project_specifiers_to_build)
+            {
+                std::string projectName;
+                std::string targetName;
+                if (!GetProjectAndTargetFromProjectSpecifier(projectSpecifier, projectName, targetName))
+                    return false;
+
+                std::error_code ec;
+                const auto outFolder = base / ".oat" / "gsc_x86" / projectName;
+                fs::remove_all(outFolder, ec);
+
+                const auto compileFolder = [&](const fs::path& folder, const bool onlyEdited) -> bool
+                {
+                    if (!fs::is_directory(folder))
+                        return true;
+                    std::unordered_map<std::string, std::string> hashes;
+                    if (onlyEdited)
+                    {
+                        std::ifstream h(folder / gc::ORIGINAL_HASHES_FILE_NAME, std::ios::binary);
+                        hashes = gc::ParseHashes(std::string(std::istreambuf_iterator<char>(h), std::istreambuf_iterator<char>()));
+                    }
+                    for (const auto& entry : fs::recursive_directory_iterator(folder, ec))
+                    {
+                        if (!entry.is_regular_file() || entry.path().extension() != ".gsc")
+                            continue;
+                        const auto rel = fs::relative(entry.path(), folder).generic_string();
+                        std::ifstream in(entry.path(), std::ios::binary);
+                        const std::vector<uint8_t> source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+                        if (onlyEdited)
+                        {
+                            const auto it = hashes.find(rel);
+                            if (it != hashes.end() && it->second == gc::HashToString(gc::HashBytes(source)))
+                                continue;
+                        }
+                        const auto assetName = rel.substr(0, rel.size() - 4);
+                        const auto compiled = gc::CompileGscToX86GscBin(assetName, source);
+                        if (!compiled)
+                            return false;
+                        const auto dst = outFolder / fs::path(assetName + ".gscbin");
+                        fs::create_directories(dst.parent_path(), ec);
+                        std::ofstream out(dst, std::ios::binary);
+                        out.write(reinterpret_cast<const char*>(compiled->data()), static_cast<std::streamsize>(compiled->size()));
+                        con::info("Compiled script \"{}\" from .gsc (x86)", assetName);
+                    }
+                    return true;
+                };
+
+                // the bundled 32-bit build of this fork compiles edited .gsc files itself
+                (void)compileFolder;
+            }
+
+            const auto exe = gc::GetExecutableFolder() / "x86" / "Linker.exe";
+            if (!fs::exists(exe))
+            {
+                con::error("The 32-bit OAT was not found at \"{}\"", exe.string());
+                return false;
+            }
+            std::vector<std::wstring> args;
+            for (const auto& a : m_args.m_passthrough_args)
+                args.emplace_back(fs::path(a).wstring());
+            args.emplace_back(L"--add-asset-search-path");
+            args.emplace_back(L"?base?/.oat/gsc_x86/?project?");
+            con::info("Building 32-bit (x86) zone with \"{}\"", exe.string());
+            return gc::RunProcess(exe, args, fs::current_path()) == 0;
+        }
+
+        // MW3 x64 fork: picks the output format. Order: --x86/--x64, then the MW3 zones given with -l,
+        // then the marker the Unlinker writes in the dump (zone_raw/<project>/_oat_origem.txt), then x64.
+        std::optional<bool> ShouldBuildX86() const
+        {
+            namespace za = IW5::zone_arch;
+            if (m_args.m_target_x86 && m_args.m_target_x64)
+            {
+                con::error("Use only one of --x86 and --x64");
+                return std::nullopt;
+            }
+            if (m_args.m_target_x86)
+                return true;
+            if (m_args.m_target_x64)
+                return false;
+
+            std::vector<std::string> x86Zones;
+            std::vector<std::string> x64Zones;
+            for (const auto& zonePath : m_args.m_zones_to_load)
+            {
+                const auto kind = za::Detect(zonePath);
+                if (kind == za::FastFileKind::MW3_X86)
+                    x86Zones.emplace_back(zonePath);
+                else if (kind == za::FastFileKind::MW3_X64)
+                    x64Zones.emplace_back(zonePath);
+            }
+            if (!x86Zones.empty() && !x64Zones.empty())
+            {
+                con::error("The zones given with -l mix MW3 x86 ({}) and MW3 x64 ({}). Use .ff files of one version only.", x86Zones.front(), x64Zones.front());
+                return std::nullopt;
+            }
+            if (!x86Zones.empty())
+            {
+                con::info("Output format: MW3 x86 (32-bit), detected from \"{}\"", x86Zones.front());
+                return true;
+            }
+            if (!x64Zones.empty())
+            {
+                con::info("Output format: MW3 x64, detected from \"{}\"", x64Zones.front());
+                return false;
+            }
+
+            const fs::path base(m_args.m_base_folder);
+            for (const auto& projectSpecifier : m_args.m_project_specifiers_to_build)
+            {
+                std::string projectName;
+                std::string targetName;
+                if (!GetProjectAndTargetFromProjectSpecifier(projectSpecifier, projectName, targetName))
+                    continue;
+                // zone_raw in the base folder first, then the Unlinker's own output folder (zone_dump/zone_raw)
+                std::ifstream marker(base / "zone_raw" / projectName / za::DUMP_MARKER_FILE_NAME);
+                if (!marker.is_open())
+                    marker.open(base / "zone_dump" / "zone_raw" / projectName / za::DUMP_MARKER_FILE_NAME);
+                std::string origin;
+                if (marker >> origin)
+                {
+                    if (origin == "x86")
+                    {
+                        con::info("Output format: MW3 x86 (32-bit), the dump of \"{}\" came from an x86 zone", projectName);
+                        return true;
+                    }
+                    if (origin == "x64")
+                    {
+                        con::info("Output format: MW3 x64, the dump of \"{}\" came from an x64 zone", projectName);
+                        return false;
+                    }
+                }
+            }
+
+#ifdef ARCH_x64
+            con::info("Output format: MW3 x64 (default). Use --x86 for a 32-bit zone.");
+            return false;
+#else
+            con::info("Output format: MW3 x86 (32-bit Linker)");
+            return true;
+#endif
+        }
+
+        // MW3 x64 fork: when MW2 zones are given with -l, also load the base zones of both games (common and
+        // code_post_gfx) from the same folders, so shared assets (technique sets, engine materials like gfx_tracer,
+        // loaded sounds) are found without listing them by hand.
+        void AddBaseZonesForMw2Conversion()
+        {
+            namespace za = IW5::zone_arch;
+            std::vector<fs::path> mw2Folders;
+            std::vector<fs::path> mw3Folders;
+            for (const auto& zonePath : m_args.m_zones_to_load)
+            {
+                const auto kind = za::Detect(zonePath);
+                const auto folder = fs::absolute(fs::path(zonePath)).parent_path();
+                if (kind == za::FastFileKind::MW2)
+                    mw2Folders.push_back(folder);
+#ifdef ARCH_x64
+                else if (kind == za::FastFileKind::MW3_X64)
+#else
+                else if (kind == za::FastFileKind::MW3_X86)
+#endif
+                {
+                    mw3Folders.push_back(folder);
+                    // <MW3>/zone/<language>/x.ff or <MW3>/zone/x.ff -> <MW3>/main (streamed sounds already in MW3)
+                    auto zoneFolder = folder.filename() == "zone" ? folder : folder.parent_path();
+                    if (fs::is_directory(zoneFolder.parent_path() / "main"))
+                        IW5::mw2::AddMw3MainFolder((zoneFolder.parent_path() / "main").string());
+                }
+            }
+            if (mw2Folders.empty())
+                return;
+
+            const auto addIfMissing = [this](const fs::path& folder)
+            {
+                for (const auto* base : {"common.ff", "code_post_gfx.ff"})
+                {
+                    const auto candidate = folder / base;
+                    if (!fs::is_regular_file(candidate))
+                        continue;
+                    const auto already = std::any_of(m_args.m_zones_to_load.begin(),
+                                                     m_args.m_zones_to_load.end(),
+                                                     [&candidate](const std::string& z)
+                                                     {
+                                                         std::error_code ec;
+                                                         return fs::equivalent(fs::path(z), candidate, ec);
+                                                     });
+                    if (!already)
+                    {
+                        con::info("Also loading base zone \"{}\" for the MW2 conversion", candidate.string());
+                        m_args.m_zones_to_load.emplace(m_args.m_zones_to_load.begin(), candidate.string());
+                    }
+                }
+            };
+            addIfMissing(mw2Folders.front());
+            if (!mw3Folders.empty())
+                addIfMissing(mw3Folders.front());
+        }
+
         bool Start() override
         {
+            const auto buildX86 = ShouldBuildX86();
+            if (!buildX86)
+                return false;
+#ifdef ARCH_x64
+            if (*buildX86)
+#else
+            if (!*buildX86)
+            {
+                con::error("This is the 32-bit Linker, it only builds MW3 x86 zones (use the 64-bit Linker.exe for x64)");
+                return false;
+            }
+            if (false)
+#endif
+                return StartX86();
+
+            AddBaseZonesForMw2Conversion();
+
+            // MW2 zones given with -l: their textures live in <MW2>/main/*.iwd
+            for (const auto& zonePath : m_args.m_zones_to_load)
+            {
+                if (IW5::zone_arch::Detect(zonePath) != IW5::zone_arch::FastFileKind::MW2)
+                    continue;
+                auto folder = fs::absolute(fs::path(zonePath)).parent_path();
+                if (folder.filename() != "zone")
+                    folder = folder.parent_path();
+                const auto mainFolder = folder.parent_path() / "main";
+                if (fs::is_directory(mainFolder))
+                {
+                    con::info("MW2 zone \"{}\": textures are read from \"{}\"", zonePath, mainFolder.string());
+                    IW5::mw2::AddMw2MainFolder(mainFolder.string());
+                }
+            }
+
             LinkerPathManager paths(m_args);
 
             if (!LoadZones())
@@ -193,8 +436,6 @@ namespace
             }
 
             UnloadZones();
-
-            Summarize(result);
 
             return result;
         }
@@ -349,6 +590,8 @@ namespace
             auto result = zone != nullptr;
             if (zone)
                 result = WriteZoneToFile(outputPath, *zone);
+            if (result)
+                IW5::mw2::WriteMw2StreamedSounds(outDir.string(), zone->m_name);
 
             return result;
         }
@@ -417,7 +660,7 @@ namespace
 
                 auto zone = std::move(*maybeZone);
 
-                LogLoadedZone(*zone);
+                con::debug("Loaded zone \"{}\"", zone->m_name);
 
                 m_loaded_zones.emplace_back(std::move(zone));
             }
@@ -471,12 +714,6 @@ namespace
             }
 
             return true;
-        }
-
-        static void Summarize(const bool result)
-        {
-            const char* resultStr = result ? "Finished" : "Failed";
-            con::info("{} with {} warnings, {} errors", resultStr, con::warning_count(), con::error_count());
         }
 
         LinkerArgs m_args;

@@ -2,10 +2,8 @@
 
 #include "IPakStreamManager.h"
 #include "ObjContainer/IPak/IPakTypes.h"
-#include "Utils/Endianness.h"
 #include "Utils/Logging/Log.h"
 
-#include <concepts>
 #include <filesystem>
 #include <format>
 #include <iostream>
@@ -39,10 +37,9 @@ namespace
             : m_path(std::move(path)),
               m_stream(std::move(stream)),
               m_initialized(false),
-              m_little_endian(true),
               m_index_section(nullptr),
               m_data_section(nullptr),
-              m_stream_manager(nullptr)
+              m_stream_manager(*m_stream)
         {
         }
 
@@ -58,7 +55,7 @@ namespace
             return true;
         }
 
-        [[nodiscard]] std::unique_ptr<iobjstream> GetEntryStream(const IPakHash nameHash, const IPakHash dataHash) const override
+        [[nodiscard]] std::unique_ptr<iobjstream> GetEntryStream(const Hash nameHash, const Hash dataHash) const override
         {
             const IPakIndexEntryKey wantedKey{
                 {.dataHash = dataHash, .nameHash = nameHash}
@@ -68,7 +65,7 @@ namespace
             {
                 if (entry.key.combinedKey == wantedKey.combinedKey)
                 {
-                    return m_stream_manager->OpenStream(static_cast<int64_t>(m_data_section->offset) + entry.offset, entry.size);
+                    return m_stream_manager.OpenStream(static_cast<int64_t>(m_data_section->offset) + entry.offset, entry.size);
                 }
                 else if (entry.key.combinedKey > wantedKey.combinedKey)
                 {
@@ -78,11 +75,6 @@ namespace
             }
 
             return nullptr;
-        }
-
-        [[nodiscard]] const std::vector<IPakIndexEntry>& GetIndexEntries() const override
-        {
-            return m_index_entries;
         }
 
         std::string GetName() override
@@ -105,11 +97,7 @@ namespace
                     return false;
                 }
 
-                SwapBytesIfNecessary(indexEntry.key.combinedKey);
-                SwapBytesIfNecessary(indexEntry.offset);
-                SwapBytesIfNecessary(indexEntry.size);
-
-                m_index_entries.emplace_back(indexEntry);
+                m_index_entries.push_back(indexEntry);
             }
 
             std::ranges::sort(m_index_entries,
@@ -131,11 +119,6 @@ namespace
                 con::error("Unexpected eof when trying to load section.");
                 return false;
             }
-
-            SwapBytesIfNecessary(section.type);
-            SwapBytesIfNecessary(section.offset);
-            SwapBytesIfNecessary(section.size);
-            SwapBytesIfNecessary(section.itemCount);
 
             switch (section.type)
             {
@@ -165,31 +148,18 @@ namespace
                 return false;
             }
 
-            if (header.magic == ipak_consts::IPAK_MAGIC_LITTLE_ENDIAN)
-            {
-                m_little_endian = true;
-                m_stream_manager = IPakStreamManager::Create(*m_stream, true);
-            }
-            else if (header.magic == ipak_consts::IPAK_MAGIC_BIG_ENDIAN)
-            {
-                m_little_endian = false;
-                m_stream_manager = IPakStreamManager::Create(*m_stream, false);
-            }
-            else
+            if (header.magic != ipak_consts::IPAK_MAGIC)
             {
                 con::error("Invalid ipak magic '{:#x}'.", header.magic);
                 return false;
             }
 
-            SwapBytesIfNecessary(header.version);
             if (header.version != ipak_consts::IPAK_VERSION)
             {
                 con::error("Unsupported ipak version '{}'.", header.version);
                 return false;
             }
 
-            SwapBytesIfNecessary(header.size);
-            SwapBytesIfNecessary(header.sectionCount);
             for (unsigned section = 0; section < header.sectionCount; section++)
             {
                 if (!ReadSection())
@@ -214,26 +184,17 @@ namespace
             return true;
         }
 
-        template<std::integral T> void SwapBytesIfNecessary(T& value)
-        {
-            if (m_little_endian)
-                value = endianness::FromLittleEndian(value);
-            else
-                value = endianness::FromBigEndian(value);
-        }
-
         std::string m_path;
         std::unique_ptr<std::istream> m_stream;
 
         bool m_initialized;
-        bool m_little_endian;
 
         std::unique_ptr<IPakSection> m_index_section;
         std::unique_ptr<IPakSection> m_data_section;
 
         std::vector<IPakIndexEntry> m_index_entries;
 
-        std::unique_ptr<IPakStreamManager> m_stream_manager;
+        IPakStreamManager m_stream_manager;
     };
 } // namespace
 
@@ -242,12 +203,12 @@ std::unique_ptr<IIPak> IIPak::Create(std::string path, std::unique_ptr<std::istr
     return std::make_unique<IPak>(std::move(path), std::move(stream));
 }
 
-IPakHash IIPak::HashString(const std::string& str)
+IIPak::Hash IIPak::HashString(const std::string& str)
 {
     return R_HashString(str.c_str(), 0);
 }
 
-IPakHash IIPak::HashData(const void* data, const size_t dataSize)
+IIPak::Hash IIPak::HashData(const void* data, const size_t dataSize)
 {
     return crc32(0, static_cast<const Bytef*>(data), static_cast<unsigned>(dataSize));
 }

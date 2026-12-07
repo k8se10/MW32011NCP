@@ -1,4 +1,5 @@
 #pragma once
+#include "Utils/ClassUtils.h"
 
 #include <exception>
 #include <string>
@@ -10,6 +11,6 @@ class WritingException final : public std::exception
 public:
     explicit WritingException(std::string message);
 
-    [[nodiscard]] char const* what() const noexcept override;
-    [[nodiscard]] const std::string& Message() const;
+    _NODISCARD char const* what() const noexcept override;
+    _NODISCARD const std::string& Message() const;
 };

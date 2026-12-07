@@ -5,39 +5,20 @@
 #include <stdexcept>
 #include <type_traits>
 
-template<asset_type_t AssetTypeEnum, class AssetType> class Asset
+struct IAssetBase
+{
+};
+
+template<asset_type_t AssetTypeEnum, typename AssetType> class Asset : IAssetBase
 {
 public:
-    static constexpr bool IS_ASSET = true;
     static constexpr auto EnumEntry = AssetTypeEnum;
     using Type = AssetType;
 };
 
-template<asset_type_t AssetTypeEnum, class AssetType> class SubAsset
+template<typename AssetType> struct AssetNameAccessor
 {
-public:
-    static constexpr bool IS_ASSET = false;
-    static constexpr auto EnumEntry = AssetTypeEnum;
-    using Type = AssetType;
-};
-
-template<typename T>
-concept HasAssetEnumEntry = std::is_integral_v<decltype(T::EnumEntry)>;
-
-template<typename T>
-concept HasAssetType = std::is_class_v<typename T::Type>;
-
-template<typename T>
-concept AssetOrSubAssetDefinition = HasAssetEnumEntry<T> && HasAssetType<T>;
-
-template<typename T>
-concept AssetDefinition = AssetOrSubAssetDefinition<T> && T::IS_ASSET;
-
-template<typename T>
-concept SubAssetDefinition = AssetOrSubAssetDefinition<T> && !T::IS_ASSET;
-
-template<AssetOrSubAssetDefinition> struct AssetNameAccessor
-{
+    static_assert(std::is_base_of_v<IAssetBase, AssetType>);
     // static constexpr bool IS_SINGLETON = false;
     // using RETURN_TYPE = const char*&;
 
@@ -51,6 +32,7 @@ template<AssetOrSubAssetDefinition> struct AssetNameAccessor
     template<> struct AssetNameAccessor<assetType>                                                                                                             \
     {                                                                                                                                                          \
     public:                                                                                                                                                    \
+        static_assert(std::is_base_of_v<IAssetBase, assetType>);                                                                                               \
         static constexpr bool IS_SINGLETON = false;                                                                                                            \
         using RETURN_TYPE = const char*&;                                                                                                                      \
                                                                                                                                                                \
@@ -64,6 +46,7 @@ template<AssetOrSubAssetDefinition> struct AssetNameAccessor
     template<> struct AssetNameAccessor<assetType>                                                                                                             \
     {                                                                                                                                                          \
     public:                                                                                                                                                    \
+        static_assert(std::is_base_of_v<IAssetBase, assetType>);                                                                                               \
         static constexpr bool IS_SINGLETON = true;                                                                                                             \
         using RETURN_TYPE = const char* const&;                                                                                                                \
                                                                                                                                                                \
@@ -74,7 +57,8 @@ template<AssetOrSubAssetDefinition> struct AssetNameAccessor
         }                                                                                                                                                      \
     }
 
-template<AssetDefinition Asset_t> AssetNameAccessor<Asset_t>::RETURN_TYPE AssetName(typename Asset_t::Type& asset)
+template<typename AssetType> AssetNameAccessor<AssetType>::RETURN_TYPE AssetName(typename AssetType::Type& asset)
 {
-    return AssetNameAccessor<Asset_t>::GetAssetName(asset);
+    static_assert(std::is_base_of_v<IAssetBase, AssetType>);
+    return AssetNameAccessor<AssetType>::GetAssetName(asset);
 }

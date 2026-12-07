@@ -1,6 +1,7 @@
 #include "MaterialConstantZoneStateT5.h"
 
 #include "Game/T5/CommonT5.h"
+#include "Game/T5/GameAssetPoolT5.h"
 #include "Game/T5/GameT5.h"
 #include "ObjWriting.h"
 #include "Zone/ZoneRegistry.h"
@@ -33,7 +34,6 @@ namespace
         "DarkenPower",
         "Detail_Amount",
         "Detail_Normal_Tile",
-        "Diffuse_MapSampler",
         "Diffuse_Normal_Height_Facing",
         "Dimensions",
         "DispersionAmount",
@@ -45,7 +45,6 @@ namespace
         "EdgeMinDist",
         "EdgeSize",
         "Edge_Color_Multiplier",
-        "Edge_Intensity",
         "Emissive_Amount",
         "EnemiesColor",
         "Exposure",
@@ -145,7 +144,6 @@ namespace
         "NormalHeightMultiplier",
         "Normal_Detail_Height",
         "Normal_Detail_Scale",
-        "Normal_MapSampler",
         "Normal_Map_Size_Scale",
         "Normal_Variance_Scale",
         "NumFrames",
@@ -160,7 +158,6 @@ namespace
         "Player_Lookup_Scale",
         "PositiveColor",
         "Power",
-        "PreviewCompID",
         "PulseColor",
         "PulseInterval",
         "PulseTime",
@@ -169,7 +166,6 @@ namespace
         "Radius",
         "ReflectionAmount",
         "Reflection_Amount",
-        "Reflection_Amt",
         "Reflection_Blur",
         "Reticle_Alt_Color",
         "Reticle_Color",
@@ -182,7 +178,6 @@ namespace
         "ScanlineSpeed",
         "ScatterAmount",
         "ScatterSize",
-        "Scatter_Intensity",
         "SceneNoise",
         "SparkleBrightness",
         "SparkleDensity",
@@ -195,7 +190,6 @@ namespace
         "SpecularAmount",
         "SpecularColor",
         "Specular_Amount",
-        "Specular_Color",
         "Specular_Decay_Threshold",
         "Speed",
         "StaticAmount",
@@ -209,7 +203,6 @@ namespace
         "TearLookupSpeed",
         "TearMultiplier",
         "TearPower",
-        "Temporal_Sharpness",
         "Thickness",
         "TickMarkColorAndHarshness",
         "Tint",
@@ -229,9 +222,6 @@ namespace
         "WaterScale2",
         "WaterSpeed1",
         "WaterSpeed2",
-        "Wetness_Color",
-        "Wetness_Color_Gloss_Bias",
-        "Wetness_Specular_Swatch_Scale",
         "Zoom",
         "alphaDissolveParms",
         "alphaRevealParms",
@@ -241,11 +231,6 @@ namespace
         "alphaRevealParms4",
         "clipSpaceLookupOffset",
         "clipSpaceLookupScale",
-        "cloakTextureControl0",
-        "cloakTextureControl1",
-        "clothcharrColorMapScale",
-        "clothcharrEmberColorAndBrightness",
-        "clothcharrMaskMapScale",
         "cloudsFeather",
         "cloudsHeights",
         "cloudsUVMad1",
@@ -349,7 +334,6 @@ namespace
         "CompassMap",
         "Detail_Map",
         "Diffuse",
-        "DiffuseBurnt2",
         "Diffuse_Map",
         "DpadTexture",
         "FontTextutre",
@@ -391,7 +375,6 @@ namespace
         "Static",
         "StaticMap",
         "Static_Noise_Map",
-        "Stretch_Map",
         "SunShadowSamplerState",
         "SunShadowState",
         "Surface_Normal_Map",
@@ -496,7 +479,11 @@ namespace T5
     {
         for (const auto* zone : ZoneRegistry::GetRegistryForGame(GameId::T5)->Zones())
         {
-            for (const auto* techniqueSetInfo : zone->m_pools.PoolAssets<AssetTechniqueSet>())
+            const auto* assetPools = dynamic_cast<const GameAssetPoolT5*>(zone->m_pools.get());
+            if (!assetPools)
+                return;
+
+            for (const auto* techniqueSetInfo : *assetPools->m_technique_set)
             {
                 const auto* techniqueSet = techniqueSetInfo->Asset();
 

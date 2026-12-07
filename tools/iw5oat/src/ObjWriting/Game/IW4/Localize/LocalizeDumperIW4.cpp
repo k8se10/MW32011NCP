@@ -10,10 +10,14 @@ using namespace IW4;
 
 namespace localize
 {
+    DumperIW4::DumperIW4(const AssetPool<AssetLocalize::Type>& pool)
+        : AbstractSingleProgressAssetDumper(pool)
+    {
+    }
+
     void DumperIW4::Dump(AssetDumpingContext& context)
     {
-        auto localizeAssets = context.m_zone.m_pools.PoolAssets<AssetLocalize>();
-        if (localizeAssets.empty())
+        if (m_pool.m_asset_lookup.empty())
             return;
 
         const auto language = LocalizeCommon::GetNameOfLanguage(context.m_zone.m_language);
@@ -30,7 +34,7 @@ namespace localize
 
             stringFileDumper.SetNotes("");
 
-            for (const auto* localizeEntry : localizeAssets)
+            for (const auto* localizeEntry : m_pool)
             {
                 stringFileDumper.WriteLocalizeEntry(localizeEntry->m_name, localizeEntry->Asset()->value);
             }

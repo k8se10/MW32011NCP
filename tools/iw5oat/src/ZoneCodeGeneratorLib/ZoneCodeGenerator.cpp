@@ -49,7 +49,7 @@ public:
     }
 
 private:
-    [[nodiscard]] bool ReadHeaderData() const
+    bool ReadHeaderData()
     {
         for (const auto& headerFile : m_args.m_header_paths)
         {
@@ -62,7 +62,7 @@ private:
         return true;
     }
 
-    [[nodiscard]] bool ReadCommandsData() const
+    bool ReadCommandsData()
     {
         for (const auto& commandsFile : m_args.m_command_paths)
         {
@@ -81,7 +81,7 @@ private:
         prettyPrinter.PrintAll();
     }
 
-    [[nodiscard]] bool GenerateCode() const
+    _NODISCARD bool GenerateCode() const
     {
         CodeGenerator codeGenerator(&m_args);
         return codeGenerator.GenerateCode(m_repository.get());

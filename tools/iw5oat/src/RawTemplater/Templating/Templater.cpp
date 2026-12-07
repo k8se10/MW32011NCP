@@ -7,7 +7,7 @@
 #include "Parsing/ParsingException.h"
 #include "SetDefineStreamProxy.h"
 #include "TemplatingStreamProxy.h"
-#include "Utils/FileUtils.h"
+#include "Utils/ClassUtils.h"
 #include "Utils/Logging/Log.h"
 
 #include <filesystem>
@@ -74,8 +74,8 @@ namespace templating
         virtual const std::string& GetName() = 0;
         virtual void Advance() = 0;
         virtual void Apply(DefinesStreamProxy* definesProxy) = 0;
-        [[nodiscard]] virtual bool IsFinished() const = 0;
-        [[nodiscard]] virtual TemplatingVariationType GetVariationType() const = 0;
+        _NODISCARD virtual bool IsFinished() const = 0;
+        _NODISCARD virtual TemplatingVariationType GetVariationType() const = 0;
     };
 
     class SwitchVariation final : public ITemplatingVariation
@@ -107,12 +107,12 @@ namespace templating
                 definesProxy->AddDefine(DefinesStreamProxy::Define(m_name, "1"));
         }
 
-        [[nodiscard]] bool IsFinished() const override
+        _NODISCARD bool IsFinished() const override
         {
             return m_finished;
         }
 
-        [[nodiscard]] TemplatingVariationType GetVariationType() const override
+        _NODISCARD TemplatingVariationType GetVariationType() const override
         {
             return TemplatingVariationType::SWITCH;
         }
@@ -148,12 +148,12 @@ namespace templating
                 definesProxy->AddDefine(DefinesStreamProxy::Define(m_name, m_values[m_value_offset]));
         }
 
-        [[nodiscard]] bool IsFinished() const override
+        _NODISCARD bool IsFinished() const override
         {
             return m_value_offset >= m_values.size();
         }
 
-        [[nodiscard]] TemplatingVariationType GetVariationType() const override
+        _NODISCARD TemplatingVariationType GetVariationType() const override
         {
             return TemplatingVariationType::OPTIONS;
         }
@@ -198,9 +198,9 @@ namespace templating
                     if (m_first_line)
                         m_first_line = false;
                     else
-                        m_output.Stream() << '\n';
+                        m_output_stream << '\n';
 
-                    m_output.Stream() << nextLine.m_line;
+                    m_output_stream << nextLine.m_line;
                 }
                 else
                 {
@@ -229,35 +229,19 @@ namespace templating
 
                 const auto cachedData = m_output_cache.str();
                 if (!cachedData.empty())
-                    m_output.Stream() << cachedData;
+                    m_output_stream << cachedData;
             }
 
-            const auto outputResult = m_output.Close();
-            switch (outputResult)
-            {
-            case utils::TextFileCheckDirtyResult::OUTPUT_WRITTEN:
-                con::info("Templated file: \"{}\"", m_output_file);
-                if (buildLogFile)
-                    *buildLogFile << "Templated file: \"" << m_output_file << "\"\n";
-                break;
+            con::info("Templated file \"{}\"", m_output_file);
 
-            case utils::TextFileCheckDirtyResult::OUTPUT_WAS_UP_TO_DATE:
-                con::info("File was up to date: \"{}\"", m_output_file);
-                if (buildLogFile)
-                    *buildLogFile << "File was up to date: \"" << m_output_file << "\"\n";
-                break;
-
-            case utils::TextFileCheckDirtyResult::FAILURE:
-                con::error("Failed to write file: \"{}\"", m_output_file);
-                if (buildLogFile)
-                    *buildLogFile << "Failed to write file: \"" << m_output_file << "\"\n";
-                break;
-            }
+            if (buildLogFile)
+                *buildLogFile << "Templated file \"" << m_output_file << "\"\n";
 
             m_first_line = true;
             m_write_output_to_file = false;
             m_output_cache.clear();
             m_output_cache.str(std::string());
+            m_output_stream.close();
 
             return true;
         }
@@ -279,7 +263,7 @@ namespace templating
             }
         }
 
-        [[nodiscard]] bool HasActiveVariations() const
+        _NODISCARD bool HasActiveVariations() const
         {
             return !m_active_variations.empty();
         }
@@ -343,7 +327,7 @@ namespace templating
             m_write_output_to_file = true;
             const auto cachedData = m_output_cache.str();
             if (!cachedData.empty())
-                m_output.Stream() << cachedData;
+                m_output_stream << cachedData;
             m_output_cache.clear();
             m_output_cache.str(std::string());
 
@@ -369,8 +353,8 @@ namespace templating
             if (!parentDir.empty())
                 create_directories(parentDir);
 
-            m_output = utils::TextFileCheckDirtyOutput(m_output_file);
-            if (!m_output.Open())
+            m_output_stream = std::ofstream(m_output_file, std::ios::out | std::ios::binary);
+            if (!m_output_stream.is_open())
             {
                 con::error("Failed to open output file \"{}\"", m_output_file);
                 return false;
@@ -387,12 +371,12 @@ namespace templating
         std::string m_filename;
         std::string m_output_file;
         std::string m_default_output_file;
-        fs::path m_output_directory;
+        const fs::path m_output_directory;
 
         bool m_first_line;
         bool m_skip_pass;
         bool m_write_output_to_file;
-        utils::TextFileCheckDirtyOutput m_output;
+        std::ofstream m_output_stream;
         std::ostringstream m_output_cache;
     };
 } // namespace templating

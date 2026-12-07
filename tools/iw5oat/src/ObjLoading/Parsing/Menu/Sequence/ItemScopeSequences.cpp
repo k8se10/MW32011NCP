@@ -12,159 +12,146 @@
 #include "Parsing/Menu/MenuFileCommonOperations.h"
 
 #include <cassert>
-#include <format>
 #include <string>
 #include <vector>
 
 using namespace menu;
 
-namespace
+class ItemScopeOperations
 {
-    constexpr auto ITEM_TYPE_OWNERDRAW = 8;
-
-    class ItemScopeOperations
-    {
-        inline static const CommonItemFeatureType IW3_IW4_T4_FEATURE_TYPE_BY_TYPE[0x18]{
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_TEXT
-            CommonItemFeatureType::NONE,        // ITEM_TYPE_BUTTON
-            CommonItemFeatureType::NONE,        // ITEM_TYPE_RADIOBUTTON
-            CommonItemFeatureType::NONE,        // ITEM_TYPE_CHECKBOX
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_EDITFIELD
-            CommonItemFeatureType::NONE,        // ITEM_TYPE_COMBO
-            CommonItemFeatureType::LISTBOX,     // ITEM_TYPE_LISTBOX
-            CommonItemFeatureType::NONE,        // ITEM_TYPE_MODEL
-            CommonItemFeatureType::NONE,        // ITEM_TYPE_OWNERDRAW
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_NUMERICFIELD
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_SLIDER
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_YESNO
-            CommonItemFeatureType::MULTI_VALUE, // ITEM_TYPE_MULTI
-            CommonItemFeatureType::ENUM_DVAR,   // ITEM_TYPE_DVARENUM
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_BIND
-            CommonItemFeatureType::NONE,        // ITEM_TYPE_MENUMODEL
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_VALIDFILEFIELD
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_DECIMALFIELD
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_UPREDITFIELD
-            CommonItemFeatureType::NONE,        // ITEM_TYPE_GAME_MESSAGE_WINDOW
-            CommonItemFeatureType::NEWS_TICKER, // ITEM_TYPE_NEWS_TICKER
-            CommonItemFeatureType::NONE,        // ITEM_TYPE_TEXT_SCROLL
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_EMAILFIELD
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_PASSWORDFIELD
-        };
-
-        inline static const CommonItemFeatureType IW5_FEATURE_TYPE_BY_TYPE[0x18]{
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_TEXT
-            CommonItemFeatureType::NONE,        // ITEM_TYPE_BUTTON
-            CommonItemFeatureType::NONE,        // ITEM_TYPE_RADIOBUTTON
-            CommonItemFeatureType::NONE,        // ITEM_TYPE_CHECKBOX
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_EDITFIELD
-            CommonItemFeatureType::NONE,        // ITEM_TYPE_COMBO
-            CommonItemFeatureType::LISTBOX,     // ITEM_TYPE_LISTBOX
-            CommonItemFeatureType::NONE,        // ITEM_TYPE_MODEL
-            CommonItemFeatureType::NONE,        // ITEM_TYPE_OWNERDRAW
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_NUMERICFIELD
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_SLIDER
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_YESNO
-            CommonItemFeatureType::MULTI_VALUE, // ITEM_TYPE_MULTI
-            CommonItemFeatureType::ENUM_DVAR,   // ITEM_TYPE_DVARENUM
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_BIND
-            CommonItemFeatureType::NONE,        // ITEM_TYPE_MENUMODEL
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_VALIDFILEFIELD
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_DECIMALFIELD
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_UPREDITFIELD
-            CommonItemFeatureType::NONE,        // ITEM_TYPE_GAME_MESSAGE_WINDOW
-            CommonItemFeatureType::NEWS_TICKER, // ITEM_TYPE_NEWS_TICKER
-            CommonItemFeatureType::NONE,        // ITEM_TYPE_TEXT_SCROLL
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_EMAILFIELD
-            CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_PASSWORDFIELD
-        };
-
-        static CommonItemFeatureType GetFeatureTypeForItemType(const FeatureLevel featureLevel, const TokenPos& pos, const int type)
-        {
-            switch (featureLevel)
-            {
-            case FeatureLevel::IW3:
-            case FeatureLevel::IW4:
-            case FeatureLevel::T4:
-                if (static_cast<unsigned>(type) >= std::extent_v<decltype(IW3_IW4_T4_FEATURE_TYPE_BY_TYPE)>)
-                    throw ParsingException(pos, "Invalid item type");
-                return IW3_IW4_T4_FEATURE_TYPE_BY_TYPE[static_cast<unsigned>(type)];
-
-            case FeatureLevel::IW5:
-            default:
-                if (static_cast<unsigned>(type) >= std::extent_v<decltype(IW5_FEATURE_TYPE_BY_TYPE)>)
-                    throw ParsingException(pos, "Invalid item type");
-                return IW5_FEATURE_TYPE_BY_TYPE[static_cast<unsigned>(type)];
-            }
-        }
-
-    public:
-        static void SetItemType(CommonItemDef& item, const FeatureLevel featureLevel, const TokenPos& pos, const int type)
-        {
-            const auto featureType = GetFeatureTypeForItemType(featureLevel, pos, type);
-
-            if (item.m_feature_type != CommonItemFeatureType::NONE)
-                throw ParsingException(pos, "Item type has already been set");
-
-            item.m_type = type;
-            item.m_feature_type = featureType;
-
-            switch (item.m_feature_type)
-            {
-            case CommonItemFeatureType::LISTBOX:
-                item.m_list_box_features = std::make_unique<CommonItemFeaturesListBox>();
-                break;
-            case CommonItemFeatureType::EDIT_FIELD:
-                item.m_edit_field_features = std::make_unique<CommonItemFeaturesEditField>();
-                break;
-            case CommonItemFeatureType::MULTI_VALUE:
-                item.m_multi_value_features = std::make_unique<CommonItemFeaturesMultiValue>();
-                break;
-            case CommonItemFeatureType::NEWS_TICKER:
-                item.m_news_ticker_features = std::make_unique<CommonItemFeaturesNewsTicker>();
-                break;
-            default:
-                break;
-            }
-        }
-
-        static void EnsureHasListboxFeatures(const CommonItemDef& item, const TokenPos& pos)
-        {
-            if (item.m_feature_type != CommonItemFeatureType::LISTBOX || !item.m_list_box_features)
-                throw ParsingException(pos, "Item must have be listbox to use this declaration");
-        }
-
-        static void EnsureHasEditFieldFeatures(CommonItemDef& item, const FeatureLevel featureLevel, const TokenPos& pos)
-        {
-            // Due to default item types, edit field capabilities might not have been initialized
-            if (item.m_feature_type == CommonItemFeatureType::NONE
-                && GetFeatureTypeForItemType(featureLevel, pos, item.m_type) == CommonItemFeatureType::EDIT_FIELD)
-            {
-                item.m_feature_type = CommonItemFeatureType::EDIT_FIELD;
-                item.m_edit_field_features = std::make_unique<CommonItemFeaturesEditField>();
-            }
-            else if (item.m_feature_type != CommonItemFeatureType::EDIT_FIELD || !item.m_edit_field_features)
-                throw ParsingException(pos, "Item must have be edit field to use this declaration");
-        }
-
-        static void EnsureHasMultiValueFeatures(const CommonItemDef& item, const TokenPos& pos)
-        {
-            if (item.m_feature_type != CommonItemFeatureType::MULTI_VALUE || !item.m_multi_value_features)
-                throw ParsingException(pos, "Item must have be multi value to use this declaration");
-        }
-
-        static void EnsureHasEnumDvarFeatures(const CommonItemDef& item, const TokenPos& pos)
-        {
-            if (item.m_feature_type != CommonItemFeatureType::ENUM_DVAR)
-                throw ParsingException(pos, "Item must have be enum dvar to use this declaration");
-        }
-
-        static void EnsureHasNewsTickerFeatures(const CommonItemDef& item, const TokenPos& pos)
-        {
-            if (item.m_feature_type != CommonItemFeatureType::NEWS_TICKER || !item.m_news_ticker_features)
-                throw ParsingException(pos, "Item must have be news ticker to use this declaration");
-        }
+    inline static const CommonItemFeatureType IW4_FEATURE_TYPE_BY_TYPE[0x18]{
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_TEXT
+        CommonItemFeatureType::NONE,        // ITEM_TYPE_BUTTON
+        CommonItemFeatureType::NONE,        // ITEM_TYPE_RADIOBUTTON
+        CommonItemFeatureType::NONE,        // ITEM_TYPE_CHECKBOX
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_EDITFIELD
+        CommonItemFeatureType::NONE,        // ITEM_TYPE_COMBO
+        CommonItemFeatureType::LISTBOX,     // ITEM_TYPE_LISTBOX
+        CommonItemFeatureType::NONE,        // ITEM_TYPE_MODEL
+        CommonItemFeatureType::NONE,        // ITEM_TYPE_OWNERDRAW
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_NUMERICFIELD
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_SLIDER
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_YESNO
+        CommonItemFeatureType::MULTI_VALUE, // ITEM_TYPE_MULTI
+        CommonItemFeatureType::ENUM_DVAR,   // ITEM_TYPE_DVARENUM
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_BIND
+        CommonItemFeatureType::NONE,        // ITEM_TYPE_MENUMODEL
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_VALIDFILEFIELD
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_DECIMALFIELD
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_UPREDITFIELD
+        CommonItemFeatureType::NONE,        // ITEM_TYPE_GAME_MESSAGE_WINDOW
+        CommonItemFeatureType::NEWS_TICKER, // ITEM_TYPE_NEWS_TICKER
+        CommonItemFeatureType::NONE,        // ITEM_TYPE_TEXT_SCROLL
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_EMAILFIELD
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_PASSWORDFIELD
     };
 
+    inline static const CommonItemFeatureType IW5_FEATURE_TYPE_BY_TYPE[0x18]{
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_TEXT
+        CommonItemFeatureType::NONE,        // ITEM_TYPE_BUTTON
+        CommonItemFeatureType::NONE,        // ITEM_TYPE_RADIOBUTTON
+        CommonItemFeatureType::NONE,        // ITEM_TYPE_CHECKBOX
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_EDITFIELD
+        CommonItemFeatureType::NONE,        // ITEM_TYPE_COMBO
+        CommonItemFeatureType::LISTBOX,     // ITEM_TYPE_LISTBOX
+        CommonItemFeatureType::NONE,        // ITEM_TYPE_MODEL
+        CommonItemFeatureType::NONE,        // ITEM_TYPE_OWNERDRAW
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_NUMERICFIELD
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_SLIDER
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_YESNO
+        CommonItemFeatureType::MULTI_VALUE, // ITEM_TYPE_MULTI
+        CommonItemFeatureType::ENUM_DVAR,   // ITEM_TYPE_DVARENUM
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_BIND
+        CommonItemFeatureType::NONE,        // ITEM_TYPE_MENUMODEL
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_VALIDFILEFIELD
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_DECIMALFIELD
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_UPREDITFIELD
+        CommonItemFeatureType::NONE,        // ITEM_TYPE_GAME_MESSAGE_WINDOW
+        CommonItemFeatureType::NEWS_TICKER, // ITEM_TYPE_NEWS_TICKER
+        CommonItemFeatureType::NONE,        // ITEM_TYPE_TEXT_SCROLL
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_EMAILFIELD
+        CommonItemFeatureType::EDIT_FIELD,  // ITEM_TYPE_PASSWORDFIELD
+    };
+
+public:
+    static void SetItemType(CommonItemDef& item, const FeatureLevel featureLevel, const TokenPos& pos, const int type)
+    {
+        if (type < 0)
+            throw ParsingException(pos, "Invalid item type");
+
+        if (item.m_feature_type != CommonItemFeatureType::NONE)
+            throw ParsingException(pos, "Item type has already been set");
+
+        item.m_type = type;
+
+        switch (featureLevel)
+        {
+        case FeatureLevel::IW4:
+            if (static_cast<unsigned>(type) >= std::extent_v<decltype(IW4_FEATURE_TYPE_BY_TYPE)>)
+                throw ParsingException(pos, "Invalid item type");
+            item.m_feature_type = IW4_FEATURE_TYPE_BY_TYPE[static_cast<unsigned>(type)];
+            break;
+
+        case FeatureLevel::IW5:
+        default:
+            if (static_cast<unsigned>(type) >= std::extent_v<decltype(IW5_FEATURE_TYPE_BY_TYPE)>)
+                throw ParsingException(pos, "Invalid item type");
+            item.m_feature_type = IW5_FEATURE_TYPE_BY_TYPE[static_cast<unsigned>(type)];
+            break;
+        }
+
+        switch (item.m_feature_type)
+        {
+        case CommonItemFeatureType::LISTBOX:
+            item.m_list_box_features = std::make_unique<CommonItemFeaturesListBox>();
+            break;
+        case CommonItemFeatureType::EDIT_FIELD:
+            item.m_edit_field_features = std::make_unique<CommonItemFeaturesEditField>();
+            break;
+        case CommonItemFeatureType::MULTI_VALUE:
+            item.m_multi_value_features = std::make_unique<CommonItemFeaturesMultiValue>();
+            break;
+        case CommonItemFeatureType::NEWS_TICKER:
+            item.m_news_ticker_features = std::make_unique<CommonItemFeaturesNewsTicker>();
+            break;
+        default:
+            break;
+        }
+    }
+
+    static void EnsureHasListboxFeatures(const CommonItemDef& item, const TokenPos& pos)
+    {
+        if (item.m_feature_type != CommonItemFeatureType::LISTBOX || !item.m_list_box_features)
+            throw ParsingException(pos, "Item must have be listbox to use this declaration");
+    }
+
+    static void EnsureHasEditFieldFeatures(const CommonItemDef& item, const TokenPos& pos)
+    {
+        if (item.m_feature_type != CommonItemFeatureType::EDIT_FIELD || !item.m_edit_field_features)
+            throw ParsingException(pos, "Item must have be edit field to use this declaration");
+    }
+
+    static void EnsureHasMultiValueFeatures(const CommonItemDef& item, const TokenPos& pos)
+    {
+        if (item.m_feature_type != CommonItemFeatureType::MULTI_VALUE || !item.m_multi_value_features)
+            throw ParsingException(pos, "Item must have be multi value to use this declaration");
+    }
+
+    static void EnsureHasEnumDvarFeatures(const CommonItemDef& item, const TokenPos& pos)
+    {
+        if (item.m_feature_type != CommonItemFeatureType::ENUM_DVAR)
+            throw ParsingException(pos, "Item must have be enum dvar to use this declaration");
+    }
+
+    static void EnsureHasNewsTickerFeatures(const CommonItemDef& item, const TokenPos& pos)
+    {
+        if (item.m_feature_type != CommonItemFeatureType::NEWS_TICKER || !item.m_news_ticker_features)
+            throw ParsingException(pos, "Item must have be news ticker to use this declaration");
+    }
+};
+
+namespace menu::item_scope_sequences
+{
     class SequenceCloseBlock final : public MenuFileParser::sequence_t
     {
     public:
@@ -266,8 +253,8 @@ namespace
         {
             assert(state->m_current_item);
 
-            state->m_current_item->m_rect.x += MenuMatcherFactory::TokenNumericExpressionValue(state, result);
-            state->m_current_item->m_rect.y += MenuMatcherFactory::TokenNumericExpressionValue(state, result);
+            state->m_current_item->m_rect.x = MenuMatcherFactory::TokenNumericExpressionValue(state, result);
+            state->m_current_item->m_rect.y = MenuMatcherFactory::TokenNumericExpressionValue(state, result);
         }
     };
 
@@ -319,10 +306,10 @@ namespace
                 create.KeywordIgnoreCase(std::move(keyName)).Capture(CAPTURE_FIRST_TOKEN),
                 create.Char('{'),
                 create.Optional(create.And({
-                    create.TextOrNumeric().Capture(CAPTURE_VALUE),
+                    create.Text().Capture(CAPTURE_VALUE),
                     create.OptionalLoop(create.And({
                         create.Char(';'),
-                        create.TextOrNumeric().Capture(CAPTURE_VALUE),
+                        create.Text().Capture(CAPTURE_VALUE),
                     })),
                 })),
                 create.Char('}'),
@@ -370,7 +357,7 @@ namespace
         {
             assert(state->m_current_item);
 
-            ItemScopeOperations::EnsureHasEditFieldFeatures(*state->m_current_item, state->m_feature_level, result.NextCapture(CAPTURE_FIRST_TOKEN).GetPos());
+            ItemScopeOperations::EnsureHasEditFieldFeatures(*state->m_current_item, result.NextCapture(CAPTURE_FIRST_TOKEN).GetPos());
             state->m_current_item->m_dvar = MenuMatcherFactory::TokenTextValue(result.NextCapture(CAPTURE_DVAR_NAME));
             state->m_current_item->m_edit_field_features->m_def_val = MenuMatcherFactory::TokenNumericExpressionValue(state, result);
             state->m_current_item->m_edit_field_features->m_min_val = MenuMatcherFactory::TokenNumericExpressionValue(state, result);
@@ -395,7 +382,7 @@ namespace
                 create.OptionalLoop(create.And({
                     create.TextNoChain().Capture(CAPTURE_STEP_NAME),
                     create.Optional(create.Char(';')),
-                    create.TextNoChainOrNumeric().Capture(CAPTURE_STEP_VALUE),
+                    create.TextNoChain().Capture(CAPTURE_STEP_VALUE),
                     create.Optional(create.Char(';')),
                 })),
                 create.Char('}'),
@@ -460,107 +447,94 @@ namespace
 
     class SequenceColumns final : public MenuFileParser::sequence_t
     {
-        static constexpr auto TAG_VALUE = 1;
+        static constexpr auto TAG_COLUMN = 1;
 
         static constexpr auto CAPTURE_FIRST_TOKEN = 1;
         static constexpr auto CAPTURE_COLUMN_COUNT = 2;
 
-        static constexpr const char* SYNTAX_IW3_IW4_T4 = "<xpos> <width> <maxChars> [alignment]";
-        static constexpr auto BASE_COLUMN_COUNT_IW3_IW4_T4 = 3;
-
-        static constexpr const char* SYNTAX_IW5 = "<xpos> <ypos> <width> <height> <maxChars> [alignment]";
-        static constexpr auto BASE_COLUMN_COUNT_IW5 = 5;
-
     public:
-        explicit SequenceColumns()
+        explicit SequenceColumns(const FeatureLevel featureLevel)
         {
             const MenuMatcherFactory create(this);
             AddLabeledMatchers(MenuExpressionMatchers().Expression(this), MenuExpressionMatchers::LABEL_EXPRESSION);
 
-            AddMatchers({
-                create.KeywordIgnoreCase("columns").Capture(CAPTURE_FIRST_TOKEN),
-                create.Integer().Capture(CAPTURE_COLUMN_COUNT),
-                create.Loop(create.IntExpression().Tag(TAG_VALUE)),
-            });
+            if (featureLevel == FeatureLevel::IW5)
+            {
+                AddMatchers({
+                    create.KeywordIgnoreCase("columns").Capture(CAPTURE_FIRST_TOKEN),
+                    create.Integer().Capture(CAPTURE_COLUMN_COUNT),
+                    create.Loop(create.And({
+                        create.True().Tag(TAG_COLUMN),
+                        create.IntExpression(), // xpos
+                        create.IntExpression(), // ypos
+                        create.IntExpression(), // width
+                        create.IntExpression(), // height
+                        create.IntExpression(), // maxChars
+                        create.IntExpression(), // alignment
+                    })),
+                });
+            }
+            else
+            {
+                AddMatchers({
+                    create.KeywordIgnoreCase("columns").Capture(CAPTURE_FIRST_TOKEN),
+                    create.Integer().Capture(CAPTURE_COLUMN_COUNT),
+                    create.Loop(create.And({
+                        create.True().Tag(TAG_COLUMN),
+                        create.IntExpression(), // xpos
+                        create.IntExpression(), // width
+                        create.IntExpression(), // maxChars
+                        create.IntExpression(), // alignment
+                    })),
+                });
+            }
         }
 
     protected:
         void ProcessMatch(MenuFileParserState* state, SequenceResult<SimpleParserValue>& result) const override
         {
             assert(state->m_current_item);
-            assert(state->m_feature_level == FeatureLevel::IW3 || state->m_feature_level == FeatureLevel::IW4 || state->m_feature_level == FeatureLevel::IW5
-                   || state->m_feature_level == FeatureLevel::T4);
 
-            const auto& firstToken = result.NextCapture(CAPTURE_FIRST_TOKEN);
-            ItemScopeOperations::EnsureHasListboxFeatures(*state->m_current_item, firstToken.GetPos());
+            ItemScopeOperations::EnsureHasListboxFeatures(*state->m_current_item, result.NextCapture(CAPTURE_FIRST_TOKEN).GetPos());
 
-            const auto columnCount = static_cast<size_t>(result.NextCapture(CAPTURE_COLUMN_COUNT).IntegerValue());
-            std::vector<int> columnValues;
-            while (result.PeekAndRemoveIfTag(TAG_VALUE) == TAG_VALUE)
-                columnValues.emplace_back(MenuMatcherFactory::TokenIntExpressionValue(state, result));
-
-            size_t baseColumnCount;
-            const char* syntax;
-            bool hasHeightValues;
-            if (state->m_feature_level == FeatureLevel::IW3 || state->m_feature_level == FeatureLevel::IW4 || state->m_feature_level == FeatureLevel::T4)
-            {
-                baseColumnCount = BASE_COLUMN_COUNT_IW3_IW4_T4;
-                syntax = SYNTAX_IW3_IW4_T4;
-                hasHeightValues = false;
-            }
-            else
-            {
-                assert(state->m_feature_level == FeatureLevel::IW5);
-                baseColumnCount = BASE_COLUMN_COUNT_IW5;
-                syntax = SYNTAX_IW5;
-                hasHeightValues = true;
-            }
-
-            bool hasAlignmentSpecified;
-            if (columnValues.size() == columnCount * (baseColumnCount + 1))
-                hasAlignmentSpecified = true;
-            else if (columnValues.size() == columnCount * baseColumnCount)
-                hasAlignmentSpecified = false;
-            else
-                throw ParsingException(firstToken.GetPos(), std::format("Each row must have the following syntax: {}", syntax));
+            assert(state->m_feature_level == FeatureLevel::IW4 || state->m_feature_level == FeatureLevel::IW5);
 
             const auto& listBoxFeatures = state->m_current_item->m_list_box_features;
-
-            size_t valueIndex = 0u;
-            for (auto columnIndex = 0u; columnIndex < columnCount; columnIndex++)
+            while (result.PeekAndRemoveIfTag(TAG_COLUMN) == TAG_COLUMN)
             {
-                const auto xPos = columnValues[valueIndex++];
+                int xPos = 0;
+                int yPos = 0;
+                int width = 0;
+                int height = 0;
+                int maxChars = 0;
+                int alignment = 0;
 
-                int yPos;
-                if (hasHeightValues)
-                    yPos = columnValues[valueIndex++];
-                else
-                    yPos = 0;
+                if (state->m_feature_level == FeatureLevel::IW4)
+                {
+                    xPos = MenuMatcherFactory::TokenIntExpressionValue(state, result);
+                    width = MenuMatcherFactory::TokenIntExpressionValue(state, result);
+                    maxChars = MenuMatcherFactory::TokenIntExpressionValue(state, result);
+                    alignment = MenuMatcherFactory::TokenIntExpressionValue(state, result);
+                }
+                else if (state->m_feature_level == FeatureLevel::IW5)
+                {
+                    xPos = MenuMatcherFactory::TokenIntExpressionValue(state, result);
+                    yPos = MenuMatcherFactory::TokenIntExpressionValue(state, result);
+                    width = MenuMatcherFactory::TokenIntExpressionValue(state, result);
+                    height = MenuMatcherFactory::TokenIntExpressionValue(state, result);
+                    maxChars = MenuMatcherFactory::TokenIntExpressionValue(state, result);
+                    alignment = MenuMatcherFactory::TokenIntExpressionValue(state, result);
+                }
 
-                const auto width = columnValues[valueIndex++];
-
-                int height;
-                if (hasHeightValues)
-                    height = columnValues[valueIndex++];
-                else
-                    height = 0;
-
-                const auto maxChars = columnValues[valueIndex++];
-
-                int alignment;
-                if (hasAlignmentSpecified)
-                    alignment = columnValues[valueIndex++];
-                else
-                    alignment = 0;
-
-                listBoxFeatures->m_columns.emplace_back(CommonItemFeaturesListBox::Column{
-                    .m_x_pos = xPos,
-                    .m_y_pos = yPos,
-                    .m_width = width,
-                    .m_height = height,
-                    .m_max_chars = maxChars,
-                    .m_alignment = alignment,
-                });
+                CommonItemFeaturesListBox::Column column{
+                    xPos,
+                    yPos,
+                    width,
+                    height,
+                    maxChars,
+                    alignment,
+                };
+                listBoxFeatures->m_columns.emplace_back(column);
             }
         }
     };
@@ -597,7 +571,7 @@ namespace
             auto newEventHandlerSet = std::make_unique<CommonEventHandlerSet>();
             state->m_current_event_handler_set = newEventHandlerSet.get();
             state->m_current_nested_event_handler_set = newEventHandlerSet.get();
-            state->m_current_item->m_key_handlers.emplace(key, std::move(newEventHandlerSet));
+            state->m_current_item->m_key_handlers.emplace(std::make_pair(key, std::move(newEventHandlerSet)));
         }
     };
 
@@ -631,10 +605,12 @@ namespace
             auto newEventHandlerSet = std::make_unique<CommonEventHandlerSet>();
             state->m_current_event_handler_set = newEventHandlerSet.get();
             state->m_current_nested_event_handler_set = newEventHandlerSet.get();
-            state->m_current_item->m_key_handlers.emplace(keyValue, std::move(newEventHandlerSet));
+            state->m_current_item->m_key_handlers.emplace(std::make_pair(keyValue, std::move(newEventHandlerSet)));
         }
     };
-} // namespace
+} // namespace menu::item_scope_sequences
+
+using namespace item_scope_sequences;
 
 ItemScopeSequences::ItemScopeSequences(std::vector<std::unique_ptr<MenuFileParser::sequence_t>>& allSequences,
                                        std::vector<MenuFileParser::sequence_t*>& scopeSequences)
@@ -642,7 +618,7 @@ ItemScopeSequences::ItemScopeSequences(std::vector<std::unique_ptr<MenuFileParse
 {
 }
 
-void ItemScopeSequences::AddSequences(const FeatureLevel featureLevel, const bool permissive) const
+void ItemScopeSequences::AddSequences(FeatureLevel featureLevel, bool permissive) const
 {
     AddSequence(std::make_unique<SequenceCloseBlock>());
     AddSequence(std::make_unique<GenericStringPropertySequence>("name",
@@ -729,7 +705,6 @@ void ItemScopeSequences::AddSequences(const FeatureLevel featureLevel, const boo
     AddSequence(std::make_unique<GenericIntPropertySequence>("ownerdraw",
                                                              [](const MenuFileParserState* state, const TokenPos&, const int value)
                                                              {
-                                                                 state->m_current_item->m_type = ITEM_TYPE_OWNERDRAW;
                                                                  state->m_current_item->m_owner_draw = value;
                                                              }));
     AddSequence(std::make_unique<GenericIntPropertySequence>("align",
@@ -768,32 +743,32 @@ void ItemScopeSequences::AddSequences(const FeatureLevel featureLevel, const boo
                                                                  state->m_current_item->m_text_font = value;
                                                              }));
     AddSequence(std::make_unique<GenericColorPropertySequence>("backcolor",
-                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor& value)
+                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor value)
                                                                {
                                                                    state->m_current_item->m_back_color = value;
                                                                }));
     AddSequence(std::make_unique<GenericColorPropertySequence>("forecolor",
-                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor& value)
+                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor value)
                                                                {
                                                                    state->m_current_item->m_fore_color = value;
                                                                }));
     AddSequence(std::make_unique<GenericColorPropertySequence>("bordercolor",
-                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor& value)
+                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor value)
                                                                {
                                                                    state->m_current_item->m_border_color = value;
                                                                }));
     AddSequence(std::make_unique<GenericColorPropertySequence>("outlinecolor",
-                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor& value)
+                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor value)
                                                                {
                                                                    state->m_current_item->m_outline_color = value;
                                                                }));
     AddSequence(std::make_unique<GenericColorPropertySequence>("disablecolor",
-                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor& value)
+                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor value)
                                                                {
                                                                    state->m_current_item->m_disable_color = value;
                                                                }));
     AddSequence(std::make_unique<GenericColorPropertySequence>("glowcolor",
-                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor& value)
+                                                               [](const MenuFileParserState* state, const TokenPos&, const CommonColor value)
                                                                {
                                                                    state->m_current_item->m_glow_color = value;
                                                                }));
@@ -1082,7 +1057,7 @@ void ItemScopeSequences::AddSequences(const FeatureLevel featureLevel, const boo
     }
 
     // ============== ListBox ==============
-    AddSequence(std::make_unique<SequenceColumns>());
+    AddSequence(std::make_unique<SequenceColumns>(featureLevel));
     AddSequence(std::make_unique<GenericKeywordPropertySequence>("notselectable",
                                                                  [](const MenuFileParserState* state, const TokenPos& pos)
                                                                  {
@@ -1145,35 +1120,6 @@ void ItemScopeSequences::AddSequences(const FeatureLevel featureLevel, const boo
                                                                     state->m_current_item->m_list_box_features->m_select_icon = value;
                                                                 }));
 
-    if (featureLevel == FeatureLevel::T4)
-    {
-        AddSequence(std::make_unique<GenericMenuEventHandlerSetPropertySequence>(
-            "onListboxSelectionChange",
-            [](const MenuFileParserState* state, const TokenPos& pos) -> std::unique_ptr<CommonEventHandlerSet>&
-            {
-                ItemScopeOperations::EnsureHasListboxFeatures(*state->m_current_item, pos);
-                return state->m_current_item->m_list_box_features->m_on_selection_change;
-            }));
-        AddSequence(std::make_unique<GenericColorPropertySequence>("focusColor",
-                                                                   [](const MenuFileParserState* state, const TokenPos& pos, const CommonColor value)
-                                                                   {
-                                                                       ItemScopeOperations::EnsureHasListboxFeatures(*state->m_current_item, pos);
-                                                                       state->m_current_item->m_list_box_features->m_focus_color = value;
-                                                                   }));
-        AddSequence(std::make_unique<GenericStringPropertySequence>("backgroundItemListbox",
-                                                                    [](const MenuFileParserState* state, const TokenPos& pos, const std::string& value)
-                                                                    {
-                                                                        ItemScopeOperations::EnsureHasListboxFeatures(*state->m_current_item, pos);
-                                                                        state->m_current_item->m_list_box_features->m_background_item = value;
-                                                                    }));
-        AddSequence(std::make_unique<GenericStringPropertySequence>("highlightTexture",
-                                                                    [](const MenuFileParserState* state, const TokenPos& pos, const std::string& value)
-                                                                    {
-                                                                        ItemScopeOperations::EnsureHasListboxFeatures(*state->m_current_item, pos);
-                                                                        state->m_current_item->m_list_box_features->m_highlight_texture = value;
-                                                                    }));
-    }
-
     if (featureLevel == FeatureLevel::IW5)
     {
         AddSequence(
@@ -1191,29 +1137,25 @@ void ItemScopeSequences::AddSequences(const FeatureLevel featureLevel, const boo
     AddSequence(std::make_unique<GenericStringPropertySequence>("localvar",
                                                                 [](const MenuFileParserState* state, const TokenPos& pos, const std::string& value)
                                                                 {
-                                                                    ItemScopeOperations::EnsureHasEditFieldFeatures(
-                                                                        *state->m_current_item, state->m_feature_level, pos);
+                                                                    ItemScopeOperations::EnsureHasEditFieldFeatures(*state->m_current_item, pos);
                                                                     state->m_current_item->m_edit_field_features->m_local_var = value;
                                                                 }));
     AddSequence(std::make_unique<GenericIntPropertySequence>("maxChars",
                                                              [](const MenuFileParserState* state, const TokenPos& pos, const int value)
                                                              {
-                                                                 ItemScopeOperations::EnsureHasEditFieldFeatures(
-                                                                     *state->m_current_item, state->m_feature_level, pos);
+                                                                 ItemScopeOperations::EnsureHasEditFieldFeatures(*state->m_current_item, pos);
                                                                  state->m_current_item->m_edit_field_features->m_max_chars = value;
                                                              }));
     AddSequence(std::make_unique<GenericIntPropertySequence>("maxPaintChars",
                                                              [](const MenuFileParserState* state, const TokenPos& pos, const int value)
                                                              {
-                                                                 ItemScopeOperations::EnsureHasEditFieldFeatures(
-                                                                     *state->m_current_item, state->m_feature_level, pos);
+                                                                 ItemScopeOperations::EnsureHasEditFieldFeatures(*state->m_current_item, pos);
                                                                  state->m_current_item->m_edit_field_features->m_max_paint_chars = value;
                                                              }));
     AddSequence(std::make_unique<GenericKeywordPropertySequence>("maxCharsGotoNext",
                                                                  [](const MenuFileParserState* state, const TokenPos& pos)
                                                                  {
-                                                                     ItemScopeOperations::EnsureHasEditFieldFeatures(
-                                                                         *state->m_current_item, state->m_feature_level, pos);
+                                                                     ItemScopeOperations::EnsureHasEditFieldFeatures(*state->m_current_item, pos);
                                                                      state->m_current_item->m_edit_field_features->m_max_chars_goto_next = true;
                                                                  }));
 

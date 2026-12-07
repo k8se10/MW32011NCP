@@ -3,6 +3,7 @@
 #include "Impl/CommandsLexer.h"
 #include "Impl/CommandsParser.h"
 #include "Parsing/Impl/CommentRemovingStreamProxy.h"
+#include "Domain/Environment/Architecture.h"
 #include "Parsing/Impl/DefinesStreamProxy.h"
 #include "Parsing/Impl/IncludingStreamProxy.h"
 #include "Parsing/Impl/ParserFilesystemStream.h"
@@ -23,11 +24,6 @@ namespace
 {
     constexpr const char* ZONE_CODE_GENERATOR_DEFINE_NAME = "__zonecodegenerator";
     constexpr const char* ZONE_CODE_GENERATOR_DEFINE_VALUE = "1";
-#if defined(ARCH_x64)
-    constexpr const char* ARCHITECTURE_DEFINE_NAME = "ARCH_x64";
-#else
-    constexpr const char* ARCHITECTURE_DEFINE_NAME = "ARCH_x86";
-#endif
 } // namespace
 
 CommandsFileReader::CommandsFileReader(const ZoneCodeGeneratorArguments* args, std::string filename)
@@ -58,7 +54,9 @@ void CommandsFileReader::SetupStreamProxies()
     auto includeProxy = std::make_unique<IncludingStreamProxy>(commentProxy.get());
     auto definesProxy = std::make_unique<DefinesStreamProxy>(includeProxy.get());
     definesProxy->AddDefine(DefinesStreamProxy::Define(ZONE_CODE_GENERATOR_DEFINE_NAME, ZONE_CODE_GENERATOR_DEFINE_VALUE));
-    definesProxy->AddDefine(DefinesStreamProxy::Define(ARCHITECTURE_DEFINE_NAME, "1"));
+    // MW3 x64 fork: lets IW5 headers/commands select the x86 or x64 layout like the C++ build does
+    if (OWN_ARCHITECTURE == Architecture::X64)
+        definesProxy->AddDefine(DefinesStreamProxy::Define("ARCH_x64", "1"));
 
     m_stream = definesProxy.get();
 

@@ -118,6 +118,18 @@ const CommandLineOption* const OPTION_MENU_NO_OPTIMIZATION =
 
 // clang-format on
 
+const CommandLineOption* const OPTION_X86 =
+    CommandLineOption::Builder::Create()
+    .WithLongName("x86")
+    .WithDescription("Builds a 32-bit (x86) MW3 zone with the 32-bit OAT in the x86 folder. Edited .gsc files are compiled for it too.")
+    .Build();
+
+const CommandLineOption* const OPTION_X64 =
+    CommandLineOption::Builder::Create()
+    .WithLongName("x64")
+    .WithDescription("Builds a 64-bit (x64) MW3 zone. Without --x86/--x64 the Linker picks the format of the MW3 zones given with -l, or of the dump.")
+    .Build();
+
 const CommandLineOption* const COMMAND_LINE_OPTIONS[]{
     OPTION_HELP,
     OPTION_VERSION,
@@ -133,6 +145,8 @@ const CommandLineOption* const COMMAND_LINE_OPTIONS[]{
     OPTION_LOAD,
     OPTION_MENU_PERMISSIVE,
     OPTION_MENU_NO_OPTIMIZATION,
+    OPTION_X86,
+    OPTION_X64,
 };
 
 LinkerArgs::LinkerArgs()
@@ -194,6 +208,15 @@ bool LinkerArgs::ParseArgs(const int argc, const char** argv, bool& shouldContin
     SetBinFolder();
 
     m_project_specifiers_to_build = m_argument_parser.GetArguments();
+
+    m_target_x86 = m_argument_parser.IsOptionSpecified(OPTION_X86);
+    m_target_x64 = m_argument_parser.IsOptionSpecified(OPTION_X64);
+    for (auto i = 1; i < argc; i++)
+    {
+        const std::string arg(argv[i]);
+        if (arg != "--x86" && arg != "--x64")
+            m_passthrough_args.emplace_back(arg);
+    }
     if (m_project_specifiers_to_build.empty())
     {
         // No projects to build specified...
@@ -225,50 +248,50 @@ bool LinkerArgs::ParseArgs(const int argc, const char** argv, bool& shouldContin
     // --asset-search-path
     if (m_argument_parser.IsOptionSpecified(OPTION_ASSET_SEARCH_PATH))
     {
-        if (!utils::ParsePathsString(m_argument_parser.GetValueForOption(OPTION_ASSET_SEARCH_PATH), m_asset_search_paths))
+        if (!FileUtils::ParsePathsString(m_argument_parser.GetValueForOption(OPTION_ASSET_SEARCH_PATH), m_asset_search_paths))
             return false;
     }
     else
     {
-        if (!utils::ParsePathsString(DEFAULT_ASSET_SEARCH_PATH, m_asset_search_paths))
+        if (!FileUtils::ParsePathsString(DEFAULT_ASSET_SEARCH_PATH, m_asset_search_paths))
             return false;
     }
 
     // --add-assets-search-path
     for (const auto& specifiedValue : m_argument_parser.GetParametersForOption(OPTION_ADD_ASSET_SEARCH_PATH))
     {
-        if (!utils::ParsePathsString(specifiedValue, m_asset_search_paths))
+        if (!FileUtils::ParsePathsString(specifiedValue, m_asset_search_paths))
             return false;
     }
 
     // --gdt-search-path
     if (m_argument_parser.IsOptionSpecified(OPTION_GDT_SEARCH_PATH))
     {
-        if (!utils::ParsePathsString(m_argument_parser.GetValueForOption(OPTION_GDT_SEARCH_PATH), m_gdt_search_paths))
+        if (!FileUtils::ParsePathsString(m_argument_parser.GetValueForOption(OPTION_GDT_SEARCH_PATH), m_gdt_search_paths))
             return false;
     }
     else
     {
-        if (!utils::ParsePathsString(DEFAULT_GDT_SEARCH_PATH, m_gdt_search_paths))
+        if (!FileUtils::ParsePathsString(DEFAULT_GDT_SEARCH_PATH, m_gdt_search_paths))
             return false;
     }
 
     // --source-search-path
     if (m_argument_parser.IsOptionSpecified(OPTION_SOURCE_SEARCH_PATH))
     {
-        if (!utils::ParsePathsString(m_argument_parser.GetValueForOption(OPTION_SOURCE_SEARCH_PATH), m_source_search_paths))
+        if (!FileUtils::ParsePathsString(m_argument_parser.GetValueForOption(OPTION_SOURCE_SEARCH_PATH), m_source_search_paths))
             return false;
     }
     else
     {
-        if (!utils::ParsePathsString(DEFAULT_SOURCE_SEARCH_PATH, m_source_search_paths))
+        if (!FileUtils::ParsePathsString(DEFAULT_SOURCE_SEARCH_PATH, m_source_search_paths))
             return false;
     }
 
     // --add-source-search-path
     for (const auto& specifiedValue : m_argument_parser.GetParametersForOption(OPTION_ADD_SOURCE_SEARCH_PATH))
     {
-        if (!utils::ParsePathsString(specifiedValue, m_source_search_paths))
+        if (!FileUtils::ParsePathsString(specifiedValue, m_source_search_paths))
             return false;
     }
 

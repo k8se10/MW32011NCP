@@ -8,6 +8,7 @@
 #include "Utils/Logging/Log.h"
 #include "Utils/StringUtils.h"
 
+#include <algorithm>
 #include <format>
 #include <iostream>
 #include <regex>
@@ -66,9 +67,7 @@ const CommandLineOption* const OPTION_OUTPUT_FOLDER =
     CommandLineOption::Builder::Create()
     .WithShortName("o")
     .WithLongName("output-folder")
-    .WithDescription(std::format("Specifies the output folder containing the contents of the unlinked zones. Supports ?game? and ?zone? placeholders. "
-                                 "Defaults to \"{}\"",
-                                 UnlinkerArgs::DEFAULT_OUTPUT_FOLDER))
+    .WithDescription(std::format("Specifies the output folder containing the contents of the unlinked zones. Defaults to \"{}\"", UnlinkerArgs::DEFAULT_OUTPUT_FOLDER))
     .WithParameter("outputFolderPath")
     .Build();
 
@@ -103,6 +102,12 @@ const CommandLineOption* const OPTION_GDT =
     CommandLineOption::Builder::Create()
     .WithLongName("gdt")
     .WithDescription("Dumps assets in a GDT whenever possible.")
+    .Build();
+
+const CommandLineOption* const OPTION_NO_GSC_DECOMPILE =
+    CommandLineOption::Builder::Create()
+    .WithLongName("no-gsc-decompile")
+    .WithDescription("Does not write decompiled .gsc files (MW3 x64: <dump>/decompiled/<zone>, needs gsc-tool.exe next to Unlinker.exe).")
     .Build();
 
 const CommandLineOption* const OPTION_EXCLUDE_ASSETS = 
@@ -143,6 +148,7 @@ const CommandLineOption* const COMMAND_LINE_OPTIONS[]{
     OPTION_MODEL_FORMAT,
     OPTION_SKIP_OBJ,
     OPTION_GDT,
+    OPTION_NO_GSC_DECOMPILE,
     OPTION_EXCLUDE_ASSETS,
     OPTION_INCLUDE_ASSETS,
     OPTION_LEGACY_MENUS,
@@ -150,13 +156,13 @@ const CommandLineOption* const COMMAND_LINE_OPTIONS[]{
 
 UnlinkerArgs::UnlinkerArgs()
     : m_argument_parser(COMMAND_LINE_OPTIONS, std::extent_v<decltype(COMMAND_LINE_OPTIONS)>),
-      m_game_pattern(R"(\?game\?)"),
       m_zone_pattern(R"(\?zone\?)"),
       m_task(ProcessingTask::DUMP),
       m_minimal_zone_def(false),
       m_asset_type_handling(AssetTypeHandling::EXCLUDE),
       m_skip_obj(false),
-      m_use_gdt(false)
+      m_use_gdt(false),
+      m_skip_gsc_decompile(false)
 {
 }
 
@@ -187,13 +193,13 @@ bool UnlinkerArgs::SetImageDumpingMode() const
 
     if (specifiedValue == "dds")
     {
-        ObjWriting::Configuration.ImageOutputFormat = ImageOutputFormat_e::DDS;
+        ObjWriting::Configuration.ImageOutputFormat = ObjWriting::Configuration_t::ImageOutputFormat_e::DDS;
         return true;
     }
 
     if (specifiedValue == "iwi")
     {
-        ObjWriting::Configuration.ImageOutputFormat = ImageOutputFormat_e::IWI;
+        ObjWriting::Configuration.ImageOutputFormat = ObjWriting::Configuration_t::ImageOutputFormat_e::IWI;
         return true;
     }
 
@@ -209,31 +215,31 @@ bool UnlinkerArgs::SetModelDumpingMode() const
 
     if (specifiedValue == "xmodel_export")
     {
-        ObjWriting::Configuration.ModelOutputFormat = ModelOutputFormat_e::XMODEL_EXPORT;
+        ObjWriting::Configuration.ModelOutputFormat = ObjWriting::Configuration_t::ModelOutputFormat_e::XMODEL_EXPORT;
         return true;
     }
 
     if (specifiedValue == "xmodel_bin")
     {
-        ObjWriting::Configuration.ModelOutputFormat = ModelOutputFormat_e::XMODEL_BIN;
+        ObjWriting::Configuration.ModelOutputFormat = ObjWriting::Configuration_t::ModelOutputFormat_e::XMODEL_BIN;
         return true;
     }
 
     if (specifiedValue == "obj")
     {
-        ObjWriting::Configuration.ModelOutputFormat = ModelOutputFormat_e::OBJ;
+        ObjWriting::Configuration.ModelOutputFormat = ObjWriting::Configuration_t::ModelOutputFormat_e::OBJ;
         return true;
     }
 
     if (specifiedValue == "gltf")
     {
-        ObjWriting::Configuration.ModelOutputFormat = ModelOutputFormat_e::GLTF;
+        ObjWriting::Configuration.ModelOutputFormat = ObjWriting::Configuration_t::ModelOutputFormat_e::GLTF;
         return true;
     }
 
     if (specifiedValue == "glb")
     {
-        ObjWriting::Configuration.ModelOutputFormat = ModelOutputFormat_e::GLB;
+        ObjWriting::Configuration.ModelOutputFormat = ObjWriting::Configuration_t::ModelOutputFormat_e::GLB;
         return true;
     }
 
@@ -296,6 +302,16 @@ bool UnlinkerArgs::ParseArgs(const int argc, const char** argv, bool& shouldCont
     }
 
     m_zones_to_unlink = m_argument_parser.GetArguments();
+
+    for (auto i = 1; i < argc; i++)
+    {
+        const std::string arg(argv[i]);
+        if (arg == "--no-gsc-decompile")
+            continue;
+        if (std::find(m_zones_to_unlink.begin(), m_zones_to_unlink.end(), arg) != m_zones_to_unlink.end())
+            continue;
+        m_passthrough_args.emplace_back(arg);
+    }
     const size_t zoneCount = m_zones_to_unlink.size();
     if (zoneCount < 1)
     {
@@ -333,7 +349,7 @@ bool UnlinkerArgs::ParseArgs(const int argc, const char** argv, bool& shouldCont
     // --search-path
     if (m_argument_parser.IsOptionSpecified(OPTION_SEARCH_PATH))
     {
-        if (!utils::ParsePathsString(m_argument_parser.GetValueForOption(OPTION_SEARCH_PATH), m_user_search_paths))
+        if (!FileUtils::ParsePathsString(m_argument_parser.GetValueForOption(OPTION_SEARCH_PATH), m_user_search_paths))
         {
             return false;
         }
@@ -362,6 +378,7 @@ bool UnlinkerArgs::ParseArgs(const int argc, const char** argv, bool& shouldCont
 
     // --gdt
     m_use_gdt = m_argument_parser.IsOptionSpecified(OPTION_GDT);
+    m_skip_gsc_decompile = m_argument_parser.IsOptionSpecified(OPTION_NO_GSC_DECOMPILE);
 
     // --exclude-assets
     // --include-assets
@@ -391,12 +408,12 @@ bool UnlinkerArgs::ParseArgs(const int argc, const char** argv, bool& shouldCont
     return true;
 }
 
+std::string UnlinkerArgs::GetOutputFolderPathForZoneName(const std::string& zoneName) const
+{
+    return std::regex_replace(m_output_folder, m_zone_pattern, zoneName);
+}
+
 std::string UnlinkerArgs::GetOutputFolderPathForZone(const Zone& zone) const
 {
-    auto outputPath = std::regex_replace(m_output_folder, m_zone_pattern, zone.m_name);
-
-    auto gameName = IGame::GetGameById(zone.m_game_id)->GetShortName();
-    utils::MakeStringLowerCase(gameName);
-
-    return std::regex_replace(outputPath, m_game_pattern, gameName);
+    return std::regex_replace(m_output_folder, m_zone_pattern, zone.m_name);
 }
