@@ -844,15 +844,22 @@ constexpr int kVariantCount = 4;
     "by using this mod you accept and acknowledge it.\n\n"
 
 constexpr const char* kWelcomeFeatureList =
-    "\x02" "\xE2\x9C\x94 NEW: Vulkan renderer with optional NVIDIA DLSS/DLAA\n"
-    "\x02" "\xE2\x9C\x94 NEW: Major FPS fixes, up to ~3x at high render scale\n"
-    "\x02" "\xE2\x9C\x94 NEW: Controller menu navigation in Multiplayer\n"
-    "\x02" "\xE2\x9C\x94 NEW: \"Everything sounds like a room\" reverb fixed\n"
-    "\x02" "\xE2\x9C\x94 Native controller support, prompts and vibration\n"
+    "\x02" "\xE2\x9C\x94 NEW: Stability and crash fixes\n"
+    "\x02" "\xE2\x9C\x94 NEW: Close-up shadow quality fixed\n"
+    "\x02" "\xE2\x9C\x94 Vulkan renderer with optional NVIDIA DLSS/DLAA\n"
+    "\x02" "\xE2\x9C\x94 Major FPS fixes, up to ~3x at high render scale\n"
+    "\x02" "\xE2\x9C\x94 Controller support, prompts, vibration, MP menus\n"
     "\x02" "\xE2\x9C\x94 Four netcode security fixes (every mode, MP included)\n"
-    "\x02" "\xE2\x9C\x94 Frame pacing and faster loading\n"
+    "\x02" "\xE2\x9C\x94 Frame pacing, faster loading and reverb fix\n"
     "\x02" "\xE2\x9C\x94 Render scale, FSR and motion blur\n"
     "\x02" "\xE2\x9C\x94 Plugin API for sub-mods";
+    // v0.0.4-x64 (2026-12-07): same 9-line count as v0.0.3-x64, so the measured space budget above still holds.
+    //  - "Stability and crash fixes": the structural sprintf_s fix (PATCHNOTES Fixed 29) and the other
+    //    crash fixes in this release. "Close-up shadow quality fixed": SkipRedundantShadowActivation default
+    //    OFF plus the v48 force-reset for existing installs (A/B-confirmed live, PATCHNOTES Fixed 1).
+    //  - Deliberately NOT claimed: MP Sprint/Hold Breath (build-verified only) and texture upscaling
+    //    (unfinished, ships OFF).
+    // Earlier (v0.0.3-x64) notes, still true for the carried-over lines:
     // v0.0.3-x64 claims, each backed by a live confirmation in PATCHNOTES.md:
     //  - Vulkan: GraphicsApi defaults to Vulkan on iw5sp.exe (SP only). DLSS/DLAA: opt-in
     //    ([Video] StreamlineEnabled, default off), SP + Vulkan only, live-confirmed working

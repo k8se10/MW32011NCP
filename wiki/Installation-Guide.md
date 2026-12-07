@@ -12,7 +12,7 @@
 
 ## Installation Steps
 
-1. Download the latest release zip from the [GitHub Releases page](https://github.com/k8se10/MW32011NCP/releases).
+1. Download the release zip that matches **your game's generation** from the [GitHub Releases page](https://github.com/k8se10/MW32011NCP/releases). Nearly everyone needs the latest **`-x64`** release: MW3 on Steam has been a 64-bit game since its 2026-09-03 update. The **`v0.3.5-x86`** Legacy build is only for a copy kept on the old pre-update 32-bit version. That's about the game's version, not your PC. To check, start the game and look in Task Manager's Processes tab. If MW3's name ends in "(32 bit)" you need x86, otherwise x64. A mismatched `d3d9.dll` won't work and can stop the game from starting.
 2. Copy **`d3d9.dll`** from the zip into your MW3 install folder — the same folder that contains `iw5sp.exe` (e.g. `...\SteamLibrary\steamapps\common\Call of Duty Modern Warfare 3\`).
 3. Launch the game and start a Campaign or Survival session as normal — no extra launch options or injector needed, the DLL loads automatically the same way the game's own `d3d9.dll` normally would.
 4. A log file, **`proxy_d3d9.log`**, will appear in that same folder once the project's DLL is running. If something goes wrong, this is the first thing to check, and the most useful thing to attach to a bug report.

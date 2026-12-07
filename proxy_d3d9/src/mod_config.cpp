@@ -333,7 +333,12 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // never touched" from "the player genuinely wants 1" once it's sitting in the file. Only fresh
 // installs (or a player who deletes/edits their own ini) get the corrected default automatically
 // -- anyone already on v0.0.3-x64 needs the fix flagged directly (PATCHNOTES.md/known_issues_x64.md).
-constexpr unsigned long kCurrentConfigVersion = 47; // v44->v45: [Video] GraphicsApi (LegacyD3D9/Vulkan selector)
+// v47->v48 (2026-12-07, v0.0.4-x64): closes v47's HONEST LIMIT above by direct decision --
+// any ini older than v48 has SkipRedundantShadowActivation force-reset to 0 once, explicit =1
+// included, since v0.0.3-x64 wrote =1 into every existing install and the broken close-up
+// shadows are the worse outcome. A player who wants the fps gain back sets it to 1 again; the
+// rewrite below stamps ConfigVersion=48, so this never fires twice.
+constexpr unsigned long kCurrentConfigVersion = 48; // v44->v45: [Video] GraphicsApi (LegacyD3D9/Vulkan selector)
                                                      // v24->v25: MotionBlurEnabled/MotionBlurStrength (Phase E),
                                                      // FsrSharpenStrength default 0.5->0.3 (live feedback: "needs more softness")
                                                      // v25->v26: ForceAnisotropicFiltering
@@ -1894,6 +1899,11 @@ void LoadModConfig()
     }
     ReadBool(path, "Video", "ProjectionJitterEnabled", g_modConfig.projectionJitterEnabled);
     ReadBool(path, "Video", "SkipRedundantShadowActivation", g_modConfig.skipRedundantShadowActivationX64);
+    if (configVersion < 48 && g_modConfig.skipRedundantShadowActivationX64) {
+        g_modConfig.skipRedundantShadowActivationX64 = false; // v47->v48 force-reset, see kCurrentConfigVersion
+        LogFromController("[config] v48 migration: SkipRedundantShadowActivation reset 1 -> 0 "
+            "(it breaks close-up shadows); set it back to 1 to trade them for the fps gain");
+    }
     ReadBool(path, "Video", "SkipRedundantConsoleFontInit", g_modConfig.skipRedundantConsoleFontInitX64);
     // Graduated 2026-09-26 (real live confirmation, see mod_config.h's own
     // comments) from [Experimental] to [Video], matching

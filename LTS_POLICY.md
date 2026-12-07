@@ -7,30 +7,30 @@ reconstructed from a GitHub Releases page or inferred from patch notes.
 
 ## Current status
 
-**Current LTS: none yet on the `-x64` line.** v0.0.1-x64 (2026-09-22),
-v0.0.2-x64 (2026-09-23) and v0.0.3-x64 (2026-09-27) have shipped; none has
-completed the 4-week window below yet.
+**Current LTS: none yet on the `-x64` line.**
 
-**v0.0.3-x64's LTS candidacy WITHDRAWN, 2026-09-28 — no `0.0.x`-line LTS
-candidate currently stands.** Direct instruction, following the same-day
-discovery of a real config-loading buffer-overflow bug (`LoadModConfig`'s
-own config-summary log line — the fourth confirmed recurrence of this exact
-bug class, per the 2026-09-16 Version Timeline entry in `CLAUDE.md`/
-`AGENTS.md`). This isn't treated as an ordinary "regression resets the
-clock" case (Promotion process step 3) — the user's own reasoning is that
-the underlying weakness is structural, not a one-off: the bug is a fixed-
-size buffer that has already silently overflowed multiple times as config
-keys were added incrementally over separate sessions, with no systemic fix
-(e.g. dynamic sizing, or a build-time/compile-time assertion) yet in place
-to stop it recurring a fifth time as more keys are added going forward —
-"would become an exponential issue," not a single fixable instance. A build
-carrying that standing weakness is not a sound LTS anchor even once this
-one instance is patched. **No replacement candidate is designated yet** —
-the next `0.0.x` (or later) release only becomes a real candidate once it
-ships with a genuine structural fix for this bug class (not just the one
-overflowing buffer widened again), starting its own clean 4-week window
-from that release date. Until then, per Promotion process step 5, this line
-simply has no LTS candidate.
+**LTS candidate: `v0.0.3-x64` (2026-09-27) — candidacy REINSTATED
+2026-12-07.** Direct decision: "0.0.3-x64 proved itself as an lts despite the
+prior withdrawl and as such deserved candidate status." The record supports
+it: about 10 weeks in real-world use (roughly 1300 downloads across GitHub
+and Nexus) with no confirmed major regression reported. The reason for the
+withdrawal on 2026-09-28 was the recurring config-loading `sprintf_s`
+buffer-overflow class: a structural weakness, not one bug. That class now has
+a structural fix (a force-included truncating `sprintf_s` redirect covering
+every call site, `PATCHNOTES.md` Fixed item 29), shipping in `v0.0.4-x64`.
+Its 4-week window has already elapsed. Promotion to Current LTS is a
+separate step and has not been taken yet.
+
+Known, documented issues on `v0.0.3-x64`, each with a workaround and a fix
+in `v0.0.4-x64`: `SkipRedundantShadowActivation=1` degrades close-up
+shadows (set it to `0`), and the "possibly outdated build" notice fires
+because the build is more than 4 weeks old.
+
+History: the candidacy was withdrawn 2026-09-28 because of the
+`LoadModConfig` config-summary log line overflowing its buffer. That was the
+fourth recurrence of the same bug class, so the withdrawal treated it as
+structural rather than an ordinary clock reset (Promotion process step 3).
+It was reinstated once a structural fix existed.
 
 The prior `-x86` line's own LTS history (its Current LTS and LTS candidate)
 was withdrawn outright when that line was discontinued following MW3's

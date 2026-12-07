@@ -14,10 +14,26 @@
 
 ## Current release
 
-### 🚀 `v0.0.3-x64` — the biggest release in the project's history
+There are two current releases, one per **game generation**. Pick the one that matches **your copy of the game**:
 
-![Release v0.0.3-x64](https://img.shields.io/badge/release-v0.0.3--x64-2ea44f)
-![LTS candidate withdrawn](https://img.shields.io/badge/LTS-none%20currently-lightgrey)
+| | 🚀 **x64 (64-bit)** — current, actively developed | 🗄️ **x86 (32-bit)** — Legacy, frozen |
+|---|---|---|
+| **Release** | [`v0.0.3-x64`](https://github.com/k8se10/MW32011NCP/releases/latest) | [`v0.3.5-x86`](https://github.com/k8se10/MW32011NCP/releases/tag/v0.3.5) |
+| **For** | MW3 as Steam ships it **today** (updated 2026-09-03) | Only a copy kept on the **older, pre-2026-09-03** game version |
+| **Status** | ![Release v0.0.3-x64](https://img.shields.io/badge/release-v0.0.3--x64-2ea44f) ![LTS candidate](https://img.shields.io/badge/LTS-candidate-blue) | ![Legacy](https://img.shields.io/badge/legacy-frozen%2C%20no%20updates-lightgrey) |
+| **Updates & support** | Yes, all development happens here | None. Re-released due to very high demand, as-is |
+
+> [!TIP]
+> **Not sure which one you need? Use x64.** "x86" and "x64" mean 32-bit and 64-bit. Here it is about **the game's own
+> version, not your PC**. Almost every PC today is 64-bit, but that doesn't decide anything. On 2026-09-03 Activision
+> updated MW3 from a 32-bit game to a 64-bit one. If you play through Steam normally, your game updated automatically,
+> so you need **x64**. You only need **x86** if you deliberately kept or rolled back to the old pre-update version.
+>
+> **To check:** start the game, open Task Manager (Ctrl+Shift+Esc), and find MW3 on the Processes tab. If its name
+> ends in **"(32 bit)"**, you're on the old game and need x86. If it doesn't, you need x64. The wrong one won't work:
+> the mod's `d3d9.dll` must match the game's generation, and a mismatched one can stop the game from starting.
+
+### x64: `v0.0.3-x64`, the biggest release in the project's history
 
 - 🌋 **Native Vulkan rendering**, on by default in Campaign/Survival
 - 🟩 **NVIDIA DLSS/DLAA** for RTX GPUs (opt-in)
@@ -32,20 +48,20 @@ navigation but no in-game controller movement/aiming yet (render scale and the p
 
 > [!WARNING]
 > ⚠️ **Still early software** — expect hidden bugs and unfinished or unported features. Known gaps are listed below
-> and in [`re_notes/known_issues_x64.md`](re_notes/known_issues_x64.md).
+> and in [`re_notes/known_issues_x64.md`](re_notes/known_issues_x64.md). On `v0.0.3-x64`, set
+> `SkipRedundantShadowActivation=0` in `mw3ncp_config.ini` if close-up shadows look broken up (fixed by default in the
+> next release).
 
 > [!IMPORTANT]
-> `v0.0.3-x64`'s LTS candidacy has been **withdrawn** (2026-09-28) — a recurring config-loading buffer-overflow bug
-> class (see [`known_issues_x64.md`](re_notes/known_issues_x64.md)) means this build isn't a sound long-term-support
-> anchor until that class is fixed structurally, not just patched once more. No `0.0.x`-line LTS candidate currently
-> stands; see [`LTS_POLICY.md`](LTS_POLICY.md) for the full record and what promotion requires next. The planned
-> post-release development break has also been withdrawn (2026-09-28) — development continues normally.
+> `v0.0.3-x64` is the **LTS candidate** for the `0.0.x` line (reinstated 2026-12-07). Its 2026-09-28 withdrawal was
+> over a recurring config-loading crash class that now has a structural fix, and the build has held up in real use
+> since release. See [`LTS_POLICY.md`](LTS_POLICY.md) for the full record.
 
-> [!NOTE]
-> 🗄️ **Legacy 32-bit build:** [`v0.3.5-x86`](https://github.com/k8se10/MW32011NCP/releases/tag/v0.3.5) has been
-> re-released due to very high demand, as a frozen, unsupported **Legacy** release. It is for the pre-2026-09-03 32-bit game only and gets no
-> updates. On the current Steam game, use the `-x64` release above. A 32-bit `d3d9.dll` cannot load into the 64-bit
-> game.
+### x86: `v0.3.5-x86`, Legacy
+
+The final build of the original 32-bit line, re-released due to very high demand. It is published exactly as built on
+2026-08-29, gets **no updates, fixes or support**, and bug reports against it are not investigated. Its documentation
+is preserved in [`legacy-x86-docs/`](legacy-x86-docs/).
 
 ## About
 

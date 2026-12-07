@@ -28,6 +28,7 @@
 #include <cstdio>
 #include <cstring>
 #include "../resource.h"
+#include "mod_config.h"
 
 extern void LogFromController(const char* msg); // dllmain.cpp's own external-linkage logger.
 
@@ -65,6 +66,13 @@ namespace
 // hooks are -- just a file write, no engine interaction at all).
 void ExtractTextureCacheBuilderIfNeededX64()
 {
+    // 2026-12-07 (v0.0.4-x64): texture upscaling is unfinished and ships OFF
+    // (TextureRenderRes=1), so the builder is only extracted for a player who
+    // has explicitly turned it on. Default players never get a 47 MB exe they
+    // have no use for dropped next to the game. LoadModConfig runs earlier in
+    // DllMain, so g_modConfig is already populated here.
+    if (g_modConfig.textureRenderRes <= 1) return;
+
     HMODULE selfModule = nullptr;
     GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
         reinterpret_cast<LPCSTR>(&ExtractTextureCacheBuilderIfNeededX64), &selfModule);
