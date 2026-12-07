@@ -6,6 +6,12 @@ Check **`proxy_d3d9.log`** in your MW3 install folder (created next to `d3d9.dll
 
 ## Common Issues
 
+### The game won't start (crashes on launch) with `v0.0.3-x64`
+
+Reset your config. Go to your MW3 install folder and rename `mw3ncp_config.ini` to something like `mw3ncp_config.backup.ini` to keep it as a backup, then launch the game. The mod writes a fresh default config and boots normally.
+
+The cause is a known bug in `v0.0.3-x64`. At launch the mod writes a summary of your config to its log using `sprintf_s`, and on some configs that summary outgrows its fixed-size buffer. `sprintf_s` then deliberately kills the process instead of cutting the line short, so the game never starts. A fresh config keeps the summary short enough. Copy any custom values back from your backup a few at a time if you need them. `v0.0.4-x64` fixes this for good: every `sprintf_s` in the mod now truncates instead of crashing.
+
 ### Controller input isn't working at all
 
 - Confirm `d3d9.dll` is actually present in the same folder as `iw5sp.exe`, not a subfolder.

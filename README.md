@@ -46,6 +46,15 @@ Missile guidance, is live-confirmed). 🟡 **Campaign** ships best-effort, and �
 navigation but no in-game controller movement/aiming yet (render scale and the performance fixes also run there).
 🛡️ **The netcode security fixes protect every mode**, Multiplayer included.
 
+> [!CAUTION]
+> **Game won't start with `v0.0.3-x64` installed? Reset your config.** Go to your MW3 install folder and rename
+> `mw3ncp_config.ini` to something like `mw3ncp_config.backup.ini` to keep it as a backup. Then launch the game: the mod
+> writes a fresh default config and boots normally. The cause is a known bug in `v0.0.3-x64`. At launch the mod writes a
+> summary of your config to its log using `sprintf_s`, and on some configs that summary outgrows its fixed-size buffer.
+> `sprintf_s` then deliberately kills the process instead of cutting the line short, so the game never starts. A fresh
+> config keeps the summary short enough. Copy any custom values back from your backup a few at a time if you need them.
+> The next release (`v0.0.4-x64`) fixes this for good.
+
 > [!WARNING]
 > ⚠️ **Still early software** — expect hidden bugs and unfinished or unported features. Known gaps are listed below
 > and in [`re_notes/known_issues_x64.md`](re_notes/known_issues_x64.md). On `v0.0.3-x64`, set

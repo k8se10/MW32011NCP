@@ -48,6 +48,14 @@ now has a structural fix, coming in the next release. Also re-released x86
 0.3.5 due to very high demand: `v0.3.5-x86` is available as a frozen,
 unsupported Legacy build for the pre-2026-09-03 32-bit game only.
 
+**Game won't start with v0.0.3-x64? Reset your config:** rename
+`mw3ncp_config.ini` in your MW3 folder (e.g. to `mw3ncp_config.backup.ini`,
+so you keep a backup) and launch. The mod writes a fresh default config and
+boots. The cause is a `sprintf_s` buffer overflow at launch: the mod's
+config-summary log line outgrows its fixed-size buffer on some configs, and
+`sprintf_s` kills the process instead of truncating. Copy custom values back
+from the backup a few at a time if needed. v0.0.4-x64 fixes this for good.
+
 **Update (2026-09-28):** the planned development break and v0.0.3-x64's
 LTS candidacy were both withdrawn. A recurring crash class (log lines
 overflowing a fixed-size buffer at launch) made it unsuitable as a

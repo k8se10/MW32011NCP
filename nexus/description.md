@@ -32,6 +32,14 @@ the crash class behind the withdrawal now has a structural fix. See
 unsupported Legacy 32-bit build `v0.3.5-x86`, for the pre-2026-09-03 game
 only.)
 
+**Game won't start with `v0.0.3-x64`? Reset your config:** rename
+`mw3ncp_config.ini` in your MW3 folder (e.g. to `mw3ncp_config.backup.ini`,
+so you keep a backup) and launch. The mod writes a fresh default config and
+boots. The cause is a `sprintf_s` buffer overflow at launch: the mod's
+config-summary log line outgrows its fixed-size buffer on some configs, and
+`sprintf_s` kills the process instead of truncating. Copy custom values back
+from the backup a few at a time if needed. `v0.0.4-x64` fixes this for good.
+
 ⚠ **If you raise `InternalRenderScalePercent` above 100%, read this
 first**: `v0.0.3-x64` fixed the main cause of render scale's
 disproportionate cost ("the 67 bug"), but the safe ceiling is still not one
