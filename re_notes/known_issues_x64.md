@@ -12053,7 +12053,7 @@ Not yet independently confirmed live against either (a) the freeze regression be
 
 ---
 
-## Issue: X (Reload/Interact) swaps a nearby weapon instantly instead of reloading -- `[Interact] HoldThresholdMs` bypassed
+## 21. X (Reload/Interact) swaps a nearby weapon instantly instead of reloading -- `[Interact] HoldThresholdMs` bypassed
 
 **Status:** Resolved (build-verified 2026-12-07, awaiting live confirmation)
 
@@ -12064,3 +12064,49 @@ Not yet independently confirmed live against either (a) the freeze regression be
 **Proof:** the bind-name pointer table in `.rdata` starts at `0x1404c1878` (`+attack`) with 8-byte entries. Dispatcher case = index + 1, confirmed by three independent, already-live-confirmed cases: `+attack` = case 1 (Fire), `+toggleads_throw` = case 0x3b (ADS), `weapnext` = case 0x42 (same case number x86 used). `+usereload` is index 10 (case 0xb); `+reload` is index 52 (case 0x35/0x36, kbutton `DAT_140644890`).
 
 **Fix:** `kReloadStructInsnOffset` 0x1EF -> 0x971, the case-0x35 `LEA RAX,[rip+disp32]` (`48 8D 05 78 7B 5C 00` at `0x14007cd11`, verified against `iw5sp.exe` to resolve to `0x140644890`). The MP Reload offset (`kReloadStructInsnOffsetMP`, not yet wired) is flagged for the same check before MP Reload ships.
+
+---
+
+## 22. Input contract audit (2026-12-07) -- every x64 input integration point checked against what the engine itself expects
+
+**Status:** Partially Resolved (ADS + Reload fixed and build-verified 2026-12-07, not yet live-tested; the bind-notify gap below is Open, fix proposed)
+
+Method (the "RE what the code expects" standard): for each place controller input enters the engine, prove the bind identity from the game's own data, then compare our call to what the engine's own key path does for that bind. Tooling: the bind-name pointer table in `iw5sp.exe` `.rdata` at `0x1404c1878` (80 entries; `iw5mp.exe` has 90), where **dispatcher case = table index + 1** for `FUN_14007c3a0`. The rule is confirmed exhaustively: every case's decompiled body matches its bind name (`actionslot` -> `FUN_14006dee0`, `pause` -> `FUN_1400823b0`, `weapnext`/`weapprev` -> `FUN_1400706d0(p,1/0)`, each `+`/`-` pair drives the same kbutton).
+
+### The native per-tick pipeline (CL_CreateCmd-equivalent `FUN_14007e1e0`)
+`FUN_14007c150` (kbutton -> button-bit summer) -> `FUN_14007d5f0` (stance, ADS, analog axes) -> `FUN_14007d9f0` (movement/look, our `Hook_MovementTick`) -> `FUN_14007d260` (angles, latched extra bits). kbutton_t is `0x14` bytes; the summer tests `active`/`wasPressed` at `+0x10`/`+0x11` and clears `wasPressed`.
+
+| bit | kbutton | bind |
+|---|---|---|
+| `0x1` | `0x140644818` | `+attack` |
+| `0x4` | `0x140644868` | `+melee` / `+melee_zoom` |
+| `0x8` | `0x14064487c` | `+activate` |
+| `0x10` | `0x140644890` | `+reload` |
+| `0x20` | `0x1406448a4` | `+usereload` |
+| `0x100`/`0x200` | stance | `+prone` / crouch state |
+| `0x400` | `0x1406447c8` (+ `0x1406447f0` when mantling/on ladders) | `+gostand` |
+| `0x800` | `0x1406447b4` XOR latch `0x1406e26e0` (in `FUN_14007d5f0`) | ADS |
+| `0x2000` | `0x14064482c` | `+holdbreath` / `+breath_sprint` |
+| `0x4000` | `0x140644840` | `+frag` |
+| `0x8000` | `0x140644854` | `+smoke` |
+| `0x80000` | `0x1406448e0` | second `+speed_throw`/`+toggleads_throw` kbutton |
+
+### Verified correct
+- Every anchor-relative struct offset in SP: Fire `+attack`, Hold Breath `+holdbreath`, Sprint `+sprint`, Reload `+reload` (after issue #21's fix), timestamp `DAT_141efb764`.
+- Every raw usercmd bit we write: Melee `0x4`, Lethal `0x4000`, Tactical `0x8000`, Jump `0x400`, Interact `0x8` (`+activate`, not `+usereload`).
+- Every dispatcher case constant: `+stance` 0x17/0x18, `togglecrouch` 0x48, `toggleprone` 0x49, MP 0x52/0x53.
+- Weapnext (`FUN_1400706d0(0,1)`) and pause (`FUN_1400823b0(0)`) use the same arguments as native. `-actionslot N` calls a function the linker folded into the dispatcher's gate check, so not calling it is correct.
+- MP Fire/Hold Breath/Sprint offsets. MP `g_adsToggleFlagMP` (`0x140e1dbb4`) is misnamed: it is MP's `+speed_throw` kbutton (only cases 0xd/0xe touch it), the counterpart of SP's `0x1406447b4`, so MP ADS already drives both hold kbuttons.
+
+### Fixed (commit `61dc584ba`)
+- **ADS rode the toggle latch, not the hold bind.** `FUN_14007d5f0` computes ADS = `+speed_throw` kbutton (`0x1406447b4`) held XOR `DAT_1406e26e0`, and that byte is a toggle latch (case 0x3b flips it, `leaveads` clears it), not "is ADS active". Controller ADS forced the latch to 1 and drove only `0x1406448e0`. That kbutton feeds bit `0x80000`, not ADS, which is why the 2026-09-04 kbutton-only attempt gave no ADS. The engine clears the latch on every weapon switch (`FUN_140072c60` -> `FUN_140079110(p,0)`), in gameplay event 0x17 (`FUN_140042540`), and at level/client init. So controller ADS dropped out mid-hold after a weapon switch, and set usercmd bit `0x1000000` ("toggle-ADS latched") on every controller ADS. ADS now calls dispatcher case 0xd/0xe (`+speed_throw`), exactly the native hold path: notify, latch = 0, activate `0x1406447b4` + `0x1406448e0`. x86 never had this: it drove a real ADS kbutton.
+- **Reload** now goes through dispatcher case 0x35/0x36, which adds the bind notify a real key press sends.
+
+### Open: the bind-notify gap (likely root of the scripted-sequence bug class)
+`FUN_14007c3a0` calls `FUN_14007fc00(player, case)` before every case: the reliable "n %i" bind notify that GSC `notifyonplayercommand`/`notifyoncommand` depend on. A real key press always sends it. These controller paths skip it, calling the target or writing the raw bit directly: Weapnext, D-pad slots 1-3, Sprint, Hold Breath, Melee, Lethal, Tactical, Jump and Interact. Only Fire (explicit notify), CrouchProne, ADS and Reload send it.
+- This explains issue #108's QTE/"Dust to Dust" finding, which the Jump (Space) and Interact (F) synthetic keypresses were added to work around. It also explains the still-open "Melee/Lethal/Tactical share the identical bug class" note.
+- Jump via `+gostand` (case 0x19) also runs native stance handling the raw bit skips, the native counterpart of our own `ForceStandingViaRealToggle` jump-auto-stand.
+- Hypothesis, not proven: D-pad Left's 100% native-call failure for the Survival squadmate call-in (the reason for the synthetic-key exception) may be the same missing notify.
+- **Proposed fix:** route every bind through `g_stanceDispatch` with its proven case, and remove the raw-bit writes plus the Jump/Interact synthetic keys, which would otherwise double-dispatch. Cases: `+melee_zoom` 0x1b/0x1c, `+frag` 5/6, `+smoke` 7/8, `+gostand` 0x19/0x1a, `+activate` 0x33/0x34 (Interact keeps its hold gate), `weapnext` 0x42, `+actionslot` 0xf..0x16, `+sprint` 0x3d/0x3e, `+holdbreath` 0x31/0x32. Trade-off: the summer reads kbuttons before our hook runs, so a dispatcher press is seen one usercmd tick later than a raw bit, the same as a keyboard press.
+- **Minor:** CrouchProne passes key `1` on press and `0` on release. In the Quake-lineage kbutton release, key 0 clears both down slots, so releasing controller B also releases a keyboard key holding `+stance`. Other paths use `kSyntheticSourceId` (0x1000).
+- **Before MP combat ships:** `kReloadStructInsnOffsetMP` resolves to `0x140e1dcb8`, MP's `+usereload` (case 0xb), not `+reload`. Same bug as issue #21; not wired, so not shipped.
