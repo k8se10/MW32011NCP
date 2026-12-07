@@ -94,9 +94,10 @@ bool ReadRawConfigValue(const char* path, const char* section, const char* key, 
 void ClampFloatSetting(const char* section, const char* key, float& value, float lo, float hi)
 {
     float before = value;
+    if (!isfinite(value)) value = lo; // NaN fails every comparison below (2026-12-07)
     if (value < lo) value = lo;
     if (value > hi) value = hi;
-    if (value != before) {
+    if (value != before || !isfinite(before)) {
         char written[32], used[32], why[64];
         sprintf_s(written, "%g", before);
         sprintf_s(used, "%g", value);
@@ -140,12 +141,14 @@ void ReadFloat(const char* path, const char* section, const char* key, float& ou
     if (!ReadRawConfigValue(path, section, key, buf, sizeof(buf))) return; // absent -- keep the default
     char* end = nullptr;
     float parsed = strtof(buf, &end);
-    if (end != buf) {
+    if (end != buf && isfinite(parsed)) {
         outValue = parsed;
     } else {
+        // 2026-12-07: "nan"/"inf"/"1e39" parse as non-finite and used to be accepted;
+        // a NaN sensitivity or blur strength poisons view angles / shader output.
         char used[32];
         sprintf_s(used, "%g", outValue);
-        NoteConfigIssue(section, key, buf, used, "not a number");
+        NoteConfigIssue(section, key, buf, used, "not a usable number");
     }
 }
 
@@ -433,7 +436,7 @@ bool TryReadLegacyFloat(const char* path, const char* section, const char* key, 
     if (buf[0] == '\0') return false;
     char* end = nullptr;
     float parsed = strtof(buf, &end);
-    if (end == buf) return false;
+    if (end == buf || !isfinite(parsed)) return false;
     outValue = parsed;
     return true;
 }
@@ -458,7 +461,7 @@ void ReadFloatWithDefaultRetune(const char* path, const char* section, const cha
     if (buf[0] == '\0') return; // key absent -- outValue already holds the current compiled default
     char* end = nullptr;
     float onDisk = strtof(buf, &end);
-    if (end == buf) return; // unparsable -- leave outValue alone, same as ReadFloat's own behavior
+    if (end == buf || !isfinite(onDisk)) return; // unparsable or non-finite -- leave outValue alone, same as ReadFloat's own behavior
     if (configVersion < fromVersion && fabsf(onDisk - oldDefault) < 0.0001f) {
         return; // stale, never-customized old default -- adopt the new compiled default instead
     }
@@ -1694,6 +1697,8 @@ void LoadModConfig()
     // fromVersion=11 so a file already customized away from 250 is never silently overwritten.
     ReadFloatWithDefaultRetune(path, "Look", "SensitivityVertical", configVersion, 11, 250.0f,
                                g_modConfig.lookDegreesPerSecondVertical);
+    ClampFloatSetting("Look", "SensitivityHorizontal", g_modConfig.lookDegreesPerSecondHorizontal, 0.0f, 3.4e38f);
+    ClampFloatSetting("Look", "SensitivityVertical", g_modConfig.lookDegreesPerSecondVertical, 0.0f, 3.4e38f);
     ReadFloat(path, "Look", "AdsSlowdownStrength", g_modConfig.adsSlowdownStrength);
     // Live-confirmed bug (2026-07-16): the OLD linear blend formula
     // (1 - strength*(1-ratio)) went NEGATIVE for strength > 1.0 once the zoom ratio
@@ -1877,6 +1882,7 @@ void LoadModConfig()
     }
     ReadBool(path, "Video", "FsrSharpenEnabled", g_modConfig.fsrSharpenEnabled);
     ReadFloat(path, "Video", "FsrSharpenStrength", g_modConfig.fsrSharpenStrength);
+    ClampFloatSetting("Video", "FsrSharpenStrength", g_modConfig.fsrSharpenStrength, 0.0f, 1.0f);
     ReadBool(path, "Video", "SmaaEnabled", g_modConfig.smaaEnabled);
     {
         unsigned long dv = static_cast<unsigned long>(g_modConfig.smaaDebugView);
@@ -1889,7 +1895,9 @@ void LoadModConfig()
     ReadBool(path, "Video", "MotionBlurEnabled", g_modConfig.motionBlurEnabled);
     ReadFloat(path, "Video", "MotionBlurStrength", g_modConfig.motionBlurStrength);
     ClampFloatSetting("Video", "MotionBlurStrength", g_modConfig.motionBlurStrength, 0.0f, 3.4e38f);
+    ClampFloatSetting("Video", "MotionBlurStrength", g_modConfig.motionBlurStrength, 0.0f, 3.4e38f);
     ReadFloat(path, "Video", "MotionBlurCenterFalloff", g_modConfig.motionBlurCenterFalloff);
+    ClampFloatSetting("Video", "MotionBlurCenterFalloff", g_modConfig.motionBlurCenterFalloff, 0.0f, 3.4e38f);
     ClampFloatSetting("Video", "MotionBlurCenterFalloff", g_modConfig.motionBlurCenterFalloff, 0.0f, 1.0f);
     ReadBool(path, "Video", "ForceAnisotropicFiltering", g_modConfig.forceAnisotropicFiltering);
     ReadBool(path, "Video", "ForceHighQualityShadows", g_modConfig.forceHighQualityShadows);
@@ -1921,6 +1929,7 @@ void LoadModConfig()
     ReadBool(path, "Experimental", "SkipRedundantScenePostfxGuaranteedCalls",
              g_modConfig.skipRedundantScenePostfxGuaranteedCallsX64);
     ReadFloat(path, "Experimental", "ReverbWetScale", g_modConfig.reverbWetScaleX64);
+    ClampFloatSetting("Experimental", "ReverbWetScale", g_modConfig.reverbWetScaleX64, 0.0f, 1.0f);
     ClampFloatSetting("Experimental", "ReverbWetScale", g_modConfig.reverbWetScaleX64, 0.0f, 1.0f);
     ReadBool(path, "Experimental", "OcclusionLodScaleFix", g_modConfig.occlusionLodScaleFixX64);
     // Graduated 2026-09-26 (LIVE-CONFIRMED, no legitimate visual downside
