@@ -11,6 +11,14 @@ reconstructed from a GitHub Releases page or inferred from patch notes.
 (2026-09-22), v0.0.2-x64 (2026-09-23), v0.0.3-x64 (2026-09-27) and
 v0.0.4-x64 (2026-12-07).
 
+**`v0.0.1-x64` and `v0.0.2-x64` are archived, effective 2026-12-07**
+(direct decision: "0.01 and 0.0.2x64 are archived effective immediately").
+They are set to Draft on GitHub and archived on Nexus. Nothing is deleted:
+tags, release notes and assets remain and can be restored. Both are
+superseded and unsupported, and neither ever shipped the netcode security
+plugin. The supported x64 releases are `v0.0.4-x64` (current, LTS
+candidate) and `v0.0.3-x64` (previous; update to `v0.0.4-x64`).
+
 **LTS candidate: `v0.0.4-x64` (released 2026-12-07). Eligible for
 promotion 2027-01-04**, if its 4-week window closes without a confirmed
 major regression (Promotion process below). Direct decision: "0.0.4-x64

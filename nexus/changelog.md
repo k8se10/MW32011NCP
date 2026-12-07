@@ -83,7 +83,9 @@ long-term anchor; development continues normally and a fix is coming in
 the next release (see `LTS_POLICY.md` on GitHub). Please keep reporting
 bugs.
 
-## v0.0.2-x64 — Alpha (2026-09-23)
+## v0.0.2-x64 — Alpha (2026-09-23) — archived
+
+*Archived 2026-12-07: no longer offered for download. Update to v0.0.4-x64.*
 
 **Internal render scale now works in Multiplayer** — the first
 visual-enhancement feature to ship there, on by default, no VAC-risk
@@ -119,7 +121,9 @@ filtering/shadow/lighting-quality toggles have been silent no-ops on x64
 since the port — not crashing, just doing nothing — despite being
 previously listed as working.
 
-## v0.0.1-x64 — Alpha (2026-09-22)
+## v0.0.1-x64 — Alpha (2026-09-22) — archived
+
+*Archived 2026-12-07: no longer offered for download. Update to v0.0.4-x64.*
 
 The first release on the `-x64` line, rebuilding this project from scratch
 against MW3's recompiled 64-bit binaries. **Survival's own controller

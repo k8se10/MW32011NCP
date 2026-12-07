@@ -13,7 +13,7 @@ The project uses a standard pre-alpha → alpha → beta → 1.0 progression, bu
 | Stage | What it means here |
 |---|---|
 | **Pre-alpha** | Core systems land one at a time. |
-| **Alpha** (current: `v0.0.1-x64`, rebuilding after the recompile) | Every core gameplay control has been re-implemented and build-verified on the new binaries, most confirmed live. The plugin API is ported; the custom Options screen is wired in with one real gap. Still ahead: the visual-enhancement suite, controller-glyph icons/hint prompts/cursor, native DualSense support, and Survival's ready-up — all of which existed on the prior line and need their own x64 port. See [[Known Issues]] for the live, current list. |
+| **Alpha** (current: `v0.0.4-x64`; `v0.0.1`/`v0.0.2-x64` archived) | Every core gameplay control has been re-implemented and build-verified on the new binaries, most confirmed live. The plugin API is ported; the custom Options screen is wired in with one real gap. Still ahead: the visual-enhancement suite, controller-glyph icons/hint prompts/cursor, native DualSense support, and Survival's ready-up — all of which existed on the prior line and need their own x64 port. See [[Known Issues]] for the live, current list. |
 | **Beta** | Should be practically feature-complete — remaining work is closing gaps and extending reach, not building brand-new core systems. |
 | **1.0 (final)** | Feature-complete against the project's full scope, stable, treated as a real release. |
 

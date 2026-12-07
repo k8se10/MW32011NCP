@@ -10,11 +10,15 @@ The recurring launch-crash bug class (log lines overflowing their buffer at boot
 
 The biggest release yet: native Vulkan rendering by default in Campaign/Survival, opt-in NVIDIA DLSS/DLAA, major performance fixes, the small-room reverb fix, and controller menu navigation in Multiplayer. It never shipped the netcode security plugin (no x64 release did before `v0.0.4-x64`).
 
-## v0.0.2-x64 — Alpha (2026-09-23)
+## v0.0.2-x64 — Alpha (2026-09-23) — archived
+
+*Archived 2026-12-07: no longer offered for download. Update to `v0.0.4-x64`.*
 
 Internal render scale works in Multiplayer, a critical MP launch crash is fixed, and the render-scale stutter was root-caused to a native engine limit.
 
-## v0.0.1-x64 — Alpha (2026-09-22)
+## v0.0.1-x64 — Alpha (2026-09-22) — archived
+
+*Archived 2026-12-07: no longer offered for download. Update to `v0.0.4-x64`.*
 
 The first release on the `-x64` line, rebuilt from scratch against MW3's recompiled 64-bit binaries, with the netcode security patches folded in. Survival controller support is Gameplay Complete.
 

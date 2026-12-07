@@ -1,6 +1,6 @@
 # Known Issues
 
-This is a plain-language, player-facing summary of the current `v0.0.1-x64` line's status, current as of the 2026-09-14 playtest. For the full internal reverse-engineering trail behind each item, see [`re_notes/known_issues_x64.md`](https://github.com/k8se10/MW32011NCP/blob/main/re_notes/known_issues_x64.md) in the main repo, issue #1.
+This is a plain-language, player-facing summary of the `-x64` line's status, current as of the 2026-09-14 playtest. For the full internal reverse-engineering trail behind each item, see [`re_notes/known_issues_x64.md`](https://github.com/k8se10/MW32011NCP/blob/main/re_notes/known_issues_x64.md) in the main repo, issue #1.
 
 ## Confirmed working, live (2026-09-14 playtest)
 

@@ -23,6 +23,9 @@ There are two current releases, one per **game generation**. Pick the one that m
 | **Status** | ![Release v0.0.4-x64](https://img.shields.io/badge/release-v0.0.4--x64-2ea44f) ![LTS candidate v0.0.4-x64](https://img.shields.io/badge/LTS%20candidate-v0.0.4--x64-blue) | ![Legacy](https://img.shields.io/badge/legacy-frozen%2C%20no%20updates-lightgrey) |
 | **Updates & support** | Yes, all development happens here | None. Re-released due to very high demand, as-is |
 
+Older x64 releases `v0.0.1-x64` and `v0.0.2-x64` are archived (2026-12-07) and no longer offered. If you're on one,
+update to `v0.0.4-x64`.
+
 > [!TIP]
 > **Not sure which one you need? Use x64.** "x86" and "x64" mean 32-bit and 64-bit. Here it is about **the game's own
 > version, not your PC**. Almost every PC today is 64-bit, but that doesn't decide anything. On 2026-09-03 Activision

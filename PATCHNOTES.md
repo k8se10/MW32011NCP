@@ -10,6 +10,9 @@ patch history is preserved in
 
 ## Unreleased
 
+### Documentation
+1. **`v0.0.1-x64` and `v0.0.2-x64` archived (2026-12-07).** Both are set to Draft on GitHub and archived on Nexus, the same way the `-x86` releases were archived on 2026-09-04. Nothing is deleted. They are superseded and unsupported, and neither ever shipped the netcode security plugin. Anyone still on them should update to `v0.0.4-x64`. See `LTS_POLICY.md`.
+
 ### Fixed
 1. **Tapping X near a dropped weapon swapped it instantly instead of reloading, ignoring `[Interact] HoldThresholdMs` (x64-only regression, reported on Nexus against v0.0.3-x64; also present in v0.0.4-x64).** Controller Reload on x64 was driving the wrong native button: `+usereload`, the game's combined use-or-reload button, instead of `+reload`. Near anything usable, `+usereload` performs Use the moment it is pressed, so the swap happened before this mod's own hold check ever ran. Proven from the game's own bind-name table (dispatcher case = table index + 1, cross-checked against three cases already confirmed live: Fire, ADS and weapon switch). Reload now drives the real `+reload` button (dispatcher case 0x35/0x36), matching the original 32-bit version. Tapping X reloads; holding it past `HoldThresholdMs` interacts or swaps, as intended. Build-verified, not yet live-tested. See `re_notes/known_issues_x64.md`.
 
