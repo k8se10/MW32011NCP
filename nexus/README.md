@@ -57,9 +57,10 @@ to immediately delete the resulting Nexus file version it creates. Since
 2026-12-07 the workflow on `main` only runs for `-x64` tags, but a release
 event uses the workflow file at the TAGGED commit, so old x86 tags still
 carry the unguarded version. Disabling the workflow first is still required.
-(This was done for the `v0.3.5-x86` Legacy re-release. That build should be
-uploaded to Nexus by hand under the "Old versions"/archived category, never
-as the main file.)
+(This was done for the `v0.3.5-x86` Legacy re-release. On Nexus, the
+original `v0.3.5-x86` file, archived since 2026-09-04, was un-archived by
+the maintainer on 2026-12-07 instead of being re-uploaded. Keep it as an
+old-version file, never the main file.)
 
 ## Update checklist for every release
 

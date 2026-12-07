@@ -18,7 +18,7 @@ There are two current releases, one per **game generation**. Pick the one that m
 
 | | 🚀 **x64 (64-bit)** — current, actively developed | 🗄️ **x86 (32-bit)** — Legacy, frozen |
 |---|---|---|
-| **Release** | [`v0.0.4-x64`](https://github.com/k8se10/MW32011NCP/releases/latest) | [`v0.3.5-x86`](https://github.com/k8se10/MW32011NCP/releases/tag/v0.3.5) |
+| **Release** | [`v0.0.4-x64`](https://github.com/k8se10/MW32011NCP/releases/latest) | [`v0.3.5-x86`](https://github.com/k8se10/MW32011NCP/releases/tag/v0.3.5) (also on [Nexus](https://www.nexusmods.com/callofdutymodernwarfare3/mods/29?tab=files), under older files) |
 | **For** | MW3 as Steam ships it **today** (updated 2026-09-03) | Only a copy kept on the **older, pre-2026-09-03** game version |
 | **Status** | ![Release v0.0.4-x64](https://img.shields.io/badge/release-v0.0.4--x64-2ea44f) ![LTS candidate v0.0.4-x64](https://img.shields.io/badge/LTS%20candidate-v0.0.4--x64-blue) | ![Legacy](https://img.shields.io/badge/legacy-frozen%2C%20no%20updates-lightgrey) |
 | **Updates & support** | Yes, all development happens here | None. Re-released due to very high demand, as-is |
