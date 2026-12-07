@@ -1,5 +1,5 @@
 MW32011NCP -- Native Community Patches for MW3 (2011)
-v0.0.3-x64
+v0.0.4-x64
 
 WHAT THIS IS
 ------------
@@ -14,31 +14,30 @@ which is opt-in.
 Survival's own controller support is Gameplay Complete: every core control
 is live-confirmed working, including Predator Missile guidance. Campaign
 ships best-effort (never a release gate, same as the prior 32-bit line).
-Multiplayer has controller menu navigation (D-pad + A/B, B back) but no
-in-game controller movement/aiming yet; render scale and the performance
-fixes work there too.
+Multiplayer has controller menu navigation (D-pad + A/B, B back), Sprint
+and Hold Breath, but no in-game controller movement/aiming yet; render scale
+and the performance fixes work there too.
 
-NEW IN v0.0.3-x64
------------------
-- Vulkan rendering is now the default in Campaign/Survival, through this
-  project's own DXVK fork built into d3d9.dll. Set GraphicsApi=LegacyD3D9
-  in mw3ncp_config.ini to go back to Direct3D 9. Multiplayer always uses
-  Direct3D 9.
-- NVIDIA DLSS/DLAA for RTX GPUs (Campaign/Survival, Vulkan only): set
-  StreamlineEnabled=1. Above 100% render scale it switches to DLAA for
-  that session automatically. Bloom and depth of field aren't applied to
-  the DLSS image above 100% render scale yet.
-- Major performance fixes, on by default: up to ~3x FPS at high render
-  scale, and the pause menu no longer runs worse than gameplay.
-- World/AI audio no longer sounds like it's in a small room.
-- Controller menu navigation in Multiplayer.
-- Fixed in code but not yet confirmed in live play: the pause-menu Back
-  glyph flicker, and the forced anisotropic filtering/shadow/lighting
-  toggles (previously a silent no-op on x64).
+NEW IN v0.0.4-x64 (stability release)
+-------------------------------------
+- Launch crashes fixed for good: log lines that outgrew their buffer used to
+  kill the game at boot (the cause of most "game won't start" reports on
+  v0.0.3-x64). Every one now truncates instead of crashing.
+- Close-up shadows fixed. SkipRedundantShadowActivation is now off by
+  default, and existing configs are reset to 0 once. Set it back to 1 if you
+  prefer the extra FPS over close-up shadow quality.
+- The netcode security fixes are now actually in the download: the plugins
+  folder (plugins\mw32011nsp_security.dll) was missing from every earlier
+  x64 zip. Copy it into the game folder along with d3d9.dll.
+- Multiplayer: controller Sprint, Hold Breath and auto-stand-on-sprint
+  (new, not yet confirmed in live play).
+- AI texture upscaling (TextureRenderRes) is unfinished and stays off.
+  Leave it at 1.
 
-A one-week development break runs from release day (2026-09-27) to
-2026-10-04 while this release settles as the LTS candidate for this line
--- please keep reporting bugs.
+Still here from v0.0.3-x64: Vulkan rendering by default in
+Campaign/Survival (GraphicsApi=LegacyD3D9 to go back), opt-in NVIDIA
+DLSS/DLAA (StreamlineEnabled=1), major performance fixes, the small-room
+reverb fix, and controller menu navigation in Multiplayer.
 
 IMPORTANT -- render scale above 100%: this release fixed the main cause of
 render scale's disproportionate cost, but the safe ceiling is still not one
@@ -53,8 +52,9 @@ INSTALL
 -------
 1. Requires a legitimate Steam copy of Call of Duty: Modern Warfare 3 (2011),
    current (post-2026-09-03) 64-bit version.
-2. Copy d3d9.dll (and its companion .pdb, if present) into your MW3 install
-   folder -- the same folder as iw5sp.exe.
+2. Copy d3d9.dll (and its companion .pdb) AND the plugins folder into your
+   MW3 install folder -- the same folder as iw5sp.exe. The plugins folder
+   holds the netcode security fixes.
 3. Launch the game normally. No separate injector is needed; the game loads
    this DLL automatically the same way it loads the real d3d9.dll.
 4. mw3ncp_config.ini is generated next to the DLL on first launch. See the
@@ -62,7 +62,7 @@ INSTALL
 
 UNINSTALL
 ---------
-Delete d3d9.dll (and mw3ncp_config.ini / mw3ncp_state.ini / proxy_d3d9*.log
+Delete d3d9.dll and the plugins folder (and mw3ncp_config.ini / mw3ncp_state.ini / proxy_d3d9*.log
 if you want to remove your settings too). The Vulkan/DLSS runtime files the
 DLL extracts on launch live in %LOCALAPPDATA%\MW32011NCP\runtime_x64\ and
 can be deleted too. The base game files are never modified.
@@ -71,6 +71,10 @@ TROUBLESHOOTING
 ----------------
 If anything looks wrong, check proxy_d3d9.log in the same folder -- it
 records signature-scan results and hook install/uninstall events.
+
+Game won't start? Rename mw3ncp_config.ini (e.g. to
+mw3ncp_config.backup.ini, so you keep a backup) and launch again; the mod
+writes a fresh default config.
 
 MORE INFO
 ---------

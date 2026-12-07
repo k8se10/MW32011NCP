@@ -7,17 +7,23 @@ reconstructed from a GitHub Releases page or inferred from patch notes.
 
 ## Current status
 
-**Current LTS: none yet on the `-x64` line.**
+**Current LTS: none yet on the `-x64` line.** Shipped so far: v0.0.1-x64
+(2026-09-22), v0.0.2-x64 (2026-09-23), v0.0.3-x64 (2026-09-27) and
+v0.0.4-x64 (2026-12-07). v0.0.4-x64 is the newest release but not the
+candidate.
 
 **LTS candidate: `v0.0.3-x64` (2026-09-27) — candidacy REINSTATED
 2026-12-07.** Direct decision: "0.0.3-x64 proved itself as an lts despite the
 prior withdrawl and as such deserved candidate status." The record supports
-it: about 10 weeks in real-world use (roughly 1300 downloads across GitHub
-and Nexus) with no confirmed major regression reported. The reason for the
+it: about 10 weeks in real-world use with no confirmed major regression
+reported. Reach on 2026-12-07: over 3500 users by the maintainer's own
+count. Nexus alone shows 1,358 unique / 1,684 total downloads, and GitHub
+release assets 924 downloads (746 on the x64 line). The reason for the
 withdrawal on 2026-09-28 was the recurring config-loading `sprintf_s`
 buffer-overflow class: a structural weakness, not one bug. That class now has
 a structural fix (a force-included truncating `sprintf_s` redirect covering
-every call site, `PATCHNOTES.md` Fixed item 29), shipping in `v0.0.4-x64`.
+every call site, `PATCHNOTES.md` v0.0.4-x64 Fixed item 29), shipped in
+`v0.0.4-x64` (2026-12-07).
 Its 4-week window has already elapsed. Promotion to Current LTS is a
 separate step and has not been taken yet.
 

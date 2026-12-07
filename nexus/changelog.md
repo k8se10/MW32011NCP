@@ -3,6 +3,26 @@
 Condensed from `PATCHNOTES.md` in the source repo — see there for the full,
 itemized detail behind each entry.
 
+## v0.0.4-x64 — Alpha (2026-12-07) — Stability release
+
+**Launch crashes fixed for good.** At boot, the mod writes several log lines
+into fixed-size buffers with `sprintf_s`, which kills the process if a line
+doesn't fit. That stopped the game starting six separate times, including
+the "won't start" reports on v0.0.3-x64. Every `sprintf_s` in the mod now
+truncates instead of crashing.
+
+**Close-up shadows fixed.** `SkipRedundantShadowActivation` is now off by
+default, and existing configs are reset to `0` once. Set it back to `1` if
+you prefer the extra FPS over close-up shadow quality.
+
+**The netcode security fixes are actually in the download now.** They live
+in `plugins\mw32011nsp_security.dll`, which no earlier x64 zip included.
+Copy the `plugins` folder into the game folder along with `d3d9.dll`.
+
+**Multiplayer: controller Sprint, Hold Breath and auto-stand-on-sprint**
+(new, not yet confirmed in live play). AI texture upscaling is unfinished
+and stays off; leave `TextureRenderRes` at `1`.
+
 ## v0.0.3-x64 — Alpha (2026-09-27)
 
 The biggest release in this project's history.
@@ -48,7 +68,7 @@ now has a structural fix, coming in the next release. Also re-released x86
 0.3.5 due to very high demand: `v0.3.5-x86` is available as a frozen,
 unsupported Legacy build for the pre-2026-09-03 32-bit game only.
 
-**Game won't start with v0.0.3-x64? Reset your config:** rename
+**Game won't start with v0.0.3-x64? Update to v0.0.4-x64, or reset your config:** rename
 `mw3ncp_config.ini` in your MW3 folder (e.g. to `mw3ncp_config.backup.ini`,
 so you keep a backup) and launch. The mod writes a fresh default config and
 boots. The cause is a `sprintf_s` buffer overflow at launch: the mod's

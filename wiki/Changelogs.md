@@ -2,9 +2,21 @@
 
 Condensed release history. Full, itemized detail lives in [`PATCHNOTES.md`](https://github.com/k8se10/MW32011NCP/blob/main/PATCHNOTES.md) in the main repo.
 
-## v0.0.1-x64 — Unreleased
+## v0.0.4-x64 — Alpha (2026-12-07) — Stability release
 
-The first release on the `-x64` line, rebuilding this project from scratch against MW3's recompiled 64-bit binaries. The first real playtest happened 2026-09-14: every core gameplay control except D-pad actionslot/D-pad Left is now confirmed live, along with motion blur, main-menu navigation, and glyph-icon substitution. That same playtest found and closed several real, previously-undiscovered bugs, most notably an x64-only regression that silently disabled Fire/ADS/Reload/most other controls whenever the stick was centered. On direct instruction, every Campaign killstreak-type system and outstanding Campaign issue with a real history of being broken was also investigated from GSC script logic first — several fixed (DPV/Goalpost mortar/turret aiming, Campaign QTE button presses, cutscene-skip audio), one confirmed to have never been a bug at all (SMAW lock-on). The Custom Options screen's real vanilla-setting tabs remain a known, deliberately deferred gap. **This release has not shipped** — current estimate is within the next 14 days; see [[Home]] for the release gate.
+The recurring launch-crash bug class (log lines overflowing their buffer at boot, behind the "game won't start" reports on `v0.0.3-x64`) is fixed structurally. Close-up shadows are fixed for everyone, existing configs included. The netcode security plugin ships in the download for the first time on x64. Multiplayer gets controller Sprint/Hold Breath (not yet live-tested). AI texture upscaling is unfinished and stays off.
+
+## v0.0.3-x64 — Alpha (2026-09-27) — LTS candidate
+
+The biggest release yet: native Vulkan rendering by default in Campaign/Survival, opt-in NVIDIA DLSS/DLAA, major performance fixes, the small-room reverb fix, and controller menu navigation in Multiplayer. Its LTS candidacy was withdrawn 2026-09-28 and reinstated 2026-12-07.
+
+## v0.0.2-x64 — Alpha (2026-09-23)
+
+Internal render scale works in Multiplayer, a critical MP launch crash is fixed, and the render-scale stutter was root-caused to a native engine limit.
+
+## v0.0.1-x64 — Alpha (2026-09-22)
+
+The first release on the `-x64` line, rebuilt from scratch against MW3's recompiled 64-bit binaries, with the netcode security patches folded in. Survival controller support is Gameplay Complete.
 
 ## Prior line (`-x86`, frozen; `v0.3.5-x86` available as Legacy)
 

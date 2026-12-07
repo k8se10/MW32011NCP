@@ -9,6 +9,15 @@ vulnerability-research and reverse-engineering trail behind each entry, and
 ## Unreleased
 
 ### What's New
+- **Now actually shipped to players (2026-12-07).** `mw32011nsp_security.dll`
+  is included in MW32011NCP's `v0.0.4-x64` release zip under `plugins\`.
+  No earlier x64 release zip contained it, so players who installed from
+  those never had these fixes, even though they were documented as built in.
+- **`sprintf_s` can no longer crash the host game (2026-11-14).** Both the
+  standalone DLL and the plugin force-include their own copy of
+  `ncp_safe_sprintf.h`, which redirects every `sprintf_s` to a truncating
+  version, so an oversized log line loses its tail instead of killing the
+  process.
 - **Three distribution modes for the netcode security fixes, all built from
   the same fix-module source.** Standalone (`proxy_d3d9/`, this project's
   own injected DLL), a plugin for the sibling

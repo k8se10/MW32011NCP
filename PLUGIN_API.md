@@ -71,7 +71,9 @@ confirmed network vulnerabilities in the base game. It ships built into
 this mod by default specifically because it's first-party, defensive-only
 (bounds-check gates on real vulnerable code paths, never a memory read of
 gameplay-entity state), and protects players regardless of whether they'd
-otherwise think to opt into third-party plugins at all.
+otherwise think to opt into third-party plugins at all. It ships in the
+release zip as `plugins\mw32011nsp_security.dll` from `v0.0.4-x64` on;
+earlier x64 release zips did not include it.
 
 **Real caveat, read this before assuming more than is actually true**:
 filename matching is **not cryptographic**. Nothing stops a

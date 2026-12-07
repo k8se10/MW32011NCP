@@ -105,7 +105,10 @@ per-finding modules):
    "greenlit" allowlist that loads this one specific, first-party,
    defensive-only plugin automatically, without requiring a player to have
    opted into arbitrary third-party plugins. See `../PLUGIN_API.md` for the
-   full design.
+   full design. It ships in the main mod's release zip as
+   `plugins\mw32011nsp_security.dll` from `v0.0.4-x64` (2026-12-07) on.
+   Earlier x64 release zips did not include it, so players who installed
+   from them did not have these fixes.
 3. **The same DLL as #2, placed manually** — for anyone who wants it as an
    ordinary opt-in plugin on their own install without the default-on
    behavior.

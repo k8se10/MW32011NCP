@@ -6,22 +6,22 @@ MW3 (2011) shipped on PC with **zero working controller input path** — no `xin
 
 **This is the same project as before, redefined, not replaced.** Through 2026-09-03 this project was "MW32011NCP — Native Controller (and Enhancement) Project." On 2026-09-12 it was redefined again to **Native Community Patches** — name and repo unchanged, scope formalized to match what it had already organically become, with the sibling `MW32011NSP` netcode-security project folding in as this repo's own `security/` component the same day. Controller support remains the flagship, first-shipped patch — it just isn't the whole of what this project does anymore.
 
-> **Status: ALPHA, `v0.0.1-x64` line.** On 2026-09-03 MW3 received its first real binary update in the game's history, recompiling the game from 32-bit to 64-bit — a hard architectural break that invalidated every hook the prior line had. The old 32-bit line is fully discontinued; this wiki, like the rest of the project, now describes the 64-bit rebuild. **No release is currently available — current estimate: within the next 14 days**, following the first real playtest of this build.
+> **Status: ALPHA. Current release: `v0.0.4-x64` (2026-12-07). LTS candidate: `v0.0.3-x64`.** On 2026-09-03 MW3 received its first real binary update, recompiling the game from 32-bit to 64-bit, which broke every hook the original line had. The project was rebuilt for 64-bit and has shipped four `-x64` releases since 2026-09-22. The original 32-bit line is frozen; its final build, `v0.3.5-x86`, was re-released on 2026-12-07 as an unsupported **Legacy** build for players who kept the old pre-update game. See [[Installation Guide]] for which one you need.
 
 ## Current progress
 
-**2026-09-14: the first real playtest of this build happened.** Every core control except D-pad actionslot/D-pad Left is now confirmed live, along with motion blur, main-menu navigation, and glyph-icon substitution. Several real, previously-undiscovered bugs were found and fixed the same day — most notably an x64-only regression where a movement-tick early-return meant to skip a no-op write instead silently disabled Fire/ADS/Reload/most other controls whenever the stick was centered (exactly when a player stops to aim).
+- **Survival controller support is Gameplay Complete** (2026-09-22): every core control, Predator Missile guidance included, is live-confirmed. Campaign ships best-effort.
+- **Multiplayer**: controller menu navigation (`v0.0.3-x64`), plus Sprint, Hold Breath and auto-stand-on-sprint (`v0.0.4-x64`, not yet live-tested). In-game controller movement/aiming is not released yet.
+- **Rendering and performance**: native Vulkan rendering by default in Campaign/Survival, opt-in NVIDIA DLSS/DLAA, major performance fixes (up to ~3x FPS at high render scale), the small-room reverb fix.
+- **Stability** (`v0.0.4-x64`): the launch-crash bug class is fixed structurally, and close-up shadows are fixed for everyone.
+- **Netcode security**: all four tracked vulnerabilities are fixed in the `mw32011nsp_security.dll` plugin, which ships in the release zip from `v0.0.4-x64` on. Copy the `plugins` folder along with `d3d9.dll`.
+- **Not finished**: AI texture upscaling (ships off), the Custom Options screen's vanilla-setting tabs (deferred; the INI covers everything).
 
-- **Every core gameplay control implemented, most confirmed live**: analog movement/look, Sprint (real kbutton), Fire, true hold-to-aim ADS, Reload, weapon switch, Melee, Lethal, Tactical, Jump, Interact, the full Crouch/Prone stance ladder, pause menu open/close, and native D-pad+A menu/UI navigation (main menu confirmed; pause/options/buy-stations not yet separately exercised).
-- **The visual-enhancement suite is live**: internal render scale and motion blur are both live-confirmed; FSR sharpening, forced anisotropic filtering, and forced shadow/lighting quality are build-verified.
-- **The netcode security component ships built-in by default** — see [[Known Issues]] and the main repo's `security/README.md` for the vulnerability-fix status.
-- **Glyph-icon substitution now covers nine hint categories** (Mantle, Pickup/Swap/Pickup-health, Throwback, Reload/low-ammo, five menu corner hints) — Mantle confirmed visible live; the rest build-verified.
-
-**Not yet on this line**: buy-station/ready-up/turret-placement hint text (blocked on an unresolved native font-name offset), the Custom Options screen's real vanilla-setting tabs (deliberately deferred — the INI config already covers everything this mod needs), and Multiplayer (`iw5mp.exe`, active static reverse engineering, not yet live/injection work). See [[Known Issues]] for the complete, live-updated status.
-
-**Release gate**: no `-x64` release ships until Campaign/Survival controller support reaches the same feature completeness the `-x86` line reached before being discontinued — every control and the visual-enhancement suite working, not just the input-remapping core.
+The authoritative, always-current status is the main repo's [README](https://github.com/k8se10/MW32011NCP#readme) and [`known_issues_x64.md`](https://github.com/k8se10/MW32011NCP/blob/main/re_notes/known_issues_x64.md).
 
 ## Feature Status
+
+> This feature breakdown is a snapshot from the first x64 playtest (2026-09-14) and is not kept item-by-item current. The README is authoritative.
 
 Everything below is organized by real confidence level. If something isn't listed, treat it as untested.
 

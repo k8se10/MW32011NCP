@@ -18,9 +18,9 @@ There are two current releases, one per **game generation**. Pick the one that m
 
 | | 🚀 **x64 (64-bit)** — current, actively developed | 🗄️ **x86 (32-bit)** — Legacy, frozen |
 |---|---|---|
-| **Release** | [`v0.0.3-x64`](https://github.com/k8se10/MW32011NCP/releases/latest) | [`v0.3.5-x86`](https://github.com/k8se10/MW32011NCP/releases/tag/v0.3.5) |
+| **Release** | [`v0.0.4-x64`](https://github.com/k8se10/MW32011NCP/releases/latest) | [`v0.3.5-x86`](https://github.com/k8se10/MW32011NCP/releases/tag/v0.3.5) |
 | **For** | MW3 as Steam ships it **today** (updated 2026-09-03) | Only a copy kept on the **older, pre-2026-09-03** game version |
-| **Status** | ![Release v0.0.3-x64](https://img.shields.io/badge/release-v0.0.3--x64-2ea44f) ![LTS candidate](https://img.shields.io/badge/LTS-candidate-blue) | ![Legacy](https://img.shields.io/badge/legacy-frozen%2C%20no%20updates-lightgrey) |
+| **Status** | ![Release v0.0.4-x64](https://img.shields.io/badge/release-v0.0.4--x64-2ea44f) ![LTS candidate v0.0.3-x64](https://img.shields.io/badge/LTS%20candidate-v0.0.3--x64-blue) | ![Legacy](https://img.shields.io/badge/legacy-frozen%2C%20no%20updates-lightgrey) |
 | **Updates & support** | Yes, all development happens here | None. Re-released due to very high demand, as-is |
 
 > [!TIP]
@@ -33,38 +33,43 @@ There are two current releases, one per **game generation**. Pick the one that m
 > ends in **"(32 bit)"**, you're on the old game and need x86. If it doesn't, you need x64. The wrong one won't work:
 > the mod's `d3d9.dll` must match the game's generation, and a mismatched one can stop the game from starting.
 
-### x64: `v0.0.3-x64`, the biggest release in the project's history
+### x64: `v0.0.4-x64`, a stability release
 
-- 🌋 **Native Vulkan rendering**, on by default in Campaign/Survival
-- 🟩 **NVIDIA DLSS/DLAA** for RTX GPUs (opt-in)
-- ⚡ **Major performance fixes** — up to ~3x FPS at high render scale
-- 🔊 **The "everything sounds like it's in a room" reverb fix**
-- 🎮 **Controller menu navigation in Multiplayer**
+- 🛡️ **No more launch crashes from long config/log lines.** The bug class that stopped the game booting six separate
+  times is fixed structurally.
+- 🌗 **Close-up shadows fixed** for everyone, existing installs included.
+- 🔒 **The netcode security plugin is in the download for the first time on x64.** Earlier x64 zips never included it.
+  Copy the `plugins` folder along with `d3d9.dll`.
+- 🏃 **Multiplayer: controller Sprint, Hold Breath and auto-stand-on-sprint** (new, not yet live-tested).
+
+Carried over from `v0.0.3-x64`: 🌋 native Vulkan rendering (default in Campaign/Survival), 🟩 opt-in NVIDIA DLSS/DLAA,
+⚡ major performance fixes (up to ~3x FPS at high render scale), 🔊 the small-room reverb fix, and 🎮 controller menu
+navigation in Multiplayer.
 
 ✅ **Survival** is the recommended way to use the mod (Gameplay Complete — every core control, including Predator
 Missile guidance, is live-confirmed). 🟡 **Campaign** ships best-effort, and 🟡 **Multiplayer** has controller menu
-navigation but no in-game controller movement/aiming yet (render scale and the performance fixes also run there).
-🛡️ **The netcode security fixes protect every mode**, Multiplayer included.
+navigation plus Sprint/Hold Breath, but no in-game controller movement/aiming yet (render scale and the performance
+fixes also run there). 🛡️ **The netcode security fixes protect every mode**, Multiplayer included, as long as the
+`plugins` folder is installed.
 
 > [!CAUTION]
-> **Game won't start with `v0.0.3-x64` installed? Reset your config.** Go to your MW3 install folder and rename
-> `mw3ncp_config.ini` to something like `mw3ncp_config.backup.ini` to keep it as a backup. Then launch the game: the mod
-> writes a fresh default config and boots normally. The cause is a known bug in `v0.0.3-x64`. At launch the mod writes a
-> summary of your config to its log using `sprintf_s`, and on some configs that summary outgrows its fixed-size buffer.
-> `sprintf_s` then deliberately kills the process instead of cutting the line short, so the game never starts. A fresh
-> config keeps the summary short enough. Copy any custom values back from your backup a few at a time if you need them.
-> The next release (`v0.0.4-x64`) fixes this for good.
+> **Still on `v0.0.3-x64` and the game won't start? Update to `v0.0.4-x64`, or reset your config.** To reset, go to your
+> MW3 install folder and rename `mw3ncp_config.ini` to something like `mw3ncp_config.backup.ini` to keep it as a backup.
+> Then launch the game: the mod writes a fresh default config and boots normally. The cause is a known bug in
+> `v0.0.3-x64`. At launch the mod writes a summary of your config to its log using `sprintf_s`, and on some configs that
+> summary outgrows its fixed-size buffer. `sprintf_s` then deliberately kills the process instead of cutting the line
+> short, so the game never starts. `v0.0.4-x64` fixes this for good.
 
 > [!WARNING]
 > ⚠️ **Still early software** — expect hidden bugs and unfinished or unported features. Known gaps are listed below
-> and in [`re_notes/known_issues_x64.md`](re_notes/known_issues_x64.md). On `v0.0.3-x64`, set
-> `SkipRedundantShadowActivation=0` in `mw3ncp_config.ini` if close-up shadows look broken up (fixed by default in the
-> next release).
+> and in [`re_notes/known_issues_x64.md`](re_notes/known_issues_x64.md). AI texture upscaling (`TextureRenderRes`) is
+> unfinished and ships off; leave it at `1`.
 
 > [!IMPORTANT]
-> `v0.0.3-x64` is the **LTS candidate** for the `0.0.x` line (reinstated 2026-12-07). Its 2026-09-28 withdrawal was
-> over a recurring config-loading crash class that now has a structural fix, and the build has held up in real use
-> since release. See [`LTS_POLICY.md`](LTS_POLICY.md) for the full record.
+> **LTS:** `v0.0.3-x64` remains the **LTS candidate** for the `0.0.x` line (reinstated 2026-12-07). `v0.0.4-x64` is
+> the newest release, not the LTS candidate. The candidate's 2026-09-28 withdrawal was over a recurring config-loading
+> crash class that now has a structural fix in `v0.0.4-x64`, and `v0.0.3-x64` has held up in real use since release.
+> See [`LTS_POLICY.md`](LTS_POLICY.md) for the full record.
 
 ### x86: `v0.3.5-x86`, Legacy
 
@@ -81,9 +86,9 @@ proxy `d3d9.dll` that hooks the game's own real engine functions directly —
 never a keyboard/mouse-emulation mapper, never synthesized input where a
 native call exists, never a config tweak):
 
-| Component | What you get | Status in `v0.0.3-x64` |
+| Component | What you get | Status in `v0.0.4-x64` |
 |---|---|---|
-| **Controller support** | Analog movement and look, every button, controller button prompts, vibration, and native menu navigation — driven through the game's own engine calls, matching console behavior | ✅ **Survival: complete** — every core control live-confirmed, Predator Missile guidance included<br>🟡 **Campaign: best-effort** — playable with a controller, but not held to Survival's live-test bar<br>🟡 **Multiplayer: menu navigation only** — no in-game movement/aiming yet |
+| **Controller support** | Analog movement and look, every button, controller button prompts, vibration, and native menu navigation — driven through the game's own engine calls, matching console behavior | ✅ **Survival: complete** — every core control live-confirmed, Predator Missile guidance included<br>🟡 **Campaign: best-effort** — playable with a controller, but not held to Survival's live-test bar<br>🟡 **Multiplayer: menu navigation, Sprint, Hold Breath** — no in-game movement/aiming yet |
 | **Visual & performance** | Vulkan renderer (default in Campaign/Survival), NVIDIA DLSS/DLAA (opt-in, RTX GPUs), internal render scale, motion blur, FSR 1.0 sharpening, frame pacing, and fixes for the x64 recompile's own performance regressions | ✅ **Live-confirmed:** Vulkan, DLSS/DLAA (including above 100% render scale), render scale, motion blur, frame pacing/wait coalescing/`.iwd` read cache, and the performance fixes (up to ~3x FPS at high render scale)<br>🟡 **Built, not yet live-confirmed:** FSR sharpening, FXAA, and the forced anisotropic/shadow/lighting options<br>⏸ SMAA parked — see [What works](#what-works-right-now) and [Known gaps](#known-gaps) |
 | **Netcode security patches** | Fixes for real, exploitable vulnerabilities in the base game's own netcode, active in every mode | ✅ **All 4 tracked vulnerabilities resolved** (3 fixed, 1 confirmed already safe) — RCE-class holes with no known official Activision fix. 2 of the 3 fixes are confirmed firing against real MP traffic; the Spec-Ops/Survival P2P fix resolves correctly live but hasn't been observed against a real P2P session yet — see [Security](#security-netcode-vulnerability-patches) |
 | **Multiplayer (`iw5mp.exe`)** | The same methodology ported to the separate MP binary | 🟡 **Partial:** controller menu navigation, render scale, the performance fixes and the netcode fixes run in MP<br>❌ **Not yet:** in-game controller movement/aiming, Vulkan/DLSS, motion blur and FSR — see [Multiplayer](#multiplayer) |
@@ -160,7 +165,7 @@ and verifies its own fix, per standard responsible-disclosure practice.
 
 ## Status
 
-**Alpha, `v0.0.3-x64` line.** On 2026-09-03 MW3 received its first real
+**Alpha, `v0.0.4-x64` line.** On 2026-09-03 MW3 received its first real
 binary update in the game's history, recompiling both `iw5sp.exe`/`iw5mp.exe`
 from 32-bit to 64-bit — a hard architectural break that invalidated every
 hook this project had. The old 32-bit (`-x86`) line is frozen. Its final
@@ -185,7 +190,7 @@ own live-test bar. **Survival's own controller-support scope reached
 Gameplay Complete on 2026-09-22** — every core control, Predator Missile
 guidance included, is live-confirmed working; further killstreak/mounted-
 weapon feel and sensitivity refinement is deferred to a dedicated future
-bulk pass. The pause-menu Back glyph flicker has a fix in `v0.0.3-x64` that is
+bulk pass. The pause-menu Back glyph flicker has a fix (since `v0.0.3-x64`) that is
 build-verified but not yet live-confirmed (Back itself always worked). See
 [`re_notes/known_issues_x64.md`](re_notes/known_issues_x64.md) issue #1 for
 the live, detailed tracking of exactly what's done and what's left, and
@@ -651,18 +656,19 @@ statement, kept current in one place: [`LTS_POLICY.md`](LTS_POLICY.md#support-sc
 
 1. Requires a legitimate copy of Call of Duty: Modern Warfare 3 (2011) on
    Steam.
-2. Drop the built `d3d9.dll` (and its companion files) into the game's
-   install directory, alongside `iw5sp.exe`.
+2. Drop `d3d9.dll` (and its companion files) **and the `plugins` folder**
+   into the game's install directory, alongside `iw5sp.exe`. The `plugins`
+   folder holds the netcode security fixes.
 3. Launch the game normally — the mod loads automatically, no separate
    injector needed.
 4. Configuration lives in `mw3ncp_config.ini`, generated on first launch next
    to the DLL. See the [wiki Configuration page](../../wiki/Configuration)
    for every available key.
 
-Download the latest `v0.0.3-x64` release from this repo's
+Download the latest `v0.0.4-x64` release from this repo's
 [Releases page](../../releases/latest) or [Nexus Mods](https://www.nexusmods.com/callofdutymodernwarfare3/mods/29)
-— both ship the same zip (`d3d9.dll` + `LICENSE` + `PATCHNOTES.md` + a short
-`README.txt`). Building from source requires Windows, MSVC (Visual Studio
+— both ship the same zip (`d3d9.dll` + `plugins\mw32011nsp_security.dll` +
+`LICENSE` + `PATCHNOTES.md` + a short `README.txt`). Building from source requires Windows, MSVC (Visual Studio
 Build Tools or Community with the Windows 10 SDK), and MSBuild; see
 [`CONTRIBUTING.md`](CONTRIBUTING.md) for the full build/RE-tooling setup.
 

@@ -21,7 +21,14 @@ update, a hard architectural break for every tool built on the original
 Complete** (2026-09-22) — every core control, including Predator Missile
 guidance, is live-confirmed.
 
-**New in `v0.0.3-x64`:** native Vulkan rendering by default in
+**New in `v0.0.4-x64` (stability release):** the launch-crash bug class
+behind the "game won't start" reports is fixed for good, close-up shadows
+are fixed (existing configs included), the netcode security plugin is in the
+download for the first time on x64 (copy the `plugins` folder too), and
+Multiplayer gets controller Sprint/Hold Breath (not yet live-tested). AI
+texture upscaling is unfinished and stays off.
+
+**From `v0.0.3-x64`:** native Vulkan rendering by default in
 Campaign/Survival, opt-in NVIDIA DLSS/DLAA for RTX GPUs, major performance
 fixes (Dome at 250% render scale went from 23 to a 76 fps average), a fix
 for world audio sounding like it's in a small room, and controller menu
@@ -32,7 +39,7 @@ the crash class behind the withdrawal now has a structural fix. See
 unsupported Legacy 32-bit build `v0.3.5-x86`, for the pre-2026-09-03 game
 only.)
 
-**Game won't start with `v0.0.3-x64`? Reset your config:** rename
+**Game won't start with `v0.0.3-x64`? Update to `v0.0.4-x64`, or reset your config:** rename
 `mw3ncp_config.ini` in your MW3 folder (e.g. to `mw3ncp_config.backup.ini`,
 so you keep a backup) and launch. The mod writes a fresh default config and
 boots. The cause is a `sprintf_s` buffer overflow at launch: the mod's
@@ -152,10 +159,11 @@ Supported: retail Steam Campaign/Survival only.
 ## Installation
 
 Download the file from this page, extract it, and copy `d3d9.dll` (plus its
-companion files) into your MW3 install folder (the same folder as
+companion files) and the `plugins` folder (the netcode security fixes) into
+your MW3 install folder (the same folder as
 `iw5sp.exe`). Launch the game normally — no separate injector needed — and
 check `proxy_d3d9.log` in that folder if anything looks wrong. Uninstalling
-is just deleting `d3d9.dll` — the base game files are never modified.
+is just deleting `d3d9.dll` and the `plugins` folder — the base game files are never modified.
 
 ## Credits & License
 

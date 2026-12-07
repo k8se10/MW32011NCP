@@ -2,6 +2,16 @@
 
 Condensed from [font=Courier New]PATCHNOTES.md[/font] in the source repo — see there for the full, itemized detail behind each entry.
 
+[size=4][b]v0.0.4-x64 — Alpha (2026-12-07) — Stability release[/b][/size]
+
+[b]Launch crashes fixed for good.[/b] At boot, the mod writes several log lines into fixed-size buffers with sprintf_s, which kills the process if a line doesn't fit. That stopped the game starting six separate times, including the "won't start" reports on v0.0.3-x64. Every sprintf_s in the mod now truncates instead of crashing.
+
+[b]Close-up shadows fixed.[/b] [font=Courier New]SkipRedundantShadowActivation[/font] is now off by default, and existing configs are reset to 0 once. Set it back to 1 if you prefer the extra FPS over close-up shadow quality.
+
+[b]The netcode security fixes are actually in the download now.[/b] They live in [font=Courier New]plugins\mw32011nsp_security.dll[/font], which no earlier x64 zip included. Copy the [font=Courier New]plugins[/font] folder into the game folder along with [font=Courier New]d3d9.dll[/font].
+
+[b]Multiplayer: controller Sprint, Hold Breath and auto-stand-on-sprint[/b] (new, not yet confirmed in live play). AI texture upscaling is unfinished and stays off; leave [font=Courier New]TextureRenderRes[/font] at 1.
+
 [size=4][b]v0.0.3-x64 — Alpha (2026-09-27)[/b][/size]
 
 The biggest release in this project's history.
@@ -16,7 +26,7 @@ The biggest release in this project's history.
 
 Also: the forced anisotropic filtering/shadow/lighting options and the Custom Options screen's vanilla settings finally have a real write path on x64 (not yet live-tested); the pause-menu Back glyph flicker has a fix (not yet live-tested); motion blur works again for controller as well as mouse; and new built-in diagnostics (F9/F10/F11) make performance reports far easier to investigate.
 
-[b]Update (2026-12-07):[/b] v0.0.3-x64 is the LTS candidate again. It has held up in real use, and the crash class behind the 2026-09-28 withdrawal now has a structural fix, coming in the next release. Also re-released x86 0.3.5 due to very high demand: v0.3.5-x86 is available as a frozen, unsupported Legacy build for the pre-2026-09-03 32-bit game only. [b]Game won't start with v0.0.3-x64? Reset your config:[/b] rename mw3ncp_config.ini in your MW3 folder (e.g. to mw3ncp_config.backup.ini, so you keep a backup) and launch. The mod writes a fresh default config and boots. The cause is a sprintf_s buffer overflow at launch: the mod's config-summary log line outgrows its fixed-size buffer on some configs, and sprintf_s kills the process instead of truncating. Copy custom values back from the backup a few at a time if needed. v0.0.4-x64 fixes this for good.
+[b]Update (2026-12-07):[/b] v0.0.3-x64 is the LTS candidate again. It has held up in real use, and the crash class behind the 2026-09-28 withdrawal now has a structural fix, coming in the next release. Also re-released x86 0.3.5 due to very high demand: v0.3.5-x86 is available as a frozen, unsupported Legacy build for the pre-2026-09-03 32-bit game only. [b]Game won't start with v0.0.3-x64? Update to v0.0.4-x64, or reset your config:[/b] rename mw3ncp_config.ini in your MW3 folder (e.g. to mw3ncp_config.backup.ini, so you keep a backup) and launch. The mod writes a fresh default config and boots. The cause is a sprintf_s buffer overflow at launch: the mod's config-summary log line outgrows its fixed-size buffer on some configs, and sprintf_s kills the process instead of truncating. Copy custom values back from the backup a few at a time if needed. v0.0.4-x64 fixes this for good.
 
 [b]Update (2026-09-28):[/b] the planned development break and v0.0.3-x64's LTS candidacy were both withdrawn. A recurring crash class (log lines overflowing a fixed-size buffer at launch) made it unsuitable as a long-term anchor; development continues normally and a fix is coming in the next release (see [font=Courier New]LTS_POLICY.md[/font] on GitHub). Please keep reporting bugs.
 
