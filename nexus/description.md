@@ -32,10 +32,8 @@ texture upscaling is unfinished and stays off.
 Campaign/Survival, opt-in NVIDIA DLSS/DLAA for RTX GPUs, major performance
 fixes (Dome at 250% render scale went from 23 to a 76 fps average), a fix
 for world audio sounding like it's in a small room, and controller menu
-navigation in Multiplayer. (Update, 2026-12-07: this release's LTS candidacy,
-withdrawn on 2026-09-28, has been reinstated: it has held up in real use and
-the crash class behind the withdrawal now has a structural fix. See
-`LTS_POLICY.md`. Also re-released due to very high demand: the frozen,
+navigation in Multiplayer. (Update, 2026-12-07: `v0.0.4-x64` is the LTS
+candidate. See `LTS_POLICY.md`. Also re-released due to very high demand: the frozen,
 unsupported Legacy 32-bit build `v0.3.5-x86`, for the pre-2026-09-03 game
 only.)
 

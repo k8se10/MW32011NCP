@@ -9,34 +9,30 @@ reconstructed from a GitHub Releases page or inferred from patch notes.
 
 **Current LTS: none yet on the `-x64` line.** Shipped so far: v0.0.1-x64
 (2026-09-22), v0.0.2-x64 (2026-09-23), v0.0.3-x64 (2026-09-27) and
-v0.0.4-x64 (2026-12-07). v0.0.4-x64 is the newest release but not the
-candidate.
+v0.0.4-x64 (2026-12-07).
 
-**LTS candidate: `v0.0.3-x64` (2026-09-27) — candidacy REINSTATED
-2026-12-07.** Direct decision: "0.0.3-x64 proved itself as an lts despite the
-prior withdrawl and as such deserved candidate status." The record supports
-it: about 10 weeks in real-world use with no confirmed major regression
-reported. Reach on 2026-12-07: over 3500 users by the maintainer's own
-count. Nexus alone shows 1,358 unique / 1,684 total downloads, and GitHub
-release assets 924 downloads (746 on the x64 line). The reason for the
-withdrawal on 2026-09-28 was the recurring config-loading `sprintf_s`
-buffer-overflow class: a structural weakness, not one bug. That class now has
-a structural fix (a force-included truncating `sprintf_s` redirect covering
-every call site, `PATCHNOTES.md` v0.0.4-x64 Fixed item 29), shipped in
-`v0.0.4-x64` (2026-12-07).
-Its 4-week window has already elapsed. Promotion to Current LTS is a
-separate step and has not been taken yet.
+**LTS candidate: `v0.0.4-x64` (released 2026-12-07). Eligible for
+promotion 2027-01-04**, if its 4-week window closes without a confirmed
+major regression (Promotion process below). Direct decision: "0.0.4-x64
+takes lts candidacy because i was unaware of the security not being
+bundled." It is the first x64 release that actually ships the netcode
+security plugin (`plugins\mw32011nsp_security.dll`). It also carries the
+structural fix for the recurring `sprintf_s` launch-crash class
+(`PATCHNOTES.md` v0.0.4-x64 Fixed item 29), which was the reason a
+candidacy was withdrawn on 2026-09-28.
 
-Known, documented issues on `v0.0.3-x64`, each with a workaround and a fix
-in `v0.0.4-x64`: `SkipRedundantShadowActivation=1` degrades close-up
-shadows (set it to `0`), and the "possibly outdated build" notice fires
-because the build is more than 4 weeks old.
-
-History: the candidacy was withdrawn 2026-09-28 because of the
-`LoadModConfig` config-summary log line overflowing its buffer. That was the
-fourth recurrence of the same bug class, so the withdrawal treated it as
-structural rather than an ordinary clock reset (Promotion process step 3).
-It was reinstated once a structural fix existed.
+History of the `v0.0.3-x64` candidacy: it was designated 2026-09-27 and
+withdrawn 2026-09-28, when the `LoadModConfig` config-summary log line
+overflowed its `sprintf_s` buffer for the fourth time. That bug class was
+treated as structural rather than an ordinary clock reset (Promotion
+process step 3). It was reinstated on 2026-12-07 after about 10 weeks of
+real use with no confirmed major regression. Reach at that point: over 3500
+users by the maintainer's own count. Nexus alone showed 1,358 unique / 1,684
+total downloads, and GitHub release assets 924 (746 on the x64 line). Later
+the same day it was superseded by `v0.0.4-x64`, once it emerged that no x64
+release zip up to and including `v0.0.3-x64` had ever contained the netcode
+security plugin. A build that never shipped its own security fixes is not a
+sound long-term anchor.
 
 The prior `-x86` line's own LTS history (its Current LTS and LTS candidate)
 was withdrawn outright when that line was discontinued following MW3's

@@ -20,7 +20,7 @@ There are two current releases, one per **game generation**. Pick the one that m
 |---|---|---|
 | **Release** | [`v0.0.4-x64`](https://github.com/k8se10/MW32011NCP/releases/latest) | [`v0.3.5-x86`](https://github.com/k8se10/MW32011NCP/releases/tag/v0.3.5) |
 | **For** | MW3 as Steam ships it **today** (updated 2026-09-03) | Only a copy kept on the **older, pre-2026-09-03** game version |
-| **Status** | ![Release v0.0.4-x64](https://img.shields.io/badge/release-v0.0.4--x64-2ea44f) ![LTS candidate v0.0.3-x64](https://img.shields.io/badge/LTS%20candidate-v0.0.3--x64-blue) | ![Legacy](https://img.shields.io/badge/legacy-frozen%2C%20no%20updates-lightgrey) |
+| **Status** | ![Release v0.0.4-x64](https://img.shields.io/badge/release-v0.0.4--x64-2ea44f) ![LTS candidate v0.0.4-x64](https://img.shields.io/badge/LTS%20candidate-v0.0.4--x64-blue) | ![Legacy](https://img.shields.io/badge/legacy-frozen%2C%20no%20updates-lightgrey) |
 | **Updates & support** | Yes, all development happens here | None. Re-released due to very high demand, as-is |
 
 > [!TIP]
@@ -66,10 +66,10 @@ fixes also run there). 🛡️ **The netcode security fixes protect every mode**
 > unfinished and ships off; leave it at `1`.
 
 > [!IMPORTANT]
-> **LTS:** `v0.0.3-x64` remains the **LTS candidate** for the `0.0.x` line (reinstated 2026-12-07). `v0.0.4-x64` is
-> the newest release, not the LTS candidate. The candidate's 2026-09-28 withdrawal was over a recurring config-loading
-> crash class that now has a structural fix in `v0.0.4-x64`, and `v0.0.3-x64` has held up in real use since release.
-> See [`LTS_POLICY.md`](LTS_POLICY.md) for the full record.
+> **LTS:** `v0.0.4-x64` is the **LTS candidate** for the `0.0.x` line, eligible for promotion 2027-01-04 after a
+> clean 4-week window. It is the first x64 release that ships the netcode security plugin, and it carries the
+> structural fix for the launch-crash class. `v0.0.3-x64` was briefly the candidate again on 2026-12-07 but never
+> shipped the security plugin. See [`LTS_POLICY.md`](LTS_POLICY.md) for the full record.
 
 ### x86: `v0.3.5-x86`, Legacy
 

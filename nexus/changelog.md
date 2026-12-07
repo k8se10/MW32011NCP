@@ -62,9 +62,9 @@ x64 (not yet live-tested); the pause-menu Back glyph flicker has a fix
 mouse; and new built-in diagnostics (F9/F10/F11) make performance reports
 far easier to investigate.
 
-**Update (2026-12-07):** v0.0.3-x64 is the LTS candidate again. It has
-held up in real use, and the crash class behind the 2026-09-28 withdrawal
-now has a structural fix, coming in the next release. Also re-released x86
+**Update (2026-12-07):** v0.0.4-x64 is now the LTS candidate. It is the
+first x64 release that includes the netcode security plugin, and it fixes
+the crash class behind the 2026-09-28 withdrawal. Also re-released x86
 0.3.5 due to very high demand: `v0.3.5-x86` is available as a frozen,
 unsupported Legacy build for the pre-2026-09-03 32-bit game only.
 

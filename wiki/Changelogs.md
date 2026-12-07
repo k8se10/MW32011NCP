@@ -2,13 +2,13 @@
 
 Condensed release history. Full, itemized detail lives in [`PATCHNOTES.md`](https://github.com/k8se10/MW32011NCP/blob/main/PATCHNOTES.md) in the main repo.
 
-## v0.0.4-x64 — Alpha (2026-12-07) — Stability release
+## v0.0.4-x64 — Alpha (2026-12-07) — Stability release, LTS candidate
 
 The recurring launch-crash bug class (log lines overflowing their buffer at boot, behind the "game won't start" reports on `v0.0.3-x64`) is fixed structurally. Close-up shadows are fixed for everyone, existing configs included. The netcode security plugin ships in the download for the first time on x64. Multiplayer gets controller Sprint/Hold Breath (not yet live-tested). AI texture upscaling is unfinished and stays off.
 
-## v0.0.3-x64 — Alpha (2026-09-27) — LTS candidate
+## v0.0.3-x64 — Alpha (2026-09-27)
 
-The biggest release yet: native Vulkan rendering by default in Campaign/Survival, opt-in NVIDIA DLSS/DLAA, major performance fixes, the small-room reverb fix, and controller menu navigation in Multiplayer. Its LTS candidacy was withdrawn 2026-09-28 and reinstated 2026-12-07.
+The biggest release yet: native Vulkan rendering by default in Campaign/Survival, opt-in NVIDIA DLSS/DLAA, major performance fixes, the small-room reverb fix, and controller menu navigation in Multiplayer. It never shipped the netcode security plugin (no x64 release did before `v0.0.4-x64`).
 
 ## v0.0.2-x64 — Alpha (2026-09-23)
 
