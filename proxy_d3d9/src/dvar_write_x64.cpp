@@ -82,6 +82,8 @@
 #include "dvar_write_x64.h"
 
 extern void LogFromController(const char* msg); // dllmain.cpp
+void HangWatchdog_MainFrameTickX64(); // hang_watchdog_x64.cpp (issue #9) -- file scope, not inside the namespace
+void StartHangWatchdogX64();
 extern "C" void* FindDvarX64_Exported(const char* name); // analog_input_hooks_x64.cpp
 extern "C" bool IsFindDvarX64Resolved();                  // analog_input_hooks_x64.cpp
 
@@ -394,6 +396,7 @@ void DrainPendingDvarWrites()
 
 void Hook_ComFrameBodyX64()
 {
+    HangWatchdog_MainFrameTickX64();
     DrainPendingDvarWrites();
     g_origComFrameBody();
 }
@@ -508,4 +511,5 @@ void InstallDvarWriteX64()
     g_dvarWriteAvailable = true;
     LogFromController("[x64-dvarwrite] dvar write path live -- writes from any thread are queued and applied on the "
         "engine main thread at the top of the next Com_Frame body");
+    StartHangWatchdogX64(); // heartbeat source is now live
 }

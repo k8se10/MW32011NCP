@@ -21,6 +21,10 @@ patch history is preserved in
 
 ---
 
+### Groundwork
+1. **Automatic hang dump (x64, Campaign/Survival).** If the game's main thread stops finishing frames for 20 seconds, the mod writes one small `hangdump_<time>.dmp` file beside the game exe, once per session. It captures what every thread was waiting on, which is what's needed to find the cause of the long-session freeze. A full audit of the mod's own locks found nothing in the mod that can cause it. See `re_notes/known_issues_x64.md` issue #9.
+
+
 ## v0.0.4-x64 — Alpha (2026-12-07) — Stability release
 
 **Summary:** A stability release for everyone on `v0.0.3-x64`. The recurring `sprintf_s` launch-crash class, which killed the game at boot six separate times, is fixed structurally: every `sprintf_s` in the mod, the netcode-security plugin and the texture tool now truncates instead of crashing (Fixed item 29). Close-up shadows are fixed for everyone, existing installs included (Fixed item 1). The netcode-security plugin is in the release zip for the first time on the x64 line; no earlier x64 zip contained it (Fixed item 31). Multiplayer gains controller Sprint, Hold Breath and auto-stand-on-sprint (build-verified, not yet live-tested). Texture upscaling is unfinished and stays off by default (`TextureRenderRes=1`); the many texture-cache entries below only apply if you turn it on. The full itemized list follows.
