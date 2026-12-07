@@ -198,3 +198,12 @@ re_notes/**/session_*handoff*.md
 
 # Decompiled game GSC (Activision content) -- never commit
 tools/iw5oat/decompiled/
+# GuilhermeLobr's Unlinker writes decompiled GSC to <cwd or dump>/decompiled/<zone>
+tools/iw5oat/**/decompiled/
+
+# tools/iw5oat local build output and scratch, kept here so swapping the
+# subtree's own .gitignore (2026-12-07 rebase onto GuilhermeLobr's fork) can't drop them
+tools/iw5oat/build/
+tools/iw5oat/node_modules/
+tools/iw5oat/*.log
+tools/iw5oat/**/__pycache__/
