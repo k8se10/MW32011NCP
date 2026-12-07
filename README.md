@@ -302,7 +302,7 @@ the main flow.
 | 2 | ⚠ **Rare black screen or crash around a display-mode switch or launch** | 🔴 High | Traced deep into a real native engine mechanism (a shared, fixed-size file-handle table this mod's own texture-upscale-cache feature likely leaks a slot from under heavy play) — not yet fully confirmed or fixed. **If you hit a black screen, just restart the game — up to 2 times if needed.** Doesn't affect your save or settings. See `re_notes/known_issues_x64.md` issue #12 |
 | 3 | Pause-menu Back glyph flicker | 🟠 Medium | Cosmetic only — Back still works. Drawn from a stored position specifically to fix this, plus a separate native-template-match path for buy-station Back; several iterations landed 2026-09-21/22 but a residual flicker remains |
 | 4 | Sentry/turret-placement and Campaign QTE prompt **text** | 🟠 Medium | Mechanism works — the on-screen prompt itself still renders native. Buy-station and Survival ready-up's own prompt text are both now fully replaced (see [What works](#what-works-right-now)); this is what's left. Blocked on a genuinely unresolved native offset |
-| 5 | OpenAssetTools `Unlinker` crash (dev tooling) | 🟠 Medium | 5 zones fully clean, many more no longer crash after the `SpeakerMap` fix; a `LoadedSound` alias-miss bug remains open — affects project velocity, not players |
+| 5 | ✔ **OpenAssetTools `Unlinker` (dev tooling)** | ✅ Resolved | Rebased onto GuilhermeLobr's MW3 x64 fork (2026-12-07): 152 of 153 English zones load, including `common_survival`, `common` and `hamburg`; GSC decompile is built in |
 | 6 | AC-130 gun-type switching (105/40/25mm) | 🟡 Low | Confirmed GSC/data-driven with no native hook point; correctly left unfixed rather than guessed at |
 | 7 | Custom Options screen's vanilla-setting data layer (7/9 tabs) | 🟡 Low — deliberately deferred | INI config already covers everything this mod itself needs |
 | 8 | Back's `+scores` scoreboard | 🟢 Low | Real gap, but a confirmed no-op in SP/Survival on every platform; matters once MP ships |
@@ -401,35 +401,20 @@ to get right) has never been fully live-exercised on x64.
 </details>
 
 <details>
-<summary><b>4. OpenAssetTools Unlinker crash (dev tooling)</b> — full detail</summary>
+<summary><b>4. OpenAssetTools Unlinker (dev tooling)</b> — resolved</summary>
 
-A real, project-wide GSC-extraction tooling blocker was found 2026-09-14:
-`Unlinker` (both the vendored version and the current latest release)
-reproducibly crashed loading any real retail zone file from this install,
-almost certainly because the 2026-09-03 x64 recompile changed the zone
-container format. Blocked fresh GSC decompilation for any future
-investigation until resolved.
+The 2026-09-03 x64 recompile left OpenAssetTools unable to load current retail
+zones. This project's own fork got 83 of the 153 English zones loading, but the
+remaining failures (block overflows and out-of-range offsets) all traced back to
+one wrong assumption: x64 zones store 8-byte pointers but keep the x86 alignment
+of 4, and zone offsets keep their 32-bit encoding.
 
-**Real, substantial progress since**: the dominant failure classes (a
-Material/shader-chain offset-pointer-width bug, a `snd_alias_list_t`/
-`LoadedSound` struct-layout bug, and — this week's own major breakthrough
-— a completely wrong wire shape for `SpeakerMap`/`MSSChannelMap`/
-`MSSSpeakerLevels`, found via native x64 decompile after 40+ investigation
-rounds) are all fixed. **5 zones now load completely cleanly** (`sp_intro.ff`,
-`sp_prague.ff`, `so_trainer2_so_deltacamp.ff`, `sp_dubai.ff`,
-`sp_ny_harbor.ff`), and many previously-crashing zones (`hamburg.ff`,
-`common.ff`, `code_post_gfx.ff`, `common_survival.ff`) now progress
-substantially further without crashing. **Currently open**: a
-`LoadedSound` alias-miss during Sound-asset dependency sharing — two
-independent live-tested attempts to degrade the failing resolution both
-caused a real, different downstream segfault; the crash has been narrowed
-(via a new self-dump + offline-analysis technique, since live debugger
-attach is currently confirmed unsafe on this machine) to a corrupted
-`std::string` discovered during a hash-table walk, whose actual insertion
-point isn't yet identified. See
-[`tools/iw5oat/README.md`](tools/iw5oat/README.md)'s own "Current status"
-section and `re_notes/x64_migration/fastfile_format_research.md` §5.13-§5.47
-for the complete trail.
+`tools/iw5oat` is now based on [GuilhermeLobr's MW3 x64 branch](https://github.com/GuilhermeLobr/OpenAssetTools-X64-IW5-IW4x/tree/mw3-x64-support)
+(2026-12-07), which models that layout correctly. Measured on this install:
+152 of 153 zones load (the one failure, `roundtrip.ff`, is a leftover test file),
+and `common_survival.ff` dumps 1,060 images, 2,564 glTF models and 100 decompiled
+GSC scripts with no errors. See `re_notes/x64_migration/fastfile_format_research.md`
+§5.49 for the comparison.
 
 </details>
 
@@ -570,7 +555,7 @@ its **own** license, distinct from this repo's own root one.
 | Path | What it is | Why it's here | Status | License |
 |---|---|---|---|---|
 | [`security/`](security/) | This project's own netcode-security-patch component — originally the separate `MW32011NSP` repo, absorbed 2026-09-12 | Finds and fixes real, exploitable vulnerabilities in MW3's own base-game netcode — Steam's VAC doesn't cover packet-level attacks from a malicious server/peer, a real gap this closes. Ships built into the mod by default (see [Security](#security-netcode-vulnerability-patches) below) | 4 of 4 confirmed vulnerabilities resolved (3 fixed, 1 already safe) | This repo's own permissive license, plus one extra responsible-disclosure clause — see [`security/LICENSE`](security/LICENSE) |
-| [`tools/iw5oat/`](tools/iw5oat/) | An IW5-only fork of [OpenAssetTools](https://github.com/Laupetin/OpenAssetTools), a third-party CoD modding-tool suite, plus this project's own **[`x64_offset_fixes/`](tools/iw5oat/x64_offset_fixes/)** post-processing scripts | The 2026-09-03 x64 recompile broke upstream's own zone/fastfile loading for the current retail build — a real, confirmed bug ([full root-cause writeup](re_notes/x64_migration/fastfile_format_research.md)), with no existing x64 support anywhere in that codebase to build on. This fork exists to build the x64 support this project actually needs for GSC extraction (the standing GSC-first RE methodology), faster than waiting on an upstream/community fix; `x64_offset_fixes/` is the repeatable tooling that patches the generated per-asset loader code's own x86-only offsets after every `ZoneCodeGenerator` run. **Developer/research tooling only — never shipped to players**, not part of the mod's own `d3d9.dll` | **5 zones fully clean** (0 warnings/0 errors: `sp_intro.ff`/`sp_prague.ff`/`so_trainer2_so_deltacamp.ff`/`sp_dubai.ff`/`sp_ny_harbor.ff`), many more now progress substantially further without crashing after this week's own major `SpeakerMap` wire-shape fix. Currently blocked by a `LoadedSound` alias-miss bug during Sound-asset dependency sharing — see [`tools/iw5oat/README.md`](tools/iw5oat/README.md) for the current, detailed status | **GNU GPLv3** — NOT this repo's own license; see [`tools/iw5oat/LICENSE`](tools/iw5oat/LICENSE) and this repo's own [`LICENSE`](LICENSE)'s "Third-party components" section for exactly how the two coexist |
+| [`tools/iw5oat/`](tools/iw5oat/) | A fork of [OpenAssetTools](https://github.com/Laupetin/OpenAssetTools), the third-party CoD modding-tool suite, based on [GuilhermeLobr's MW3 x64 branch](https://github.com/GuilhermeLobr/OpenAssetTools-X64-IW5-IW4x/tree/mw3-x64-support) since 2026-12-07 | The 2026-09-03 x64 recompile changed the zone format, and upstream OpenAssetTools does not read 64-bit MW3 zones yet (upstream draft PR #1078 is adding it). This project needs zone extraction for GSC-first reverse engineering and the texture work. **Developer/research tooling only, never shipped to players**, not part of the mod's own `d3d9.dll` | 152 of 153 zones in `zone/english` load (the one failure, `roundtrip.ff`, is a leftover test file, not a game zone); images, models and decompiled GSC dump cleanly | **GNU GPLv3**, NOT this repo's own license; see [`tools/iw5oat/LICENSE`](tools/iw5oat/LICENSE) and this repo's own [`LICENSE`](LICENSE)'s "Third-party components" section |
 
 Each has its own README with the full story — [`security/README.md`](security/README.md)
 and [`tools/iw5oat/README.md`](tools/iw5oat/README.md).
@@ -811,7 +796,7 @@ modernized derivative of [Manrope](https://github.com/sharanda/manrope)
 Two further, larger components are absorbed as full nested repositories
 (their own git history and license, each merged via a history-preserving
 `git subtree`, not vendored as a plain library) — **[OpenAssetTools](https://github.com/Laupetin/OpenAssetTools)**
-(`tools/iw5oat/`, GPLv3) and this project's own former `MW32011NSP` sibling
+(`tools/iw5oat/`, GPLv3, based on [GuilhermeLobr's MW3 x64 fork](https://github.com/GuilhermeLobr/OpenAssetTools-X64-IW5-IW4x/tree/mw3-x64-support)) and this project's own former `MW32011NSP` sibling
 project (`security/`, this repo's own license). See the
 [Repository structure](#repository-structure--nested-components) section
 above for the full story on each, and `LICENSE`'s own "Third-party

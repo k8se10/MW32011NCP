@@ -3983,3 +3983,58 @@ another blind "guard one more call site" round -- to check for the same class of
 wrong-shape/mis-sized field this session already found and fixed twice
 (`SpeakerMap`/`MSSChannelMap`/`MSSSpeakerLevels`) rather than assuming the bug is in
 `materialHandles` without having actually confirmed that.
+
+
+### SS5.49 (2026-12-07) — superseded: tools/iw5oat rebased onto GuilhermeLobr's MW3 x64 fork; the root cause of SS5.13-SS5.48 was pointer alignment
+
+**Status:** Resolved. Every open thread in this document from SS5.13 onward (block
+overflows, out-of-range block offsets, the `LoadedSound` alias miss, the corrupted
+`std::string` crash) is closed by replacing the fork's base, not by another per-site fix.
+
+**Source.** A three-month upstream check found Laupetin/OpenAssetTools issue #1079
+("Support for IW4/IW5 64bit versions"). The owner is folding 64-bit IW4/IW5 into a
+variant system (draft PR #1078, not merged). In that issue GuilhermeLobr posted a
+working fork: <https://github.com/GuilhermeLobr/OpenAssetTools-X64-IW5-IW4x/tree/mw3-x64-support>
+(three commits on upstream `b2e6f7a4`, 2026-01-03), reporting unlink, relink and
+in-game loading of MW3 x64 zones. Their findings:
+
+1. **x64 zones keep the x86 alignments.** Pointers are 8 bytes but aligned to 4.
+   Their fix decouples pointer alignment from pointer size in
+   `CalculateSizeAndAlignPostProcessor` (4 for x64). Our fork used `wordsize native`,
+   so every pointer was aligned to 8. The extra padding consumed block space
+   (`XFILE_BLOCK_VIRTUAL overflowed`) and shifted every read after it, which is
+   where the out-of-range `XFILE_BLOCK_INDEX` offsets and the later corrupted
+   pointers came from.
+2. **Zone offsets keep the 32-bit encoding** (`((block << 28) | offset) + 1` in the
+   low dword, upper dword 0), and `XFile.size`/`externalSize` stay 32-bit.
+3. **Compiled GSC differs from x86 in one place only:** the `OP_GetAnimation`
+   operand grows from 4 to 8 bytes.
+
+**Measured on this install, `--list` on every zone in `zone/english`:**
+
+| | GuilhermeLobr's fork | our previous fork |
+|---|---|---|
+| zones that load | 152 / 153 | 83 / 153 |
+
+The one failure for theirs is `roundtrip.ff` (5 KB, dated July), a leftover test
+file, not a game zone. Our 70 failures: 55 "offset larger than block size", 12
+`XFILE_BLOCK_VIRTUAL` overflow, 3 "invalid block". `common_survival.ff` (never loaded
+by our fork) dumps 1,060 IWI images, 2,564 glTF models and 100 decompiled GSC
+scripts with zero errors. GSC decompile needs `gsc-tool.exe` next to `Unlinker.exe`
+and writes to `decompiled/<zone>` under the working directory (gitignored; game
+content, never commit).
+
+**What changed in the repo.** `tools/iw5oat` was replaced by their tree as a
+history-preserving subtree merge (`fe5f0d321`, second parent `a85c3525`). Our own
+fork's additions (`x64_offset_fixes/`, `PointerSanity.h`, `ShortReadException`, the
+word-size sequences, the graceful-degradation fallbacks, the hand-patched
+`SpeakerMap` shape) are dropped; they were workarounds for the misaligned layout and
+are unnecessary with it. They remain in git history before `fe5f0d321`.
+
+**Build.** Their `Unlinker` target is `UnlinkerCli`, in the solution's `Tools` folder.
+Build through the solution (`-t:Tools\UnlinkerCli`) so `RawTemplater` and
+`ZoneCodeGenerator` build first; building the `.vcxproj` alone fails on missing
+generated files.
+
+**Going forward.** Track upstream PR #1078. Once 64-bit IW5 lands upstream, consider
+rebasing onto upstream itself.

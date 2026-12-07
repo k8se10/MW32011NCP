@@ -115,7 +115,10 @@ license, unmodified in license terms:
   the base for this project's own in-house IW5 x64 zone/fastfile tooling
   (see `re_notes/x64_migration/fastfile_format_research.md` for why —
   OpenAssetTools' own Unlinker segfaults against current x64 retail zones
-  and has no working 64-bit word-size support to build on). **Licensed
+  and has no working 64-bit word-size support to build on). Since
+  2026-12-07 the fork is based on GuilhermeLobr's MW3 x64 branch
+  (`GuilhermeLobr/OpenAssetTools-X64-IW5-IW4x`, branch `mw3-x64-support`,
+  also GPLv3), merged the same history-preserving way. **Licensed
   under the GNU GPLv3, NOT this project's own permissive license above** —
   see `tools/iw5oat/LICENSE` for the full, unmodified GPLv3 text.
   Any modifications this project makes to that fork remain GPLv3 and

@@ -1,3 +1,5 @@
+> **MW32011NCP fork.** This copy of OpenAssetTools is based on [GuilhermeLobr's MW3 x64 branch](https://github.com/GuilhermeLobr/OpenAssetTools-X64-IW5-IW4x/tree/mw3-x64-support), which reads the 64-bit MW3 (2011) zones from the 2026-09-03 update. It is developer tooling for MW32011NCP and is never shipped to players. Build through the solution with `-t:Tools\UnlinkerCli` so the code generators build first. See `re_notes/x64_migration/fastfile_format_research.md` §5.49 in the parent repo. Everything below is upstream's own README.
+
 ![OpenAssetTools Logo](repo/logo_64_64.png) OpenAssetTools
 ============
 
