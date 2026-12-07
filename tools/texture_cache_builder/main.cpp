@@ -169,6 +169,10 @@ namespace
         uint16_t width = *reinterpret_cast<const uint16_t*>(data + 0x0A);
         uint16_t height = *reinterpret_cast<const uint16_t*>(data + 0x0C);
         if (width == 0 || height == 0) return false;
+        // 2026-12-07: the header's own total size must match the file (catches
+        // a capture truncated by a write in progress or a crash).
+        uint32_t declaredSize; memcpy(&declaredSize, data + 0x10, 4);
+        if (declaredSize != size) return false;
         uint32_t flags; memcpy(&flags, data + 0x04, 4);
         uint16_t depth = *reinterpret_cast<const uint16_t*>(data + 0x0E);
         // 2026-12-07: cube/volume sources can't round-trip through the 2D
@@ -284,7 +288,8 @@ namespace
             }
         }
         uint32_t netOutW = 0, netOutH = 0;
-        uint8_t* netOut = TextureUpscaleNcnn::UpscaleRGBA4x(rgba, width, height, &netOutW, &netOutH);
+        uint8_t* netOut = TextureUpscaleNcnn::UpscaleRGBA4x(rgba, width, height, &netOutW, &netOutH,
+            (sourceFlags & TextureUpscaleIwi::kIwiFlagClampU) == 0, (sourceFlags & TextureUpscaleIwi::kIwiFlagClampV) == 0);
         free(rgba);
         if (!netOut) {
             char buf[300];
@@ -297,30 +302,16 @@ namespace
         uint32_t finalH = static_cast<uint32_t>(height) * static_cast<uint32_t>(scaleMultiplier);
         uint8_t* finalRgba = netOut;
         bool freeFinalRgba = false;
-        if (scaleMultiplier != 4) {
-            uint32_t boxX = netOutW / finalW, boxY = netOutH / finalH;
-            uint8_t* boxed = static_cast<uint8_t*>(malloc(static_cast<size_t>(finalW) * finalH * 4));
-            if (boxed) {
-                for (uint32_t y = 0; y < finalH; ++y) {
-                    for (uint32_t x = 0; x < finalW; ++x) {
-                        uint32_t sums[4] = {0, 0, 0, 0};
-                        uint32_t sampleCount = boxX * boxY;
-                        for (uint32_t by = 0; by < boxY; ++by) {
-                            for (uint32_t bx = 0; bx < boxX; ++bx) {
-                                uint32_t srcX = x * boxX + bx, srcY = y * boxY + by;
-                                const uint8_t* p = netOut + (static_cast<size_t>(srcY) * netOutW + srcX) * 4;
-                                sums[0] += p[0]; sums[1] += p[1]; sums[2] += p[2]; sums[3] += p[3];
-                            }
-                        }
-                        uint8_t* dst = boxed + (static_cast<size_t>(y) * finalW + x) * 4;
-                        dst[0] = static_cast<uint8_t>(sums[0] / sampleCount);
-                        dst[1] = static_cast<uint8_t>(sums[1] / sampleCount);
-                        dst[2] = static_cast<uint8_t>(sums[2] / sampleCount);
-                        dst[3] = static_cast<uint8_t>(sums[3] / sampleCount);
-                    }
-                }
-                finalRgba = boxed;
+        if (scaleMultiplier < 4) {
+            // Area-weighted downscale of the 4x model output to the requested
+            // multiplier (2026-12-07). The old integer box filter cropped the
+            // image at 3x (4w/3w rounds to 1) and divided by zero above 4x.
+            uint8_t* resized = static_cast<uint8_t*>(malloc(static_cast<size_t>(finalW) * finalH * 4));
+            if (resized && TextureUpscaleNcnn::DownscaleRGBAArea(netOut, netOutW, netOutH, resized, finalW, finalH)) {
+                finalRgba = resized;
                 freeFinalRgba = true;
+            } else {
+                free(resized);
             }
         }
         const uint32_t actualW = (freeFinalRgba || scaleMultiplier == 4) ? finalW : netOutW;
@@ -533,7 +524,14 @@ namespace
             char* dot = strrchr(assetName, '.');
             if (dot) *dot = '\0';
 
-            if (TextureUpscaleCache::CacheEntryExists(assetName, scaleMultiplier)) {
+            // 2026-12-07: load (which validates, and deletes an invalid entry)
+            // rather than just checking existence -- an invalid cached file must
+            // not cause a fresh capture to be thrown away.
+            uint32_t existingSize = 0;
+            uint8_t* existing = TextureUpscaleCache::TryLoadCachedUpscaledIwi(assetName, scaleMultiplier, &existingSize);
+            const bool haveValidEntry = existing != nullptr;
+            free(existing);
+            if (haveValidEntry) {
                 InterlockedIncrement(&g_totalSkippedExisting);
                 DeleteFileA(fullPath);
                 InterlockedIncrement(&g_totalProcessed);
@@ -556,8 +554,14 @@ namespace
                             uint16_t width = 0, height = 0;
                             const uint8_t* baseMipData = nullptr;
                             uint32_t baseMipSize = 0;
-                            if (ParseIwiHeader(buf, static_cast<uint32_t>(size), &format, &width, &height,
-                                                &sourceMipCount, &baseMipData, &baseMipSize, &sourceFlags)) {
+                            const bool parsed = ParseIwiHeader(buf, static_cast<uint32_t>(size), &format, &width, &height,
+                                                &sourceMipCount, &baseMipData, &baseMipSize, &sourceFlags);
+                            if (parsed && !TextureUpscaleIwi::ShouldEsrganSource(sourceFlags, assetName)) {
+                                // Normal map: not colour data, never run through the model.
+                                char buf2[300];
+                                sprintf_s(buf2, "[builder] '%.200s': normal map, skipped (original texture stays)", assetName);
+                                LogFromController(buf2);
+                            } else if (parsed) {
                                 bool ok = ProcessOneTexture(assetName, format, width, height, sourceMipCount,
                                                              baseMipData, baseMipSize, scaleMultiplier, sourceFlags);
                                 if (ok) ++processedCount; else InterlockedIncrement(&g_totalFailed);

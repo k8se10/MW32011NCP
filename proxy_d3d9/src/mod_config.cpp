@@ -621,7 +621,8 @@ int ParseTextureRenderRes(const char* s, int fallback)
     // omitted, since it's easy for a player hand-editing the .ini to drop it.
     int value = atoi(s);
     if (value < 1) return fallback; // "1x"/"0"/unparseable all mean "disabled"
-    if (value > 8) return 8; // real, sane ceiling -- an 8x upscale of even a
+    if (value > 4) return 4; // 2026-12-07: the model is a fixed 4x network;
+        // anything above 4 crashed the downscale (divide by zero). Was 8: real, sane ceiling -- an 8x upscale of even a
         // modest source texture is already a large real VRAM/disk cost; this
         // is a safety clamp against a typo (e.g. "40x"), not a tuned limit.
     return value;

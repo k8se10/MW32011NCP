@@ -54,5 +54,27 @@ namespace TextureUpscaleNcnn
     // transparent to the caller -- small inputs (the common case: most real
     // UI/HUD textures) take the single-shot fast path with no tiling
     // overhead at all.
-    uint8_t* UpscaleRGBA4x(const uint8_t* rgba, uint32_t width, uint32_t height, uint32_t* outWidth, uint32_t* outHeight);
+    //
+    // Robustness pass (2026-12-07):
+    //  - Edges: the whole image is padded by kTileOverlap before inference, so
+    //    the model never sees its own zero padding at the texture border. The
+    //    padding WRAPS on axes where the texture tiles (wrapX/wrapY -- the IWI
+    //    clamp bits are clear), so a repeating texture's left/right and
+    //    top/bottom edges still match after upscaling (no seams), and
+    //    replicates the edge pixel on clamped axes. Padding is cropped away.
+    //  - Transparent pixels: their colour is filled from the nearest opaque
+    //    pixels before inference. Captured textures store black (or white)
+    //    there, which the model would sharpen right up to the alpha edge and
+    //    the upscaled alpha would then expose as a dark/light halo.
+    //  - Output is refused above 16384 on either side (D3D9 limit; also keeps
+    //    every index inside int range).
+    uint8_t* UpscaleRGBA4x(const uint8_t* rgba, uint32_t width, uint32_t height, uint32_t* outWidth, uint32_t* outHeight,
+                           bool wrapX = false, bool wrapY = false);
+
+    // Area-weighted (box) downscale of an RGBA8 image to any smaller size,
+    // including non-integer ratios (4x model output -> a 3x or 2x target).
+    // dst must hold dw*dh*4 bytes. Returns false if dw > sw or dh > sh, or on
+    // invalid input. Replaces an integer-only box filter that cropped the image
+    // for 3x and divided by zero for 5x-8x (2026-12-07).
+    bool DownscaleRGBAArea(const uint8_t* src, uint32_t sw, uint32_t sh, uint8_t* dst, uint32_t dw, uint32_t dh);
 }

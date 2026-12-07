@@ -12131,7 +12131,7 @@ Method (the "RE what the code expects" standard): for each place controller inpu
 
 ---
 
-## 23. Texture-upscale cache vs the native image loader's contract (2026-12-07) -- three real mismatches fixed, memory cost halved for opaque textures
+## 23. Texture-upscale cache vs the native image loader's contract (2026-12-07) -- three real mismatches fixed, memory cost halved for opaque textures; ESRGAN robustness pass (round 2)
 
 **Status:** Resolved (build-verified and unit-tested offline 2026-12-07; not live-tested -- upscaling stays off by default, `TextureRenderRes=1`)
 
@@ -12158,3 +12158,17 @@ Method (the "RE what the code expects" standard): map what the native loader req
 - `TextureCacheBuilder.exe` extraction compared only file size, and a rebuilt exe often has the same size, so updated builders never replaced old ones. It now compares contents when the sizes match.
 
 Offline test (writer plus validator, 7 cases including 1672x944, 16384x16384, no-mipmaps and off-by-one counts): all pass. Still not live-tested: an actual upscaled level load with `TextureRenderRes>1`.
+
+### Round 2 (2026-12-07): ESRGAN pipeline robustness pass -- nine more defects fixed
+Checked against real data: the 1,952 captures already in `texture_capture_staging\` were profiled for flags, formats, sizes and transparent-pixel colour.
+1. **`TextureRenderRes=3` produced a cropped image.** The 4x -> target downscale was an integer box filter: `4w / 3w` rounds to 1, so it copied the top-left 75% of the upscale instead of scaling it. Replaced by `DownscaleRGBAArea`, an exact area-weighted resample that handles non-integer ratios.
+2. **`TextureRenderRes=5` to `8` crashed (divide by zero).** The INI accepted up to 8, but the model is a fixed 4x network: `4w / 8w = 0` samples per pixel. The setting is now clamped to 4.
+3. **Normal maps were run through a photo model.** 48 of the 1,952 captures carry the IWI normal-map flag (`0x40000`). ESRGAN invents detail in vector data and breaks the lighting. They are now skipped (by flag, and by the `_nml` name for viewport captures, which have no real flags), so the original normal map stays.
+4. **Seams on tiling textures.** About 980 of the captures tile (no clamp bits). Each texture was upscaled with the model's own zero padding at its edges, so a repeating texture's opposite edges no longer matched. The whole image is now padded before inference: wrapped on tiling axes, edge-replicated on clamped ones, then cropped.
+5. **Dark/light halos on cut-outs.** 59% of fully transparent pixels in the captures hold black. The model sharpened that colour right up to the alpha edge, and the upscaled alpha exposed it. Transparent pixels are now filled from their opaque neighbours before inference.
+6. **Model-load failure retried forever.** Every job re-read the model from disk and leaked another `ncnn::Net`. A failed load is now final for the process.
+7. **No output-size guard.** A source over 4096 would have overflowed `int` pixel indices. Outputs over 16384 per side are now refused up front.
+8. **Builder could read a half-written capture.** The game wrote staged files straight to their final name while the builder (which can run alongside the game) scans for them. A truncated file passed the parser and its "base mip" came from the wrong bytes, so a corrupt upscale got cached. Captures are now written to `.tmp` and renamed, and the builder also checks the header's own total size.
+9. **A stale cache entry blocked recapture.** The builder dropped any new capture whose cache file merely existed. It now loads (and so validates) the entry, so an invalid one is deleted and the new capture is processed.
+
+Offline tests of the shipped downscale, dilation and wrap code: all pass. Not live-tested.

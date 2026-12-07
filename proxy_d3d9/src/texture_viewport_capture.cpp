@@ -130,6 +130,8 @@ namespace
     {
         TextureUpscaleIwi::Format iwiFmt;
         if (!D3dFmtToIwi(format, &iwiFmt)) return;
+        // 2026-12-07: no flags are known here, so normal maps are caught by name.
+        if (!TextureUpscaleIwi::ShouldEsrganSource(0, name)) return;
 
         void** texVtbl = *reinterpret_cast<void***>(texture);
         auto lockRect = reinterpret_cast<TextureLockRect_t>(texVtbl[kTextureLockRectVtableIndex]);

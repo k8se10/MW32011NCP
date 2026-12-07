@@ -117,6 +117,28 @@ namespace TextureUpscaleIwi
         return (flags & kIwiFlagMapTypeMask) == 0 && depth <= 1;
     }
 
+    // More IWI flag bits (iwi8::IwiFlags, tools/iw5oat IwiTypes.h).
+    constexpr uint32_t kIwiFlagClampU = 0x10;
+    constexpr uint32_t kIwiFlagClampV = 0x20;
+    constexpr uint32_t kIwiFlagNormalMap = 0x40000;
+
+    // Should Real-ESRGAN (a photo model) be run on this texture at all?
+    // Normal maps hold vectors, not colour: the model would invent "detail" in
+    // them and break the lighting. 48 of 1952 real staged captures carry the
+    // normal-map flag (2026-12-07); the name check also catches viewport
+    // captures, whose staged header has no real flags.
+    inline bool ShouldEsrganSource(uint32_t flags, const char* name)
+    {
+        if (flags & kIwiFlagNormalMap) return false;
+        if (name) {
+            for (const char* p = name; *p; ++p) {
+                if (p[0] == '_' && (p[1] == 'n' || p[1] == 'N') && (p[2] == 'm' || p[2] == 'M') &&
+                    (p[3] == 'l' || p[3] == 'L')) return false; // "_nml"
+            }
+        }
+        return true;
+    }
+
     // Byte size of one 2D mip level for an IWI format, or 0 if this project
     // doesn't know the format's exact layout (DXT1 = 8-byte blocks, DXT3/5 =
     // 16-byte blocks, BitmapRGBA = 4 bpp, BitmapRGB = 3 bpp).

@@ -664,7 +664,8 @@ namespace
             }
         }
         uint32_t netOutW = 0, netOutH = 0;
-        uint8_t* netOut = TextureUpscaleNcnn::UpscaleRGBA4x(rgba, job.width, job.height, &netOutW, &netOutH);
+        uint8_t* netOut = TextureUpscaleNcnn::UpscaleRGBA4x(rgba, job.width, job.height, &netOutW, &netOutH,
+            (job.sourceFlags & TextureUpscaleIwi::kIwiFlagClampU) == 0, (job.sourceFlags & TextureUpscaleIwi::kIwiFlagClampV) == 0);
         free(rgba);
         if (!netOut) {
             char buf[300];
@@ -677,49 +678,18 @@ namespace
         uint32_t finalH = job.height * static_cast<uint32_t>(job.scaleMultiplier);
         uint8_t* finalRgba = netOut;
         bool freeFinalRgba = false;
-        if (job.scaleMultiplier != 4) {
-            // Real box-filter downsample (4x model output -> the exact
-            // requested integer multiplier) -- both `finalW`/`finalH` and
-            // `netOutW`/`netOutH` are exact integer multiples of job.width/
-            // job.height (4 and job.scaleMultiplier respectively), so this
-            // box ratio is always an exact integer, never a fractional
-            // sampling case.
-            uint32_t boxX = netOutW / finalW, boxY = netOutH / finalH;
-            uint8_t* boxed = static_cast<uint8_t*>(malloc(static_cast<size_t>(finalW) * finalH * 4));
-            if (boxed) {
-                for (uint32_t y = 0; y < finalH; ++y) {
-                    for (uint32_t x = 0; x < finalW; ++x) {
-                        uint32_t sums[4] = {0, 0, 0, 0};
-                        uint32_t sampleCount = boxX * boxY;
-                        for (uint32_t by = 0; by < boxY; ++by) {
-                            for (uint32_t bx = 0; bx < boxX; ++bx) {
-                                uint32_t srcX = x * boxX + bx, srcY = y * boxY + by;
-                                const uint8_t* p = netOut + (static_cast<size_t>(srcY) * netOutW + srcX) * 4;
-                                sums[0] += p[0]; sums[1] += p[1]; sums[2] += p[2]; sums[3] += p[3];
-                            }
-                        }
-                        uint8_t* dst = boxed + (static_cast<size_t>(y) * finalW + x) * 4;
-                        dst[0] = static_cast<uint8_t>(sums[0] / sampleCount);
-                        dst[1] = static_cast<uint8_t>(sums[1] / sampleCount);
-                        dst[2] = static_cast<uint8_t>(sums[2] / sampleCount);
-                        dst[3] = static_cast<uint8_t>(sums[3] / sampleCount);
-                    }
-                }
-                finalRgba = boxed;
+        if (job.scaleMultiplier < 4) {
+            // Area-weighted downscale of the 4x model output to the requested
+            // multiplier (2026-12-07). The old integer box filter cropped the
+            // image at 3x (4w/3w rounds to 1) and divided by zero above 4x.
+            uint8_t* resized = static_cast<uint8_t*>(malloc(static_cast<size_t>(finalW) * finalH * 4));
+            if (resized && TextureUpscaleNcnn::DownscaleRGBAArea(netOut, netOutW, netOutH, resized, finalW, finalH)) {
+                finalRgba = resized;
                 freeFinalRgba = true;
+            } else {
+                free(resized);
             }
-            // On malloc failure above, finalRgba stays = netOut (the full 4x
-            // result) -- a real, safe degradation (ships a 4x result instead
-            // of the requested 2x/3x) rather than losing the job entirely.
         }
-
-        // Real base-level dimensions for whatever finalRgba actually holds --
-        // on the box-filter malloc-failure degrade path above, finalRgba is
-        // still the full netOutW x netOutH 4x result even though finalW/
-        // finalH name the originally-REQUESTED smaller size. Resolved once,
-        // here, and used consistently below for both the DXT encode and the
-        // IWI header, rather than the two previously disagreeing (a latent,
-        // harmless-in-practice mismatch this change incidentally closes).
         const uint32_t actualW = (freeFinalRgba || job.scaleMultiplier == 4) ? finalW : netOutW;
         const uint32_t actualH = (freeFinalRgba || job.scaleMultiplier == 4) ? finalH : netOutH;
 
@@ -1011,6 +981,7 @@ bool QueueUpscaleJobFromIwiFile(const char* name, const uint8_t* iwiFileBytes, u
     // 2026-12-07: cube/volume sources can't round-trip through the 2D upscaler
     // (see TextureUpscaleIwi::IsUpscalableSource).
     if (!TextureUpscaleIwi::IsUpscalableSource(iwiFlags, iwiDepth)) return false;
+    if (!TextureUpscaleIwi::ShouldEsrganSource(iwiFlags, name)) return false; // normal maps
 
     // The base (largest, full-resolution) mip is always the LAST bytes in
     // the file -- mip data is smallest-first by construction, so the base

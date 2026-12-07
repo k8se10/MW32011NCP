@@ -59,6 +59,9 @@ namespace
     // an ordering this project doesn't own (ncnn's own internal statics).
     ncnn::Net* g_net = nullptr;
     bool g_modelLoaded = false;
+    bool g_modelLoadFailed = false; // 2026-12-07: a failed load is final for the
+        // process -- previously every job re-read the model from disk and
+        // leaked another ncnn::Net.
 
     // Real blob names, read directly from the vendored realesrgan-x4plus.param
     // file's own real Input/output layer declarations -- not guessed.
@@ -203,12 +206,74 @@ namespace
             }
         }
     }
+
+    // Fill the RGB of fully transparent pixels from their opaque neighbours
+    // (2026-12-07). Grows outward one ring per pass from the opaque region;
+    // anything still unfilled after kMaxPasses gets the mean opaque colour.
+    void DilateColorIntoTransparent(uint8_t* rgb, const uint8_t* alpha, int w, int h)
+    {
+        const size_t n = static_cast<size_t>(w) * h;
+        uint8_t* known = static_cast<uint8_t*>(malloc(n));
+        uint8_t* next = static_cast<uint8_t*>(malloc(n));
+        if (!known || !next) { free(known); free(next); return; }
+        uint64_t sum[3] = { 0, 0, 0 }, opaqueCount = 0;
+        for (size_t i = 0; i < n; ++i) {
+            known[i] = alpha[i] != 0;
+            if (known[i]) { sum[0] += rgb[i * 3]; sum[1] += rgb[i * 3 + 1]; sum[2] += rgb[i * 3 + 2]; ++opaqueCount; }
+        }
+        if (opaqueCount == 0 || opaqueCount == n) { free(known); free(next); return; }
+        constexpr int kMaxPasses = 32;
+        for (int pass = 0; pass < kMaxPasses; ++pass) {
+            memcpy(next, known, n);
+            bool changed = false;
+            for (int y = 0; y < h; ++y) {
+                for (int x = 0; x < w; ++x) {
+                    const size_t i = static_cast<size_t>(y) * w + x;
+                    if (known[i]) continue;
+                    int acc[3] = { 0, 0, 0 }, cnt = 0;
+                    for (int dy = -1; dy <= 1; ++dy) {
+                        for (int dx = -1; dx <= 1; ++dx) {
+                            const int nx = x + dx, ny = y + dy;
+                            if ((dx == 0 && dy == 0) || nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                            const size_t j = static_cast<size_t>(ny) * w + nx;
+                            if (!known[j]) continue;
+                            acc[0] += rgb[j * 3]; acc[1] += rgb[j * 3 + 1]; acc[2] += rgb[j * 3 + 2]; ++cnt;
+                        }
+                    }
+                    if (cnt) {
+                        rgb[i * 3] = static_cast<uint8_t>(acc[0] / cnt);
+                        rgb[i * 3 + 1] = static_cast<uint8_t>(acc[1] / cnt);
+                        rgb[i * 3 + 2] = static_cast<uint8_t>(acc[2] / cnt);
+                        next[i] = 1;
+                        changed = true;
+                    }
+                }
+            }
+            memcpy(known, next, n);
+            if (!changed) break;
+        }
+        for (size_t i = 0; i < n; ++i) {
+            if (known[i]) continue;
+            rgb[i * 3] = static_cast<uint8_t>(sum[0] / opaqueCount);
+            rgb[i * 3 + 1] = static_cast<uint8_t>(sum[1] / opaqueCount);
+            rgb[i * 3 + 2] = static_cast<uint8_t>(sum[2] / opaqueCount);
+        }
+        free(known);
+        free(next);
+    }
+
+    inline int WrapOrClamp(int v, int size, bool wrap)
+    {
+        if (wrap) { v %= size; return v < 0 ? v + size : v; }
+        return v < 0 ? 0 : (v >= size ? size - 1 : v);
+    }
 }
 
 bool EnsureModelLoaded(const char* modelDirOverride)
 {
     ScopedSrwLock lock(&g_netLock);
     if (g_modelLoaded) return true;
+    if (g_modelLoadFailed) return false;
 
     char modelDir[MAX_PATH];
     if (modelDirOverride) {
@@ -248,12 +313,18 @@ bool EnsureModelLoaded(const char* modelDirOverride)
         char buf[400];
         sprintf_s(buf, "[texture-upscale-ncnn] FAILED to load param file '%.300s'", paramPath);
         LogFromController(buf);
+        delete g_net;
+        g_net = nullptr;
+        g_modelLoadFailed = true;
         return false;
     }
     if (g_net->load_model(modelPath) != 0) {
         char buf[400];
         sprintf_s(buf, "[texture-upscale-ncnn] FAILED to load model file '%.300s'", modelPath);
         LogFromController(buf);
+        delete g_net;
+        g_net = nullptr;
+        g_modelLoadFailed = true;
         return false;
     }
 
@@ -262,162 +333,122 @@ bool EnsureModelLoaded(const char* modelDirOverride)
     return true;
 }
 
-uint8_t* UpscaleRGBA4x(const uint8_t* rgba, uint32_t width, uint32_t height, uint32_t* outWidth, uint32_t* outHeight)
+uint8_t* UpscaleRGBA4x(const uint8_t* rgba, uint32_t width, uint32_t height, uint32_t* outWidth, uint32_t* outHeight,
+                       bool wrapX, bool wrapY)
 {
     if (outWidth) *outWidth = 0;
     if (outHeight) *outHeight = 0;
     if (!rgba || width == 0 || height == 0) return nullptr;
+    // 2026-12-07: refuse outputs the game can't use (D3D9 2D limit 16384),
+    // which also keeps every pixel index below inside int range.
+    if (width * kRealScaleFactor > 16384 || height * kRealScaleFactor > 16384) {
+        char buf[200];
+        sprintf_s(buf, "[texture-upscale-ncnn] REFUSED: %ux%u would upscale past 16384", width, height);
+        LogFromController(buf);
+        return nullptr;
+    }
     if (!EnsureModelLoaded()) return nullptr;
 
-    // Real parallelism (2026-09-29, direct instruction: "we need
-    // parralellism for sure") -- the lock that used to wrap this entire
-    // function's body is REMOVED here. It was never actually protecting
-    // anything past model load: `g_net` is read-only from this point on
-    // (RunInferenceOnTileRgb's own comment explains why concurrent
-    // Extractor use from multiple threads on one already-loaded Net is
-    // ncnn's own documented-safe pattern), and every buffer below
-    // (srcRgb/srcAlpha/rgbaOut/etc.) is local to this call, never shared
-    // across threads. EnsureModelLoaded above still has its own internal
-    // lock guaranteeing the one-time load itself stays race-free.
+    // No lock here: g_net is read-only after the one-time load, each tile gets
+    // its own Extractor, and every buffer below is local to this call (2026-09-29).
     const int w = static_cast<int>(width), h = static_cast<int>(height);
     const int outW = w * kRealScaleFactor, outH = h * kRealScaleFactor;
+    const size_t srcPixels = static_cast<size_t>(w) * h;
 
-    // Real preprocessing shared by both paths below: split the input into a
-    // planar RGB buffer (for the model) and a separate alpha plane (handled
-    // by BilinearResizePlane, never fed to the network -- see this file's
-    // own header comment on why).
-    uint8_t* srcRgb = static_cast<uint8_t*>(malloc(static_cast<size_t>(w) * h * 3));
-    uint8_t* srcAlpha = static_cast<uint8_t*>(malloc(static_cast<size_t>(w) * h));
+    uint8_t* srcRgb = static_cast<uint8_t*>(malloc(srcPixels * 3));
+    uint8_t* srcAlpha = static_cast<uint8_t*>(malloc(srcPixels));
     if (!srcRgb || !srcAlpha) { free(srcRgb); free(srcAlpha); return nullptr; }
-    for (int i = 0; i < w * h; ++i) {
+    for (size_t i = 0; i < srcPixels; ++i) {
         srcRgb[i * 3 + 0] = rgba[i * 4 + 0];
         srcRgb[i * 3 + 1] = rgba[i * 4 + 1];
         srcRgb[i * 3 + 2] = rgba[i * 4 + 2];
         srcAlpha[i] = rgba[i * 4 + 3];
     }
+    DilateColorIntoTransparent(srcRgb, srcAlpha, w, h);
 
+    // Pad the whole image so the model never sees its own zero padding at a
+    // texture edge: wrap on tiling axes, replicate on clamped ones.
+    const int pad = kTileOverlap;
+    const int pw = w + 2 * pad, ph = h + 2 * pad;
+    uint8_t* padded = static_cast<uint8_t*>(malloc(static_cast<size_t>(pw) * ph * 3));
     uint8_t* rgbaOut = static_cast<uint8_t*>(malloc(static_cast<size_t>(outW) * outH * 4));
-    if (!rgbaOut) { free(srcRgb); free(srcAlpha); return nullptr; }
-
-    bool ok = true;
-    if (w <= kTileMaxDim && h <= kTileMaxDim) {
-        // Fast path -- the common case (most real UI/HUD textures are far
-        // smaller than kTileMaxDim). No tiling overhead at all.
-        int realOutW = 0, realOutH = 0;
-        uint8_t* rgbResult = RunInferenceOnTileRgb(srcRgb, w, h, &realOutW, &realOutH);
-        if (!rgbResult || realOutW != outW || realOutH != outH) {
-            // A real mismatch here (model produced a different scale factor
-            // than expected) is a real, logged failure, not silently patched
-            // over -- this project's own "verify live, don't assume"
-            // standard applies to this feature's own math too.
-            if (rgbResult) {
-                char buf[200];
-                sprintf_s(buf, "[texture-upscale-ncnn] FAILED: expected %dx%d output, got %dx%d",
-                    outW, outH, realOutW, realOutH);
-                LogFromController(buf);
-                free(rgbResult);
-            }
-            ok = false;
-        } else {
-            for (int i = 0; i < outW * outH; ++i) {
-                rgbaOut[i * 4 + 0] = rgbResult[i * 3 + 0];
-                rgbaOut[i * 4 + 1] = rgbResult[i * 3 + 1];
-                rgbaOut[i * 4 + 2] = rgbResult[i * 3 + 2];
-            }
-            free(rgbResult);
-        }
-    } else {
-        // Real tiling path (2026-09-28) -- see this file's own header
-        // comment above UpscaleRGBA4x's declaration for the rationale.
-        // Tiles are laid out on a simple grid; each tile is expanded by
-        // kTileOverlap pixels on every internal edge (clamped at the real
-        // image boundary, where there's no neighboring tile to blend
-        // against and the full edge is kept), inferred independently, then
-        // the overlap border is cropped back off (scaled by kRealScaleFactor)
-        // before the tile's own "core" region is pasted into the final
-        // output buffer at its correct location.
-        for (int tileY = 0; tileY < h && ok; tileY += kTileMaxDim) {
-            for (int tileX = 0; tileX < w && ok; tileX += kTileMaxDim) {
-                int coreW = std::min(kTileMaxDim, w - tileX);
-                int coreH = std::min(kTileMaxDim, h - tileY);
-
-                int padX0 = std::min(kTileOverlap, tileX);
-                int padY0 = std::min(kTileOverlap, tileY);
-                int padX1 = std::min(kTileOverlap, w - (tileX + coreW));
-                int padY1 = std::min(kTileOverlap, h - (tileY + coreH));
-
-                int srcTileX = tileX - padX0, srcTileY = tileY - padY0;
-                int srcTileW = coreW + padX0 + padX1, srcTileH = coreH + padY0 + padY1;
-
-                uint8_t* tileBuf = static_cast<uint8_t*>(malloc(static_cast<size_t>(srcTileW) * srcTileH * 3));
-                if (!tileBuf) { ok = false; break; }
-                for (int ty = 0; ty < srcTileH; ++ty) {
-                    memcpy(tileBuf + static_cast<size_t>(ty) * srcTileW * 3,
-                           srcRgb + (static_cast<size_t>(srcTileY + ty) * w + srcTileX) * 3,
-                           static_cast<size_t>(srcTileW) * 3);
-                }
-
-                int tileOutW = 0, tileOutH = 0;
-                uint8_t* tileResult = RunInferenceOnTileRgb(tileBuf, srcTileW, srcTileH, &tileOutW, &tileOutH);
-                free(tileBuf);
-                if (!tileResult || tileOutW != srcTileW * kRealScaleFactor || tileOutH != srcTileH * kRealScaleFactor) {
-                    char buf[200];
-                    sprintf_s(buf, "[texture-upscale-ncnn] FAILED: tile at (%d,%d) produced unexpected output size", tileX, tileY);
-                    LogFromController(buf);
-                    free(tileResult);
-                    ok = false;
-                    break;
-                }
-
-                // Crop the overlap border off (scaled) and paste the core
-                // region into the final output buffer.
-                int cropX0 = padX0 * kRealScaleFactor, cropY0 = padY0 * kRealScaleFactor;
-                int coreOutW = coreW * kRealScaleFactor, coreOutH = coreH * kRealScaleFactor;
-                int dstX0 = tileX * kRealScaleFactor, dstY0 = tileY * kRealScaleFactor;
-                for (int ty = 0; ty < coreOutH; ++ty) {
-                    const uint8_t* srcRow = tileResult + (static_cast<size_t>(cropY0 + ty) * tileOutW + cropX0) * 3;
-                    for (int tx = 0; tx < coreOutW; ++tx) {
-                        size_t dstIdx = (static_cast<size_t>(dstY0 + ty) * outW + (dstX0 + tx)) * 4;
-                        rgbaOut[dstIdx + 0] = srcRow[tx * 3 + 0];
-                        rgbaOut[dstIdx + 1] = srcRow[tx * 3 + 1];
-                        rgbaOut[dstIdx + 2] = srcRow[tx * 3 + 2];
-                    }
-                }
-                free(tileResult);
-            }
+    if (!padded || !rgbaOut) { free(srcRgb); free(srcAlpha); free(padded); free(rgbaOut); return nullptr; }
+    for (int y = 0; y < ph; ++y) {
+        const int sy = WrapOrClamp(y - pad, h, wrapY);
+        for (int x = 0; x < pw; ++x) {
+            const int sx = WrapOrClamp(x - pad, w, wrapX);
+            memcpy(padded + (static_cast<size_t>(y) * pw + x) * 3, srcRgb + (static_cast<size_t>(sy) * w + sx) * 3, 3);
         }
     }
-
     free(srcRgb);
 
+    // Tiled inference over the padded image (a small image is one tile).
+    // Each tile's core is written straight into the output, shifted by the
+    // padding; pixels that fall in the padding are dropped.
+    bool ok = true;
+    for (int tileY = 0; tileY < ph && ok; tileY += kTileMaxDim) {
+        for (int tileX = 0; tileX < pw && ok; tileX += kTileMaxDim) {
+            const int coreW = std::min(kTileMaxDim, pw - tileX);
+            const int coreH = std::min(kTileMaxDim, ph - tileY);
+            const int padX0 = std::min(kTileOverlap, tileX);
+            const int padY0 = std::min(kTileOverlap, tileY);
+            const int padX1 = std::min(kTileOverlap, pw - (tileX + coreW));
+            const int padY1 = std::min(kTileOverlap, ph - (tileY + coreH));
+            const int srcTileX = tileX - padX0, srcTileY = tileY - padY0;
+            const int srcTileW = coreW + padX0 + padX1, srcTileH = coreH + padY0 + padY1;
+
+            uint8_t* tileBuf = static_cast<uint8_t*>(malloc(static_cast<size_t>(srcTileW) * srcTileH * 3));
+            if (!tileBuf) { ok = false; break; }
+            for (int ty = 0; ty < srcTileH; ++ty) {
+                memcpy(tileBuf + static_cast<size_t>(ty) * srcTileW * 3,
+                       padded + (static_cast<size_t>(srcTileY + ty) * pw + srcTileX) * 3,
+                       static_cast<size_t>(srcTileW) * 3);
+            }
+            int tileOutW = 0, tileOutH = 0;
+            uint8_t* tileResult = RunInferenceOnTileRgb(tileBuf, srcTileW, srcTileH, &tileOutW, &tileOutH);
+            free(tileBuf);
+            if (!tileResult || tileOutW != srcTileW * kRealScaleFactor || tileOutH != srcTileH * kRealScaleFactor) {
+                char buf[200];
+                sprintf_s(buf, "[texture-upscale-ncnn] FAILED: tile at (%d,%d) produced unexpected output size", tileX, tileY);
+                LogFromController(buf);
+                free(tileResult);
+                ok = false;
+                break;
+            }
+            const int cropX0 = padX0 * kRealScaleFactor, cropY0 = padY0 * kRealScaleFactor;
+            const int coreOutW = coreW * kRealScaleFactor, coreOutH = coreH * kRealScaleFactor;
+            for (int ty = 0; ty < coreOutH; ++ty) {
+                const int oy = (tileY - pad) * kRealScaleFactor + ty;
+                if (oy < 0 || oy >= outH) continue;
+                const uint8_t* srcRow = tileResult + (static_cast<size_t>(cropY0 + ty) * tileOutW + cropX0) * 3;
+                for (int tx = 0; tx < coreOutW; ++tx) {
+                    const int ox = (tileX - pad) * kRealScaleFactor + tx;
+                    if (ox < 0 || ox >= outW) continue;
+                    uint8_t* d = rgbaOut + (static_cast<size_t>(oy) * outW + ox) * 4;
+                    d[0] = srcRow[tx * 3 + 0];
+                    d[1] = srcRow[tx * 3 + 1];
+                    d[2] = srcRow[tx * 3 + 2];
+                }
+            }
+            free(tileResult);
+        }
+    }
+    free(padded);
     if (!ok) {
         free(srcAlpha);
         free(rgbaOut);
         return nullptr;
     }
 
-    // Real alpha compositing (2026-09-28) -- see this file's own header
-    // comment on why this is a separate bilinear pass rather than model
-    // output.
+    // Alpha: the model is RGB-only, so the source alpha is resized bilinearly.
     uint8_t* dstAlpha = static_cast<uint8_t*>(malloc(static_cast<size_t>(outW) * outH));
     if (dstAlpha) {
         BilinearResizePlane(srcAlpha, w, h, dstAlpha, outW, outH);
-        for (int i = 0; i < outW * outH; ++i) rgbaOut[i * 4 + 3] = dstAlpha[i];
+        for (size_t i = 0; i < static_cast<size_t>(outW) * outH; ++i) rgbaOut[i * 4 + 3] = dstAlpha[i];
         free(dstAlpha);
     } else {
-        for (int i = 0; i < outW * outH; ++i) rgbaOut[i * 4 + 3] = 255; // degrade
-            // gracefully on real OOM -- opaque fallback, matching the old
-            // unconditional behavior, rather than leaving alpha
-            // uninitialized garbage.
+        for (size_t i = 0; i < static_cast<size_t>(outW) * outH; ++i) rgbaOut[i * 4 + 3] = 255; // degrade
     }
-    // Real, critical leak fix (2026-09-29): srcAlpha was allocated at the top
-    // of this function and used above, but was only ever freed on the early
-    // (!ok) failure path -- every real SUCCESSFUL call leaked the entire
-    // source alpha plane (width*height bytes, several MB for large real
-    // world textures). Live-reported: privateBytesMB climbed from 263MB to
-    // over 10GB in one real session, eventually surfacing as the native
-    // engine's own "Needed to allocate at least 32.0 MB to load images"
-    // error on a Dome level load -- this is the real root cause.
     free(srcAlpha);
 
     if (outWidth) *outWidth = static_cast<uint32_t>(outW);
@@ -425,4 +456,44 @@ uint8_t* UpscaleRGBA4x(const uint8_t* rgba, uint32_t width, uint32_t height, uin
     return rgbaOut;
 }
 
+bool DownscaleRGBAArea(const uint8_t* src, uint32_t sw, uint32_t sh, uint8_t* dst, uint32_t dw, uint32_t dh)
+{
+    if (!src || !dst || sw == 0 || sh == 0 || dw == 0 || dh == 0 || dw > sw || dh > sh) return false;
+    // Separable: horizontal pass into floats, then vertical. Each output pixel
+    // averages exactly the source area it covers, with fractional edge weights.
+    float* tmp = static_cast<float*>(malloc(static_cast<size_t>(dw) * sh * 4 * sizeof(float)));
+    if (!tmp) return false;
+    const double sx = static_cast<double>(sw) / dw, sy = static_cast<double>(sh) / dh;
+    for (uint32_t y = 0; y < sh; ++y) {
+        const uint8_t* row = src + static_cast<size_t>(y) * sw * 4;
+        for (uint32_t x = 0; x < dw; ++x) {
+            const double x0 = x * sx, x1 = (x + 1) * sx;
+            double acc[4] = { 0, 0, 0, 0 };
+            for (uint32_t i = static_cast<uint32_t>(x0); i < sw && i < x1; ++i) {
+                const double wgt = std::min<double>(i + 1, x1) - std::max<double>(i, x0);
+                for (int c = 0; c < 4; ++c) acc[c] += wgt * row[i * 4 + c];
+            }
+            float* t = tmp + (static_cast<size_t>(y) * dw + x) * 4;
+            for (int c = 0; c < 4; ++c) t[c] = static_cast<float>(acc[c] / sx);
+        }
+    }
+    for (uint32_t y = 0; y < dh; ++y) {
+        const double y0 = y * sy, y1 = (y + 1) * sy;
+        for (uint32_t x = 0; x < dw; ++x) {
+            double acc[4] = { 0, 0, 0, 0 };
+            for (uint32_t j = static_cast<uint32_t>(y0); j < sh && j < y1; ++j) {
+                const double wgt = std::min<double>(j + 1, y1) - std::max<double>(j, y0);
+                const float* t = tmp + (static_cast<size_t>(j) * dw + x) * 4;
+                for (int c = 0; c < 4; ++c) acc[c] += wgt * t[c];
+            }
+            uint8_t* d = dst + (static_cast<size_t>(y) * dw + x) * 4;
+            for (int c = 0; c < 4; ++c) {
+                const double v = acc[c] / sy + 0.5;
+                d[c] = static_cast<uint8_t>(v < 0 ? 0 : (v > 255 ? 255 : v));
+            }
+        }
+    }
+    free(tmp);
+    return true;
+}
 }
