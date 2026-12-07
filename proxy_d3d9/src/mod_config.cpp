@@ -338,7 +338,8 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // included, since v0.0.3-x64 wrote =1 into every existing install and the broken close-up
 // shadows are the worse outcome. A player who wants the fps gain back sets it to 1 again; the
 // rewrite below stamps ConfigVersion=48, so this never fires twice.
-constexpr unsigned long kCurrentConfigVersion = 48; // v44->v45: [Video] GraphicsApi (LegacyD3D9/Vulkan selector)
+constexpr unsigned long kCurrentConfigVersion = 49; // v48->v49: [Experimental] DevHotkeys (gates F9/F10).
+                                                    // Older notes: // v44->v45: [Video] GraphicsApi (LegacyD3D9/Vulkan selector)
                                                      // v24->v25: MotionBlurEnabled/MotionBlurStrength (Phase E),
                                                      // FsrSharpenStrength default 0.5->0.3 (live feedback: "needs more softness")
                                                      // v25->v26: ForceAnisotropicFiltering
@@ -1194,6 +1195,8 @@ void WriteDefaultConfig(const char* path)
         "HudFontIdLoggingX64=%d\n"
         "; Dev only: removes the caps and filters on the diagnostic logs (log is still truncated at every boot).\n"
         "UnboundedDevLog=%d\n"
+        "; Dev only: F9 writes a full memory dump of the game, F10 runs the sampling profiler. 0 = off, 1 = on.\n"
+        "DevHotkeys=%d\n"
         "; Issue #48: read-only diagnostic, same hook site as HudFontIdLogging above but\n"
         "; dedup'd by drawn text changing and logs the full raw position/scale/color\n"
         "; parameter set instead of just the font name. Investigation-only toggle for\n"
@@ -1479,6 +1482,7 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.hudFontIdLogging ? 1 : 0,
         g_modConfig.hudFontIdLoggingX64 ? 1 : 0,
         g_modConfig.unboundedDevLog ? 1 : 0,
+        g_modConfig.devHotkeys ? 1 : 0,
         g_modConfig.hudGlyphPositionLogging ? 1 : 0,
         g_modConfig.listItemPositionLogging ? 1 : 0,
         g_modConfig.armorFieldScanLogging ? 1 : 0,
@@ -1813,6 +1817,7 @@ void LoadModConfig()
     ReadBool(path, "Experimental", "HudFontIdLogging", g_modConfig.hudFontIdLogging);
     ReadBool(path, "Experimental", "HudFontIdLoggingX64", g_modConfig.hudFontIdLoggingX64);
     ReadBool(path, "Experimental", "UnboundedDevLog", g_modConfig.unboundedDevLog);
+    ReadBool(path, "Experimental", "DevHotkeys", g_modConfig.devHotkeys);
     ReadBool(path, "Experimental", "HudGlyphPositionLogging", g_modConfig.hudGlyphPositionLogging);
     ReadBool(path, "Experimental", "ListItemPositionLogging", g_modConfig.listItemPositionLogging);
     ReadBool(path, "Experimental", "ArmorFieldScanLogging", g_modConfig.armorFieldScanLogging);

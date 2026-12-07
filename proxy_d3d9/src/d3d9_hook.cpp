@@ -554,7 +554,7 @@ LRESULT CALLBACK HookWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     if ((msg == WM_ACTIVATEAPP && wParam == FALSE) || msg == WM_KILLFOCUS) NotifyWindowFocusLostX64();
 #endif
 
-    if (msg == WM_KEYDOWN && wParam == VK_F9 && (lParam & 0x40000000) == 0) {
+    if (g_modConfig.devHotkeys && msg == WM_KEYDOWN && wParam == VK_F9 && (lParam & 0x40000000) == 0) {
         // High bit of lParam's repeat-count/previous-key-state (bit 30) is the
         // "was already down" flag -- only fire once per physical press, not
         // once per Windows key-repeat tick while held.
@@ -568,7 +568,7 @@ LRESULT CALLBACK HookWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     // file's own keybind-capture editor, line ~525, already handles both for the
     // identical reason). Checking WM_KEYDOWN only meant this trigger silently
     // never fired for a real, unmodified F10 press.
-    if ((msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && wParam == VK_F10 && (lParam & 0x40000000) == 0) {
+    if (g_modConfig.devHotkeys && (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && wParam == VK_F10 && (lParam & 0x40000000) == 0) {
         // See self_sampling_profiler_x64.cpp's own header comment for why this
         // exists (a real in-process sampling profiler, not an external debugger
         // attach) and how it differs from F9's single-instant memory dump.
@@ -1382,12 +1382,16 @@ HRESULT WINAPI Hook_CreateDevice(void* This, UINT Adapter, DWORD DeviceType,
             // previous device (and every texture this project cached against it) is
             // already gone.
             static bool g_deviceEverCreated = false;
-            if (g_deviceEverCreated) {
+            const bool recreated = g_deviceEverCreated;
+            if (recreated) {
                 OnDeviceRecreated();
             }
             g_deviceEverCreated = true;
             InstallEndSceneHook(*ppReturnedDeviceInterface);
-            ShowStartupMessage();
+            // 2026-12-07 (system audit): only for the first device. A display-mode
+            // change recreates the device, which re-showed the "Started" toast (and
+            // re-queued every test modal) on every resolution change.
+            if (!recreated) ShowStartupMessage();
         }
     }
     return hr;

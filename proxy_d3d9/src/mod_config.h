@@ -526,6 +526,9 @@ struct ModConfig
     // string; hudelem-draw, res-scale and automantle logs uncapped) so a capture session cannot miss data.
     // The log file is still truncated at every boot; leave off for normal play.
     bool unboundedDevLog = false;
+    // 2026-12-07 (system audit): F9 (full self memory dump, can be GBs and stalls the game
+    // while it writes) and F10 (sampling profiler) were live for every player. Dev only now.
+    bool devHotkeys = false;
         // above, same purpose: a live-data-gathering toggle for exactly the two known,
         // genuinely-blocked-on-RE gaps this project has on x64 -- buy-station's own
         // glyph substitution (needs Font_s.fontName's real x64 offset, which a dedicated

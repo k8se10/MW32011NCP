@@ -14,7 +14,7 @@ Ordered by exposure: code every player runs by default comes first. The frozen x
 | # | System | Main files | Runs by default? | Status |
 |---|---|---|---|---|
 | 1 | DLL bootstrap and export forwarding | `dllmain.cpp`, `forward_stubs_x64.asm`, `game_exe_detect.*` | Yes, every launch | Done 2026-12-07 (build-verified) |
-| 2 | D3D9 device hooks and window subclass | `d3d9_hook.cpp` | Yes | Pending |
+| 2 | D3D9 device hooks and window subclass | `d3d9_hook.cpp` | Yes | Done 2026-12-07 (build-verified) |
 | 3 | Config: parse, migrate, hot-reload | `mod_config.*`, `ncp_safe_sprintf.h` | Yes | Pending |
 | 4 | Signature scanning | `signature_scan.*` | Yes | Pending |
 | 5 | Controller input: integration points | `analog_input_hooks_x64.cpp` (input) | Yes | Done, issue #22 (build-verified) |
@@ -39,3 +39,10 @@ Checked: init order in `DllMain` (log -> config -> native config backup -> fonts
 - **Fixed: cleanup during process termination.** On termination every other thread is already gone, possibly holding a lock, and DllMain must not call `FreeLibrary`. Detach now only flushes the log in that case; full cleanup still runs for an explicit unload.
 - Checked, no change: everything runs under the loader lock at process start (d3d9 is a static import), so the `LoadLibrary`/`MH_EnableHook` calls inside `DllMain` happen while the process is still effectively single-threaded. That is outside Microsoft's guidance but has been stable since day one; moving init out of DllMain is a larger redesign, not a fix.
 - Known limits, not fixed: `GetModuleFileNameA(..., MAX_PATH)` is used project-wide, so an install path over 260 characters, or with characters outside the system ANSI code page, would break exe detection and every path built from it (config, log, caches). Uncommon for a Steam library; would need a project-wide wide-char path change.
+
+### 2. D3D9 device hooks and window subclass (2026-12-07)
+Checked: the `CreateDevice` vtable hook, device recreation (the game destroys and recreates the device on a display-mode change instead of calling `Reset`; the live log shows two `CreateDevice` calls), the `Reset` hook, the window subclass and its timer, the `GetCursorPos`/`SetCapture`/`ClipCursor` hooks, the startup/welcome/outdated modals, and the hotkeys handled in the window procedure.
+- **Fixed: F9 and F10 were live for every player.** F9 writes a full memory dump of the game (can be several GB, and the game stalls while it writes) into the game folder; F10 starts the sampling profiler. Both are developer tools. They now need `[Experimental] DevHotkeys=1` (default 0, config v49). F11 was already safe: it does nothing unless RenderDoc was set up.
+- **Fixed: the "Started" toast re-appeared on every resolution change**, because the startup message ran for every device creation. It now runs for the first device only.
+- Checked, no change: the `EndScene`/`Reset` vtable hooks install once and stay valid across recreation (every device of the same class shares the same functions, for both the system D3D9 and DXVK). The `Reset` hook releases our cached textures before the real `Reset`.
+- **Found, belongs to system 12:** DXVK creates a new Vulkan device for every D3D9 device (`dxvk/src/d3d9/d3d9_interface.cpp:413`), but the Vulkan handles and Streamline's `slSetVulkanInfo` are resolved only for the first device. After a resolution change under Vulkan, Streamline/DLSS and the GPU timing probe hold handles to a destroyed device.
