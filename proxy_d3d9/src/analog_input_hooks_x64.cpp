@@ -14411,7 +14411,14 @@ void PumpLevelImageNameResolveX64()
         AssetLookupFaultX64 fault{};
         bool faulted = false;
         __try {
-            dataPtr = g_realFindOrLoadAssetX64(kFindOrLoadAssetImageTypeX64, node->name, 1);
+            // Find-only (flag 0), never create (issue #28). With a non-zero flag a miss makes a
+            // default entry in zone 0 (FindOrLoadAsset +0x215 -> FUN_1400a54c0 ->
+            // FUN_1400a52b0(type, 0)), which no zone unload ever frees. Thousands of those
+            // filled the engine's 42000-entry asset table; once it is full the allocator's
+            // free index wraps to 0 and every new asset overwrites live slot 0 (textures
+            // swapping, localized strings drawn as raw keys). Names the level doesn't own
+            // are fetched from the game's own .iwd archives by TextureCacheBuilder instead.
+            dataPtr = g_realFindOrLoadAssetX64(kFindOrLoadAssetImageTypeX64, node->name, 0);
         } __except (AssetLookupFaultFilterX64(GetExceptionInformation(), &fault)) {
             dataPtr = nullptr;
             faulted = true;

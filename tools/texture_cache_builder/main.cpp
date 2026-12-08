@@ -73,6 +73,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <cstdint>
+#include <string>
+#include <vector>
+#include <algorithm>
 
 #include "../../proxy_d3d9/src/texture_upscale_ncnn.h"
 #include "../../proxy_d3d9/src/texture_upscale_dxt_codec.h"
@@ -627,6 +630,164 @@ namespace
 
     int g_scaleMultiplier = 4;
 
+    // ---- Archive pass (2026-12-08, known_issues_x64.md issue #28) ----
+    // Every texture the game ships as a loose image lives in main\*.iwd (standard zip,
+    // images\<name>.iwi). The in-game preloader now only touches images the current level
+    // already owns (it may never create engine assets -- each one is permanent and the
+    // engine's 42000-entry asset table overflowed), so the rest are fetched here, from the
+    // game's own archives, without the game running. Each archive is unpacked with
+    // Windows' own tar.exe (reads zip) into a staging subfolder, run through the same
+    // pipeline as captures (WalkAndProcessStagingDir deletes each file as it's handled),
+    // and recorded in texture_upscale_cache\iwd_done.txt so later runs skip it.
+    // Archives load in name order with later ones overriding earlier ones, so they're
+    // processed highest name first: the version the game really uses is cached first and
+    // an older duplicate is then skipped as already cached. Staged captures are processed
+    // before any archive for the same reason (a capture is exactly what the engine drew).
+
+    void DeleteTreeA(const char* dir)
+    {
+        char pattern[MAX_PATH];
+        sprintf_s(pattern, "%s\\*", dir);
+        WIN32_FIND_DATAA fd;
+        HANDLE h = FindFirstFileA(pattern, &fd);
+        if (h != INVALID_HANDLE_VALUE) {
+            do {
+                if (strcmp(fd.cFileName, ".") == 0 || strcmp(fd.cFileName, "..") == 0) continue;
+                char path[MAX_PATH];
+                sprintf_s(path, "%s\\%s", dir, fd.cFileName);
+                if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) DeleteTreeA(path);
+                else DeleteFileA(path);
+            } while (FindNextFileA(h, &fd));
+            FindClose(h);
+        }
+        RemoveDirectoryA(dir);
+    }
+
+    int CountIwiFiles(const char* dir)
+    {
+        int n = 0;
+        char pattern[MAX_PATH];
+        sprintf_s(pattern, "%s\\*", dir);
+        WIN32_FIND_DATAA fd;
+        HANDLE h = FindFirstFileA(pattern, &fd);
+        if (h == INVALID_HANDLE_VALUE) return 0;
+        do {
+            if (strcmp(fd.cFileName, ".") == 0 || strcmp(fd.cFileName, "..") == 0) continue;
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                char sub[MAX_PATH];
+                sprintf_s(sub, "%s\\%s", dir, fd.cFileName);
+                n += CountIwiFiles(sub);
+            } else {
+                const char* ext = strrchr(fd.cFileName, '.');
+                if (ext && _stricmp(ext, ".iwi") == 0) ++n;
+            }
+        } while (FindNextFileA(h, &fd));
+        FindClose(h);
+        return n;
+    }
+
+    // Runs tar.exe to unpack the images\ folder of one archive. Returns false only if tar
+    // itself couldn't be started; an archive with no images\ folder simply yields nothing.
+    bool ExtractIwdImages(const char* iwdPath, const char* destDir)
+    {
+        char sysDir[MAX_PATH];
+        if (GetSystemDirectoryA(sysDir, MAX_PATH) == 0) return false;
+        char cmd[MAX_PATH * 3];
+        sprintf_s(cmd, "\"%s\\tar.exe\" -xf \"%s\" -C \"%s\" images", sysDir, iwdPath, destDir);
+        STARTUPINFOA si = { sizeof(si) };
+        PROCESS_INFORMATION pi = {};
+        if (!CreateProcessA(nullptr, cmd, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+            return false;
+        }
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        return true;
+    }
+
+    std::string IwdDoneKey(const WIN32_FIND_DATAA& fd, int scale)
+    {
+        char key[MAX_PATH + 64];
+        sprintf_s(key, "%s|%lu|%lu|%lu|%d", fd.cFileName, fd.nFileSizeLow, fd.ftLastWriteTime.dwLowDateTime,
+            fd.ftLastWriteTime.dwHighDateTime, scale);
+        return key;
+    }
+
+    int ProcessGameArchives(const char* exeDir, const char* stagingDir, int scaleMultiplier)
+    {
+        char doneListPath[MAX_PATH];
+        sprintf_s(doneListPath, "%stexture_upscale_cache\\iwd_done.txt", exeDir);
+        std::vector<std::string> done;
+        {
+            FILE* f = nullptr;
+            if (fopen_s(&f, doneListPath, "rb") == 0 && f) {
+                char line[MAX_PATH + 64];
+                while (fgets(line, sizeof(line), f)) {
+                    line[strcspn(line, "\r\n")] = '\0';
+                    if (line[0]) done.push_back(line);
+                }
+                fclose(f);
+            }
+        }
+
+        std::vector<WIN32_FIND_DATAA> archives;
+        char pattern[MAX_PATH];
+        sprintf_s(pattern, "%smain\\*.iwd", exeDir);
+        WIN32_FIND_DATAA fd;
+        HANDLE h = FindFirstFileA(pattern, &fd);
+        if (h != INVALID_HANDLE_VALUE) {
+            do { if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) archives.push_back(fd); } while (FindNextFileA(h, &fd));
+            FindClose(h);
+        }
+        std::sort(archives.begin(), archives.end(), [](const WIN32_FIND_DATAA& a, const WIN32_FIND_DATAA& b) {
+            return _stricmp(a.cFileName, b.cFileName) > 0; // highest name first: the overriding version wins
+        });
+
+        char buf[MAX_PATH + 160];
+        int cachedTotal = 0;
+        int archiveIndex = 0;
+        for (const WIN32_FIND_DATAA& a : archives) {
+            ++archiveIndex;
+            if (g_cancelRequested) break;
+            const std::string key = IwdDoneKey(a, scaleMultiplier);
+            if (std::find(done.begin(), done.end(), key) != done.end()) continue;
+
+            char iwdPath[MAX_PATH], tmpDir[MAX_PATH];
+            sprintf_s(iwdPath, "%smain\\%s", exeDir, a.cFileName);
+            sprintf_s(tmpDir, "%s\\_iwd_%s", stagingDir, a.cFileName);
+            DeleteTreeA(tmpDir); // leftovers from a cancelled run
+            CreateDirectoryA(tmpDir, nullptr);
+
+            if (!ExtractIwdImages(iwdPath, tmpDir)) {
+                sprintf_s(buf, "[builder] could not run tar.exe to unpack %s -- skipping the archive pass "
+                    "(captures are unaffected).", a.cFileName);
+                LogFromController(buf);
+                DeleteTreeA(tmpDir);
+                break;
+            }
+            const int count = CountIwiFiles(tmpDir);
+            sprintf_s(buf, "[builder] archive %d/%d: %s -- %d texture(s).", archiveIndex,
+                static_cast<int>(archives.size()), a.cFileName, count);
+            LogFromController(buf);
+            if (count > 0) {
+                InterlockedExchangeAdd(&g_totalQueued, count);
+                PostProgress();
+                cachedTotal += WalkAndProcessStagingDir(tmpDir, scaleMultiplier);
+            }
+            const bool finished = !g_cancelRequested;
+            DeleteTreeA(tmpDir);
+            if (finished) {
+                done.push_back(key);
+                FILE* f = nullptr;
+                if (fopen_s(&f, doneListPath, "ab") == 0 && f) {
+                    fprintf(f, "%s\r\n", key.c_str());
+                    fclose(f);
+                }
+            }
+        }
+        return cachedTotal;
+    }
+
     DWORD WINAPI BuildThreadProc(LPVOID)
     {
         LogFromController("[builder] TextureCacheBuilder starting.");
@@ -656,13 +817,7 @@ namespace
 
         char stagingDir[MAX_PATH];
         sprintf_s(stagingDir, "%stexture_capture_staging", exeDir);
-        if (GetFileAttributesA(stagingDir) == INVALID_FILE_ATTRIBUTES) {
-            LogFromController("[builder] Nothing staged yet (texture_capture_staging\\ doesn't exist). "
-                "Play a session with the mod first -- organic capture populates this folder as you play; "
-                "run this tool again once it has.");
-            PostMessageA(g_mainWnd, WM_APP_DONE, 0, 0);
-            return 0;
-        }
+        CreateDirectoryA(stagingDir, nullptr); // the archive pass works even before any capture
 
         // Real coverage baseline against the bundled known-name list --
         // reporting only, see CountBasemapCoverage's own comment.
@@ -687,20 +842,20 @@ namespace
                 FindClose(h);
             }
         }
-        if (stagedCount == 0) {
-            LogFromController("[builder] no newly staged captures to process right now. "
-                "Play more, or re-run later -- nothing to do.");
-            PostMessageA(g_mainWnd, WM_APP_DONE, 0, 0);
-            return 0;
-        }
-
         char buf[256];
-        sprintf_s(buf, "[builder] %d staged capture(s) found, scale=%dx. Starting.", stagedCount, g_scaleMultiplier);
+        sprintf_s(buf, "[builder] %d staged capture(s) found, scale=%dx.", stagedCount, g_scaleMultiplier);
         LogFromController(buf);
         g_totalQueued = stagedCount;
         PostProgress();
 
-        int newlyCachedThisRun = WalkAndProcessStagingDir(stagingDir, g_scaleMultiplier);
+        int newlyCachedThisRun = 0;
+        if (stagedCount > 0) newlyCachedThisRun += WalkAndProcessStagingDir(stagingDir, g_scaleMultiplier);
+
+        // Then every texture in the game's own archives (see ProcessGameArchives).
+        if (!g_cancelRequested) {
+            LogFromController("[builder] scanning the game's main\\*.iwd archives ...");
+            newlyCachedThisRun += ProcessGameArchives(exeDir, stagingDir, g_scaleMultiplier);
+        }
 
         sprintf_s(buf, "[builder] DONE. %d newly cached (%ld total cached, %ld already up to date, %ld failed).%s",
             newlyCachedThisRun, g_totalCached, g_totalSkippedExisting, g_totalFailed,
