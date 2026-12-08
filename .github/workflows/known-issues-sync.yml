@@ -1,0 +1,56 @@
+name: Known issues sync
+
+# Mirrors re_notes/known_issues_x64.md (label "x64") and re_notes/known_issues.md (label "x86 (legacy)") into GitHub
+# Issues, one issue per tracker entry. The markdown files stay the source of truth. See tools/sync_known_issues.py.
+#
+# Community-filed issues are never touched: the sync only edits issues it opened itself (label "known-issue" plus a
+# hidden marker, authored by github-actions[bot]).
+#
+# Push runs only happen once the repository variable KNOWN_ISSUES_SYNC is set to "on" (Settings > Secrets and
+# variables > Actions > Variables). Manual runs default to a dry run that prints the plan and changes nothing.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "re_notes/known_issues.md"
+      - "re_notes/known_issues_x64.md"
+      - "tools/sync_known_issues.py"
+      - ".github/workflows/known-issues-sync.yml"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run (print the plan, change nothing)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: known-issues-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.event_name == 'workflow_dispatch' || vars.KNOWN_ISSUES_SYNC == 'on'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Sync known issues
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
+            python tools/sync_known_issues.py --dry-run
+          else
+            python tools/sync_known_issues.py
+          fi

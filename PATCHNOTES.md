@@ -50,13 +50,17 @@ patch history is preserved in
 
 3. **`tools/iw5oat` (dev tooling, never shipped) now reads every current MW3 zone.** It is rebased onto GuilhermeLobr's MW3 x64 fork of OpenAssetTools (github.com/GuilhermeLobr/OpenAssetTools-X64-IW5-IW4x, branch `mw3-x64-support`). On this install it loads 152 of the 153 zones in `zone/english` (our previous fork: 83), including `common_survival`, `common` and `hamburg`, and dumps images, models and decompiled GSC without errors. The root cause our fork never found: 64-bit zones keep 4-byte pointer alignment. See `re_notes/x64_migration/fastfile_format_research.md` §5.49.
 
----
 4. **Material-pool diagnostic (x64, only with the texture preloader or pool expansion on).** Logs who allocates materials and how many free slots are left, to track down an "Exceeded limit of 4704 material assets" crash. See `re_notes/known_issues_x64.md` issue #27.
+
+5. **No fixed engine addresses on x64.** Six engine table/function locations that had been fixed numbers (asset tables, asset hash, a render stamp array, a cursor draw target) are now found from signature-scanned code at startup, with the instruction bytes checked first, so a game update turns the affected feature off with a log line instead of pointing it at the wrong memory. The upscaler's image struct offsets were also cross-checked against the iw5oat x64 fork; they all agree. See `re_notes/known_issues_x64.md` issue #27.
+
+6. **Known issues are mirrored into GitHub Issues.** A new workflow (`known-issues-sync`, script `tools/sync_known_issues.py`) turns every entry in both trackers into a GitHub issue: `x64` for the current line, `x86 (legacy)` for the frozen x86 history. Each issue shows its status, how it was fixed, and a link to the full entry. Resolved entries are closed as completed; unresolved x86 entries are closed as not planned, since that line gets no updates. The markdown trackers stay the source of truth and the issues are regenerated from them. Community-filed issues are never edited or closed, and the mirrored text never links to or mentions them. Off until the `KNOWN_ISSUES_SYNC` repository variable is set to `on`.
+
+---
 
 ## v0.0.4-x64 — Alpha (2026-12-07) — Stability release
 
 **Summary:** A stability release for everyone on `v0.0.3-x64`. The recurring `sprintf_s` launch-crash class, which killed the game at boot six separate times, is fixed structurally: every `sprintf_s` in the mod, the netcode-security plugin and the texture tool now truncates instead of crashing (Fixed item 29). Close-up shadows are fixed for everyone, existing installs included (Fixed item 1). The netcode-security plugin is in the release zip for the first time on the x64 line; no earlier x64 zip contained it (Fixed item 31). Multiplayer gains controller Sprint, Hold Breath and auto-stand-on-sprint (build-verified, not yet live-tested). Texture upscaling is unfinished and stays off by default (`TextureRenderRes=1`); the many texture-cache entries below only apply if you turn it on. The full itemized list follows.
-5. **No fixed engine addresses on x64.** Six engine table/function locations that had been fixed numbers (asset tables, asset hash, a render stamp array, a cursor draw target) are now found from signature-scanned code at startup, with the instruction bytes checked first, so a game update turns the affected feature off with a log line instead of pointing it at the wrong memory. The upscaler's image struct offsets were also cross-checked against the iw5oat x64 fork; they all agree. See `re_notes/known_issues_x64.md` issue #27.
 
 
 ### What's New
