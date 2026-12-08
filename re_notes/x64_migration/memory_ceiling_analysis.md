@@ -157,6 +157,15 @@ and device-reset behaviour (DEFAULT resources must be recreated on
 reset), so it's a separate, riskier project, noted here only for
 completeness.
 
+## 4. Contract check against texture upscaling (2026-12-08)
+
+Full detail in `known_issues_x64.md` issue #25. In short:
+
+- **Limit 2 (scratch):** our `ImageScratchMB` replacement is compatible with every native user. Image-system shutdown (`FUN_1401bb270`) frees the base with `VirtualFree(MEM_RELEASE)` (`FUN_1402beb10`), which matches the `VirtualAlloc` block, and the hook re-allocates once the base is null.
+- **Limit 3 (VRAM detection):** only drives auto picmip; not a limit on served textures.
+- **Image pool (4448, not in the table above):** only our own force-load pump ever exceeded it. The pump is retired.
+- **The binding constraint is section 1:** every served upscale is a managed texture with a full RAM copy. Measured on 1,952 real captures (566 MB source), that is about 4.5 GB at 2x and 18 GB at 4x.
+
 ## Reproduce
 
 Decompiles came from angr 9.2 (`pip install angr` in a venv) with a

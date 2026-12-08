@@ -90,6 +90,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#22](#22-input-contract-audit-2026-12-07----every-x64-input-integration-point-checked-against-what-the-engine-itself-expects) — Input contract audit: every x64 input integration point checked against the engine — **Resolved, build-verified, awaiting a controls playtest**
 - [#23](#23-texture-upscale-cache-vs-the-native-image-loaders-contract-2026-12-07----three-real-mismatches-fixed-memory-cost-halved-for-opaque-textures-esrgan-robustness-pass-round-2) — Texture-upscale cache vs the native image loader's contract; ESRGAN robustness pass — **Resolved, build-verified and unit-tested offline**
 - [#24](#24-github-issue-3-follow-up-report-2026-12-07----ready-up-rebinding-dog-melee-non-pausing-menus-vibration-on-mousekeyboard) — GitHub issue #3 report: ready-up rebinding, dog melee, non-pausing menus, rumble on mouse/keyboard — **Resolved, build-verified, ships in v0.0.5-x64**
+- [#25](#25-texture-upscaling-vs-the-engines-memory-limits-2026-12-08----the-image-pool-overflow-was-our-own-force-load-pump-scratch-pool-contract-verified-the-real-wall-is-managed-texture-size) — Texture upscaling vs the engine's memory limits: pool overflow was our own force-load pump; the real wall is managed-texture size — **Investigating (pump retired, build-verified)**
 
 ---
 
@@ -12195,3 +12196,37 @@ Five items reported on 2026-09-16 against the x86 build, each checked against th
 3. **Pause menu doesn't navigate, player keeps moving.** A menu that doesn't pause the game (online co-op pause menu, Survival armory) left the sticks and buttons driving the player. Natively an open menu takes the keys, so keyboard play stops. Neither x86 nor x64 checked for an open menu except for Jump and the D-pad. `Hook_MovementTick` now skips stick look and movement, and treats every gameplay button as released, while the menu flag (bit `0x10`, the same one Jump has used since x86) is set. Start is polled separately and menu navigation reads the controller itself, so both are unaffected.
 4. **Vibration while playing on mouse/keyboard.** Fire rumble fired on any shot by the local player, and damage rumble on any health drop. Fire rumble now needs the controller's own Fire button to be held. Damage rumble needs the controller to be the active input method (`IsControllerActiveInputMethod`, the rule the glyphs and cursor already use).
 5. **Main-menu button prompts misaligned at some resolutions.** Not changed; planned for later UI work.
+
+## 25. Texture upscaling vs the engine's memory limits (2026-12-08) -- the image-pool overflow was our own force-load pump; scratch-pool contract verified; the real wall is managed-texture size
+**Status:** Investigating (the pump is retired, build-verified; the serving-size budget and the capture-coverage source are open decisions)
+
+Second pass of the "RE what the code expects" method, this time against each native memory limit in `re_notes/x64_migration/memory_ceiling_analysis.md`, using the user's live config (`TextureRenderRes=4x`, `ProactiveLevelTexturePreload=1`, `ImagePoolRealExpansion=1`, `ImageScratchMB=256`) and the 2026-10-31 session log.
+
+### Image pool (4448): exceeded only by our own pump
+- **What the engine expects.** The image asset pool (`FUN_1400a4e50(0x140a9eef0, 4448)`, 40-byte objects) is sized for the images the loaded zones reference. Objects are released only by a zone unload (issue #13 RE); there is no per-image release.
+- **What we did.** `PumpLevelImageNameResolveX64` called `FindOrLoadAsset(image, name, create=1)` for every name in the bundled basemap (17,008), then `PumpLevelImagePreloadX64` called the native load trigger (`FUN_1401b9760`) on each. Every one is a new pool object no zone owns, so it is never released.
+- **Live proof.** The 2026-10-31 log: `name-driven fetch: 17008 known name(s) queued`, then 702 `triggered` loads, every object pointer inside the expanded region (`0x532A0000+`, the `ImagePoolRealExpansion` buffer). The 2026-10-01 builder pivot already named this pump as the root cause of the pool exhaustion ("never forced loading"), but it was never switched off and still ran whenever the key was 1.
+- **Fix.** `ProactiveLevelTexturePreload` is retired: the key is no longer read, so the flag stays false and the pump, the map-change table walk and the trigger pump all return at their first line. Same "kept so existing configs stay valid" treatment as `BulkTexturePrecache`. Build-verified.
+- **Consequence.** Nothing left in the mod creates image assets. Load-time capture, viewport capture, `custom_assets` and cache serving all work on images the game itself loads, so a level should never pass 4448 and `ImagePoolRealExpansion` (and the issue #20 lock it needs) is no longer required by any feature. It stays opt-in; recommended off.
+
+### Loose-image scratch (26 MB native, `ImageScratchMB`): contract met
+- All native references to the two globals (capstone xref over `iw5sp.exe`): the allocator `FUN_1401ba830`; inline LIFO releases in `FUN_1401ba910`, `FUN_1401baf37` (x2) and `FUN_1401bb020` (a per-mip loop that subtracts each level's rounded size); and `FUN_1401bb270`, which frees the base with `FUN_1402beb10` and sets it to null. Its only caller is `FUN_1401bdf00` (image-system shutdown).
+- The engine's own allocate (`FUN_1402bea40`) is `VirtualAlloc(MEM_RESERVE)` then `VirtualAlloc(MEM_COMMIT)`, and its free (`FUN_1402beb10`) is `VirtualFree(p, 0, MEM_RELEASE)`. Our hook's `VirtualAlloc(MEM_RESERVE|MEM_COMMIT)` block is therefore freed correctly by the native shutdown, and the hook re-allocates when it next finds the base null. No mismatch.
+- The native size check is unsigned 32-bit (`cmp eax, 0x1a00000; jbe`); ours is 64-bit and the cap is clamped to 2048 MB. No native code holds the pool size anywhere else.
+
+### VRAM detection (~4 GB DWORD): not an upscaling limit
+Its only consumer is automatic texture quality (picmip). With manual settings, or any GPU reporting 4 GB or more, it selects full resolution anyway. It doesn't bound what we serve.
+
+### The real wall: served texture size, paid twice
+- Static textures are `D3DPOOL_MANAGED` (`Create2DTexture`, `memory_ceiling_analysis.md` section 1), so each keeps a full system-memory copy: the D3D9 runtime's, or DXVK's persistent host-visible buffer (never evicted on x64). That buffer is the "Heap 1" that reached 99% in issue #15's incident.
+- Measured on the 1,952 real captures in `texture_capture_staging\` (566 MB of source, about one level plus menus): 2x is about 2.3 GB of texture (about 4.5 GB counting both copies), 3x about 5.1 GB (10 GB), 4x about 9 GB (18 GB). That matches the 10 GB private-bytes sessions and the "Needed to allocate" errors. **A whole level at 4x doesn't fit on typical hardware, whatever the scratch or pool settings.**
+- Why the pool can't simply be changed: the engine uploads by `LockRect` on the managed texture and relies on managed textures surviving a device reset, so creating them in `D3DPOOL_DEFAULT` breaks both its upload path and its reset path.
+- The serving gate (`IsMemorySafeToContinueX64`, 80% of RAM / local / non-local VRAM) is a backstop, not a budget: a single 4x texture can be hundreds of MB and is committed after the check passes.
+- Open (needs a decision): a per-level byte budget for served upscales, derived from real RAM and VRAM and reset on map change, past which the original texture is served; and/or a per-texture output cap; and/or 2x as the recommended setting.
+
+### Capture coverage: the textures are plain files
+- The 24 `main\*.iwd` archives are standard zip files holding 23,894 `.iwi` textures (7.0 GB). **All 1,651 staged captures that have an IWD counterpart are byte-identical to it**: the game reads these files unmodified, so the capture step adds nothing for them. The other 301 staged captures are zone-embedded images (generated `~..._spc`/`~..._cos` maps, `warning_*` icons, `_0` viewport names) that only organic capture can get.
+- So `TextureCacheBuilder` could take IWD textures straight from the archives, with no game running and no engine involvement, which is the coverage the pump was trying to force. Open (needs a decision): whether to add it, and which subset, since the whole set at 4x would be on the order of 100 GB of cache.
+
+Not live-tested: no session has run with the pump retired yet.
+

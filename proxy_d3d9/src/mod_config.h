@@ -1110,6 +1110,11 @@ struct ModConfig
     // disabled), regardless of this flag's own value.
     bool bulkTexturePrecacheEnabled = true;
 
+    // RETIRED 2026-12-08 (known_issues_x64.md issue #25): the INI key is no longer read and this stays
+    // false. The name pump forced ~17,000 basemap names through FindOrLoadAsset(create=1) plus the load
+    // trigger -- permanent image-pool objects the level never references (the pool is 4448 natively and
+    // the engine only releases per zone), which is what overflowed the pool and filled RAM/VRAM.
+    // Original notes kept below for the record.
     // [Experimental] ProactiveLevelTexturePreload (2026-09-29) -- real,
     // genuinely new "hijack the level load itself" mechanism, direct
     // instruction/clarification: "the idea is thats the primary load

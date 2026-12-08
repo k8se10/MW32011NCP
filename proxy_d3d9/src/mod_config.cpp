@@ -965,15 +965,12 @@ void WriteDefaultConfig(const char* path)
         "; settings were applied); texture caching now runs out of process in\n"
         "; TextureCacheBuilder.exe. Kept so existing configs stay valid.\n"
         "BulkTexturePrecache=%d\n"
-        "; ProactiveLevelTexturePreload (2026-09-29) -- real, experimental \"hijack\n"
-        "; the level load itself\" mechanism: on every real map change, walks the\n"
-        "; game's own native asset table and proactively forces each not-yet-loaded\n"
-        "; image through this project's real texture-capture pipeline, instead of\n"
-        "; waiting for organic play to demand-load each one. OFF by default for its\n"
-        "; first real live test -- see re_notes/x64_migration/\n"
-        "; level_asset_pool_hijack_research.md for the full finding and why this one\n"
-        "; specifically ships opt-in rather than on by default like the other\n"
-        "; texture-cache mechanisms above.\n"
+        "; ProactiveLevelTexturePreload -- no longer has any effect (retired\n"
+        "; 2026-12-08). It force-loaded every known texture name into the game's\n"
+        "; image pool, which holds 4448 images and never releases one early, so it\n"
+        "; overflowed the pool and filled RAM/VRAM with textures the level never\n"
+        "; used. Textures are captured only as the game itself loads them now.\n"
+        "; Kept so existing configs stay valid.\n"
         "ProactiveLevelTexturePreload=%d\n"
         "; --- Recommended companion settings for everything below (FSR/motion blur/\n"
         "; render-scale) -- confirmed live 2026-08-27, known_issues.md issue #99: this\n"
@@ -1914,7 +1911,8 @@ void LoadModConfig()
     ReadTextureRenderRes(path, g_modConfig.textureRenderRes);
     ReadBool(path, "Video", "CustomAssetOverrides", g_modConfig.customAssetOverridesEnabled);
     ReadBool(path, "Video", "BulkTexturePrecache", g_modConfig.bulkTexturePrecacheEnabled);
-    ReadBool(path, "Video", "ProactiveLevelTexturePreload", g_modConfig.proactiveLevelTexturePreloadEnabled);
+    // ProactiveLevelTexturePreload is retired (2026-12-08, known_issues_x64.md issue #25): the key is no longer
+    // read, so proactiveLevelTexturePreloadEnabled stays false and the force-load pump never runs.
     {
         int v = GetPrivateProfileIntA("Video", "ImageScratchMB", g_modConfig.imageScratchMB, path);
         ClampIntSetting("Video", "ImageScratchMB", v, 26, 2048, 256);
