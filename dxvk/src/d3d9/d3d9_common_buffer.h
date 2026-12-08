@@ -1,6 +1,8 @@
 #pragma once
 
 #include <atomic>
+#include <memory>
+#include <vector>
 
 #include "../dxvk/dxvk_device.h"
 #include "../dxvk/dxvk_cs.h"
@@ -71,6 +73,35 @@ namespace dxvk {
     uint32_t min = 0;
     uint32_t max = 0;
   };
+
+  /**
+   * \brief CPU copy of a dynamic buffer, for tessellation patch building
+   *
+   * MW32011DXVK. Dynamic buffers are usually write-combined memory that is
+   * slow to read, so the crack-free tessellation path keeps its own copy of
+   * the ones it needs, updated from every write when the buffer is unlocked.
+   * Each 64 KiB page has a generation number, bumped on every write to it, so
+   * cached patches are rebuilt only when the vertices they use change.
+   */
+  struct D3D9TessShadow {
+    static constexpr uint32_t PageShift   = 16u;
+    static constexpr uint32_t InvalidPage = ~0u;
+
+    std::vector<uint8_t>  data;
+    std::vector<uint32_t> pageGen;
+
+    const uint8_t*        pendingBase    = nullptr;
+    uint32_t              pendingMin     = 0u;
+    uint32_t              pendingMax     = 0u;
+    bool                  pending        = false;
+    bool                  pendingDiscard = false;
+
+    uint32_t              discards       = 0u;
+    uint64_t              windowBytes    = 0u;
+    uint32_t              busyWindows    = 0u;
+    uint64_t              windowStartMs  = 0u;
+  };
+
 
   class D3D9CommonBuffer {
     static constexpr VkDeviceSize BufferSliceAlignment = 64;
@@ -169,6 +200,11 @@ namespace dxvk {
      * from the contents (tessellation patches) can tell when it is stale.
      */
     inline uint64_t GetUniqueId() const { return m_uniqueId; }
+
+    inline D3D9TessShadow* GetTessShadow() const { return m_tessShadow.get(); }
+    inline void SetTessShadow(std::unique_ptr<D3D9TessShadow>&& Shadow) { m_tessShadow = std::move(Shadow); }
+    inline bool IsTessShadowDisabled() const { return m_tessShadowDisabled; }
+    inline void DisableTessShadow() { m_tessShadow.reset(); m_tessShadowDisabled = true; }
     inline uint32_t GetWriteCount() const { return m_writeCount.load(std::memory_order_acquire); }
 
     /**
@@ -259,6 +295,9 @@ namespace dxvk {
 
     uint64_t                    m_uniqueId;
     std::atomic<uint32_t>       m_writeCount = { 0u };
+
+    std::unique_ptr<D3D9TessShadow> m_tessShadow;
+    bool                        m_tessShadowDisabled = false;
 
   };
 

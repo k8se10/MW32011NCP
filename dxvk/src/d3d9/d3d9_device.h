@@ -1473,6 +1473,12 @@ namespace dxvk {
     struct D3D9TessPatchRange {
       DxvkBufferSlice slice;
       VkIndexType     indexType = VK_INDEX_TYPE_UINT16;
+      // Pages of shadowed (dynamic) buffers the patches were built from, and
+      // the sum of their generations at the time; a different sum means the
+      // data changed and the patches are rebuilt
+      uint32_t        ibPageFirst = 0u, ibPageLast = 0u;
+      uint32_t        vbPageFirst = 0u, vbPageLast = 0u;
+      uint64_t        ibGenSum = 0u, vbGenSum = 0u;
     };
 
     /**
@@ -1492,6 +1498,17 @@ namespace dxvk {
     DxvkBufferSlice AllocTessPatchStorage(VkDeviceSize Size, void** ppMapPtr);
 
     void LogTessPatchStats(bool force);
+
+    /**
+     * \brief CPU copy of a dynamic buffer for patch building, made on first use
+     * \returns \c nullptr if the buffer can't or shouldn't be copied
+     */
+    D3D9TessShadow* GetTessShadowForRead(D3D9CommonBuffer* pBuffer);
+
+    /**
+     * \brief Copies the range written since the lock into the buffer's CPU copy
+     */
+    void UpdateTessShadowOnUnlock(D3D9CommonBuffer* pBuffer);
 
     bool UseProgrammablePS();
 
@@ -1813,6 +1830,9 @@ namespace dxvk {
     uint64_t                        m_tessBudgetTriangles = 0u;
     dxvk::high_resolution_clock::time_point m_tessStatsTime = { };
     uint64_t                        m_tessStatsBuilt = 0u;
+    uint64_t                        m_tessStatsRebuilt = 0u;
+    uint64_t                        m_tessShadowBuffers = 0u;
+    uint64_t                        m_tessShadowBytes = 0u;
     uint64_t                        m_tessStatsBuiltTriangles = 0u;
     uint64_t                        m_tessStatsDraws = 0u;
     std::array<uint64_t, D3D9TessPatchSkipCount> m_tessStatsSkipped = { };

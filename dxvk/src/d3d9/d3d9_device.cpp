@@ -5637,6 +5637,26 @@ namespace dxvk {
       }
     }
 
+    // MW32011DXVK: remember the range written, for the tessellation CPU copy
+    if (D3D9TessShadow* shadow = pResource->GetTessShadow(); unlikely(shadow != nullptr) && !(Flags & D3DLOCK_READONLY)) {
+      uint32_t lo = SizeToLock ? std::min<uint32_t>(OffsetToLock, desc.Size) : 0u;
+      uint32_t hi = SizeToLock ? uint32_t(std::min<uint64_t>(uint64_t(OffsetToLock) + SizeToLock, desc.Size)) : desc.Size;
+
+      if (!shadow->pending) {
+        shadow->pending    = true;
+        shadow->pendingMin = lo;
+        shadow->pendingMax = hi;
+      } else {
+        shadow->pendingMin = std::min(shadow->pendingMin, lo);
+        shadow->pendingMax = std::max(shadow->pendingMax, hi);
+      }
+
+      shadow->pendingBase = data;
+
+      if (Flags & D3DLOCK_DISCARD)
+        shadow->pendingDiscard = true;
+    }
+
     // The offset/size is not clamped to or affected by the desc size.
     data += OffsetToLock;
     *ppbData = reinterpret_cast<void*>(data);
@@ -5703,6 +5723,9 @@ namespace dxvk {
 
     if (pResource->DecrementLockCount() != 0)
       return D3D_OK;
+
+    if (unlikely(pResource->GetTessShadow() != nullptr))
+      UpdateTessShadowOnUnlock(pResource);
 
     // Nothing else to do for directly mapped buffers. Those were already written.
     if (pResource->GetMapMode() != D3D9_COMMON_BUFFER_MAP_MODE_BUFFER)
@@ -8700,10 +8723,33 @@ namespace dxvk {
     if (unlikely(!vbo || !stream.stride))
       return skip(D3D9TessPatchSkipNoBuffer);
 
-    // Dynamic buffers change every frame and are often write-combined memory
-    // that is slow to read back; leave those draws flat
-    if ((ibo->Desc()->Usage & D3DUSAGE_DYNAMIC) || (vbo->Desc()->Usage & D3DUSAGE_DYNAMIC) || vbo->NeedsReadback())
+    // Dynamic buffers are usually write-combined memory that is slow to read,
+    // so they're read from a CPU copy kept up to date on every unlock. Buffers
+    // rewritten every frame (ring buffers) stop being copied and stay flat.
+    const bool ibDynamic = ibo->Desc()->Usage & D3DUSAGE_DYNAMIC;
+    const bool vbDynamic = vbo->Desc()->Usage & D3DUSAGE_DYNAMIC;
+
+    if (!vbDynamic && vbo->NeedsReadback())
       return skip(D3D9TessPatchSkipDynamic);
+
+    D3D9TessShadow* ibShadow = ibDynamic ? GetTessShadowForRead(ibo) : nullptr;
+    D3D9TessShadow* vbShadow = vbDynamic ? GetTessShadowForRead(vbo) : nullptr;
+
+    if ((ibDynamic && !ibShadow) || (vbDynamic && !vbShadow))
+      return skip(D3D9TessPatchSkipDynamic);
+
+    // Sum of page generations over [first, last], or ~0 if any page is unknown
+    auto genSum = [] (const D3D9TessShadow* shadow, uint32_t first, uint32_t last) {
+      uint64_t sum = 0u;
+
+      for (uint32_t p = first; p <= last && p < shadow->pageGen.size(); p++) {
+        if (shadow->pageGen[p] == D3D9TessShadow::InvalidPage)
+          return ~uint64_t(0u);
+        sum += shadow->pageGen[p];
+      }
+
+      return sum;
+    };
 
     const bool index32 = ibo->Desc()->Format == D3D9Format::INDEX32;
     const uint64_t indexSize = index32 ? 4u : 2u;
@@ -8716,8 +8762,8 @@ namespace dxvk {
     D3D9TessPatchKey key = { };
     key.indexBuffer    = ibo->GetUniqueId();
     key.vertexBuffer   = vbo->GetUniqueId();
-    key.indexWrites    = ibo->GetWriteCount();
-    key.vertexWrites   = vbo->GetWriteCount();
+    key.indexWrites    = ibShadow ? 0u : ibo->GetWriteCount();
+    key.vertexWrites   = vbShadow ? 0u : vbo->GetWriteCount();
     key.positionOffset = stream.offset + position->Offset;
     key.stride         = stream.stride;
     key.baseVertex     = BaseVertexIndex;
@@ -8725,11 +8771,21 @@ namespace dxvk {
     key.primitiveCount = PrimitiveCount;
 
     auto cached = m_tessPatches.find(key);
+    bool rebuild = false;
 
     if (likely(cached != m_tessPatches.end())) {
-      *pRange = cached->second;
-      m_tessStatsDraws++;
-      return true;
+      const auto& entry = cached->second;
+
+      bool current = (!ibShadow || genSum(ibShadow, entry.ibPageFirst, entry.ibPageLast) == entry.ibGenSum)
+                  && (!vbShadow || genSum(vbShadow, entry.vbPageFirst, entry.vbPageLast) == entry.vbGenSum);
+
+      if (likely(current)) {
+        *pRange = entry;
+        m_tessStatsDraws++;
+        return true;
+      }
+
+      rebuild = true;
     }
 
     // Content changes per buffer before it counts as dynamic
@@ -8765,11 +8821,49 @@ namespace dxvk {
     if (m_tessBudgetTriangles && m_tessBudgetTriangles + PrimitiveCount > BudgetTriangles)
       return skip(D3D9TessPatchSkipBudget);
 
-    auto ibData = reinterpret_cast<const uint8_t*>(ibo->GetMappedSlice()->mapPtr());
-    auto vbData = reinterpret_cast<const uint8_t*>(vbo->GetMappedSlice()->mapPtr());
+    auto ibData = ibShadow ? ibShadow->data.data() : reinterpret_cast<const uint8_t*>(ibo->GetMappedSlice()->mapPtr());
+    auto vbData = vbShadow ? vbShadow->data.data() : reinterpret_cast<const uint8_t*>(vbo->GetMappedSlice()->mapPtr());
 
     if (unlikely(!ibData || !vbData))
       return skip(D3D9TessPatchSkipNoData);
+
+    D3D9TessPatchRange range;
+
+    if (ibShadow) {
+      range.ibPageFirst = uint32_t(indexOffset >> D3D9TessShadow::PageShift);
+      range.ibPageLast  = uint32_t((indexOffset + indexBytes - 1u) >> D3D9TessShadow::PageShift);
+      range.ibGenSum    = genSum(ibShadow, range.ibPageFirst, range.ibPageLast);
+
+      if (range.ibGenSum == ~uint64_t(0u))
+        return skip(D3D9TessPatchSkipNoData);
+    }
+
+    if (vbShadow) {
+      // Vertex range used by the draw, from its indices
+      int64_t minVertex = INT64_MAX;
+      int64_t maxVertex = INT64_MIN;
+
+      for (uint32_t i = 0u; i < PrimitiveCount * 3u; i++) {
+        const uint8_t* p = ibData + indexOffset + uint64_t(i) * indexSize;
+        uint32_t index = index32 ? *reinterpret_cast<const uint32_t*>(p) : *reinterpret_cast<const uint16_t*>(p);
+        int64_t vertex = int64_t(index) + BaseVertexIndex;
+        minVertex = std::min(minVertex, vertex);
+        maxVertex = std::max(maxVertex, vertex);
+      }
+
+      int64_t first = minVertex * int64_t(stream.stride) + int64_t(key.positionOffset);
+      int64_t last  = maxVertex * int64_t(stream.stride) + int64_t(key.positionOffset) + 11;
+
+      if (first < 0 || last >= int64_t(vbo->Desc()->Size))
+        return skip(D3D9TessPatchSkipRange);
+
+      range.vbPageFirst = uint32_t(first >> D3D9TessShadow::PageShift);
+      range.vbPageLast  = uint32_t(last  >> D3D9TessShadow::PageShift);
+      range.vbGenSum    = genSum(vbShadow, range.vbPageFirst, range.vbPageLast);
+
+      if (range.vbGenSum == ~uint64_t(0u))
+        return skip(D3D9TessPatchSkipNoData);
+    }
 
     m_tessBudgetTriangles += PrimitiveCount;
 
@@ -8796,7 +8890,6 @@ namespace dxvk {
     }
 
     void* mapPtr = nullptr;
-    D3D9TessPatchRange range;
     range.indexType = index32 ? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16;
     range.slice = AllocTessPatchStorage(patches.size() * indexSize, &mapPtr);
 
@@ -8808,7 +8901,10 @@ namespace dxvk {
         dst[i] = uint16_t(patches[i]);
     }
 
-    m_tessPatches.emplace(key, range);
+    m_tessPatches.insert_or_assign(key, range);
+
+    if (rebuild)
+      m_tessStatsRebuilt++;
 
     m_tessStatsBuilt++;
     m_tessStatsBuiltTriangles += PrimitiveCount;
@@ -8818,6 +8914,122 @@ namespace dxvk {
 
     *pRange = std::move(range);
     return true;
+  }
+
+
+  D3D9TessShadow* D3D9DeviceEx::GetTessShadowForRead(D3D9CommonBuffer* pBuffer) {
+    if (D3D9TessShadow* shadow = pBuffer->GetTessShadow())
+      return shadow;
+
+    if (pBuffer->IsTessShadowDisabled())
+      return nullptr;
+
+    // Never copy anything huge, and only buffers the CPU writes directly
+    constexpr uint32_t MaxShadowSize = 64u << 20;
+    const uint32_t size = pBuffer->Desc()->Size;
+
+    if (size == 0u || size > MaxShadowSize || pBuffer->NeedsReadback()) {
+      pBuffer->DisableTessShadow();
+      return nullptr;
+    }
+
+    // Can't tell what a lock in progress will write; try again next draw
+    if (pBuffer->GetLockCount() != 0u)
+      return nullptr;
+
+    auto src = reinterpret_cast<const uint8_t*>(pBuffer->GetMappedSlice()->mapPtr());
+
+    if (!src) {
+      pBuffer->DisableTessShadow();
+      return nullptr;
+    }
+
+    auto shadow = std::make_unique<D3D9TessShadow>();
+    shadow->data.resize(size);
+    std::memcpy(shadow->data.data(), src, size);
+    shadow->pageGen.assign(((size - 1u) >> D3D9TessShadow::PageShift) + 1u, 1u);
+    shadow->windowStartMs = uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
+      dxvk::high_resolution_clock::now().time_since_epoch()).count());
+
+    m_tessShadowBuffers++;
+    m_tessShadowBytes += size;
+    Logger::info(str::format("D3D9: Tessellation: keeping a CPU copy of a dynamic ",
+      pBuffer->Desc()->Format == D3D9Format::VERTEXDATA ? "vertex" : "index", " buffer (", size >> 10, " KiB)"));
+
+    D3D9TessShadow* result = shadow.get();
+    pBuffer->SetTessShadow(std::move(shadow));
+    return result;
+  }
+
+
+  void D3D9DeviceEx::UpdateTessShadowOnUnlock(D3D9CommonBuffer* pBuffer) {
+    D3D9TessShadow* shadow = pBuffer->GetTessShadow();
+
+    if (!shadow->pending)
+      return;
+
+    // Buffers rewritten all the time (ring buffers for skinned models) would
+    // cost a copy every frame and never keep their patches; stop copying them
+    constexpr uint32_t MaxDiscards = 16u;
+    constexpr uint64_t BusyBytesPerSecond = 32ull << 20;
+    constexpr uint32_t MaxBusySeconds = 3u;
+
+    const uint32_t lo = shadow->pendingMin;
+    const uint32_t hi = shadow->pendingMax;
+    const bool discard = shadow->pendingDiscard;
+    const uint8_t* base = shadow->pendingBase;
+
+    shadow->pending = false;
+    shadow->pendingDiscard = false;
+    shadow->pendingBase = nullptr;
+
+    uint64_t nowMs = uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
+      dxvk::high_resolution_clock::now().time_since_epoch()).count());
+
+    if (nowMs - shadow->windowStartMs >= 1000u) {
+      shadow->busyWindows = shadow->windowBytes > BusyBytesPerSecond ? shadow->busyWindows + 1u : 0u;
+      shadow->windowStartMs = nowMs;
+      shadow->windowBytes = 0u;
+    }
+
+    shadow->windowBytes += hi > lo ? hi - lo : 0u;
+
+    if (discard)
+      shadow->discards++;
+
+    if (shadow->discards > MaxDiscards || shadow->busyWindows >= MaxBusySeconds) {
+      Logger::info(str::format("D3D9: Tessellation: dynamic buffer (", pBuffer->Desc()->Size >> 10,
+        " KiB) is rewritten too often, its draws stay flat"));
+      m_tessShadowBytes -= std::min<uint64_t>(m_tessShadowBytes, pBuffer->Desc()->Size);
+      pBuffer->DisableTessShadow();
+      return;
+    }
+
+    constexpr uint32_t PageSize = 1u << D3D9TessShadow::PageShift;
+
+    if (discard) {
+      // Everything outside the written range is undefined now
+      for (auto& gen : shadow->pageGen)
+        gen = D3D9TessShadow::InvalidPage;
+    }
+
+    if (hi <= lo || !base)
+      return;
+
+    std::memcpy(shadow->data.data() + lo, base + lo, hi - lo);
+
+    for (uint32_t p = lo >> D3D9TessShadow::PageShift; p <= (hi - 1u) >> D3D9TessShadow::PageShift; p++) {
+      uint32_t& gen = shadow->pageGen[p];
+      const bool covered = lo <= p * PageSize && hi >= std::min<uint64_t>(uint64_t(p + 1u) * PageSize, shadow->data.size());
+
+      if (gen == D3D9TessShadow::InvalidPage) {
+        // A partly written page after a discard is still partly undefined
+        if (covered)
+          gen = 1u;
+      } else {
+        gen = gen + 1u == D3D9TessShadow::InvalidPage ? 1u : gen + 1u;
+      }
+    }
   }
 
 
@@ -8880,7 +9092,9 @@ namespace dxvk {
       ", no buffer ", s[D3D9TessPatchSkipNoBuffer],
       ", out of range ", s[D3D9TessPatchSkipRange],
       ", no CPU data ", s[D3D9TessPatchSkipNoData],
-      ", over build budget ", s[D3D9TessPatchSkipBudget]));
+      ", over build budget ", s[D3D9TessPatchSkipBudget],
+      "; rebuilt after data changed ", m_tessStatsRebuilt,
+      "; CPU copies of dynamic buffers ", m_tessShadowBuffers, " (", m_tessShadowBytes >> 10, " KiB)"));
   }
 
 

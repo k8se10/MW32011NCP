@@ -86,7 +86,13 @@ Both off by default, so behavior is unchanged unless set.
    `D3D9VK_TESSELLATION_FLAG_FALLBACK_TO_PLAIN`. `NormalDeclType` lets the
    host skip draws whose normal isn't the format it described. Verified
    offline (patch builder test; 120 world and model shader runs pass
-   `spirv-val`); not yet live-tested. Issue #3.
+   `spirv-val`); first in-game test ran clean. Issue #3.
+6. **Crack-free tessellation for dynamic buffers.** Draws from dynamic
+   buffers (D3DUSAGE_DYNAMIC) used to stay flat. They're now read from a CPU
+   copy of the buffer, kept current on every unlock, with per-page generation
+   numbers so patches are rebuilt only when their vertices change. Buffers
+   rewritten all the time (ring buffers) stop being copied. In MW3 this
+   brings in most static props, which live in a dynamic model cache. Issue #3.
 
 ### Groundwork
 1. **Issue #1 resolved as not a DXVK bug.** A motion-blur post-process pass
