@@ -1,7 +1,9 @@
 name: Known issues sync
 
 # Mirrors re_notes/known_issues_x64.md (label "x64") and re_notes/known_issues.md (label "x86 (legacy)") into GitHub
-# Issues, one issue per tracker entry. The markdown files stay the source of truth. See tools/sync_known_issues.py.
+# Issues, one issue per tracker entry, plus one closed issue per "Fixed" item in the release notes. The markdown files
+# stay the source of truth. See tools/sync_known_issues.py. The first full sync takes about 1.5 hours (writes are
+# paced under GitHub's hourly limit); later runs take seconds.
 #
 # Community-filed issues are never touched: the sync only edits issues it opened itself (label "known-issue" plus a
 # hidden marker, authored by github-actions[bot]).
@@ -14,6 +16,8 @@ on:
     paths:
       - "re_notes/known_issues.md"
       - "re_notes/known_issues_x64.md"
+      - "PATCHNOTES.md"
+      - "legacy-x86-docs/PATCHNOTES.md"
       - "tools/sync_known_issues.py"
       - ".github/workflows/known-issues-sync.yml"
   workflow_dispatch:
@@ -35,6 +39,7 @@ jobs:
   sync:
     if: github.event_name == 'workflow_dispatch' || vars.KNOWN_ISSUES_SYNC == 'on'
     runs-on: ubuntu-latest
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
         with:

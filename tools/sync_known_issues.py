@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Mirror the known-issues trackers into GitHub Issues (one-way: the markdown files are the source of truth).
+"""Mirror the known-issues trackers and the release notes' fixes into GitHub Issues (one-way: the markdown files are
+the source of truth).
+
+Release notes (PATCHNOTES.md for x64, legacy-x86-docs/PATCHNOTES.md for x86): every item under a release's
+"### Fixed" heading becomes its own issue, labelled "release-note fix" and "fixed in <version>", closed as completed.
+Fixes in the Unreleased section stay open ("fixed, unreleased") and close once that section becomes a release.
 
 Trackers:
   re_notes/known_issues_x64.md  -> label "x64"           (current line)
@@ -45,6 +50,8 @@ TRACKERS = [
 
 LABELS = {
     "known-issue": ("5319e7", "Mirrored from a re_notes/known_issues*.md tracker (regenerated automatically)"),
+    "release-note fix": ("5319e7", "A fix from the release notes (PATCHNOTES.md), mirrored automatically"),
+    "fixed, unreleased": ("c2e0c6", "Fixed on main, ships in the next release"),
     "x64": ("1d76db", "Current x64 line"),
     "x86 (legacy)": ("bfbfbf", "Frozen x86 line (no updates since the 2026-09-03 x64 recompile)"),
     "status: resolved": ("0e8a16", "Fixed or otherwise closed out"),
@@ -56,7 +63,7 @@ LABELS = {
 }
 
 EXCERPT_CHARS = 6000
-MARKER_RE = re.compile(r"<!-- known-issue:(x86|x64)-(\d+) -->")
+MARKER_RE = re.compile(r"<!-- ncp-mirror:(\S+) -->")
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -207,7 +214,7 @@ def render(key, path, frozen, e):
     link = f"{file_url(path)}#{e['anchor']}"
     ex, truncated = excerpt(e["body"])
     lines = [
-        f"<!-- known-issue:{key}-{e['num']} -->",
+        f"<!-- ncp-mirror:known-issue:{key}-{e['num']} -->",
         f"> Mirrored from [`{path}` entry #{e['num']}]({link}). That file is the source of truth: this issue is "
         f"regenerated from it, so edits to this text are overwritten. Comments are welcome.",
     ]
@@ -228,10 +235,8 @@ def render(key, path, frozen, e):
     return "\n".join(lines).strip() + "\n"
 
 
-def desired(key, path, label, frozen, e):
+def desired_tracker(key, path, label, frozen, e):
     title = f"[{key} #{e['num']}] {e['title']}"
-    if len(title) > 240:
-        title = title[:237].rstrip() + "..."
     cat = e["category"]
     labels = {"known-issue", label, f"status: {cat}"}
     if cat == "resolved":
@@ -240,7 +245,96 @@ def desired(key, path, label, frozen, e):
         state, reason = "closed", "not_planned"
     else:
         state, reason = "open", None
-    return {"title": title, "body": render(key, path, frozen, e), "labels": labels, "state": state, "reason": reason}
+    return {"key": f"known-issue:{key}-{e['num']}", "kind": "known-issue", "arch": key, "title": clip_title(title),
+            "body": render(key, path, frozen, e), "labels": labels, "state": state, "reason": reason}
+
+
+def clip_title(title):
+    return title if len(title) <= 240 else title[:237].rstrip() + "..."
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Release notes: every item under a release's "### Fixed" heading becomes its own (closed) issue, so fixes that never
+# got a tracker number are part of the history too.
+
+RELEASE_NOTES = [
+    # (arch, file, tracker label, frozen)
+    ("x86", "legacy-x86-docs/PATCHNOTES.md", "x86 (legacy)", True),
+    ("x64", "PATCHNOTES.md", "x64", False),
+]
+FIXED_SECTION_RE = re.compile(r"(?ms)^### Fixed[^\n]*\n(.*?)(?=^### |^## |\Z)")
+ITEM_SPLIT_RE = re.compile(r"(?m)^(?=(?:\d+\.|-) )")
+
+
+def github_slug(heading):
+    return re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
+
+
+def parse_release_notes(arch, path):
+    """[(version or None for unreleased, date, heading, item title, item text)], oldest release first."""
+    text = open(os.path.join(ROOT, path), encoding="utf-8").read()
+    releases = [r for r in re.split(r"(?m)^## ", text)[1:]]
+    out = []
+    for rel in reversed(releases):
+        heading = rel.split("\n", 1)[0].strip()
+        if heading.lower().startswith("unreleased"):
+            if arch == "x86":
+                continue  # the legacy file's "Unreleased" notice is x64 port work, covered by the x64 notes
+            version = None
+        else:
+            m = re.match(r"(v\d+(?:\.\d+)*(?:\.h\d+)?(?:-prealpha)?(?:-x64|-x86)?)", heading)
+            if not m:
+                continue
+            version = m.group(1)
+            if not version.endswith(("-x64", "-x86")):
+                version += f"-{arch}"
+        date = re.search(r"\((\d{4}-\d{2}-\d{2})", heading)
+        for sec in FIXED_SECTION_RE.finditer(rel):
+            body = re.split(r"(?m)^---\s*$", sec.group(1))[0]
+            for item in ITEM_SPLIT_RE.split(body):
+                item = item.strip()
+                if not re.match(r"(?:\d+\.|-) ", item):
+                    continue
+                item = re.sub(r"^(?:\d+\.|-)\s+", "", item)
+                b = re.match(r"\*\*(.+?)\*\*", item)
+                title = (b.group(1) if b else re.split(r"(?<=[.!?])\s", item, 1)[0]).strip().rstrip(".")
+                title = title.replace("`", "")
+                out.append((version, date.group(1) if date else None, heading, title, item))
+    return out
+
+
+def desired_release_fixes(arch, path, label, frozen):
+    out, seen = [], {}
+    for version, date, heading, title, item in parse_release_notes(arch, path):
+        slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:80] or "fix"
+        seen[slug] = seen.get(slug, 0) + 1
+        if seen[slug] > 1:
+            slug = f"{slug}-{seen[slug]}"
+        link = f"{file_url(path)}#{github_slug(heading)}"
+        lines = [f"<!-- ncp-mirror:release-fix:{arch}:{slug} -->"]
+        if version:
+            lines.append(f"> Mirrored from the [`{version}` release notes]({link}) (`{path}`), the source of truth: "
+                         f"this issue is regenerated from them, so edits to this text are overwritten. Comments are welcome.")
+        else:
+            lines.append(f"> Mirrored from the [unreleased section]({link}) of `{path}`, the source of truth. Fixed on "
+                         f"`main`, ships in the next release; this issue closes when that release is published.")
+        if frozen:
+            lines += [">", "> **Historical (x86 legacy line).** The x86 build has had no updates since the game's "
+                           "2026-09-03 x64 recompile. Current work is tracked under the `x64` label."]
+        when = f"{version} ({date})" if version and date else (version or "not released yet")
+        lines += ["", f"**Fixed in:** {when}", "", "---", "", neutralise(item, path)[:60000], ""]
+        if version:
+            labels = {"release-note fix", label, f"fixed in {version}"}
+            state, reason = "closed", "completed"
+            prefix = version
+        else:
+            labels = {"release-note fix", label, "fixed, unreleased"}
+            state, reason = "open", None
+            prefix = f"{arch} unreleased"
+        out.append({"key": f"release-fix:{arch}:{slug}", "kind": "release-note fix", "arch": arch,
+                    "title": clip_title(f"[{prefix} fix] {title}"), "body": "\n".join(lines).strip() + "\n",
+                    "labels": labels, "state": state, "reason": reason})
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -277,7 +371,7 @@ class GitHub:
                     return json.loads(body) if body else None, r.headers
             except urllib.error.HTTPError as err:
                 if err.code in (403, 429) and attempt < 5:
-                    wait = int(err.headers.get("Retry-After") or 60 * (attempt + 1))
+                    wait = int(err.headers.get("Retry-After") or 300 * (attempt + 1))
                     print(f"  rate limited ({err.code}), waiting {wait}s", flush=True)
                     time.sleep(wait)
                     continue
@@ -288,7 +382,9 @@ class GitHub:
         if self.dry_run:
             return None
         result, _ = self.call(method, url, data)
-        time.sleep(1.0)  # GitHub asks for at least a second between content-creating requests
+        # GitHub's secondary limit is about 500 content-creating requests an hour; 8 s keeps a full first sync
+        # (~700 writes) under it, and incremental runs only make a handful of writes.
+        time.sleep(8.0)
         return result
 
     def paged(self, url):
@@ -301,6 +397,19 @@ class GitHub:
         return out
 
 
+def build_plan():
+    """Everything to mirror, in creation order: each line's tracker, then its release-note fixes (oldest first)."""
+    plan = []
+    for (arch, tpath, label, frozen), (_, rpath, _, _) in zip(TRACKERS, RELEASE_NOTES):
+        for num, e in sorted(parse_tracker(tpath).items()):
+            if not e["body"]:
+                print(f"warning: {arch} #{num} is in the index but has no section; skipped", file=sys.stderr)
+                continue
+            plan.append(desired_tracker(arch, tpath, label, frozen, e))
+        plan += desired_release_fixes(arch, rpath, label, frozen)
+    return plan
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true", help="print the plan; change nothing on GitHub")
@@ -310,54 +419,56 @@ def main():
     sys.stderr.reconfigure(encoding="utf-8")
 
     gh = GitHub(token(), args.dry_run)
+    plan = build_plan()
 
-    plan = []
-    for key, path, label, frozen in TRACKERS:
-        for num, e in sorted(parse_tracker(path).items()):
-            if not e["body"]:
-                print(f"warning: {key} #{num} is in the index but has no section; skipped", file=sys.stderr)
-                continue
-            plan.append((key, num, desired(key, path, label, frozen, e)))
-
-    # Community-filed issues are never touched. An issue counts as a mirror only if it has the known-issue label
+    # Community-filed issues are never touched. An issue counts as a mirror only if it has one of the mirror labels
     # (only collaborators can set labels), the hidden marker, and was opened by this sync itself (the Actions bot, or
     # the repo owner when run locally). Anything else -- including a community issue that quotes a marker -- is ignored.
     sync_authors = {"github-actions[bot]", REPO.split("/")[0]}
     existing = {}
-    for issue in gh.paged(f"/issues?state=all&labels=known-issue&per_page=100&sort=created&direction=asc"):
-        m = MARKER_RE.search(issue.get("body") or "")
-        if not m or "pull_request" in issue:
-            continue
-        author = (issue.get("user") or {}).get("login", "")
-        if author not in sync_authors:
-            print(f"warning: GitHub #{issue['number']} carries a known-issue marker but was opened by {author}; "
-                  f"not a mirror, left alone", file=sys.stderr)
-            continue
-        key = (m.group(1), int(m.group(2)))
-        if key in existing:
-            print(f"warning: GitHub #{issue['number']} and #{existing[key]['number']} both mirror {key[0]} #{key[1]}; "
-                  f"updating #{existing[key]['number']} only", file=sys.stderr)
-            continue
-        existing[key] = issue
+    for mirror_label in ("known-issue", "release-note fix"):
+        q = urllib.request.quote(mirror_label)
+        for issue in gh.paged(f"/issues?state=all&labels={q}&per_page=100&sort=created&direction=asc"):
+            m = MARKER_RE.search(issue.get("body") or "")
+            if not m or "pull_request" in issue:
+                continue
+            author = (issue.get("user") or {}).get("login", "")
+            if author not in sync_authors:
+                print(f"warning: GitHub #{issue['number']} carries a mirror marker but was opened by {author}; "
+                      f"not a mirror, left alone", file=sys.stderr)
+                continue
+            key = m.group(1)
+            if key in existing and existing[key]["number"] != issue["number"]:
+                print(f"warning: GitHub #{issue['number']} and #{existing[key]['number']} both mirror {key}; "
+                      f"updating #{existing[key]['number']} only", file=sys.stderr)
+                continue
+            existing[key] = issue
 
     if args.preview_dir:
         os.makedirs(args.preview_dir, exist_ok=True)
 
+    wanted = dict(LABELS)
+    for d in plan:
+        for name in d["labels"]:
+            if name.startswith("fixed in "):
+                wanted[name] = ("0e8a16", f"Fixed in {name[len('fixed in '):]}")
     have_labels = {l["name"] for l in gh.paged("/labels?per_page=100")}
-    for name, (color, desc) in LABELS.items():
+    for name, (color, desc) in wanted.items():
         if name not in have_labels:
             print(f"create label: {name}")
             gh.write("POST", "/labels", {"name": name, "color": color, "description": desc})
 
     counts = {}
-    planned_keys = {(k, n) for k, n, _ in plan}
-    for key, num, d in plan:
-        counts[(key, d["state"], d["reason"])] = counts.get((key, d["state"], d["reason"]), 0) + 1
+    planned_keys = {d["key"] for d in plan}
+    for d in plan:
+        ck = (d["kind"], d["arch"], d["state"], d["reason"])
+        counts[ck] = counts.get(ck, 0) + 1
         if args.preview_dir:
-            with open(os.path.join(args.preview_dir, f"{key}-{num:03d}.md"), "w", encoding="utf-8") as f:
+            fname = re.sub(r"[^\w.-]+", "_", d["key"])[:120] + ".md"
+            with open(os.path.join(args.preview_dir, fname), "w", encoding="utf-8") as f:
                 f.write(f"# {d['title']}\n\nlabels: {sorted(d['labels'])}\nstate: {d['state']} {d['reason'] or ''}\n\n")
                 f.write(d["body"])
-        cur = existing.get((key, num))
+        cur = existing.get(d["key"])
         if cur is None:
             print(f"create: {d['title'][:110]}  [{d['state']}]")
             made = gh.write("POST", "/issues", {"title": d["title"], "body": d["body"], "labels": sorted(d["labels"])})
@@ -379,14 +490,16 @@ def main():
             print(f"update #{cur['number']} ({', '.join(patch)}): {d['title'][:90]}")
             gh.write("PATCH", f"/issues/{cur['number']}", patch)
 
-    for (key, num), issue in sorted(existing.items()):
-        if (key, num) not in planned_keys:
-            print(f"warning: GitHub #{issue['number']} mirrors {key} #{num}, which is no longer in the tracker; left as is",
+    for key, issue in sorted(existing.items()):
+        if key not in planned_keys:
+            print(f"warning: GitHub #{issue['number']} mirrors {key}, which is no longer in the source; left as is",
                   file=sys.stderr)
 
-    print("\nSummary (tracker, state, reason): " +
-          ", ".join(f"{k} {s}{'/' + r if r else ''}={n}" for (k, s, r), n in sorted(counts.items(), key=str)))
-    print(f"{len(plan)} entries, {len(existing)} already mirrored." + (" Dry run: nothing changed." if args.dry_run else ""))
+    print("\nSummary (kind, line, state, reason):")
+    for (kind, arch, state, reason), n in sorted(counts.items(), key=str):
+        print(f"  {kind:17} {arch}  {state}{'/' + reason if reason else '':14} {n}")
+    print(f"{len(plan)} issues planned, {len(existing)} already mirrored."
+          + (" Dry run: nothing changed." if args.dry_run else ""))
 
 
 if __name__ == "__main__":
