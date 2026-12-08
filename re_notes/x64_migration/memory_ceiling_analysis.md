@@ -163,7 +163,7 @@ Full detail in `known_issues_x64.md` issue #25. In short:
 
 - **Limit 2 (scratch):** our `ImageScratchMB` replacement is compatible with every native user. Image-system shutdown (`FUN_1401bb270`) frees the base with `VirtualFree(MEM_RELEASE)` (`FUN_1402beb10`), which matches the `VirtualAlloc` block, and the hook re-allocates once the base is null.
 - **Limit 3 (VRAM detection):** only drives auto picmip; not a limit on served textures.
-- **Image pool (4448, not in the table above):** only our own force-load pump ever exceeded it. The pump is retired.
+- **Image pool (4448, not in the table above):** the native zone-load image pass (`FUN_1400a6d90`) collects pending images into a 4449-slot stack array, so expanding the pool needed that pass replaced (done, issue #25). Image decodes are now serialized across threads.
 - **Section 1 cost:** every served upscale is a managed texture with a full RAM copy, so serving costs roughly 2x the upscaled bytes. 4x is live-reported running fine on an RTX 2080 Ti; the open problem is crashes, not capacity.
 
 ## Reproduce

@@ -90,7 +90,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#22](#22-input-contract-audit-2026-12-07----every-x64-input-integration-point-checked-against-what-the-engine-itself-expects) — Input contract audit: every x64 input integration point checked against the engine — **Resolved, build-verified, awaiting a controls playtest**
 - [#23](#23-texture-upscale-cache-vs-the-native-image-loaders-contract-2026-12-07----three-real-mismatches-fixed-memory-cost-halved-for-opaque-textures-esrgan-robustness-pass-round-2) — Texture-upscale cache vs the native image loader's contract; ESRGAN robustness pass — **Resolved, build-verified and unit-tested offline**
 - [#24](#24-github-issue-3-follow-up-report-2026-12-07----ready-up-rebinding-dog-melee-non-pausing-menus-vibration-on-mousekeyboard) — GitHub issue #3 report: ready-up rebinding, dog melee, non-pausing menus, rumble on mouse/keyboard — **Resolved, build-verified, ships in v0.0.5-x64**
-- [#25](#25-texture-upscaling-vs-the-engines-memory-limits-2026-12-08----the-image-pool-overflow-was-our-own-force-load-pump-scratch-pool-contract-verified-the-real-wall-is-managed-texture-size) — Texture upscaling vs the engine's memory limits: pool overflow was our own force-load pump; served size is a cost, not the crash cause — **Investigating (pump retired; crashes need a dump)**
+- [#25](#25-texture-upscaling-vs-the-engines-image-loading-contract-2026-12-08----two-crash-mechanisms-fixed-cross-thread-image-decodes-and-the-zone-load-image-passs-4449-slot-stack-array) — Texture upscaling vs the engine's image-loading contract: cross-thread decodes and the 4449-slot pass array — **Partially Resolved (build-verified, needs a dump/live test)**
 
 ---
 
@@ -12197,36 +12197,37 @@ Five items reported on 2026-09-16 against the x86 build, each checked against th
 4. **Vibration while playing on mouse/keyboard.** Fire rumble fired on any shot by the local player, and damage rumble on any health drop. Fire rumble now needs the controller's own Fire button to be held. Damage rumble needs the controller to be the active input method (`IsControllerActiveInputMethod`, the rule the glyphs and cursor already use).
 5. **Main-menu button prompts misaligned at some resolutions.** Not changed; planned for later UI work.
 
-## 25. Texture upscaling vs the engine's memory limits (2026-12-08) -- the image-pool overflow was our own force-load pump; scratch-pool contract verified; the real wall is managed-texture size
-**Status:** Investigating (the pump is retired, build-verified; the crashes themselves still need a captured dump)
+## 25. Texture upscaling vs the engine's image-loading contract (2026-12-08) -- two crash mechanisms fixed: cross-thread image decodes, and the zone-load image pass's 4449-slot stack array
+**Status:** Partially Resolved (both fixes build-verified and deployed; not live-tested; no crash dump has been captured yet to confirm they match the live crashes)
 
-Second pass of the "RE what the code expects" method, this time against each native memory limit in `re_notes/x64_migration/memory_ceiling_analysis.md`, using the user's live config (`TextureRenderRes=4x`, `ProactiveLevelTexturePreload=1`, `ImagePoolRealExpansion=1`, `ImageScratchMB=256`) and the 2026-10-31 session log.
+Second pass of the "RE what the code expects" method, against the user's live config (`TextureRenderRes=4x`, `ProactiveLevelTexturePreload=1`, `ImagePoolRealExpansion=1`, `ImageScratchMB=256`). The proactive preload pump and the pool expansion are both essential parts of the upscaler: without the expansion the game stops serving upscales partway through a level, so one area looks sharp and the next looks vanilla. The goal is to make them meet the engine's contract, not to switch them off.
 
-### Image pool (4448): exceeded only by our own pump
-- **What the engine expects.** The image asset pool (`FUN_1400a4e50(0x140a9eef0, 4448)`, 40-byte objects) is sized for the images the loaded zones reference. Objects are released only by a zone unload (issue #13 RE); there is no per-image release.
-- **What we did.** `PumpLevelImageNameResolveX64` called `FindOrLoadAsset(image, name, create=1)` for every name in the bundled basemap (17,008), then `PumpLevelImagePreloadX64` called the native load trigger (`FUN_1401b9760`) on each. Every one is a new pool object no zone owns, so it is never released.
-- **Live proof.** The 2026-10-31 log: `name-driven fetch: 17008 known name(s) queued`, then 702 `triggered` loads, every object pointer inside the expanded region (`0x532A0000+`, the `ImagePoolRealExpansion` buffer). The 2026-10-01 builder pivot already named this pump as the root cause of the pool exhaustion ("never forced loading"), but it was never switched off and still ran whenever the key was 1.
-- **Fix.** `ProactiveLevelTexturePreload` is retired: the key is no longer read, so the flag stays false and the pump, the map-change table walk and the trigger pump all return at their first line. Same "kept so existing configs stay valid" treatment as `BulkTexturePrecache`. Build-verified.
-- **Consequence.** Nothing left in the mod creates image assets. Load-time capture, viewport capture, `custom_assets` and cache serving all work on images the game itself loads, so a level should never pass 4448 and `ImagePoolRealExpansion` (and the issue #20 lock it needs) is no longer required by any feature. It stays opt-in; recommended off.
+### How the engine loads images (iw5sp.exe x64)
+- **Trigger** `FUN_1401b9760(image)`: saves and zeroes `image+0x10` (card memory), decodes through `FUN_1401bae70` -> `FUN_1401bae80` (falls back to `FUN_1401b8cb0`), raises `Com_Error(1, ...)` if the texture is still null and `TestCooperativeLevel` isn't a lost device, then subtracts the old card memory from a global with `lock xadd` (`FUN_14008ede0`).
+- **The only native bulk caller** is `FUN_1400a6d90`, the pending-image pass. It enumerates every image asset (`FUN_1402bd880`, a thunk to `FUN_1400a56f0`, type 10). Its callback `FUN_1400aaa70` takes every image whose byte `+0xB` has bit `0x4` set, clears the bit and appends the image to a **stack array** (frame `0x8B30`, array at `rsp+0x28`: 4449 pointers, no bounds check). It then walks a second list (`DAT_140c71720`, count `DAT_140c75720`) the same way and calls the trigger on each collected image.
+- **It runs from the zone loader** `FUN_14008eba0` (it checks the `IWff0100`/`IWffu100` magic), reached from `FUN_1400a81f0` on the database thread, after each zone loads.
+- **Every decode uses the loose-image scratch pool** (`FUN_1401ba830`): a bump counter released by inline subtraction, strictly LIFO, with no lock (users: `FUN_1401ba910`, `FUN_1401baf37`, `FUN_1401bb020`; freed at image-system shutdown by `FUN_1401bb270`). Natively all bulk decodes come from the one database thread, so it never needed a lock.
 
-### Loose-image scratch (26 MB native, `ImageScratchMB`): contract met
-- All native references to the two globals (capstone xref over `iw5sp.exe`): the allocator `FUN_1401ba830`; inline LIFO releases in `FUN_1401ba910`, `FUN_1401baf37` (x2) and `FUN_1401bb020` (a per-mip loop that subtracts each level's rounded size); and `FUN_1401bb270`, which frees the base with `FUN_1402beb10` and sets it to null. Its only caller is `FUN_1401bdf00` (image-system shutdown).
-- The engine's own allocate (`FUN_1402bea40`) is `VirtualAlloc(MEM_RESERVE)` then `VirtualAlloc(MEM_COMMIT)`, and its free (`FUN_1402beb10`) is `VirtualFree(p, 0, MEM_RELEASE)`. Our hook's `VirtualAlloc(MEM_RESERVE|MEM_COMMIT)` block is therefore freed correctly by the native shutdown, and the hook re-allocates when it next finds the base null. No mismatch.
-- The native size check is unsigned 32-bit (`cmp eax, 0x1a00000; jbe`); ours is 64-bit and the cap is clamped to 2048 MB. No native code holds the pool size anywhere else.
+### Crash mechanism 1: two threads decoding at once
+The pump (`PumpLevelImagePreloadX64`) calls the trigger from the `EndScene` hook, which the log shows on the main thread (15568) or the render-backend thread (6836). During a zone load the database thread runs the pending-image pass at the same time. Two threads bumping and rewinding the same scratch counter hand out overlapping buffers and corrupt each other's decodes and the heap around them.
 
-### VRAM detection (~4 GB DWORD): not an upscaling limit
-Its only consumer is automatic texture quality (picmip). With manual settings, or any GPU reporting 4 GB or more, it selects full resolution anyway. It doesn't bound what we serve.
+**Fix:** a recursive lock (`g_imageDecodeLockX64`) is held across every `FUN_1401bae80` call (`Hook_ImageFileLoadX64` is now a thin wrapper) and across the whole pending-image pass. The pump only `TryEnter`s it: while the database thread is loading, the pump leaves its queue alone until a later frame, so rendering never waits. Releases are in `__finally` blocks, because a native `Com_Error` longjmp out of a decode unwinds on x64 and would otherwise leave the lock held.
 
-### Served texture size: a cost, not the crash cause
-- Static textures are `D3DPOOL_MANAGED` (`Create2DTexture`, `memory_ceiling_analysis.md` section 1), so each keeps a full system-memory copy: the D3D9 runtime's, or DXVK's persistent host-visible buffer (never evicted on x64). That buffer is the "Heap 1" that reached 99% in issue #15's incident.
-- The 1,952 captures in `texture_capture_staging\` (566 MB of source) were collected across many sessions, not one level, so scaling them (about 9 GB at 4x, twice that with the managed copy) is an upper bound for everything ever captured, not what one level loads. **Correction, same day (user report): 4x runs fine on the user's RTX 2080 Ti. The problem is the game crashing, not running out of memory.** An earlier version of this entry claimed a whole level at 4x can't fit; that was wrong.
-- Why the pool can't simply be changed: the engine uploads by `LockRect` on the managed texture and relies on managed textures surviving a device reset, so creating them in `D3DPOOL_DEFAULT` breaks both its upload path and its reset path.
-- The serving gate (`IsMemorySafeToContinueX64`, 80% of RAM / local / non-local VRAM) is a backstop, not a budget: a single 4x texture can be hundreds of MB and is committed after the check passes.
-- No crash dump exists for the current crashes: Windows keeps only 10 dumps in `%LOCALAPPDATA%\CrashDumps` by default, and other programs' crashes have rotated the game's out. A dedicated `LocalDumps\iw5sp.exe` key with its own folder is needed before the next repro.
+### Crash mechanism 2: the pass's stack array overflows with the expanded pool
+Natively at most 4448 images exist, so the 4449-slot array can't overflow. With `ImagePoolRealExpansion` (104,448 objects) it can. The pump makes it likely: it creates entries at 5 per frame (`FindOrLoadAsset(create=1)`) but triggers only 2 per frame, so unloaded entries pile up. If more than 4449 are pending at a zone load, the pass writes past the array over its saved registers and return address. That's a crash on the database thread at a level transition.
 
-### Capture coverage: the textures are plain files
-- The 24 `main\*.iwd` archives are standard zip files holding 23,894 `.iwi` textures (7.0 GB). **All 1,651 staged captures that have an IWD counterpart are byte-identical to it**: the game reads these files unmodified, so the capture step adds nothing for them. The other 301 staged captures are zone-embedded images (generated `~..._spc`/`~..._cos` maps, `warning_*` icons, `_0` viewport names) that only organic capture can get.
-- So `TextureCacheBuilder` could take IWD textures straight from the archives, with no game running and no engine involvement, which is the coverage the pump was trying to force. Open (needs a decision): whether to add it, and which subset, since the whole set at 4x would be on the order of 100 GB of cache.
+**Fix:** `Hook_PendingImagePassX64` replaces `FUN_1400a6d90` with an exact re-implementation: same enumerator call, same callback logic, same second-list walk, same trigger order, but with a heap list. Signature verified unique in `iw5sp.exe`; the enumerator, list, count and trigger are resolved from the function's own instructions, and the trigger is cross-checked against the separately resolved `FUN_1401b9760`. Installed when the pump or the expansion is on. It logs `[x64-pending-images]` whenever a pass sets a new high, flagging any pass that would have overflowed the native array.
 
-Not live-tested: no session has run with the pump retired yet.
+### Also fixed: the pump ignored the pending flag
+The native pass clears bit `0x4` of `+0xB` before triggering. The pump didn't, so an image it loaded could still be marked pending, and the next zone load would load it again. The pump now clears the flag first, and re-checks under the lock whether the database thread already loaded the image.
 
+### Checked, no change needed
+- **Scratch pool widening (`ImageScratchMB`).** The native shutdown `FUN_1401bb270` frees the base with `FUN_1402beb10` = `VirtualFree(p, 0, MEM_RELEASE)`, and the native allocate `FUN_1402bea40` is `VirtualAlloc` reserve then commit. Our `VirtualAlloc` block is compatible, and the hook re-allocates once the base is null. The native size check is unsigned 32-bit; ours is 64-bit with the cap clamped to 2048 MB.
+- **VRAM detection (~4 GB DWORD).** Its only consumer is automatic texture quality.
+- **Memory capacity.** 4x is live-reported running fine on an RTX 2080 Ti. An earlier version of this entry wrongly argued 4x can't fit in memory.
+
+### Capture source note
+The 24 `main\*.iwd` archives are standard zip files holding 23,894 `.iwi` textures (7.0 GB). All 1,651 staged captures that have an IWD counterpart are byte-identical to it. The other 301 are zone-embedded images that only in-game capture can get.
+
+### Still needed
+A crash dump from the next crash. Windows keeps only 10 dumps in `%LOCALAPPDATA%\CrashDumps` by default, and other programs' crashes rotated the game's out, so a dedicated `LocalDumps\iw5sp.exe` key with its own folder is needed.
