@@ -927,8 +927,9 @@ FORWARD_STUB(PSGPSampleTexture)
 constexpr const char* kMultiplayerModalText =
     "\x03" "Multiplayer\n\n"
 #if defined(_M_X64) || defined(_WIN64)
-    "\x01" "\xE2\x9A\xA0 Controller support here covers menu navigation only -- "
-    "in-game movement, aiming and actions still need keyboard/mouse.\n\n"
+    "\x01" "\xE2\x9A\xA0 Controller support here is partial: menu navigation, Sprint "
+    "and Hold Breath work, but in-game movement, aiming and most actions still need "
+    "keyboard/mouse.\n\n"
 #else
     "\x01" "\xE2\x9A\xA0 No gameplay functionality yet -- controller input and "
     "menu navigation are not supported in Multiplayer. Use keyboard/mouse.\n\n"

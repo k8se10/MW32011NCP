@@ -23,8 +23,7 @@ patch history is preserved in
 5. **Texture upscaling robustness pass (x64, only relevant with `TextureRenderRes` above 1).** `3x` no longer crops the image, and values above `4x` (which crashed) are now capped at 4. Normal maps are no longer run through the AI model, which broke their lighting. Repeating textures no longer get seams where they tile. Cut-out textures (icons, foliage) no longer get dark halos at their edges. The cache builder can no longer pick up a half-written capture. See `re_notes/known_issues_x64.md` issue #23, round 2.
 6. **F9/F10 developer hotkeys are off by default.** F9 wrote a full memory dump of the game (several GB, with a stall while it wrote) and F10 started a profiler, for every player. They now need `[Experimental] DevHotkeys=1`. The "Started" message also no longer reappears after every resolution change. See `re_notes/system_audit.md`.
 7. **Controller fixes from GitHub issue #3 (x64).** Holding Y to ready up in Survival now works even if F5 was rebound, because it presses the game's own ready-up bind directly. Menus that don't pause the game (the online co-op pause menu, the Survival armory) no longer let the sticks and buttons keep moving and shooting behind them. A connected controller no longer vibrates while you play on mouse and keyboard: fire rumble needs a shot fired with the controller, and damage rumble needs the controller to be the input you used last. See `re_notes/known_issues_x64.md` issue #24.
-
----
+8. **The Multiplayer notice and the welcome screen understated MP controller support (x64).** Both still said Multiplayer controller support covers menu navigation only. Since `v0.0.4-x64` it also covers Sprint and Hold Breath; movement, aiming and most actions still need keyboard/mouse. The text now says so.
 
 ### Groundwork
 1. **Automatic hang dump (x64, Campaign/Survival).** If the game's main thread stops finishing frames for 20 seconds, the mod writes one small `hangdump_<time>.dmp` file beside the game exe, once per session. It captures what every thread was waiting on, which is what's needed to find the cause of the long-session freeze. A full audit of the mod's own locks found nothing in the mod that can cause it. See `re_notes/known_issues_x64.md` issue #9.
@@ -32,6 +31,8 @@ patch history is preserved in
 2. **Pause double-render diagnostic (issue #4).** The second shadow pass on paused frames is driven by the engine's "remote screen update" counter, which keeps the screen drawing while the main thread is blocked. A new log-only diagnostic records which render-loop path and which blocking operation are active, on every slow frame, so one pause capture can name the real cause. No gameplay or rendering change. See `re_notes/known_issues_x64.md` issue #4.
 
 3. **`tools/iw5oat` (dev tooling, never shipped) now reads every current MW3 zone.** It is rebased onto GuilhermeLobr's MW3 x64 fork of OpenAssetTools (github.com/GuilhermeLobr/OpenAssetTools-X64-IW5-IW4x, branch `mw3-x64-support`). On this install it loads 152 of the 153 zones in `zone/english` (our previous fork: 83), including `common_survival`, `common` and `hamburg`, and dumps images, models and decompiled GSC without errors. The root cause our fork never found: 64-bit zones keep 4-byte pointer alignment. See `re_notes/x64_migration/fastfile_format_research.md` §5.49.
+
+---
 
 ## v0.0.4-x64 — Alpha (2026-12-07) — Stability release
 

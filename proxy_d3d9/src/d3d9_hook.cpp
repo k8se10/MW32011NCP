@@ -882,8 +882,8 @@ void BuildWelcomeModalText(char* msg, size_t msgSize)
               "\x03" "Thanks for downloading MW32011NCP (Native Community Patches) v%s.\n\n"
               "\x03" "This version includes:\n%s\n\n"
               "\x01" "\xE2\x9A\xA0 EARLY RELEASE: expect hidden bugs and unfinished or unported features. Survival is the"
-              " recommended mode. Campaign controller support is incomplete; in Multiplayer it covers menu navigation"
-              " only. Vulkan and DLSS are Campaign/Survival only.\n\n"
+              " recommended mode. Campaign controller support is incomplete; in Multiplayer it covers menu navigation,"
+              " Sprint and Hold Breath only. Vulkan and DLSS are Campaign/Survival only.\n\n"
               MW3NCP_VAC_RISK_NOTICE
               "Settings live in mw3ncp_config.ini.\n\nEnter / Space / Click to continue:",
               kModVersionString, kWelcomeFeatureList);
