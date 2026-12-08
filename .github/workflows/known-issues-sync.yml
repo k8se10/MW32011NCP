@@ -6,7 +6,7 @@ name: Known issues sync
 # paced under GitHub's hourly limit); later runs take seconds.
 #
 # Community-filed issues are never touched: the sync only edits issues it opened itself (label "known-issue" plus a
-# hidden marker, authored by github-actions[bot]).
+# hidden marker, authored by github-actions[bot]; the label is "known-issue" or "release-note fix").
 #
 # Push runs only happen once the repository variable KNOWN_ISSUES_SYNC is set to "on" (Settings > Secrets and
 # variables > Actions > Variables). Manual runs default to a dry run that prints the plan and changes nothing.
