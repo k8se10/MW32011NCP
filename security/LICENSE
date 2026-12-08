@@ -11,9 +11,13 @@ responsible-disclosure obligations, which doesn't apply to the rest of the
 repo. If you're distributing or forking only this directory, this file is
 the one that governs it.
 
-This license applies to the original source code of this component (the
-"Patch") — everything in this directory except any third-party components
-listed under "Third-party components" below, which remain under their own
+This license applies to the author's own code and original work in this
+component (the "Patch"). The repository root's `../LICENSE` ("Who owns what:
+license tiers") sets out how code is licensed by who wrote it, and the same
+rules apply here: community and contributed code in this directory is under
+the BSD 2-Clause license unless its contributor stated otherwise (never
+anything more restrictive than this license), and third-party components
+listed under "Third-party components" below remain under their own
 licenses.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of

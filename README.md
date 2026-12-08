@@ -832,8 +832,11 @@ this reverse-engineering work takes.
 
 ## License
 
-This project's own source is released under a custom, permissive license —
-see [`LICENSE`](LICENSE). The source is fully open: free to use, modify, and
+The author's own code is released under a custom, permissive license —
+see [`LICENSE`](LICENSE). Community and contributed code is under the BSD
+2-Clause license unless its contributor chose otherwise, and never under
+anything more restrictive than the author's license; third-party components
+keep their own licenses. The source is fully open: free to use, modify, and
 fork. The one restriction is that neither this project nor any
 fork/derivative of it may ever be sold or charged for — it must stay free
 for everyone. Because of that restriction, this license does not meet the

@@ -119,8 +119,11 @@ requirements — read that instead for anything under `security/`.
    your change touches a shared code path.
 5. If you use a new third-party library, note its license in the PR — it'll
    need a credit added to `README.md`'s Credits section before merging.
-6. By submitting a PR, you agree your contribution is licensed under this
-   project's `LICENSE`.
+6. Your contribution stays yours and is licensed under the BSD 2-Clause
+   license by default. To use a different license, say so in the PR or in
+   the file's header; it can be anything up to, but no more restrictive
+   than, the project's own license. See `LICENSE` ("Who owns what: license
+   tiers").
 
 ## Reporting bugs
 
