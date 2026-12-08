@@ -26,6 +26,13 @@ There are two current releases, one per **game generation**. Pick the one that m
 Older x64 releases `v0.0.1-x64` and `v0.0.2-x64` are archived (2026-12-07) and no longer offered. If you're on one,
 update to `v0.0.4-x64`.
 
+<!-- scheduled-archival:v0.0.3-x64:start -->
+> [!WARNING]
+> **`v0.0.3-x64` is deprecated and will be archived on 2026-12-15.** From that date it is no longer offered or
+> supported. If you're on it, move to a newer release now (currently `v0.0.4-x64`). The newer release also fixes
+> `v0.0.3-x64`'s launch crash and includes the netcode security plugin, which `v0.0.3-x64`'s download never had.
+<!-- scheduled-archival:v0.0.3-x64:end -->
+
 > [!TIP]
 > **Not sure which one you need? Use x64.** "x86" and "x64" mean 32-bit and 64-bit. Here it is about **the game's own
 > version, not your PC**. Almost every PC today is 64-bit, but that doesn't decide anything. On 2026-09-03 Activision

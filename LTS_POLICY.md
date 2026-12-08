@@ -16,8 +16,17 @@ v0.0.4-x64 (2026-12-07).
 They are set to Draft on GitHub and archived on Nexus. Nothing is deleted:
 tags, release notes and assets remain and can be restored. Both are
 superseded and unsupported, and neither ever shipped the netcode security
-plugin. The supported x64 releases are `v0.0.4-x64` (current, LTS
-candidate) and `v0.0.3-x64` (previous; update to `v0.0.4-x64`).
+plugin.
+
+<!-- scheduled-archival:v0.0.3-x64:start -->
+The supported x64 releases are `v0.0.4-x64` (current, LTS candidate) and
+`v0.0.3-x64` (previous; update to `v0.0.4-x64`).
+**`v0.0.3-x64` is deprecated (announced 2026-12-08) and will be archived on
+2026-12-15**, the same way as `v0.0.1-x64`/`v0.0.2-x64`: set to Draft on
+GitHub, nothing deleted. The `scheduled-archival` workflow does this
+automatically on the date (`archiveOn` in `release_policy.json`). Players on
+it should move to a newer release.
+<!-- scheduled-archival:v0.0.3-x64:end -->
 
 **LTS candidate: `v0.0.4-x64` (released 2026-12-07). Eligible for
 promotion 2027-01-04**, if its 4-week window closes without a confirmed

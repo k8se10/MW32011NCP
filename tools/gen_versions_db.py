@@ -39,7 +39,7 @@ STATUS_LABELS = {
     "legacy": "Legacy",
 }
 VERSION_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(-x64|-x86)?$")
-POLICY_KEYS = {"status", "label", "note", "update", "requiredFor"}
+POLICY_KEYS = {"status", "label", "note", "update", "requiredFor", "archiveOn"}
 
 
 def fetch_releases(repo, token):
@@ -85,6 +85,8 @@ def main():
             for part in [p for p in r.split("..") if p]:
                 if not re.match(r"^v?\d+\.\d+\.\d+(-x64)?$", part):
                     errors.append(f"policy {ver}: bad range '{r}'")
+        if "archiveOn" in entry and not re.match(r"^\d{4}-\d{2}-\d{2}$", str(entry["archiveOn"])):
+            errors.append(f"policy {ver}: archiveOn must be YYYY-MM-DD")
         if entry.get("update") == "required" and not entry.get("requiredFor"):
             print(f"warning: {ver} is 'required' with no requiredFor -- it applies to nobody", file=sys.stderr)
     if errors:
@@ -122,6 +124,11 @@ def main():
             print(f"note: policy for {ver} is kept for when that release exists", file=sys.stderr)
             continue
         entries[ver].update(entry)
+        # archiveOn is for scheduled-archival.yml, not the game. Until the date
+        # the release stays published, so the scheduled label is not shown yet.
+        if entries[ver].pop("archiveOn", None) and entries[ver]["status"] != "archived":
+            if "label" in entry:
+                entries[ver].pop("label")
 
     versions = []
     for ver in sorted(entries, key=version_key, reverse=True):

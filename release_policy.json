@@ -11,9 +11,17 @@
     "  update:      'required' for a critical fix release; otherwise it is only suggested",
     "  requiredFor: version ranges the required update is forced on: 'vA..vB', 'vA..', '..vB' or 'vA'.",
     "               Versions outside every range (an LTS line, for example) just get the normal skippable prompt.",
-    "Example: \"v0.0.6-x64\": { \"update\": \"required\", \"requiredFor\": [\"v0.0.3-x64..v0.0.5-x64\"] }"
+    "Example: \"v0.0.6-x64\": { \"update\": \"required\", \"requiredFor\": [\"v0.0.3-x64..v0.0.5-x64\"] }",
+    "  archiveOn:   'YYYY-MM-DD' (UTC). On or after that date .github/workflows/scheduled-archival.yml sets the release",
+    "               to Draft (archived), rewrites the README.md / LTS_POLICY.md notice between its",
+    "               <!-- scheduled-archival:VERSION:start/end --> markers, and removes this key. Never on the latest release."
   ],
   "versions": {
+    "v0.0.3-x64": {
+      "archiveOn": "2026-12-15",
+      "label": "Archived on 2026-12-15 - please update",
+      "note": "Deprecation announced 2026-12-08; archived automatically on 2026-12-15 (scheduled-archival workflow)"
+    },
     "v0.0.4-x64": {
       "status": "lts-candidate",
       "note": "LTS candidate since 2026-12-07; eligible for LTS promotion 2027-01-04 (LTS_POLICY.md)"

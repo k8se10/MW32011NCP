@@ -1,0 +1,52 @@
+name: Scheduled archival
+
+# Archives releases on the date set by "archiveOn" in release_policy.json (see tools/apply_scheduled_archivals.py):
+# sets the GitHub Release to Draft, rewrites the README.md / LTS_POLICY.md notice, removes the schedule, and
+# regenerates versions.json. Pushes made here with GITHUB_TOKEN do not trigger other workflows, so versions.json
+# is regenerated in this job rather than left to versions-db.yml.
+on:
+  schedule:
+    - cron: "5 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: versions-db
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Apply due archivals
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/apply_scheduled_archivals.py --repo "${{ github.repository }}" --policy release_policy.json
+
+      - name: Regenerate versions.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/gen_versions_db.py --repo "${{ github.repository }}" --policy release_policy.json --out versions.json
+
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add release_policy.json versions.json README.md LTS_POLICY.md
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+            exit 0
+          fi
+          git commit -m "chore: scheduled release archival"
+          for attempt in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 5
+          done
+          exit 1
