@@ -12311,6 +12311,105 @@ constexpr const char* kFindOrLoadAssetSignature =
 // 2026-09-17) for the same reason.
 using FindOrLoadAssetFnX64 = void*(__fastcall*)(int assetType, const char* name, int flag);
 FindOrLoadAssetFnX64 g_realFindOrLoadAssetX64 = nullptr;
+uint8_t* g_findOrLoadAssetFnX64 = nullptr; // the real FUN_1400a5a20 (hook target), for issue #27
+
+// ---- Asset-lock repair after a faulting lookup (2026-12-08, known_issues_x64.md issue #27) ----
+// FindOrLoadAsset (FUN_1400a5a20) guards the asset hash with a two-word spin lock:
+// a shared count (DAT_140c5cee8, taken at +0x27 `lock inc`, released at +0x53 `lock dec`
+// around the hash walk FUN_1400a5950) and an exclusive claim (DAT_140c5ceec, `lock xadd`
+// at +0xBF/+0x18F; the create path calls the same hash walk from +0x1C9, returning to
+// +0x1CE). A hang dump showed the shared count stuck at 1 with no thread holding it: a
+// lookup faulted inside the hash walk, our caller's __except swallowed it, and the
+// release never ran, so the next exclusive lookup spun forever (render thread) while
+// the main thread waited on the render thread. The repair below walks the faulting
+// stack to the lookup's own return points and undoes exactly the claim it held. The
+// offsets are checked against the instruction bytes before use; on any mismatch it
+// only logs.
+volatile LONG* g_assetLockSharedX64 = nullptr;
+volatile LONG* g_assetLockExclusiveX64 = nullptr;
+bool g_assetLockRepairReadyX64 = false;
+
+void ResolveAssetLockWordsX64()
+{
+    if (g_assetLockRepairReadyX64 || g_findOrLoadAssetFnX64 == nullptr) return;
+    const uint8_t* f = g_findOrLoadAssetFnX64;
+    __try {
+        const bool sharedInc  = f[0x27] == 0xF0 && f[0x28] == 0xFF && f[0x29] == 0x05;   // lock inc [rip+d]
+        const bool sharedDec  = f[0x53] == 0xF0 && f[0x54] == 0xFF && f[0x55] == 0x0D;   // lock dec [rip+d]
+        const bool walkCall1  = f[0x4E] == 0xE8;                                         // call hash walk
+        const bool exclXadd   = f[0xBF] == 0xF0 && f[0xC0] == 0x0F && f[0xC1] == 0xC1 && f[0xC2] == 0x05;
+        const bool walkCall2  = f[0x1C9] == 0xE8;
+        if (!(sharedInc && sharedDec && walkCall1 && exclXadd && walkCall2)) {
+            LogFromController("[x64-asset-lock] FindOrLoadAsset bytes don't match the expected layout -- "
+                "lock repair after a faulting lookup is OFF this session (faults are still logged).");
+            return;
+        }
+        const int32_t dShared = *reinterpret_cast<const int32_t*>(f + 0x2A);
+        const int32_t dExcl   = *reinterpret_cast<const int32_t*>(f + 0xC3);
+        g_assetLockSharedX64    = reinterpret_cast<volatile LONG*>(const_cast<uint8_t*>(f) + 0x27 + 7 + dShared);
+        g_assetLockExclusiveX64 = reinterpret_cast<volatile LONG*>(const_cast<uint8_t*>(f) + 0xBF + 8 + dExcl);
+        g_assetLockRepairReadyX64 = true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_assetLockRepairReadyX64 = false;
+    }
+}
+
+struct AssetLookupFaultX64 {
+    DWORD code;
+    uintptr_t faultRva;
+    int heldLock; // 0 none found, 1 shared, 2 exclusive
+};
+
+// SEH filter for a call into FindOrLoadAsset. Always handles the exception; records
+// what was held so the handler can release it.
+int AssetLookupFaultFilterX64(EXCEPTION_POINTERS* ep, AssetLookupFaultX64* out)
+{
+    out->code = ep->ExceptionRecord->ExceptionCode;
+    const uintptr_t mod = reinterpret_cast<uintptr_t>(GetModuleHandleA(nullptr));
+    const uintptr_t fa = reinterpret_cast<uintptr_t>(ep->ExceptionRecord->ExceptionAddress);
+    out->faultRva = (fa >= mod) ? fa - mod : fa;
+    out->heldLock = 0;
+    if (!g_assetLockRepairReadyX64) return EXCEPTION_EXECUTE_HANDLER;
+
+    const uintptr_t fn = reinterpret_cast<uintptr_t>(g_findOrLoadAssetFnX64);
+    CONTEXT ctx = *ep->ContextRecord;
+    for (int depth = 0; depth < 12; ++depth) {
+        const uintptr_t pc = ctx.Rip;
+        if (pc > fn + 0x27 && pc <= fn + 0x53) { out->heldLock = 1; break; } // inside the shared section
+        if (pc == fn + 0x1CE) { out->heldLock = 2; break; }                // hash walk under the exclusive claim
+        if (pc >= fn && pc < fn + 0x400) break;                            // in the lookup but outside both sections
+        DWORD64 imageBase = 0;
+        PRUNTIME_FUNCTION rf = RtlLookupFunctionEntry(pc, &imageBase, nullptr);
+        if (rf == nullptr) {
+            ctx.Rip = *reinterpret_cast<DWORD64*>(ctx.Rsp); // leaf function
+            ctx.Rsp += 8;
+        } else {
+            void* handlerData = nullptr;
+            DWORD64 establisher = 0;
+            RtlVirtualUnwind(UNW_FLAG_NHANDLER, imageBase, pc, rf, &ctx, &handlerData, &establisher, nullptr);
+        }
+        if (ctx.Rip == 0) break;
+    }
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
+void RepairAssetLockAfterFaultX64(const AssetLookupFaultX64& f, const char* name)
+{
+    const char* what = "no asset lock was held";
+    if (f.heldLock == 1 && g_assetLockSharedX64) {
+        InterlockedDecrement(g_assetLockSharedX64);
+        what = "released the shared asset lock it held";
+    } else if (f.heldLock == 2 && g_assetLockExclusiveX64) {
+        InterlockedDecrement(g_assetLockExclusiveX64);
+        what = "released the exclusive asset lock it held";
+    }
+    static volatile LONG s_logged = 0;
+    if (InterlockedIncrement(&s_logged) > 50) return;
+    char buf[480];
+    sprintf_s(buf, "[x64-asset-lock] FindOrLoadAsset faulted (code 0x%08lX at iw5sp+0x%llX) for \"%.200s\" -- %s.",
+        f.code, static_cast<unsigned long long>(f.faultRva), name ? name : "(null)", what);
+    LogFromController(buf);
+}
 
 constexpr int kFindOrLoadAssetImageTypeX64 = 0xa; // confirmed via the dumped
     // assetType->name table, texture_upscale_cache_research.md's third RE round.
@@ -12353,6 +12452,7 @@ void InstallFindOrLoadAssetImageDiagHookX64()
         return;
     }
     void* target = reinterpret_cast<void*>(r.address);
+    g_findOrLoadAssetFnX64 = static_cast<uint8_t*>(target); // issue #27: lock repair after a fault
     MH_STATUS createStatus = MH_CreateHook(target, reinterpret_cast<void*>(&Hook_FindOrLoadAssetX64),
                                             reinterpret_cast<void**>(&g_realFindOrLoadAssetX64));
     if (createStatus != MH_OK) {
@@ -14177,11 +14277,17 @@ void PumpLevelImageNameResolveX64()
         }
 
         void* dataPtr = nullptr;
+        ResolveAssetLockWordsX64();
+        AssetLookupFaultX64 fault{};
+        bool faulted = false;
         __try {
             dataPtr = g_realFindOrLoadAssetX64(kFindOrLoadAssetImageTypeX64, node->name, 1);
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        } __except (AssetLookupFaultFilterX64(GetExceptionInformation(), &fault)) {
             dataPtr = nullptr;
+            faulted = true;
         }
+        // Never leave the engine's asset lock held after a swallowed fault (issue #27).
+        if (faulted) RepairAssetLockAfterFaultX64(fault, node->name);
 
         if (dataPtr != nullptr) {
             // Real, one-time diagnostic (2026-09-30): a full session found
