@@ -90,7 +90,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#22](#22-input-contract-audit-2026-12-07----every-x64-input-integration-point-checked-against-what-the-engine-itself-expects) — Input contract audit: every x64 input integration point checked against the engine — **Resolved, build-verified, awaiting a controls playtest**
 - [#23](#23-texture-upscale-cache-vs-the-native-image-loaders-contract-2026-12-07----three-real-mismatches-fixed-memory-cost-halved-for-opaque-textures-esrgan-robustness-pass-round-2) — Texture-upscale cache vs the native image loader's contract; ESRGAN robustness pass — **Resolved, build-verified and unit-tested offline**
 - [#24](#24-github-issue-3-follow-up-report-2026-12-07----ready-up-rebinding-dog-melee-non-pausing-menus-vibration-on-mousekeyboard) — GitHub issue #3 report: ready-up rebinding, dog melee, non-pausing menus, rumble on mouse/keyboard — **Resolved, build-verified, ships in v0.0.5-x64**
-- [#25](#25-texture-upscaling-vs-the-engines-memory-limits-2026-12-08----the-image-pool-overflow-was-our-own-force-load-pump-scratch-pool-contract-verified-the-real-wall-is-managed-texture-size) — Texture upscaling vs the engine's memory limits: pool overflow was our own force-load pump; the real wall is managed-texture size — **Investigating (pump retired, build-verified)**
+- [#25](#25-texture-upscaling-vs-the-engines-memory-limits-2026-12-08----the-image-pool-overflow-was-our-own-force-load-pump-scratch-pool-contract-verified-the-real-wall-is-managed-texture-size) — Texture upscaling vs the engine's memory limits: pool overflow was our own force-load pump; served size is a cost, not the crash cause — **Investigating (pump retired; crashes need a dump)**
 
 ---
 
@@ -12198,7 +12198,7 @@ Five items reported on 2026-09-16 against the x86 build, each checked against th
 5. **Main-menu button prompts misaligned at some resolutions.** Not changed; planned for later UI work.
 
 ## 25. Texture upscaling vs the engine's memory limits (2026-12-08) -- the image-pool overflow was our own force-load pump; scratch-pool contract verified; the real wall is managed-texture size
-**Status:** Investigating (the pump is retired, build-verified; the serving-size budget and the capture-coverage source are open decisions)
+**Status:** Investigating (the pump is retired, build-verified; the crashes themselves still need a captured dump)
 
 Second pass of the "RE what the code expects" method, this time against each native memory limit in `re_notes/x64_migration/memory_ceiling_analysis.md`, using the user's live config (`TextureRenderRes=4x`, `ProactiveLevelTexturePreload=1`, `ImagePoolRealExpansion=1`, `ImageScratchMB=256`) and the 2026-10-31 session log.
 
@@ -12217,12 +12217,12 @@ Second pass of the "RE what the code expects" method, this time against each nat
 ### VRAM detection (~4 GB DWORD): not an upscaling limit
 Its only consumer is automatic texture quality (picmip). With manual settings, or any GPU reporting 4 GB or more, it selects full resolution anyway. It doesn't bound what we serve.
 
-### The real wall: served texture size, paid twice
+### Served texture size: a cost, not the crash cause
 - Static textures are `D3DPOOL_MANAGED` (`Create2DTexture`, `memory_ceiling_analysis.md` section 1), so each keeps a full system-memory copy: the D3D9 runtime's, or DXVK's persistent host-visible buffer (never evicted on x64). That buffer is the "Heap 1" that reached 99% in issue #15's incident.
-- Measured on the 1,952 real captures in `texture_capture_staging\` (566 MB of source, about one level plus menus): 2x is about 2.3 GB of texture (about 4.5 GB counting both copies), 3x about 5.1 GB (10 GB), 4x about 9 GB (18 GB). That matches the 10 GB private-bytes sessions and the "Needed to allocate" errors. **A whole level at 4x doesn't fit on typical hardware, whatever the scratch or pool settings.**
+- The 1,952 captures in `texture_capture_staging\` (566 MB of source) were collected across many sessions, not one level, so scaling them (about 9 GB at 4x, twice that with the managed copy) is an upper bound for everything ever captured, not what one level loads. **Correction, same day (user report): 4x runs fine on the user's RTX 2080 Ti. The problem is the game crashing, not running out of memory.** An earlier version of this entry claimed a whole level at 4x can't fit; that was wrong.
 - Why the pool can't simply be changed: the engine uploads by `LockRect` on the managed texture and relies on managed textures surviving a device reset, so creating them in `D3DPOOL_DEFAULT` breaks both its upload path and its reset path.
 - The serving gate (`IsMemorySafeToContinueX64`, 80% of RAM / local / non-local VRAM) is a backstop, not a budget: a single 4x texture can be hundreds of MB and is committed after the check passes.
-- Open (needs a decision): a per-level byte budget for served upscales, derived from real RAM and VRAM and reset on map change, past which the original texture is served; and/or a per-texture output cap; and/or 2x as the recommended setting.
+- No crash dump exists for the current crashes: Windows keeps only 10 dumps in `%LOCALAPPDATA%\CrashDumps` by default, and other programs' crashes have rotated the game's out. A dedicated `LocalDumps\iw5sp.exe` key with its own folder is needed before the next repro.
 
 ### Capture coverage: the textures are plain files
 - The 24 `main\*.iwd` archives are standard zip files holding 23,894 `.iwi` textures (7.0 GB). **All 1,651 staged captures that have an IWD counterpart are byte-identical to it**: the game reads these files unmodified, so the capture step adds nothing for them. The other 301 staged captures are zone-embedded images (generated `~..._spc`/`~..._cos` maps, `warning_*` icons, `_0` viewport names) that only organic capture can get.

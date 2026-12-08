@@ -164,7 +164,7 @@ Full detail in `known_issues_x64.md` issue #25. In short:
 - **Limit 2 (scratch):** our `ImageScratchMB` replacement is compatible with every native user. Image-system shutdown (`FUN_1401bb270`) frees the base with `VirtualFree(MEM_RELEASE)` (`FUN_1402beb10`), which matches the `VirtualAlloc` block, and the hook re-allocates once the base is null.
 - **Limit 3 (VRAM detection):** only drives auto picmip; not a limit on served textures.
 - **Image pool (4448, not in the table above):** only our own force-load pump ever exceeded it. The pump is retired.
-- **The binding constraint is section 1:** every served upscale is a managed texture with a full RAM copy. Measured on 1,952 real captures (566 MB source), that is about 4.5 GB at 2x and 18 GB at 4x.
+- **Section 1 cost:** every served upscale is a managed texture with a full RAM copy, so serving costs roughly 2x the upscaled bytes. 4x is live-reported running fine on an RTX 2080 Ti; the open problem is crashes, not capacity.
 
 ## Reproduce
 
