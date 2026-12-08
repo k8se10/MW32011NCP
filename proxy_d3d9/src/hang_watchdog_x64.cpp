@@ -33,11 +33,14 @@ extern void LogFromController(const char* msg);
 
 namespace {
 
-constexpr DWORD kHangThresholdMs = 20000; // above any normal level load we've seen
+constexpr DWORD kHangThresholdMs = 6000; // 2026-12-08: a 20 s threshold missed a live freeze the player
+    // closed after ~10 s (issue #27). A long level load may also cross 6 s; that costs one of the
+    // per-session dumps below, nothing else.
+constexpr LONG kMaxDumpsPerSession = 3;
 constexpr DWORD kCheckIntervalMs = 1000;
 
 volatile LONG g_mainFrameCount = 0;
-volatile LONG g_dumpWritten = 0;
+volatile LONG g_dumpsWritten = 0;
 
 bool WriteHangDump(char* outPath, size_t outPathSize)
 {
@@ -78,6 +81,7 @@ DWORD WINAPI HangWatchdogThreadProc(LPVOID)
     LONG lastCount = g_mainFrameCount;
     DWORD lastChangeMs = GetTickCount();
     bool sawFirstFrame = false;
+    bool dumpedThisStall = false; // one dump per freeze; re-armed when frames resume
     for (;;) {
         Sleep(kCheckIntervalMs);
         const LONG now = g_mainFrameCount;
@@ -86,13 +90,15 @@ DWORD WINAPI HangWatchdogThreadProc(LPVOID)
             lastCount = now;
             lastChangeMs = tick;
             sawFirstFrame = true;
+            dumpedThisStall = false;
             continue;
         }
-        if (!sawFirstFrame || g_dumpWritten || IsDebuggerPresent()) continue;
+        if (!sawFirstFrame || dumpedThisStall || g_dumpsWritten >= kMaxDumpsPerSession || IsDebuggerPresent()) continue;
         const DWORD stalledMs = tick - lastChangeMs;
         if (stalledMs < kHangThresholdMs) continue;
 
-        InterlockedExchange(&g_dumpWritten, 1);
+        dumpedThisStall = true;
+        InterlockedIncrement(&g_dumpsWritten);
         char buf[512];
         sprintf_s(buf, "[hang-watchdog] engine main thread has not finished a frame for %lu ms (frame %ld) -- "
                   "writing a thread-stack dump for issue #9", stalledMs, now);
@@ -123,7 +129,7 @@ void StartHangWatchdogX64()
         return;
     }
     char buf[160];
-    sprintf_s(buf, "[hang-watchdog] armed: one thread-stack dump if the engine main thread stalls for %lu s",
-              kHangThresholdMs / 1000);
+    sprintf_s(buf, "[hang-watchdog] armed: a thread-stack dump if the engine main thread stalls for %lu s "
+              "(one per freeze, up to %ld per session)", kHangThresholdMs / 1000, kMaxDumpsPerSession);
     LogFromController(buf);
 }
