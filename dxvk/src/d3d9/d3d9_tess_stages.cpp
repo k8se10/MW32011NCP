@@ -86,8 +86,12 @@ namespace dxvk {
       return location;
     }
 
+    /* Clip position as a plain varying between the tessellation stages;
+     * a private name so semantic matching never confuses it with a built-in */
+    constexpr const char* TessClipPosSemantic = "DXVK_TESS_CLIP";
+
     const char* semanticName(const D3D9TessIoVar& var) {
-      return var.isPosition ? "SV_POSITION" : var.semantic.c_str();
+      return var.isPosition ? TessClipPosSemantic : var.semantic.c_str();
     }
 
     uint32_t semanticIndex(const D3D9TessIoVar& var) {
@@ -195,7 +199,7 @@ namespace dxvk {
             entryPoint, ir::BuiltIn::ePosition))
         : builder.add(ir::Op::DclInput(ir::Type(type).addArrayDimension(MaxInputControlPoints),
             entryPoint, var.location, var.component));
-      builder.add(ir::Op::Semantic(in, semanticIndex(var), semanticName(var)));
+      builder.add(ir::Op::Semantic(in, semanticIndex(var), var.isPosition ? "SV_POSITION" : semanticName(var)));
 
       auto out = builder.add(ir::Op::DclOutput(ir::Type(type).addArrayDimension(PatchControlPoints),
         entryPoint, var.isPosition ? positionLocation : var.location, var.isPosition ? 0u : var.component));

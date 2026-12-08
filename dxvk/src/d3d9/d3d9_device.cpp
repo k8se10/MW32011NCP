@@ -59,6 +59,7 @@ namespace dxvk {
     , m_submissionFence    ( new sync::Fence() )
     , m_flushTracker       ( GetMaxFlushType() )
     , m_d3d9Interop        ( this )
+    , m_tessExt            ( this )
     , m_d3d9On12Args       ( pAdapter->Get9On12Args() )
     , m_d3d9On12           ( this )
     , m_legacyD3DBridge    ( this )
@@ -194,6 +195,11 @@ namespace dxvk {
 
     if (riid == __uuidof(ID3D9VkInteropDevice)) {
       *ppvObject = ref(&m_d3d9Interop);
+      return S_OK;
+    }
+
+    if (riid == __uuidof(ID3D9VkExtTessellation)) {
+      *ppvObject = ref(&m_tessExt);
       return S_OK;
     }
 
@@ -3094,6 +3100,11 @@ namespace dxvk {
 
     PrepareDraw(PrimitiveType, !dynamicSysmemVBOs, !dynamicSysmemIBO);
 
+    const auto* tessVariant = GetDrawTessVariant(PrimitiveType);
+
+    if (unlikely(tessVariant))
+      BindTessVariant(tessVariant);
+
     VkDrawIndexedIndirectCommand draw = {};
     draw.indexCount = indexCount;
     draw.instanceCount = GetInstanceCount();
@@ -3101,7 +3112,7 @@ namespace dxvk {
     draw.vertexOffset = BaseVertexIndex;
 
     // Batch draws without state changes if possible
-    if (m_csDataType == D3D9CmdType::DrawIndexed) {
+    if (!tessVariant && m_csDataType == D3D9CmdType::DrawIndexed) {
       auto* drawArgs = m_csChunk->pushData(m_csData, 1u);
 
       if (likely(drawArgs)) {
@@ -3128,6 +3139,10 @@ namespace dxvk {
     });
 
     new (m_csData->first()) VkDrawIndexedIndirectCommand(draw);
+
+    if (unlikely(tessVariant))
+      UnbindTessVariant();
+
     return D3D_OK;
   }
 
@@ -8484,6 +8499,95 @@ namespace dxvk {
       UpdateActiveHazardsRT(prevTextures | currTextures);
       UpdateActiveHazardsDS(prevTextures | currTextures);
     }
+  }
+
+
+  BOOL D3D9DeviceEx::IsTessellationSupported() {
+    return m_dxvkDevice->features().core.features.tessellationShader;
+  }
+
+
+  HRESULT D3D9DeviceEx::SetDrawTessellation(const D3D9VkExtTessellationDesc* pDesc) {
+    D3D9DeviceLock lock = LockDevice();
+
+    if (!pDesc) {
+      m_tessActive = false;
+      return D3D_OK;
+    }
+
+    if (pDesc->Size != sizeof(D3D9VkExtTessellationDesc))
+      return D3DERR_INVALIDCALL;
+
+    D3D9TessParams params;
+
+    for (uint32_t i = 0u; i < 4u; i++) {
+      params.decode.scale[i] = pDesc->NormalScale[i];
+      params.decode.bias[i] = pDesc->NormalBias[i];
+    }
+
+    params.decode.multiplyByW = pDesc->NormalMultiplyByW != FALSE;
+    params.config.strength = std::clamp(pDesc->Strength, 0.0f, 2.0f);
+    params.config.maxFactor = std::clamp(pDesc->MaxFactor, 1.0f, 64.0f);
+    params.config.segmentsPerNdc = std::max(pDesc->SegmentsPerNdc, 0.0f);
+
+    m_tessParams = params;
+    m_tessActive = true;
+    return D3D_OK;
+  }
+
+
+  const D3D9TessShaderSet::Variant* D3D9DeviceEx::GetDrawTessVariant(D3DPRIMITIVETYPE PrimitiveType) {
+    if (likely(!m_tessActive))
+      return nullptr;
+
+    if (PrimitiveType != D3DPT_TRIANGLELIST || !UseProgrammableVS() || !IsTessellationSupported())
+      return nullptr;
+
+    auto* tess = GetCommonShader(m_state.vertexShader)->GetTessShaderSet();
+
+    if (!tess)
+      return nullptr;
+
+    auto* variant = tess->GetVariant(this, m_tessParams);
+    return variant->usable ? variant : nullptr;
+  }
+
+
+  void D3D9DeviceEx::BindTessVariant(const D3D9TessShaderSet::Variant* pVariant) {
+    for (const auto& shader : { pVariant->vs, pVariant->hs, pVariant->ds }) {
+      if (unlikely(shader->needsCompile()))
+        m_dxvkDevice->requestCompileShader(shader);
+    }
+
+    DxvkInputAssemblyState ia = DecodeInputAssemblyState(D3DPT_TRIANGLELIST);
+    ia.setPrimitiveTopology(VK_PRIMITIVE_TOPOLOGY_PATCH_LIST);
+    ia.setPatchVertexCount(3u);
+
+    EmitCs([
+      cVs = pVariant->vs,
+      cHs = pVariant->hs,
+      cDs = pVariant->ds,
+      cIa = ia
+    ] (DxvkContext* ctx) mutable {
+      ctx->bindShader<VK_SHADER_STAGE_VERTEX_BIT>(std::move(cVs));
+      ctx->bindShader<VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT>(std::move(cHs));
+      ctx->bindShader<VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT>(std::move(cDs));
+      ctx->setInputAssemblyState(cIa);
+    });
+  }
+
+
+  void D3D9DeviceEx::UnbindTessVariant() {
+    EmitCs([
+      cVs = GetCommonShader(m_state.vertexShader)->GetShader()
+    ] (DxvkContext* ctx) mutable {
+      ctx->bindShader<VK_SHADER_STAGE_VERTEX_BIT>(std::move(cVs));
+      ctx->bindShader<VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT>(nullptr);
+      ctx->bindShader<VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT>(nullptr);
+    });
+
+    // Not a real primitive type, so the next draw sets its own topology again
+    m_iaState.primitiveType = D3DPRIMITIVETYPE(0);
   }
 
 

@@ -1090,6 +1090,13 @@ namespace dxvk {
 
   };
 
+  enum class D3D9TessStage : uint32_t {
+    None,       ///< Plain shader
+    Vertex,     ///< Vertex shader with the tessellation outputs added
+    Control,    ///< Hull shader built from the augmented vertex shader
+    Evaluation, ///< Domain shader built from the augmented vertex shader
+  };
+
   class D3D9ShaderConverter : public DxvkIrShaderConverter {
 
   public:
@@ -1098,8 +1105,11 @@ namespace dxvk {
       const DxvkShaderHash&           ShaderKey,
       const D3D9ShaderOptions&        Options,
       const void*                     pShaderBytecode,
-      const D3D9ShaderAnalysis&       ShaderAnalysis)
-    : m_key(ShaderKey), m_options(Options), m_analysis(ShaderAnalysis) {
+      const D3D9ShaderAnalysis&       ShaderAnalysis,
+            D3D9TessStage             TessStage = D3D9TessStage::None,
+      const D3D9TessParams&           TessParams = D3D9TessParams())
+    : m_key(ShaderKey), m_options(Options), m_analysis(ShaderAnalysis),
+      m_tessStage(TessStage), m_tessParams(TessParams) {
       m_dxbc.resize(m_analysis.GetLength());
       std::memcpy(m_dxbc.data(), pShaderBytecode, m_dxbc.size());
     }
@@ -1110,7 +1120,8 @@ namespace dxvk {
             dxbc_spv::ir::Builder&    builder) {
       auto debugName = m_key.toString();
 
-      bool isVs = m_key.stage() == VK_SHADER_STAGE_VERTEX_BIT;
+      bool isVs = m_key.stage() == VK_SHADER_STAGE_VERTEX_BIT
+               || m_tessStage != D3D9TessStage::None;
 
       dxbc_spv::sm3::Converter::Options options = { };
       options.name = debugName.c_str();
@@ -1125,6 +1136,26 @@ namespace dxvk {
 
       if (!converter.convertShader(builder))
         throw DxvkError(str::format("Failed to convert shader: ", m_key.toString()));
+
+      if (m_tessStage != D3D9TessStage::None) {
+        if (!D3D9AugmentVertexShaderForTessellation(builder, m_tessParams.decode))
+          throw DxvkError(str::format("Failed to augment shader for tessellation: ", m_key.toString()));
+
+        if (m_tessStage != D3D9TessStage::Vertex) {
+          // Hull and domain shaders only depend on the vertex shader's outputs
+          auto outputs = D3D9CollectTessVertexOutputs(builder);
+
+          dxbc_spv::ir::Builder stage;
+
+          if (m_tessStage == D3D9TessStage::Control)
+            D3D9BuildTessControlShader(stage, outputs, m_tessParams.config, debugName.c_str());
+          else
+            D3D9BuildTessEvaluationShader(stage, outputs, m_tessParams.config, debugName.c_str());
+
+          builder = std::move(stage);
+          return;
+        }
+      }
 
       D3D9ShaderLowerLegacyInputPass lowerLegacyPass(builder, m_options, m_analysis);
       lowerLegacyPass.run();
@@ -1173,6 +1204,9 @@ namespace dxvk {
     D3D9ShaderOptions    m_options;
     D3D9ShaderAnalysis   m_analysis;
 
+    D3D9TessStage        m_tessStage;
+    D3D9TessParams       m_tessParams;
+
   };
 
   D3D9CommonShader::D3D9CommonShader(
@@ -1197,6 +1231,113 @@ namespace dxvk {
     }
 
     pDevice->GetDXVKDevice()->registerShader(m_shader);
+
+    if (ShaderKey.stage() == VK_SHADER_STAGE_VERTEX_BIT)
+      m_tess = std::make_shared<D3D9TessShaderSet>(ShaderKey, ModuleInfo, m_analysis, pShaderBytecode);
+  }
+
+
+  bool D3D9TessParams::eq(const D3D9TessParams& other) const {
+    for (uint32_t i = 0u; i < 4u; i++) {
+      if (decode.scale[i] != other.decode.scale[i] || decode.bias[i] != other.decode.bias[i])
+        return false;
+    }
+
+    return decode.multiplyByW == other.decode.multiplyByW
+        && config.strength == other.config.strength
+        && config.maxFactor == other.config.maxFactor
+        && config.segmentsPerNdc == other.config.segmentsPerNdc
+        && config.clockwise == other.config.clockwise;
+  }
+
+
+  D3D9TessShaderSet::D3D9TessShaderSet(
+    const DxvkShaderHash&       ShaderKey,
+    const D3D9ShaderCreateInfo& ModuleInfo,
+    const D3D9ShaderAnalysis&   Analysis,
+    const void*                 pShaderBytecode)
+  : m_key(ShaderKey), m_moduleInfo(ModuleInfo), m_analysis(Analysis) {
+    m_bytecode.resize(m_analysis.GetLength());
+    std::memcpy(m_bytecode.data(), pShaderBytecode, m_bytecode.size());
+  }
+
+
+  const D3D9TessShaderSet::Variant* D3D9TessShaderSet::GetVariant(
+          D3D9DeviceEx*         pDevice,
+    const D3D9TessParams&       Params) {
+    std::unique_lock<dxvk::mutex> lock(m_mutex);
+
+    for (const auto& variant : m_variants) {
+      if (variant->params.eq(Params))
+        return variant.get();
+    }
+
+    auto& variant = *m_variants.emplace_back(std::make_unique<Variant>());
+    variant.params = Params;
+
+    // Keys: the vertex shader's own hash with the parameters and a version
+    // tag mixed in, so a change to the tessellation code never reuses stale
+    // cached shaders.
+    auto makeKey = [&] (VkShaderStageFlagBits stage) {
+      static const char VersionTag[] = "mw32011dxvk-tess-v1";
+
+      auto hasher = dxbc_spv::util::md5::Hasher();
+      hasher.update(m_bytecode.data(), m_bytecode.size());
+      hasher.update(&m_moduleInfo.shaderOptions, sizeof(m_moduleInfo.shaderOptions));
+      hasher.update(VersionTag, sizeof(VersionTag));
+      hasher.update(Params.decode.scale, sizeof(Params.decode.scale));
+      hasher.update(Params.decode.bias, sizeof(Params.decode.bias));
+
+      uint32_t flags = (Params.decode.multiplyByW ? 1u : 0u) | (Params.config.clockwise ? 2u : 0u);
+      float values[3] = { Params.config.strength, Params.config.maxFactor, Params.config.segmentsPerNdc };
+      hasher.update(&flags, sizeof(flags));
+      hasher.update(values, sizeof(values));
+
+      auto digest = hasher.finalize();
+      return DxvkShaderHash(stage, uint32_t(m_bytecode.size()), digest.data.data(), digest.data.size());
+    };
+
+    // Convert once now to find out whether this shader can be tessellated
+    try {
+      D3D9ShaderConverter check(makeKey(VK_SHADER_STAGE_VERTEX_BIT), m_moduleInfo.shaderOptions,
+        m_bytecode.data(), m_analysis, D3D9TessStage::Vertex, Params);
+
+      dxbc_spv::ir::Builder builder;
+      check.convertShader(builder);
+
+      if (!D3D9IsTessCompatible(D3D9CollectTessVertexOutputs(builder))) {
+        Logger::info(str::format("D3D9: Shader ", m_key.toString(), " lacks outputs needed for tessellation"));
+        return &variant;
+      }
+    } catch (const DxvkError& e) {
+      Logger::info(str::format("D3D9: Shader ", m_key.toString(), " can't be tessellated: ", e.message()));
+      return &variant;
+    }
+
+    auto device = pDevice->GetDXVKDevice();
+
+    auto createStage = [&] (VkShaderStageFlagBits stage, D3D9TessStage tessStage) {
+      auto key = makeKey(stage);
+
+      auto shader = device->createCachedShader(key.toString(), m_moduleInfo.irCreateInfo, nullptr);
+
+      if (!shader) {
+        Rc<D3D9ShaderConverter> converter = new D3D9ShaderConverter(key,
+          m_moduleInfo.shaderOptions, m_bytecode.data(), m_analysis, tessStage, Params);
+        shader = device->createCachedShader(key.toString(), m_moduleInfo.irCreateInfo, std::move(converter));
+      }
+
+      device->registerShader(shader);
+      return shader;
+    };
+
+    variant.vs = createStage(VK_SHADER_STAGE_VERTEX_BIT, D3D9TessStage::Vertex);
+    variant.hs = createStage(VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT, D3D9TessStage::Control);
+    variant.ds = createStage(VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT, D3D9TessStage::Evaluation);
+    variant.usable = variant.vs != nullptr && variant.hs != nullptr && variant.ds != nullptr;
+
+    Logger::info(str::format("D3D9: Created tessellation variant for shader ", m_key.toString()));
+    return &variant;
   }
 
 

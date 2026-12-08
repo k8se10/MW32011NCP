@@ -1208,6 +1208,16 @@ namespace dxvk {
       return m_d3d9On12Args.Enable9On12;
     }
 
+    /**
+     * \brief Whether the device can tessellate (MW32011DXVK extension)
+     */
+    BOOL IsTessellationSupported();
+
+    /**
+     * \brief Sets tessellation for the following draws (MW32011DXVK extension)
+     */
+    HRESULT SetDrawTessellation(const D3D9VkExtTessellationDesc* pDesc);
+
     D3D9Adapter* GetAdapter() const {
       return m_adapter;
     }
@@ -1439,6 +1449,17 @@ namespace dxvk {
     void ApplyPrimitiveType(D3DPRIMITIVETYPE PrimType);
 
     bool UseProgrammableVS();
+
+    /**
+     * \brief Picks the tessellation variant for an indexed draw
+     *
+     * \returns The variant to use, or \c nullptr to draw normally
+     */
+    const D3D9TessShaderSet::Variant* GetDrawTessVariant(D3DPRIMITIVETYPE PrimitiveType);
+
+    void BindTessVariant(const D3D9TessShaderSet::Variant* pVariant);
+
+    void UnbindTessVariant();
 
     bool UseProgrammablePS();
 
@@ -1691,6 +1712,9 @@ namespace dxvk {
     D3D9SpecData                    m_specData = {};
 
     D3D9VkInteropDevice             m_d3d9Interop;
+    D3D9VkExtTessellationImpl       m_tessExt;
+    bool                            m_tessActive = false;
+    D3D9TessParams                  m_tessParams;
     D3D9ON12_ARGS                   m_d3d9On12Args = { };
     D3D9On12                        m_d3d9On12;
 

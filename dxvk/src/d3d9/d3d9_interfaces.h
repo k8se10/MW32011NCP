@@ -294,11 +294,55 @@ ID3D9VkExtInterface: public IUnknown {
   virtual void STDMETHODCALLTYPE UnlockAdditionalFormats() = 0;
 };
 
+/**
+ * \brief Curved-surface tessellation parameters (MW32011DXVK extension)
+ *
+ * Describes how the vertex shader's NORMAL input is decoded and how strongly
+ * triangles are curved. The decoded normal is
+ * n = in.xyz * NormalScale.xyz + NormalBias.xyz, optionally multiplied by
+ * (in.w * NormalScale.w + NormalBias.w).
+ */
+struct D3D9VkExtTessellationDesc {
+  UINT  Size;              ///< sizeof(D3D9VkExtTessellationDesc)
+  float NormalScale[4];
+  float NormalBias[4];
+  BOOL  NormalMultiplyByW;
+  float Strength;          ///< 0 = flat subdivision, 1 = full PN curvature
+  float MaxFactor;         ///< Upper bound for every tessellation factor (1..64)
+  float SegmentsPerNdc;    ///< Edge segments per NDC unit of on-screen edge length
+};
+
+/**
+ * \brief Curved-surface tessellation (MW32011DXVK extension)
+ *
+ * Host-driven and off unless used: tessellation applies only to draws issued
+ * while a descriptor is set. Only indexed TRIANGLELIST draws with a
+ * programmable vertex shader that has POSITION0 and NORMAL0 inputs are
+ * tessellated; every other draw is unaffected.
+ */
+MIDL_INTERFACE("f0f987ba-6c09-4cf5-9041-f51f9e15856f")
+ID3D9VkExtTessellation : public IUnknown {
+  /**
+   * \brief Whether the device can tessellate
+   */
+  virtual BOOL STDMETHODCALLTYPE IsTessellationSupported() = 0;
+
+  /**
+   * \brief Sets tessellation for the following draws
+   *
+   * \param [in] pDesc Parameters, or \c nullptr to stop tessellating
+   * \returns \c D3DERR_INVALIDCALL if \c pDesc->Size doesn't match
+   */
+  virtual HRESULT STDMETHODCALLTYPE SetDrawTessellation(
+    const D3D9VkExtTessellationDesc* pDesc) = 0;
+};
+
 #ifndef _MSC_VER
 __CRT_UUID_DECL(ID3D9VkInteropInterface,   0x3461a81b,0xce41,0x485b,0xb6,0xb5,0xfc,0xf0,0x8b,0xa6,0xa6,0xbd);
 __CRT_UUID_DECL(ID3D9VkInteropInterface1,  0xd6589ed4,0x7a37,0x4096,0xba,0xc2,0x22,0x3b,0x25,0xae,0x31,0xd2);
 __CRT_UUID_DECL(ID3D9VkInteropTexture,     0xd56344f5,0x8d35,0x46fd,0x80,0x6d,0x94,0xc3,0x51,0xb4,0x72,0xc1);
 __CRT_UUID_DECL(ID3D9VkInteropDevice,      0x2eaa4b89,0x0107,0x4bdb,0x87,0xf7,0x0f,0x54,0x1c,0x49,0x3c,0xe0);
 __CRT_UUID_DECL(ID3D9VkExtSwapchain,       0x13776e93,0x4aa9,0x430a,0xa4,0xec,0xfe,0x9e,0x28,0x11,0x81,0xd5);
+__CRT_UUID_DECL(ID3D9VkExtTessellation,    0xf0f987ba,0x6c09,0x4cf5,0x90,0x41,0xf5,0x1f,0x9e,0x15,0x85,0x6f);
 __CRT_UUID_DECL(ID3D9VkExtInterface,       0x65b55086,0xe3e3,0x4c3e,0xb3,0xa0,0x86,0x81,0x5c,0xce,0x2c,0x4c);
 #endif

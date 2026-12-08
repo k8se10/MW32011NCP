@@ -32,6 +32,8 @@ d3d9_src = [
   'd3d9_common_buffer.cpp',
   'd3d9_buffer.cpp',
   'd3d9_shader.cpp',
+  'd3d9_tess_stages.cpp',
+  'd3d9_tess_vs_pass.cpp',
   'd3d9_vertex_declaration.cpp',
   'd3d9_query.cpp',
   'd3d9_shader_validator.cpp',

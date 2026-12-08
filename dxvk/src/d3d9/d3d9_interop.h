@@ -166,4 +166,35 @@ namespace dxvk {
 
   };
 
+  /**
+   * \brief Curved-surface tessellation extension
+   *
+   * Forwards reference counting to the device, like the interop device.
+   */
+  class D3D9VkExtTessellationImpl final : public ID3D9VkExtTessellation {
+
+  public:
+
+    D3D9VkExtTessellationImpl(
+            D3D9DeviceEx*         pDevice);
+
+    ULONG STDMETHODCALLTYPE AddRef();
+
+    ULONG STDMETHODCALLTYPE Release();
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(
+            REFIID                riid,
+            void**                ppvObject);
+
+    BOOL STDMETHODCALLTYPE IsTessellationSupported();
+
+    HRESULT STDMETHODCALLTYPE SetDrawTessellation(
+      const D3D9VkExtTessellationDesc* pDesc);
+
+  private:
+
+    D3D9DeviceEx* m_device;
+
+  };
+
 }

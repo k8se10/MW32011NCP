@@ -397,4 +397,36 @@ namespace dxvk {
     m_interface->EnableAdditionalFormats();
   }
 
+  D3D9VkExtTessellationImpl::D3D9VkExtTessellationImpl(
+          D3D9DeviceEx*         pDevice)
+    : m_device(pDevice) { }
+
+
+  ULONG STDMETHODCALLTYPE D3D9VkExtTessellationImpl::AddRef() {
+    return m_device->AddRef();
+  }
+
+
+  ULONG STDMETHODCALLTYPE D3D9VkExtTessellationImpl::Release() {
+    return m_device->Release();
+  }
+
+
+  HRESULT STDMETHODCALLTYPE D3D9VkExtTessellationImpl::QueryInterface(
+          REFIID                riid,
+          void**                ppvObject) {
+    return m_device->QueryInterface(riid, ppvObject);
+  }
+
+
+  BOOL STDMETHODCALLTYPE D3D9VkExtTessellationImpl::IsTessellationSupported() {
+    return m_device->IsTessellationSupported();
+  }
+
+
+  HRESULT STDMETHODCALLTYPE D3D9VkExtTessellationImpl::SetDrawTessellation(
+    const D3D9VkExtTessellationDesc* pDesc) {
+    return m_device->SetDrawTessellation(pDesc);
+  }
+
 }

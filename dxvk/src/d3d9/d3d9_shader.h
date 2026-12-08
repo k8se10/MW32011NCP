@@ -13,7 +13,12 @@
 
 #include "d3d9_resource.h"
 #include "d3d9_shader_analysis.h"
+#include "d3d9_tess_stages.h"
+#include "d3d9_tess_vs_pass.h"
 #include "d3d9_util.h"
+
+#include <memory>
+#include <vector>
 
 namespace dxvk {
 
@@ -79,8 +84,66 @@ namespace dxvk {
   };
 
   /**
+   * \brief Tessellation parameters that select a shader variant
+   */
+  struct D3D9TessParams {
+    D3D9TessNormalDecode decode;
+    D3D9TessConfig       config;
+
+    bool eq(const D3D9TessParams& other) const;
+  };
+
+  /**
+   * \brief Tessellation variants of one vertex shader
+   *
+   * Created with the vertex shader; holds what is needed to convert it again
+   * with the tessellation augmentation, plus the variants built so far. Every
+   * copy of a common shader shares one set.
+   */
+  class D3D9TessShaderSet {
+
+  public:
+
+    struct Variant {
+      D3D9TessParams  params;
+      bool            usable = false;
+      Rc<DxvkShader>  vs;
+      Rc<DxvkShader>  hs;
+      Rc<DxvkShader>  ds;
+    };
+
+    D3D9TessShaderSet(
+      const DxvkShaderHash&       ShaderKey,
+      const D3D9ShaderCreateInfo& ModuleInfo,
+      const D3D9ShaderAnalysis&   Analysis,
+      const void*                 pShaderBytecode);
+
+    /**
+     * \brief Gets or creates the variant for the given parameters
+     *
+     * The first request per parameter set converts the vertex shader once to
+     * check that it can be tessellated. Returns a variant with \c usable
+     * false if it can't.
+     */
+    const Variant* GetVariant(
+            D3D9DeviceEx*         pDevice,
+      const D3D9TessParams&       Params);
+
+  private:
+
+    dxvk::mutex                           m_mutex;
+    std::vector<std::unique_ptr<Variant>> m_variants;
+
+    DxvkShaderHash        m_key;
+    D3D9ShaderCreateInfo  m_moduleInfo;
+    D3D9ShaderAnalysis    m_analysis;
+    std::vector<uint8_t>  m_bytecode;
+
+  };
+
+  /**
    * \brief Common shader object
-   * 
+   *
    * Stores the compiled SPIR-V shader and the SHA-1
    * hash of the original DXBC shader, which can be
    * used to identify the shader.
@@ -122,10 +185,19 @@ namespace dxvk {
 
     dxbc_spv::sm3::ShaderInfo GetInfo() const { return m_analysis.GetShaderInfo(); }
 
+    /**
+     * \brief Tessellation variants, \c nullptr for pixel shaders
+     */
+    D3D9TessShaderSet* GetTessShaderSet() const {
+      return m_tess.get();
+    }
+
   private:
 
     D3D9ShaderAnalysis    m_analysis;
     Rc<DxvkShader>        m_shader;
+
+    std::shared_ptr<D3D9TessShaderSet> m_tess;
 
   };
 
