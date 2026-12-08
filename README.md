@@ -92,7 +92,7 @@ native call exists, never a config tweak):
 | Component | What you get | Status in `v0.0.4-x64` |
 |---|---|---|
 | **Controller support** | Analog movement and look, every button, controller button prompts, vibration, and native menu navigation — driven through the game's own engine calls, matching console behavior | ✅ **Survival: complete** — every core control live-confirmed, Predator Missile guidance included<br>🟡 **Campaign: best-effort** — playable with a controller, but not held to Survival's live-test bar<br>🟡 **Multiplayer: menu navigation, Sprint, Hold Breath** — no in-game movement/aiming yet |
-| **Visual & performance** | Vulkan renderer (default in Campaign/Survival), NVIDIA DLSS/DLAA (opt-in, RTX GPUs), internal render scale, motion blur, FSR 1.0 sharpening, frame pacing, and fixes for the x64 recompile's own performance regressions | ✅ **Live-confirmed:** Vulkan, DLSS/DLAA (including above 100% render scale), render scale, motion blur, frame pacing/wait coalescing/`.iwd` read cache, and the performance fixes (up to ~3x FPS at high render scale)<br>✅ **Live-confirmed (dvar writes land):** forced anisotropic filtering and lighting<br>🟡 **Built, not yet live-confirmed:** FSR sharpening, FXAA, and forced shadows<br>⏸ SMAA parked — see [What works](#what-works-right-now) and [Known gaps](#known-gaps) |
+| **Visual & performance** | Vulkan renderer (default in Campaign/Survival), NVIDIA DLSS/DLAA (opt-in, RTX GPUs), internal render scale, motion blur, FSR 1.0 sharpening, frame pacing, and fixes for the x64 recompile's own performance regressions | ✅ **Live-confirmed:** Vulkan, DLSS/DLAA (including above 100% render scale), render scale, motion blur, frame pacing/wait coalescing/`.iwd` read cache, and the performance fixes (up to ~3x FPS at high render scale)<br>✅ **Live-confirmed (dvar writes land):** forced anisotropic filtering and lighting<br>🟡 **Built, not yet live-confirmed:** FSR sharpening and forced shadows<br>⏸ SMAA parked — see [What works](#what-works-right-now) and [Known gaps](#known-gaps) |
 | **Netcode security patches** | Fixes for real, exploitable vulnerabilities in the base game's own netcode, active in every mode | ✅ **All 4 tracked vulnerabilities resolved** (3 fixed, 1 confirmed already safe) — RCE-class holes with no known official Activision fix. 2 of the 3 fixes are confirmed firing against real MP traffic; the Spec-Ops/Survival P2P fix resolves correctly live but hasn't been observed against a real P2P session yet — see [Security](#security-netcode-vulnerability-patches) |
 | **Multiplayer (`iw5mp.exe`)** | The same methodology ported to the separate MP binary | 🟡 **Partial:** controller menu navigation, Sprint and Hold Breath, render scale, the performance fixes and the netcode fixes run in MP<br>❌ **Not yet:** in-game controller movement/aiming, Vulkan/DLSS, motion blur and FSR — see [Multiplayer](#multiplayer) |
 
@@ -277,7 +277,6 @@ works), tracked for a follow-up pass.
 | DualSense gyro-aim | Preview/WIP, same status as `-x86`, needs real hardware to test |
 | FSR sharpening | Runs without crashing; not yet confirmed to produce its real visible effect the way `-x86` was |
 | `[General] DisableControllerInput` ("K+M safe mode") | Hot-reloadable toggle disabling all controller/mod-side input injection while keeping every visual-enhancement feature working, shipped 2026-09-16 |
-| `[Video] FxaaEnabled` | Edge-blur-only AA pass, shipped 2026-09-21, off by default — real but limited (blurs jagged edges, can't smooth geometry without softening the frame) |
 | First-launch welcome modal, "possibly outdated" nag, launch toast, dev-build watermark | Informational/cosmetic, shipped 2026-09-22 |
 
 *(The Custom Options screen's vanilla-setting tabs and AC-130 gun-type switching are genuinely-open gaps, not "verified and awaiting a live test" — see [Known gaps](#known-gaps).)*
@@ -497,8 +496,8 @@ off and cost far more frame time than expected — meaning the shared
 capture/redraw path the full-screen passes share (also used by motion blur
 and FSR) is itself suspect, independent of the SMAA shaders. **Parked**
 until that's understood; not viable to ship as default-on yet. A simpler
-FXAA-style pass (`[Video] FxaaEnabled`) shipped the same day as an
-edge-blur-only fallback, off by default. Full staged roadmap (temporal
+FXAA-style pass was built the same day and removed again before release,
+because it blurred the whole frame at every setting. Full staged roadmap (temporal
 upscalers, path tracing, a DX12/Vulkan translation layer) in
 `re_notes/known_issues_x64.md` issue #2.
 
