@@ -65,7 +65,7 @@ issue's own section below; this is a scan aid, not a replacement.
 - [#30](#30-third-analog-input-channel-cmd0x3e0x3f-discovered--likely-unifying-root-cause-for-dpvmortarturret-2026-07-18-research-pass-task-25-refuted-for-predator-missile-guidance-specifically-2026-07-19--see-the-correction-near-the-end-of-this-entry) — Third analog-input channel (DPV/mortar/turret) — **Open** (data collection blocked)
 - [#31](#31-master-notifyonplayercommandnotifyoncommand-survey--two-distinct-builtins-found-squadmate-call-ins-real-failure-mode-identified-2026-07-18-research-pass) — Master `notifyonplayercommand`/`notifyoncommand` survey — **Resolved**
 - [#32](#32-console-look-input-likely-had-a-real-acceleration-ramp--this-projects-look-currently-has-none-2026-07-19-web-research-implemented-same-day--resolved-2026-07-20) — Console look-acceleration ramp — **Resolved**
-- [#33](#33-multiplayer-feasibility-research-2026-07-20--technical-re-vac-risk-and-a-real-cross-project-correction) — Multiplayer feasibility research (VAC risk) — **Investigating** (ongoing research entry, but a real policy decision was reached 2026-08-21 -- see the entry's own "Seventh pass": CVP denied, MP proceeds opt-in-only under a specific input-remapping-only methodology; "Eighth pass", 2026-10-01: real public VAC source (danielkrupinski/VAC) reviewed directly -- none of its four documented detection modules scan the target game's own loaded-module list, consistent with this project's proxy-DLL architecture)
+- [#33](#33-multiplayer-feasibility-research-2026-07-20--technical-re-vac-risk-and-a-real-cross-project-correction) — Multiplayer feasibility research (VAC risk) — **Investigating** (ongoing research entry, but a real policy decision was reached 2026-08-21 -- see the entry's own "Seventh pass": CVP denied, MP proceeds under a specific input-remapping-only methodology (opt-in switch dropped 2026-12-08, the per-launch notice is the acknowledgment); "Eighth pass", 2026-10-01: real public VAC source (danielkrupinski/VAC) reviewed directly -- none of its four documented detection modules scan the target game's own loaded-module list, consistent with this project's proxy-DLL architecture; "Ninth pass", 2026-12-08: no VAC ban on the developer's own account about three months after live MP testing)
 - [#34](#34-glyph-patch-mechanism-test-injectfontglyphpatchtest-lbrba-still-not-visually-provable--wrong-font-targeted-corrected-no-safe-way-found-yet-to-actually-see-it-2026-07-21) — Glyph-patch mechanism test — **Resolved** (by supersession — #48/#50 shipped a different mechanism)
 - [#35](#35-bind-resolver-text-hook-fun_0061f6f0--log-only-first-pass-implemented-not-yet-live-tested-2026-07-21) — Bind-resolver text hook — **Investigating** (substitution half superseded by #48/#50; diagnostic half still open)
 - [#36](#36-local-splitscreen-co-op--user-roadmap-idea-not-yet-investigated-2026-07-21) — Local splitscreen co-op — **Roadmap Idea**
@@ -5896,6 +5896,16 @@ pulled from — it's a working anti-cheat-evasion tool (tested against Cheat Eng
 process), a fundamentally different category from the pure-documentation repo above, and not relevant to this
 project's actual question ("does our architecture resemble something VAC's real checks would flag," not "how do
 we disable VAC's scanning").
+
+### Ninth pass — the developer's own account, about three months after live MP testing (2026-12-08)
+
+Direct report from the developer: live Multiplayer testing on their own Steam account (brief sessions, starting
+2026-09-15 with TDM and Domination, then the v0.0.3/v0.0.4 MP features) and no VAC ban about three months
+later. One account, short sessions, and VAC bans can be delayed, so this is a real but small data point, not
+proof of safety. It is consistent with the eighth pass and with no user of this mod having reported a ban.
+
+Same day, the MP policy was updated by direct decision: the default-off opt-in switch from the 2026-08-21
+decision is dropped, and the Multiplayer notice shown on every `iw5mp.exe` launch is the acknowledgment.
 
 ---
 
