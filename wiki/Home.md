@@ -1,6 +1,6 @@
 # MW32011NCP — Native Community Patches for MW3 (2011)
 
-Welcome to the wiki for **MW32011NCP** — a native, from-scratch reverse-engineering platform for **Call of Duty: Modern Warfare 3 (2011, IW5 engine)**, covering **Campaign and Survival** (Multiplayer is under active, separate development — see below). Not a single mod: a patch layer with four real, distinct components — real controller support (the flagship, most mature piece), a growing suite of visual/performance enhancements, native netcode security patches for the base game's own real vulnerabilities, and Multiplayer support.
+Welcome to the wiki for **MW32011NCP** — a native, from-scratch reverse-engineering platform for **Call of Duty: Modern Warfare 3 (2011, IW5 engine)**, covering **Campaign and Survival**, with partial **Multiplayer** support (see below). Not a single mod: a patch layer with four real, distinct components — real controller support (the flagship, most mature piece), a growing suite of visual/performance enhancements, native netcode security patches for the base game's own real vulnerabilities, and Multiplayer support.
 
 MW3 (2011) shipped on PC with **zero working controller input path** — no `xinput`/`dinput8` import anywhere in the binary, no hidden setting to unlock. This project doesn't fake keyboard/mouse input under a mapper tool; it hooks the game's own real engine functions directly, so analog movement, look, and most buttons are driven through the exact same internal calls a real keyboard/mouse player uses — just fed from a controller instead. See [[Technical Documentation]] for how that actually works.
 
@@ -21,36 +21,29 @@ The authoritative, always-current status is the main repo's [README](https://git
 
 ## Feature Status
 
-> This feature breakdown is a snapshot from the first x64 playtest (2026-09-14) and is not kept item-by-item current. The README is authoritative.
+The main repo's [README](https://github.com/k8se10/MW32011NCP#readme) is authoritative. In short:
 
-Everything below is organized by real confidence level. If something isn't listed, treat it as untested.
+### ✅ Confirmed live
+- **Controls:** analog movement and look, Fire, hold-to-aim ADS, Reload, Melee, Lethal, Tactical, Jump (with auto-stand), Interact, weapon switch, Crouch/Prone, Sprint, Hold Breath, D-pad action slots, pause menu, native controller menu navigation
+- **Survival:** hold-Y ready-up with its own prompt, buy-station prompts, Predator Missile launch and guidance
+- **Campaign:** DPV and Goalpost mortar/turret aiming, AC-130 zoom-aware look, scripted-sequence (QTE) button presses, cutscene skip
+- **Controller glyphs:** in-game hints, menu corner hints, highlighted-item glyph, custom cursor
+- **Visual and performance:** Vulkan rendering, NVIDIA DLSS/DLAA, internal render scale, motion blur (all look inputs), forced anisotropic filtering and lighting, frame pacing, the x64 performance fixes
+- **Vibration**, plus native DualSense stick input (Bluetooth confirmed)
 
-### ✅ Confirmed live (direct playtest, 2026-09-14)
-- Analog movement, analog look, Sprint, Fire, true hold-to-aim ADS, Reload
-- Melee, Lethal, Tactical, Jump, Interact, weapon switch (Y)
-- Crouch/Prone (tap vs. hold), pause menu open/close, auto-unstick
-- Survival ready-up (mechanism; the prompt itself still renders native), Hold Breath, Predator Missile launch
-- Motion blur, internal render scale, native controller main-menu navigation
-- Mantle glyph-icon substitution, highlighted-item A-glyph, Auto-Mantle, Back's `+scores`, ADS zoom-aware look-slowdown
+### 🟡 Build-verified, not yet live-tested
+- Multiplayer Sprint and Hold Breath, the plugin API, DualSense gyro aim, FSR sharpening, forced shadows
 
-### 🟡 Build-verified, awaiting independent live confirmation
-- D-pad actionslot (all four directions), D-pad Left's squadmate-call-in fix
-- Plugin API (loader, hook/memory access), Custom Options screen's Controller/Custom-Binds tabs
-- Predator Missile's post-fire guidance (launch is live; guidance remains genuinely open)
-- AC-130 zoom-aware look sensitivity (fixed, not yet live-tested); gun-type switching (investigated, genuinely open)
-- DualSense gyro-aim (preview/WIP), FSR sharpening, remaining glyph-icon categories, custom mouse cursor overlay
-- DPV/Goalpost mortar/Goalpost M2 turret aiming (real shared fix, not yet live-tested)
-- Cutscene-skip audio fix, Campaign QTE/scripted-sequence button presses (both fixed 2026-09-14, not yet live-tested)
+### ⬜ Not done yet
+- Multiplayer in-game controller movement, aiming and firing
+- Sentry-placement and Campaign QTE prompt **text** (the controls work)
+- AC-130 gun switching, the Custom Options screen's vanilla-setting tabs, SMAA, AI texture upscaling
 
-### ⬜ Not yet implemented / genuinely open
-- Buy-station and Survival ready-up's own on-screen hint TEXT (mechanism works; text still renders native)
-- Custom Options screen's real vanilla-setting data layer (7 of 9 tabs; deliberately deferred, not a release blocker)
-- Multiplayer (`iw5mp.exe`) — active static RE, no live/injection work yet, will ship opt-in only
-- FXAA / forced MSAA (never built even on the old `-x86` line)
+See [[Known Issues]] for detail and for the fixes waiting on the next release.
 
 ## Wiki Pages
 
-- [[Installation Guide]] — how to install (once a release exists)
+- [[Installation Guide]] — how to install, update and uninstall
 - [[Controller Setup]] — the full control map
 - [[Configuration]] — every tunable setting
 - [[Compatibility]] — client and mission-by-mission compatibility

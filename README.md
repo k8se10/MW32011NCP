@@ -297,7 +297,7 @@ the main flow.
 
 | # | Gap | Priority | Current status |
 |---|---|---|---|
-| 1 | ✔ **Internal render scale's disproportionate cost — FOUND AND FIXED (2026-09-26)** | ✅ Resolved | The real root cause was a render-scale-coupled blur/downsample loop (nicknamed "the 67 bug"), not a fixed engine limit. `PauseBlurStepCap` (default ON) and `LiveBlurStepCap` (opt-in) fixed it — a real, confirmed ~3.3x FPS improvement at 250% on this project's own hardest test case, no visual regression. See full detail below |
+| 1 | ✔ **Internal render scale's disproportionate cost — FOUND AND FIXED (2026-09-26)** | ✅ Resolved | The real root cause was a render-scale-coupled blur/downsample loop (nicknamed "the 67 bug"), not a fixed engine limit. `PauseBlurStepCap` and `LiveBlurStepCap` (both on by default) fixed it — a real, confirmed ~3.3x FPS improvement at 250% on this project's own hardest test case, no visual regression. See full detail below |
 | 2 | ⚠ **Rare black screen or crash around a display-mode switch or launch** | 🔴 High | Traced deep into a real native engine mechanism (a shared, fixed-size file-handle table this mod's own texture-upscale-cache feature likely leaks a slot from under heavy play) — not yet fully confirmed or fixed. **If you hit a black screen, just restart the game — up to 2 times if needed.** Doesn't affect your save or settings. See `re_notes/known_issues_x64.md` issue #12 |
 | 3 | Pause-menu Back glyph flicker | 🟠 Medium | Cosmetic only — Back still works. Drawn from a stored position specifically to fix this, plus a separate native-template-match path for buy-station Back; several iterations landed 2026-09-21/22 but a residual flicker remains |
 | 4 | Sentry/turret-placement and Campaign QTE prompt **text** | 🟠 Medium | Mechanism works — the on-screen prompt itself still renders native. Buy-station and Survival ready-up's own prompt text are both now fully replaced (see [What works](#what-works-right-now)); this is what's left. Blocked on a genuinely unresolved native offset |
@@ -334,7 +334,7 @@ tracking, not a fixed hardware ceiling.
   regression** — pause FPS went from 24 to over 80 on this project's own
   hardest test map, with no visible visual change (the pause menu's own
   existing blur already covers it).
-- **`LiveBlurStepCap`** (opt-in, `[Experimental]`, default `3`) — caps the
+- **`LiveBlurStepCap`** (on by default at `3`, `[Experimental]`) — caps the
   same loop during live gameplay. **Live-confirmed a ~3.3x FPS
   improvement** at 250% render scale on the hardest tested map (from a
   low, barely-playable framerate to 85 FPS), with no observed visual
@@ -344,12 +344,11 @@ tracking, not a fixed hardware ceiling.
   1440p — about 25x the original game's own internal 720p base render
   resolution.
 
-**Practical guidance now**: `PauseBlurStepCap` is on by default and needs
-no action. If you push `InternalRenderScalePercent` well above 100% for
-gameplay, `LiveBlurStepCap` is the setting to reach for — it's a real
-quality/performance trade-off value (not a universal safe number), so
-treat it the same way as any other `[Experimental]` visual setting: test
-it in the mode/map you actually play. See `re_notes/known_issues_x64.md`
+**Practical guidance now**: both caps are on by default and need no
+action. `LiveBlurStepCap` is a real quality/performance trade-off value
+(not a universal safe number): if shadows or ambient occlusion look
+different during gameplay, raise it, or set it to `0` to turn it off.
+Test it in the mode/map you actually play. See `re_notes/known_issues_x64.md`
 issue #4 for the complete investigation trail, including "THE 67 BUG" and
 "THE FIX" sections with the full live-test evidence.
 

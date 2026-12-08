@@ -4,55 +4,57 @@
 
 ### What is this project?
 
-A from-scratch native controller and enhancement project for Call of Duty: Modern Warfare 3 (2011). It hooks the game's own real internal functions to drive analog movement, look, and buttons directly — not a keyboard/mouse-emulation mapper wearing a controller icon. See [[Technical Documentation]] for how.
+**Native Community Patches** for Call of Duty: Modern Warfare 3 (2011). Its main piece is native controller support. It hooks the game's own internal functions to drive analog movement, look and buttons directly, rather than being a keyboard/mouse mapper with a controller icon on it. It also ships visual and performance enhancements and fixes for real vulnerabilities in the game's netcode. See [[Technical Documentation]] for how it works.
 
 ### Why was this created?
 
-MW3 (2011) shipped on PC with **no controller input path at all** — confirmed via the binary's own import table, there's no hidden setting to unlock. The Xbox 360 and PS3 versions of the same game supported controllers natively; this project rebuilds that experience for PC from scratch.
+MW3 (2011) shipped on PC with **no controller input path at all**. The binary's import table shows it, and there's no hidden setting to unlock. The Xbox 360 and PS3 versions supported controllers natively; this project rebuilds that experience for PC.
 
 ### Is this official?
 
-No. This is an independent, community reverse-engineering project, not affiliated with, endorsed by, or sponsored by Activision, Infinity Ward, or any of their affiliates.
+No. It's an independent community project, not affiliated with, endorsed by or sponsored by Activision, Infinity Ward or any of their affiliates.
 
 ### Is this safe to use? Will I get banned?
 
-For **retail Steam Campaign/Survival** (`iw5sp.exe`), this is a single-player/offline experience, and no anti-cheat scanning has been identified active on that binary. **Do not use this with Plutonium multiplayer** — their anti-cheat explicitly bans DLL injection and memory access, and this project's architecture is exactly what that's built to catch (a 7-day ban on first offense, permanent after). See [[Compatibility]] for the full detail. Retail Multiplayer (`iw5mp.exe`) is a separate concern this project hasn't started work on at all — see below.
+- **Campaign/Survival** (`iw5sp.exe`): no anti-cheat has been found active on this binary.
+- **Retail Multiplayer** (`iw5mp.exe`): VAC is active there. No user of this mod has reported a ban, but the risk is real, and every Multiplayer launch shows a notice saying so. Using the mod in Multiplayer means accepting that risk.
+- **Plutonium Multiplayer: do not use this mod.** Plutonium's anti-cheat bans DLL injection and memory access (7 days on a first offense, permanent after). See [[Compatibility]].
 
 ## Technical
 
-### Why is there no download available right now?
+### Which download do I need, x64 or x86?
 
-MW3 (2011) received its first-ever binary update, recompiling the game from 32-bit to 64-bit — a hard architectural break for every hook this project had found. The project is being rebuilt from that foundation. See [[Home]] for current progress.
+Almost everyone needs the latest **`-x64`** release: MW3 on Steam has been a 64-bit game since its 2026-09-03 update. **`v0.3.5-x86`** is a frozen Legacy build, only for a copy of the game kept on the old 32-bit version. The [[Installation Guide]] explains how to check.
 
 ### Does this work with Multiplayer?
 
-**Not yet — Multiplayer hasn't been started at all.** `iw5mp.exe` is a completely separate binary from Campaign/Survival's `iw5sp.exe`, needing its own full reverse-engineering pass from scratch. There's also an open, unresolved question about anti-cheat exposure on retail Multiplayer (VAC is confirmed active there) that needs to be worked through before that effort begins.
+**Partly.** Multiplayer has controller menu navigation, Sprint, Hold Breath and auto-stand on Sprint, plus render scale, the performance fixes and the netcode security fixes. Controller movement, aiming and firing in a match are not supported yet, so use keyboard/mouse for those. `iw5mp.exe` is a separate binary from Campaign/Survival and every Multiplayer feature is reverse-engineered for it separately.
 
 ### Does this support all controllers?
 
-Any XInput-compatible controller (Xbox, or DualShock/DualSense through an XInput-emulating wrapper like Steam Input) — see [[Controller Setup]] for detail. A native DualSense backend (raw HID, bypassing Steam Input, plus gyro-aim) existed on the prior 32-bit line but hasn't been ported to the current rebuild yet.
+Any XInput controller works, which covers every Xbox controller. DualSense (PS5) controllers are read natively over USB or Bluetooth, without Steam Input; gyro aim for DualSense is a preview feature, off by default. DualShock 4 works through an XInput wrapper such as Steam Input or DS4Windows. See [[Controller Setup]].
 
 ### Does this work on Steam Deck / Linux?
 
-Multiple independent players reported it working via Proton on the prior line, including on real Steam Deck hardware — not yet independently verified on the current rebuild. See [[Compatibility]] for the honest current status.
+Players reported the old 32-bit line working through Proton, including on Steam Deck. The x64 line hasn't been tested there yet. See [[Compatibility]].
 
 ### Why doesn't [feature X] work yet?
 
-Check [[Known Issues]] first — it's a real, current, honest breakdown of exactly what's confirmed working, build-verified-but-unconfirmed, or not yet implemented. This is an alpha, from-scratch RE project rebuilding after a major architecture break; most gaps are documented, understood, and being actively worked on, not silent bugs.
+Check [[Known Issues]] first. It lists what's confirmed working, what's built but not yet live-tested, and what isn't done. This is alpha software, and most gaps are documented and understood rather than silent bugs.
 
 ### How does this actually work, technically?
 
-See [[Technical Documentation]] — short version: a proxy `d3d9.dll` gets loaded by the game (standard Windows DLL search order), hooks a handful of real internal engine functions (found via runtime signature scanning), and polls XInput to feed them, all from inside the game's own process on the game's own frame tick.
+The game loads a proxy `d3d9.dll` from its own folder (standard Windows DLL search order). The proxy finds the game's internal input functions by signature scanning once at startup, hooks them, and feeds them from the controller on the game's own frame tick. See [[Technical Documentation]].
 
 ## Development
 
-### When will a release ship?
+### When is the next release?
 
-No fixed date — see [[Development Notes]] for the project's stage definitions. The release gate is reaching feature parity with the prior 32-bit line's own final state (every control, the visual-enhancement suite, the custom Options screen) before the first `-x64` release ships. Check [[Changelogs]] for progress.
+There's no fixed date. Fixes waiting for the next release, `v0.0.5-x64`, are listed in [[Known Issues]]. `v0.0.4-x64` is the current release and the LTS candidate. See [[Changelogs]] for what each release shipped.
 
 ### Can I contribute?
 
-Yes — see [`CONTRIBUTING.md`](https://github.com/k8se10/MW32011NCP/blob/main/CONTRIBUTING.md) and [`CODE_STANDARDS.md`](https://github.com/k8se10/MW32011NCP/blob/main/CODE_STANDARDS.md) on GitHub for the ground rules before opening a PR.
+Yes. Read [`CONTRIBUTING.md`](https://github.com/k8se10/MW32011NCP/blob/main/CONTRIBUTING.md) and [`CODE_STANDARDS.md`](https://github.com/k8se10/MW32011NCP/blob/main/CODE_STANDARDS.md) on GitHub before opening a pull request.
 
 ## See Also
 

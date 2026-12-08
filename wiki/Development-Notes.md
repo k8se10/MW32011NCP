@@ -13,7 +13,7 @@ The project uses a standard pre-alpha → alpha → beta → 1.0 progression, bu
 | Stage | What it means here |
 |---|---|
 | **Pre-alpha** | Core systems land one at a time. |
-| **Alpha** (current: `v0.0.4-x64`; `v0.0.1`/`v0.0.2-x64` archived) | Every core gameplay control has been re-implemented and build-verified on the new binaries, most confirmed live. The plugin API is ported; the custom Options screen is wired in with one real gap. Still ahead: the visual-enhancement suite, controller-glyph icons/hint prompts/cursor, native DualSense support, and Survival's ready-up — all of which existed on the prior line and need their own x64 port. See [[Known Issues]] for the live, current list. |
+| **Alpha** (current: `v0.0.4-x64`, the LTS candidate; `v0.0.1`/`v0.0.2-x64` archived) | Survival controller support is complete and live-confirmed; Campaign ships best-effort. Controller glyphs, native DualSense, the visual-enhancement suite, Vulkan with DLSS/DLAA, the plugin API and the netcode security fixes have all shipped on x64. Multiplayer has menu navigation, Sprint and Hold Breath. Still ahead: Multiplayer in-game controller support, the remaining prompt-text replacements, and the open items in [[Known Issues]]. Beta is `v0.4.0-x64`. |
 | **Beta** | Should be practically feature-complete — remaining work is closing gaps and extending reach, not building brand-new core systems. |
 | **1.0 (final)** | Feature-complete against the project's full scope, stable, treated as a real release. |
 
@@ -37,4 +37,10 @@ Contributions are welcome. Ground rules, condensed (full detail in [`CONTRIBUTIN
 
 ## Future Plans
 
-See [[Known Issues]] for the concrete, current list of what's next — the visual-enhancement suite, controller-glyph icons/hint prompts/the custom cursor, native DualSense support, Survival's ready-up, and eventually Multiplayer groundwork once the anti-cheat question is resolved. Aim assist is not on this list — it was permanently removed from the prior line, not paused, and that decision carries forward.
+See [[Known Issues]] for the concrete list. The main threads are:
+
+- **Multiplayer in-game controller support** (movement, aiming, firing, killstreak controls), using the same input-remapping method as Campaign/Survival. Until beta (`v0.4.0-x64`), Multiplayer is allowed to trail Campaign/Survival by 2-4 releases.
+- **The remaining prompt-text replacements** (sentry placement, Campaign QTEs) and the open bugs.
+- **Rendering:** fixing the shared capture/redraw path that keeps SMAA parked, then temporal anti-aliasing and further DLSS work.
+
+Aim assist is not on this list. It was permanently removed on the old line after VAC-risk research, and that decision carries forward.

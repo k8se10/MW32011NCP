@@ -15,7 +15,7 @@ This project instead writes straight into the engine's real per-frame input path
 ## Architecture
 
 ```
-iw5sp.exe (unmodified game logic, x64)
+iw5sp.exe / iw5mp.exe (unmodified game logic, x64)
     │  loads d3d9.dll from its own directory first (standard Windows DLL search order)
     ▼
 our proxy d3d9.dll                    ← real injection point, ships beside the exe
@@ -36,20 +36,18 @@ Sprint; real case dispatch for stance/D-pad actionslots/weapon switch
 
 **Every hook target is resolved via runtime signature scanning** — a wildcarded byte-pattern scan against the game's own main module, resolved once at process startup and cached for the session. This is the current policy, adopted after the game's own 2026-09-03 recompile from 32-bit to 64-bit invalidated every hardcoded address the project had previously found — a hardcode-only approach cannot survive a binary update; a resolve-once, cache-for-the-session scanner does. See [`re_notes/known_issues_x64.md`](https://github.com/k8se10/MW32011NCP/blob/main/re_notes/known_issues_x64.md) for the complete reverse-engineering log: every function found, every dead end ruled out, and why.
 
-## Architecture pieces not yet ported to this line
+## Other components
 
-These existed on the prior 32-bit line and are real, working precedent for how the equivalent x64 work will likely be structured — but none of them are active on the current binaries yet:
-
-- **Native DualSense backend** (`dualsense_input.cpp`) — a raw-HID backend bypassing Steam Input entirely.
-- **Full-screen post-process pipeline** — hosted internal render scaling, FSR 1.0 RCAS sharpening, and camera-only motion blur.
-- **Controller-glyph icon rendering and the custom cursor** — depends on menu-focus/item-position tracking that hardcodes 32-bit-only pointer/struct assumptions; needs its own x64 struct-layout RE pass.
-
-The event-driven, one-thread-per-job background architecture (controller polling, vibration writes, config-hot-reload, log-flushing each on their own dedicated thread) lives in shared, cross-platform code and is already active on this line.
+- **Native DualSense backend** (`dualsense_input.cpp`): reads a DualSense over raw HID, bypassing Steam Input, including gyro.
+- **Controller glyphs and cursor:** hooks on the game's own text-draw and HUD paths swap keyboard prompts for controller art and draw a custom cursor in menus.
+- **Rendering:** a full-screen capture/composite pipeline hosts motion blur, FSR sharpening and SMAA. Internal render scale overrides the engine's own render-resolution input. With `GraphicsApi=Vulkan` the game renders through a bundled fork of DXVK (`MW32011DXVK`), which is what lets NVIDIA Streamline provide DLSS/DLAA.
+- **Netcode security plugin** (`mw32011nsp_security.dll`): validates the input of the game's vulnerable network-message functions before the original code runs. It loads through the plugin loader's allowlist, so it is on regardless of `[Plugins] Enabled`.
+- **Background threads:** controller polling, vibration writes, config hot-reload and log flushing each run on their own event-driven thread, so none of them block the game's frame.
 
 ## Reverse Engineering Approach
 
 - **Tools**: Ghidra for static analysis/decompilation, a debugger for live verification, and raw byte-pattern scanning for building the signatures the shipped mod resolves at runtime.
-- **`iw5sp.exe`** (Campaign/Survival) and **`iw5mp.exe`** (Multiplayer) are separately-built binaries — a function or signature found in one is never assumed to carry over to the other. Multiplayer hasn't been started at all.
+- **`iw5sp.exe`** (Campaign/Survival) and **`iw5mp.exe`** (Multiplayer) are separately-built binaries — a function or signature found in one is never assumed to carry over to the other. At startup the mod checks which executable loaded it and installs only the hooks verified for that binary. Multiplayer so far has menu navigation, Sprint, Hold Breath, render scale and the performance fixes.
 - **Verify live, always.** A hook isn't considered "done" until it's confirmed working during actual play — "build-verified" and "confirmed working" are treated as two different, separately-tracked states throughout this project's own documentation.
 
 ## Where to Go Deeper

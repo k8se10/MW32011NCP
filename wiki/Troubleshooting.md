@@ -16,8 +16,16 @@ The cause is a known bug in `v0.0.3-x64`. At launch the mod writes a summary of 
 
 - Confirm `d3d9.dll` is actually present in the same folder as `iw5sp.exe`, not a subfolder.
 - Check whether `proxy_d3d9.log` exists at all. If it doesn't, the DLL likely isn't loading — Steam's **file-integrity verification** or an automatic game update can silently remove a dropped-in `d3d9.dll` (see [[Installation Guide]]) since it isn't part of the base game's manifest. Reinstall by copying it back in.
-- Confirm you're playing **Campaign or Survival** (`iw5sp.exe`). Multiplayer (`iw5mp.exe`) is a separate binary this project has not started work on at all — controller input will not work there.
-- Confirm your MW3 install is on the current, post-recompile version — a build of this mod for the current line cannot load into anything else.
+- In **Multiplayer** (`iw5mp.exe`), controller support currently covers menu navigation, Sprint and Hold Breath only. Movement, aiming and firing in a match need keyboard/mouse. That is expected, not a fault.
+- Match the download to your game: a `-x64` release for the current game, `v0.3.5-x86` only for a copy kept on the old 32-bit version. A mismatched `d3d9.dll` cannot load. See [[Installation Guide]].
+
+### Black screen or crash at launch or after changing display settings
+
+A rare, known issue that isn't fully root-caused yet. Restart the game, up to twice. Your save and settings are not affected. If it keeps happening, report it with `proxy_d3d9.log` attached.
+
+### The netcode security fixes don't seem to load
+
+Check that the `plugins` folder (with `mw32011nsp_security.dll` inside) sits in the game folder next to `d3d9.dll`. It loads automatically; `[Plugins] Enabled` does not need to be on. `proxy_d3d9.log` shows a `[plugin-loader]` line when it loads. Releases before `v0.0.4-x64` did not include the plugin.
 
 ### A specific button/feature doesn't work
 
