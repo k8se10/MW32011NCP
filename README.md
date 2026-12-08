@@ -4,7 +4,7 @@
 
 ### Native Community Patches for MW3 (2011)
 
-[![Release](https://img.shields.io/github/v/release/k8se10/MW32011NCP?include_prereleases&sort=semver&label=release)](https://github.com/k8se10/MW32011NCP/releases)
+[![Release](https://img.shields.io/github/v/release/k8se10/MW32011NCP?label=release)](https://github.com/k8se10/MW32011NCP/releases)
 [![Build](https://github.com/k8se10/MW32011NCP/actions/workflows/build.yml/badge.svg)](https://github.com/k8se10/MW32011NCP/actions/workflows/build.yml)
 [![Last commit](https://img.shields.io/github/last-commit/k8se10/MW32011NCP)](https://github.com/k8se10/MW32011NCP/commits/main)
 [![License](https://img.shields.io/badge/license-custom%20(free%2C%20no%20resale)-blue)](LICENSE)
