@@ -94,7 +94,7 @@ native call exists, never a config tweak):
 | **Controller support** | Analog movement and look, every button, controller button prompts, vibration, and native menu navigation — driven through the game's own engine calls, matching console behavior | ✅ **Survival: complete** — every core control live-confirmed, Predator Missile guidance included<br>🟡 **Campaign: best-effort** — playable with a controller, but not held to Survival's live-test bar<br>🟡 **Multiplayer: menu navigation, Sprint, Hold Breath** — no in-game movement/aiming yet |
 | **Visual & performance** | Vulkan renderer (default in Campaign/Survival), NVIDIA DLSS/DLAA (opt-in, RTX GPUs), internal render scale, motion blur, FSR 1.0 sharpening, frame pacing, and fixes for the x64 recompile's own performance regressions | ✅ **Live-confirmed:** Vulkan, DLSS/DLAA (including above 100% render scale), render scale, motion blur, frame pacing/wait coalescing/`.iwd` read cache, and the performance fixes (up to ~3x FPS at high render scale)<br>✅ **Live-confirmed (dvar writes land):** forced anisotropic filtering and lighting<br>🟡 **Built, not yet live-confirmed:** FSR sharpening, FXAA, and forced shadows<br>⏸ SMAA parked — see [What works](#what-works-right-now) and [Known gaps](#known-gaps) |
 | **Netcode security patches** | Fixes for real, exploitable vulnerabilities in the base game's own netcode, active in every mode | ✅ **All 4 tracked vulnerabilities resolved** (3 fixed, 1 confirmed already safe) — RCE-class holes with no known official Activision fix. 2 of the 3 fixes are confirmed firing against real MP traffic; the Spec-Ops/Survival P2P fix resolves correctly live but hasn't been observed against a real P2P session yet — see [Security](#security-netcode-vulnerability-patches) |
-| **Multiplayer (`iw5mp.exe`)** | The same methodology ported to the separate MP binary | 🟡 **Partial:** controller menu navigation, render scale, the performance fixes and the netcode fixes run in MP<br>❌ **Not yet:** in-game controller movement/aiming, Vulkan/DLSS, motion blur and FSR — see [Multiplayer](#multiplayer) |
+| **Multiplayer (`iw5mp.exe`)** | The same methodology ported to the separate MP binary | 🟡 **Partial:** controller menu navigation, Sprint and Hold Breath, render scale, the performance fixes and the netcode fixes run in MP<br>❌ **Not yet:** in-game controller movement/aiming, Vulkan/DLSS, motion blur and FSR — see [Multiplayer](#multiplayer) |
 
 Survival controller support gates each release; Campaign ships best-effort, and the security and Multiplayer work never hold a release back (see [Status](#status)).
 
@@ -477,7 +477,7 @@ Ported (build-verified, not yet live-tested), but this was never a real
 functionality gap — confirmed live on `-x86`, including direct testimony
 from actual Xbox 360 console play, that this bind is a genuine no-op in
 Campaign/Survival on every platform (no scoreboard UI exists there at all).
-It'll have real value once Multiplayer support ships, where a scoreboard
+It'll have real value once Back is wired up in Multiplayer, where a scoreboard
 genuinely exists.
 
 </details>
@@ -562,36 +562,33 @@ and [`tools/iw5oat/README.md`](tools/iw5oat/README.md).
 
 ## Multiplayer
 
-`iw5mp.exe` is a completely separate binary from `iw5sp.exe`, reverse-
-engineered independently — no address or signature from Campaign/Survival
-work carries over. Real, active static reverse engineering is underway now
-(started 2026-09-05), specifically so this doesn't repeat the `-x86` line's
-own history: Multiplayer work there never shipped at all, stalling at
-static research and never being picked back up.
+`iw5mp.exe` is a separate binary from `iw5sp.exe` and is reverse-engineered
+on its own: no address or signature from Campaign/Survival carries over, and
+each Multiplayer hook is verified against `iw5mp.exe` before it ships.
 
-**Confirmed so far**: the full key-event → gameplay-bind dispatch chain,
-with real addresses extracted for all ~89 dispatch cases (only a handful
-confirmed by name so far — every other case number is treated as an
-unconfirmed candidate, never assumed, per this project's own hard-learned
-policy on trusting dispatcher case numbers); the movement/look pipeline,
-cross-validated against Campaign/Survival's own confirmed `usercmd_t` byte
-offsets — an exact match across two separately-compiled binaries; high-
-confidence, still-unconfirmed candidates for ADS and Hold Breath; and a
-real category match for the killstreak-slot system (MW3's own
-`assaultStreaks` table). Full live tracking:
-[`re_notes/iw5mp_x64.md`](re_notes/iw5mp_x64.md).
+**What runs in Multiplayer today:**
 
-**Scope, decided explicitly**: Multiplayer support may proceed using this
-project's existing input-remapping methodology (engine-function hooks +
-XInput, writing to real input structures — never reading live gameplay-
-entity memory) once it reaches live/injection work, but **ships opt-in only**
-(default off, with a one-time VAC-risk acknowledgment before it can be
-enabled) — VAC is confirmed active on `iw5mp.exe`, a real, non-zero,
-unresolved-to-zero risk. Static-only research (no live process attach) is
-what's authorized and in progress today; see `CLAUDE.md`'s Version Timeline
-for the full decision record. Multiplayer does not gate the Campaign/
-Survival release above — expect it as a close fast-follow once that ships,
-not bundled into it.
+| Feature | Since | Status |
+|---|---|---|
+| Controller menu navigation (D-pad + A/B, B to go back) | `v0.0.3-x64` | Live-confirmed |
+| Performance fixes (blur-step caps, occlusion LOD fix and others) | `v0.0.3-x64` | Live-confirmed |
+| Render scale (`InternalRenderScalePercent`) | `v0.0.2-x64` | Live-confirmed; see the caution below |
+| Controller Sprint, Hold Breath, auto-stand on Sprint | `v0.0.4-x64` | Build-verified, not yet live-tested |
+| Netcode security fixes | `v0.0.4-x64` (first x64 zip with the plugin) | Confirmed installing in live logs; never tested against a real attack |
+
+**Not yet in Multiplayer:** controller movement, aiming, firing and the other
+in-game actions (use keyboard/mouse for these), Vulkan/DLSS, motion blur and
+FSR. Motion blur and FSR need a safety-gate signature that doesn't resolve
+under `iw5mp.exe` yet. Vulkan/DLSS stay Campaign/Survival-only until
+Multiplayer-specific VAC research is done.
+
+**Method and VAC.** Multiplayer uses the same input-remapping method as
+Campaign/Survival: engine-function hooks plus XInput, writing to the game's
+own input structures, never reading live gameplay-entity memory. VAC is
+active on `iw5mp.exe`, and that risk is real even though no user of this mod
+has reported a ban. Every Multiplayer launch shows a notice saying so, and
+using the mod in Multiplayer means accepting that risk. Static research
+progress is tracked in [`re_notes/iw5mp_x64.md`](re_notes/iw5mp_x64.md).
 
 **Parity standard (2026-09-15, until beta)**: since Multiplayer never gates
 a release, it's explicitly allowed to lag Campaign/Survival by **2-4
@@ -605,18 +602,7 @@ full completion (in controller-support and original-scope terms) before
 `v0.4.0-x64` ships, it'll be revisited rather than mechanically applied to
 a finished target.
 
-**Note — visual enhancements are a separate track from the above.**
-Everything in this section is specifically about controller input/menu
-navigation, gated by the VAC-risk opt-in policy. `InternalRenderScalePercent`
-(the visual-enhancement suite's render-resolution override) is a real
-exception already shipped in `v0.0.2-x64`: its hook signature was
-independently verified against `iw5mp.exe` and doesn't touch gameplay input
-or read any entity memory, so it works under Multiplayer today, on by
-default, with no VAC-risk acknowledgment needed. Motion blur and FSR remain
-SP-only for now — their own required safety-gate signature doesn't resolve
-under `iw5mp.exe` yet. **The same render-scale caution above applies here
-too, more so**: a live test found the identical 200% that's clean in SP
-causes constant stutter in MP — see the [Known gaps](#known-gaps) warning.
+**Render scale caution.** The same render scale that is clean in Campaign/Survival can stutter constantly in Multiplayer: a live test at 200% that was fine in SP stuttered all the time in MP. See the [Known gaps](#known-gaps) warning.
 
 ## Compatibility
 
