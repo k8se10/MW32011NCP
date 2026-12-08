@@ -278,7 +278,8 @@ works), tracked for a follow-up pass.
 | DualSense gyro-aim | Preview/WIP, same status as `-x86`, needs real hardware to test |
 | FSR sharpening | Runs without crashing; not yet confirmed to produce its real visible effect the way `-x86` was |
 | `[General] DisableControllerInput` ("K+M safe mode") | Hot-reloadable toggle disabling all controller/mod-side input injection while keeping every visual-enhancement feature working, shipped 2026-09-16 |
-| First-launch welcome modal, "possibly outdated" nag, launch toast, dev-build watermark | Informational/cosmetic, shipped 2026-09-22 |
+| First-launch welcome modal, launch toast, dev-build watermark | Informational/cosmetic, shipped 2026-09-22 |
+| In-game update check and version status (`versions.json`) | Unreleased; tested outside the game, not yet in game |
 
 *(The Custom Options screen's vanilla-setting tabs and AC-130 gun-type switching are genuinely-open gaps, not "verified and awaiting a live test" — see [Known gaps](#known-gaps).)*
 
@@ -513,7 +514,14 @@ The same core technique underlies all four components:
 
 - **Injection**: a proxy `d3d9.dll` sits beside the game's real one, forwards
   every real export through untouched, and gets code execution with no
-  external injector needed.
+  external injector needed. On x64 (after `v0.0.4-x64`) that `d3d9.dll` is a
+  small loader that also hosts the plugin API and the update check, and loads
+  the mod itself (`plugins\mw32011ncp.dll`) and the netcode security plugin
+  side by side.
+- **Updates and version status**: [`versions.json`](versions.json) lists every
+  release and its status. A workflow regenerates it from the Releases list and
+  the hand-edited [`release_policy.json`](release_policy.json); the loader reads
+  it at startup to show the running version's status and offer newer releases.
 - **Controller input**: this project links XInput itself (the game never
   did) and hooks the engine's own per-frame usercmd-build function to feed
   movement/look/buttons in natively — not synthesized keypresses.
@@ -641,7 +649,12 @@ statement, kept current in one place: [`LTS_POLICY.md`](LTS_POLICY.md#support-sc
 Download the latest `v0.0.4-x64` release from this repo's
 [Releases page](../../releases/latest) or [Nexus Mods](https://www.nexusmods.com/callofdutymodernwarfare3/mods/29)
 — both ship the same zip (`d3d9.dll` + `plugins\mw32011nsp_security.dll` +
-`LICENSE` + `PATCHNOTES.md` + a short `README.txt`). Building from source requires Windows, MSVC (Visual Studio
+`LICENSE` + `PATCHNOTES.md` + a short `README.txt`). From the next release on, the
+mod itself also lives in the `plugins` folder (`plugins\mw32011ncp.dll`, with
+`d3d9.dll` as a small loader), and the game checks for updates when it starts:
+it shows your version's status (Latest, LTS, Supported, Archived) and offers a
+newer release, which installs itself and loads the next time you start the
+game. `[General] CheckForUpdates=0` turns that off. Building from source requires Windows, MSVC (Visual Studio
 Build Tools or Community with the Windows 10 SDK), and MSBuild; see
 [`CONTRIBUTING.md`](CONTRIBUTING.md) for the full build/RE-tooling setup.
 

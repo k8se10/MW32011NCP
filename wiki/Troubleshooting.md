@@ -2,7 +2,7 @@
 
 ## First Step, Always
 
-Check **`proxy_d3d9.log`** in your MW3 install folder (created next to `d3d9.dll` once the project's DLL is running). It logs hook installation results, config values loaded at startup, and diagnostic output — it's the single most useful thing to check yourself, and the most useful thing to attach to any bug report.
+Check **`proxy_d3d9.log`** in your MW3 install folder (created next to `d3d9.dll` once the project's DLL is running). From the release after `v0.0.4-x64`, `ncp_loader.log` sits beside it and covers the loader (`d3d9.dll`): which files loaded and the update check. `proxy_d3d9.log` logs hook installation results, config values loaded at startup, and diagnostic output — it's the single most useful thing to check yourself, and the most useful thing to attach to any bug report.
 
 ## Common Issues
 

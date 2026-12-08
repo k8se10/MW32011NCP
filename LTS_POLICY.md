@@ -153,6 +153,14 @@ means, in one pass:
    anything that now needs the same update — a promotion is a real,
    user-facing event and belongs in the patch notes for whichever release
    triggered it.
+4. Update [`release_policy.json`](release_policy.json) to match (`"status"`:
+   `lts`, `lts-candidate`, `withdrawn`...). The versions-db workflow turns it
+   into `versions.json`, which is what the game shows players as their
+   version's status, so an installed version picks up an LTS promotion
+   without being updated. A critical-fix release that must reach older
+   versions gets `"update": "required"` with `"requiredFor"` ranges there;
+   keep an LTS line out of those ranges unless the fix applies to it, so it
+   is never forced over.
 
 A stale LTS status is worse than no status — a reader has no way to tell the
 difference between "this hasn't changed" and "this was never updated," so

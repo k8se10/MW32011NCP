@@ -53,16 +53,28 @@ INSTALL
 1. Requires a legitimate Steam copy of Call of Duty: Modern Warfare 3 (2011),
    current (post-2026-09-03) 64-bit version.
 2. Copy d3d9.dll (and its companion .pdb) AND the plugins folder into your
-   MW3 install folder -- the same folder as iw5sp.exe. The plugins folder
-   holds the netcode security fixes.
+   MW3 install folder -- the same folder as iw5sp.exe. d3d9.dll is a small
+   loader; the plugins folder holds the mod itself (mw32011ncp.dll) and the
+   netcode security fixes (mw32011nsp_security.dll).
 3. Launch the game normally. No separate injector is needed; the game loads
    this DLL automatically the same way it loads the real d3d9.dll.
-4. mw3ncp_config.ini is generated next to the DLL on first launch. See the
+4. mw3ncp_config.ini is generated next to iw5sp.exe on first launch. See the
    GitHub wiki's Configuration page for every available key.
+
+UPDATES
+-------
+When the game starts, the mod checks GitHub for a newer release. If there is
+one, it asks: A / Enter downloads it while you keep playing, B / Esc skips
+that version. It installs itself and is used the next time you start the
+game; your config is never replaced. A release that fixes something critical
+for your exact version downloads without asking. The bottom-right build line
+also shows your version's status (Latest, LTS, Supported, Archived). To turn
+all of this off (no network access at all), set CheckForUpdates=0 under
+[General] in mw3ncp_config.ini.
 
 UNINSTALL
 ---------
-Delete d3d9.dll and the plugins folder (and mw3ncp_config.ini / mw3ncp_state.ini / proxy_d3d9*.log
+Delete d3d9.dll and the plugins folder (and mw3ncp_config.ini / mw3ncp_state.ini / proxy_d3d9*.log / ncp_loader.log
 if you want to remove your settings too). The Vulkan/DLSS runtime files the
 DLL extracts on launch live in %LOCALAPPDATA%\MW32011NCP\runtime_x64\ and
 can be deleted too. The base game files are never modified.
@@ -71,6 +83,7 @@ TROUBLESHOOTING
 ----------------
 If anything looks wrong, check proxy_d3d9.log in the same folder -- it
 records signature-scan results and hook install/uninstall events.
+ncp_loader.log covers the loader: which files it loaded and the update check.
 
 Game won't start? Rename mw3ncp_config.ini (e.g. to
 mw3ncp_config.backup.ini, so you keep a backup) and launch again; the mod

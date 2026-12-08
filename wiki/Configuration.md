@@ -19,6 +19,7 @@ The player-facing keys. The file also contains developer diagnostics (mostly und
 | Section | Key | Default | What it does |
 |---|---|---|---|
 | `[General]` | `DisableControllerInput` | `0` | `1` turns off all controller input injection (keyboard/mouse safe mode) and keeps every visual feature |
+| `[General]` | `CheckForUpdates` | `1` | Check GitHub for a newer release at startup and show your version's status; `0` = never (no network access). Releases after `v0.0.4-x64` |
 | `[Look]` | `SensitivityHorizontal` / `SensitivityVertical` | `250` / `145` | Look turn rate at full stick deflection, degrees per second |
 | `[Look]` | `AdsSlowdownStrength` | `1.75` | How much aiming down sights slows look, in proportion to zoom (`0` = off) |
 | `[Look]` | `AdsSlowdownBaseline` | `0.65` | Scales the ADS slowdown at every zoom level |

@@ -87,8 +87,15 @@ requirements — read that instead for anything under `security/`.
   the Windows 10 SDK) and MSBuild.
 - Both target binaries (`iw5sp.exe`, `iw5mp.exe`) are 64-bit — build the
   proxy DLL as **x64**.
-- Build via the MSBuild project files under `proxy_d3d9/` from a Developer
-  Command Prompt (or after running `vcvarsall.bat`).
+- Build via MSBuild from a Developer Command Prompt (or after running
+  `vcvarsall.bat`), Release|x64. Three projects make up a release:
+  `loader/ncp_loader.vcxproj` (`d3d9.dll`, the loader),
+  `proxy_d3d9/proxy_d3d9.vcxproj` (`plugins\mw32011ncp.dll`, the mod) and
+  `security/tools/ncp_plugin_netcode_fixes/ncp_plugin_netcode_fixes.vcxproj`
+  (`plugins\mw32011nsp_security.dll`). `tools/package_release.ps1` then
+  builds the release zip in the exact name and layout the in-game updater
+  expects. Version statuses and required-update ranges go in
+  `release_policy.json`; never edit `versions.json`, a workflow generates it.
 - For live debugging, use a 64-bit debugger (e.g. `x64dbg`).
 - Do a final rebuild from your real checkout (not an isolated worktree copy)
   before asking anyone to live-test a change — an isolated build proves the

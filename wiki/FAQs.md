@@ -44,7 +44,7 @@ Check [[Known Issues]] first. It lists what's confirmed working, what's built bu
 
 ### How does this actually work, technically?
 
-The game loads a proxy `d3d9.dll` from its own folder (standard Windows DLL search order). The proxy finds the game's internal input functions by signature scanning once at startup, hooks them, and feeds them from the controller on the game's own frame tick. See [[Technical Documentation]].
+The game loads a proxy `d3d9.dll` from its own folder (standard Windows DLL search order). From the release after `v0.0.4-x64` that file is a small loader, and the mod itself is `plugins\mw32011ncp.dll`. The proxy finds the game's internal input functions by signature scanning once at startup, hooks them, and feeds them from the controller on the game's own frame tick. See [[Technical Documentation]].
 
 ## Development
 

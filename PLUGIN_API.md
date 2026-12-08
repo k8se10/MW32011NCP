@@ -22,9 +22,11 @@ capability class, not a toy.
 
 ## Scope — what ships, what doesn't
 
-- **The plugin-loading infrastructure itself** (`mw3ncp_plugin_api.h`,
-  `plugin_loader.h`/`.cpp`, the `[Plugins] Enabled` config key) **ships as
-  part of the main mod**, in every release of `d3d9.dll`.
+- **The plugin-loading infrastructure itself** (`mw3ncp_plugin_api.h`, the
+  `[Plugins] Enabled` config key, and the host: `loader/src/plugin_host.cpp`
+  on x64, where `d3d9.dll` is a small loader that loads the mod and plugins
+  side by side, or `plugin_loader.cpp` in the frozen x86 build) **ships in
+  every release**.
 - **Actual plugin DLLs do not ship with the main mod's release.** Nothing is
   bundled, nothing is pre-loaded. The one exception — the "RGB Text" example
   plugin (`tools/example_plugin_rgb_text/`) — is a dev/demo build you compile
@@ -58,7 +60,7 @@ don't run it.
 ## Greenlit (trusted) plugins — an exception to opt-in, not a loosening of it
 
 A small, explicit allowlist of exact plugin filenames (see
-`kTrustedPluginFilenames` in `plugin_loader.cpp`) load **unconditionally**,
+`kTrustedPluginFilenames` in `loader/src/plugin_host.cpp`) load **unconditionally**,
 regardless of `[Plugins] Enabled` — this is a real, narrow exception to the
 opt-in rule above, not a change to it. Every other plugin still needs
 `Enabled=1` exactly as before; this allowlist doesn't touch that path at
@@ -105,7 +107,8 @@ Enabled=1
 
 Then place plugin `.dll` files in a `plugins` folder next to the deployed
 `d3d9.dll` (i.e. in the game install root, alongside `mw3ncp_config.ini`).
-Every `.dll` in that folder is scanned at startup; anything exporting
+Every `.dll` in that folder is scanned at startup (except `mw32011ncp.dll`,
+the mod itself, which the loader loads separately); anything exporting
 `MW3NCP_PluginInit` is loaded and initialized. Check `proxy_d3d9.log` for
 `[plugin-loader]` lines to confirm what was found/loaded/rejected. A plugin
 DLL must be built for the same bitness as the host — **x64**, matching the
@@ -129,6 +132,13 @@ extern "C" __declspec(dllexport) int MW3NCP_PluginInit(const MW3NCP_PluginAPI* a
 Optionally also export `MW3NCP_PluginShutdown(void)` — called once during the
 host's own `DLL_PROCESS_DETACH`, before it tears down.
 
+Also optional, on x64: `MW3NCP_OnBeforeDirect3DCreate9(void)` and
+`MW3NCP_OnDirect3DCreate9(void* d3d9, int isEx)`, raised by the loader right
+before and right after the game's `Direct3DCreate9` call (the second gets the
+real `IDirect3D9*`; `isEx` is always 0 today). This is how the mod itself
+hooks device creation; a plugin can use the same events. No API version
+change: a plugin that doesn't export them is unaffected.
+
 The plugin ABI is a plain C function-pointer struct, deliberately — no C++
 types (STL, virtual classes) cross this boundary, since those aren't
 ABI-stable across separately compiled DLLs or compiler versions.
@@ -137,11 +147,11 @@ ABI-stable across separately compiled DLLs or compiler versions.
 
 | Function | What it does |
 |---|---|
-| `InstallHook(target, detour, &original)` | Installs a MinHook detour, reusing the host's own already-initialized MinHook instance. |
+| `InstallHook(target, detour, &original)` | Installs a MinHook detour, using the host's own already-initialized MinHook instance (on x64, the loader's). |
 | `RemoveHook(target)` | Removes a previously installed hook. |
 | `ReadMemory(addr, outBuffer, size)` | SEH-guarded raw memory read — returns 0 instead of crashing on an inaccessible page. |
 | `WriteMemory(addr, buffer, size)` | SEH-guarded raw memory write, same safety guarantee. |
-| `Log(msg)` | Writes to the same `proxy_d3d9.log` the host itself uses. |
+| `Log(msg)` | Writes to `proxy_d3d9.log`, beside the mod's own lines (to `ncp_loader.log` if the mod itself isn't installed). |
 | `GetGameWindow()` | The game's real `HWND`. |
 | `GetGameModuleBase()` | This process's own module base address. |
 | `SetTextGlyphColorOverride(callback)` | Registers a callback (`unsigned long (*)(unsigned long defaultColorArgb)`) called once per draw for every piece of text and controller-glyph icon this mod renders anywhere (gameplay hints, menu corner hints, the highlighted-item glyph, the custom Options screen's own text, every button-prompt icon). Does not affect solid UI chrome or the cursor. Pass `NULL` to clear. Only one override is active at a time. |
