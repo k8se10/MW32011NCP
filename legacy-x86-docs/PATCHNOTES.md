@@ -354,7 +354,7 @@ size these render at inline:
 
 ### Fixed
 1. **Controller poll thread free-ran on an independent 250Hz clock regardless of
-  whether anything needed fresh input that tick.** Live-reported: "gotta be that
+  whether anything needed fresh input that tick.** ([Git issue #189](https://github.com/k8se10/MW32011NCP/issues/189)) Live-reported: "gotta be that
   polling bs we should cut the polling and just use the first controller that input
   is detected from and stop polling." Source LOCKING (never re-scanning other XInput
   slots/DualSense once one is found) already existed since v0.3.3 and was NOT the
@@ -374,7 +374,7 @@ size these render at inline:
   reads cached state. A poll now only ever happens when something is actually about
   to consume its result, not on an arbitrary independent clock.
 2. **Vibration writes called `XInputSetState`/`DualSense_SetVibration` synchronously
-  on the game's own gameplay-tick thread** -- live-reported: "check on vibratw."
+  on the game's own gameplay-tick thread** ([Git issue #190](https://github.com/k8se10/MW32011NCP/issues/190)) -- live-reported: "check on vibratw."
   Contradicted this project's own original design intent for the poll thread ("moving
   ALL real XInputGetState/XInputSetState calls" off the main thread); SetState had
   been carved out on an unverified "cheap/idempotent" assumption. Fixed the same way
@@ -383,7 +383,7 @@ size these render at inline:
   actual write on the background thread instead.
 3. **`CheckConfigHotReload` ran an unconditional `GetFileAttributesExA` on the main
   thread every second, forever, with zero instrumentation anywhere -- the strongest
-  candidate, found by a fork diffing `v0.2.2` against `v0.2.5`** after direct
+  candidate, found by a fork diffing `v0.2.2` against `v0.2.5`** ([Git issue #191](https://github.com/k8se10/MW32011NCP/issues/191)) after direct
   correction: "remember we tested this exact issue before and it wasnt present on
   the current LTS." Added in v0.2.5's config-hot-reload feature. A cached NTFS stat
   is normally cheap, but is a well-documented stutter source when antivirus
@@ -402,7 +402,7 @@ size these render at inline:
   Builds clean (0 warnings/errors), deployed.
 4. **`Log()`'s periodic `fflush()` also ran on whichever calling thread crossed the
   1-second flush interval -- found via direct user framing: "i/o is a huge
-  candidate."** Live-retested after items 1-3: "its a bit better but there is still
+  candidate."** ([Git issue #192](https://github.com/k8se10/MW32011NCP/issues/192)) Live-retested after items 1-3: "its a bit better but there is still
   hitching" -- also newly confirmed the PS5/DualSense controller stutters too, not
   just XInput, which fits a main-thread-wide I/O stall better than any
   controller-backend-specific cause. `Log()` already had a real 2026-08-08 fix
@@ -415,7 +415,7 @@ size these render at inline:
   1-second loop, decoupled from every real log call site. Builds clean (0
   warnings/errors), deployed.
 5. **Self-caught a regression risk in item 1's own fix, then found a fifth real
-  cause, uncached GDI text measurement.** Live question: "what if... threading is
+  cause, uncached GDI text measurement.** ([Git issue #193](https://github.com/k8se10/MW32011NCP/issues/193)) Live question: "what if... threading is
   whats causing the issue" -- checked directly and found `Controller_RequestPoll`
   (item 1) was called unconditionally from `InjectMenuInputTick`, which fires on
   every WndProc message including, per this project's own history, "dozens of times
@@ -434,7 +434,7 @@ size these render at inline:
 6. **Traced the remaining residual to a resolution correlation (fine at 1080p/4:3,
   breaks above 1080p), pointing at native GPU-bound engine cost rather than this
   mod's own code -- and split vibration writes onto their own dedicated thread as a
-  genuine thread-safety hardening pass.** Live-tested: "at 1080p i notice none of
+  genuine thread-safety hardening pass.** ([Git issue #194](https://github.com/k8se10/MW32011NCP/issues/194)) Live-tested: "at 1080p i notice none of
   that but at 1440p it was a mess.. is it our scaling!!!", then: "yeah ive tested
   4:3 its fine on that too, just res above 1080P my guess is the engine supports it
   poorly." Checked this project's own resolution-scaling code before accepting the
@@ -451,16 +451,16 @@ size these render at inline:
   before). Builds clean (0 warnings/errors), deployed. Not yet live-confirmed. See
   `known_issues.md` issue #87 (and #79) for the full investigation trail.
 
-7. **Phase A full-screen post-process pipeline (new `[Experimental] FullScreenPassthroughTest`) crashed on launch — a real type-confusion bug on a `Release()` call.** Live-reported "game crashes on init" immediately after this session's own new full-screen capture/composite pipeline shipped. A first fix attempt (an MSAA-resolve `StretchRect` filter theory) did not stop the crash — the exact same fault offset recurred in the real system `d3d9.dll` even after rebuilding, proof the theory was wrong. Bracketed diagnostic logging (crash-safe via this project's existing `FlushLogOnCrash` handler) isolated the real cause on the next attempt: an offscreen surface was being released through a DIFFERENT object's (its parent texture's) vtable — `Release()` sits at the same COM slot on every D3D9 interface, but the real compiled implementation differs per class, so calling the wrong one with the wrong `this` corrupted memory. Same bug class this codebase already hit once before (`DrawBlurredBackgroundRegion`'s own documented `GetSurfaceLevel` fix), a second independent instance of it. Fixed by fetching the surface's own vtable fresh, matching that function's own established pattern. Confirmed live: clean launch, no crash. See `known_issues.md` issue #93 for the full two-round trail.
-8. **Issue #96 crash ("game literally exited" mid-session) ROOT-CAUSED and fixed — motion blur's original engine hook ran unconditionally during a partially-composited-frame sequence.** A dedicated debugging session (a new x64dbg-based MCP workflow, after severe stability incidents with the prior debugger forced a switch) plus a `git worktree`-based bisection across the commit history (triggered by the user's own recollection: "the issue wasnt present on the previous 0.3.4 release") root-caused the crash to `Hook_FUN_00497210`'s install call running unconditionally regardless of `MotionBlurEnabled`. That function is called from `FUN_00508970`, a recursive exclusion-zone (killcam/PIP/splitscreen) rect-carving function, once per carved sub-rect — meaning the hook fired a full-screen capture-and-redraw against a PARTIALLY-composited backbuffer during exclusion-zone sequences, a real, concrete state-corruption mechanism. Confirmed via TWO independent live re-tests, including one with an unrelated D3D9 state-restore bug fixed first (see the next entry) to rule out device-state hygiene as an alternative explanation — it crashed again both times. **Fix**: motion blur re-implemented on a different, structurally correct hook point, `FUN_00693ff0` — found via further RE ("what makes this hook work but the other do ui too?", followed by disassembling linked/nearby call sites) to be the real boundary immediately before the engine's per-viewport 2D/HUD command-dispatch loop (`FUN_004ee300`), rather than partway through frame composition. Confirmed crash-free live, correctly excludes both native HUD and this mod's own overlay from the blur. See `known_issues.md` issues #96/#97 for the complete investigation trail (two prior hook-target attempts, both tried and rejected with reasons, are preserved there).
-9. **`DrawFullScreenPass` (the shared full-screen shader-pass helper every visual-suite effect is built on) never fully saved/restored D3D9 device state — found while investigating whether device-state hygiene, not the hook location, was issue #96's real cause.** It never saved or restored the viewport at all, force-nulled texture stage 0 instead of restoring the actual prior binding (discarding the COM reference incorrectly), and never restored FVF. Fixed: the pass's own full-screen quad now explicitly forces a full-screen viewport for its draw (pre-transformed XYZRHW vertices are still constrained by the ambient viewport) then restores the genuine previous viewport; texture stage 0 and FVF are now properly saved and restored (with correct `Release()` on the saved texture reference) instead of discarded/left dirty. A real, independent bug kept regardless of its role in #96 — every current and future full-screen pass (FSR sharpen, motion blur) benefits.
-10. **`frame_benchmark.cpp`'s rumble-time accumulator had a genuine, unguarded data race, and covered only 1 of this project's 6 real background threads.** `FrameBenchmark_AddRumbleMs` wrote `g_rumbleMsThisFrame` with zero locking — a real bug introduced when issue #87 moved vibration writes onto their own dedicated thread (this file predates that refactor and was never updated for it). Fixed with an `INIT_ONCE`-guarded `CRITICAL_SECTION` (not a plain bool guard — unlike this project's other per-subsystem locks, this lock's very first use can legitimately race between multiple threads with no single "creator" thread). Extended, per direct instruction ("we should add all threaded stuff since we ever introduced it for controller polling way back"), to cover all six of this project's real background threads (poll, vibration, hot-reload, log-flush, asset-write, resource-log) via a `grep CreateThread` audit — the CSV benchmark output now has real per-thread timing columns for all of them, not just the one the original tool happened to track.
-11. **CRITICAL: FSR's full-screen sharpen pass had zero state gating of any kind — root cause of a real crash/hard-hang plus a loading-screen/cutscene black screen.** Live-reported as a severe escalation of an earlier, seemingly-cosmetic black-screen report: "the black screen in menus/loading and cutscenes is a critical issue it even made the game crash and process legit hang." Caught live via a `memdiff.exe livedump` capture session (its own `IsInLevel()` gate — the same distrusted heuristic under investigation for motion blur's menu/loading gates — was removed this session so it could capture a main-menu state at all): a 42-snapshot sequence showed a real, abrupt mass deallocation of ~855 memory regions right before the process exited, a fundamentally different signature (855 freed, only 19 newly mapped) from a normal level-transition's healthy churn (499 freed, 376 newly mapped at a nearby, non-fatal transition). Inspecting the freed regions directly (new `dumpregion.exe` tool) found structured mesh-vertex data and a pair of texture-cache-shaped blocks sharing an identical magic number — real asset-streaming/texture-cache content, not incidental heap noise. Direct user isolation testing narrowed it precisely: motion blur fully OFF still crashed; FSR *also* off (render-scale alone, still at 150%) was clean — implicating FSR specifically. The actual bug: unlike motion blur (gated on menu-active + in-level since issue #96/#97), FSR's own full-screen capture-and-redraw had never had any state gating at all, running unguarded through every screen state including background asset-streaming during gameplay. Fixed by applying the exact same gates motion blur already had. **Confirmed live by the reporting tester for all three symptoms**: the crash/hard-hang, the cutscene black screen, and the loading-screen black screen. See `known_issues.md` issue #103 for the complete investigation trail, including two new memory-forensics tools (`diffsnap.exe`, a streaming region/byte-diff between two snapshots that works around the existing `memdiff.exe diff` mode's confirmed failure on multi-GB captures, and `readaddr.exe`) built along the way.
-12. **Motion blur broke native UI — specifically the "you are hurt, get to cover" low-health warning (progressive red-screen vignette + text) — real root cause found and fixed via a 9-round live isolation test.** Isolated purely to motion blur (not `MotionBlurCenterFalloff`/blur shape, not FSR). Bisected `DrawFullScreenPass`'s own save/set/restore sequence one piece at a time, live-confirmed each round, ruling out in order: the engine hook's mere existence, the backbuffer capture, the real draw command itself, the pixel shader bind, the forced full-screen viewport, and all four render states — before finding it: calling `SetFVF` from that function AT ALL, even restored to the exact original value immediately afterward, breaks the native warning. An earlier theory (the shared stream-0 vertex buffer binding `DrawPrimitiveUP` officially leaves undefined) was tried first and **live-tested failed** ("not the fix, the issue persists") before this investigation found the real cause. **First fix attempt — `SetVertexDeclaration` instead of `SetFVF` — caused a real, repeatable crash and was reverted.** Event Viewer confirmed an access violation in the real system `d3d9.dll`, same exact fault offset on two separate runs; a first theory (the new declaration cache missing from `ReleaseAllCachedTextures()`, a dangling-pointer-after-Reset bug this project has hit twice before) was fixed and **the identical crash recurred anyway**, confirmed via the deployed DLL's own build timestamp that the fix really was running — ruling that theory out. Rather than keep guessing live against a real crash, `SetVertexDeclaration` was fully removed. **Actual shipped fix**: `DrawFullScreenPass` now calls neither `SetFVF` nor `SetVertexDeclaration` at all, reproducing the exact isolation-test stage already proven both to fix the native warning and to never crash — this mod's own motion-blur quad occasionally renders with the wrong vertex format for that one pass specifically (a cosmetic-only "pixelated" look, already reported, right at the moment of an unarmored hit or level entry), a known tradeoff, not a safety issue. A real fix for that remaining cosmetic gap is unstarted follow-up work. Build clean (0 warnings/0 errors), deployed. **Confirmed live** after a full 4-wave Survival playtest: "tested did 4 waves, performant, stable, reliably working, no issues other than that seen." See `known_issues.md` issue #100 for the complete trail.
-13. **FSR's own #103-class bug on "exit level to main menu" escalated to a 100% reproducible crash — found and fixed.** What started as a reported black screen turned out to be much worse: "new reproducable issue, quit to menu crashes and closes mw3 every time guaranteed." Direct isolation testing ("tested fsr off this time and no such issue") confirmed FSR specifically. Very likely the SAME crash originally (and incorrectly) attributed to the `SetVertexDeclaration` work above — identical Event Viewer signature, and it recurred even after `SetVertexDeclaration` was fully removed, which in hindsight is best explained by this project's own test workflow routinely quitting to menu between rebuilds. Real mechanism: `kInLevelFlagAddr` is a raw per-frame time delta, not a true level-state flag, and can plausibly still read as "in level" for a frame or two while a level is actively tearing down, letting FSR's capture-and-redraw run against a mid-teardown backbuffer — the same class of bug issue #103 already fixed, on a transition that fix doesn't cover. **Fix**: an additional, independent gate check added to both FSR and (defensively) motion blur — `clcState`, a real native screen-state enum rather than a heuristic, checked against the one value this project has already independently confirmed (`0` = menu/disconnected). Build clean (0 warnings/0 errors), deployed, **confirmed live against the exact repro: "fixed."** See `known_issues.md` issue #104.
-14. **[Gyro] never generated into the default config .ini — a real bug, now fixed. Also: sensitivity lowered and a new "gyro only while ADS" toggle added, per this feature's first real live-test report.** `WriteDefaultConfig()`'s template simply never had a `[Gyro]` section — the keys worked if hand-typed in (confirmed via `ReadBool`/`ReadFloat`), but were undiscoverable to a player scanning the generated file, exactly what the first live tester with real DualSense hardware hit ("I had to manually add [gyro] Enabled = 1 it doesn't generate inside the config ini"). Same report also confirmed glyphs/Sony-style icons and gyro movement itself all work correctly on real hardware, flagged the default `Sensitivity` as "far too high" (lowered 1.0→0.25, a directional correction pending further live tuning), and requested gyro only activate while aiming — added as a new `[Gyro] OnlyWhileAds` toggle (default off, preserves the original always-on behavior). `ConfigVersion` 35→36. Build clean, deployed. **Not yet independently re-confirmed live.** See `known_issues.md` issue #76.
-15. **Severe crash/freeze night, resolved on its own — real Windows kernel-level `WATCHDOG_VIOLATION` events, not a normal app crash, plus a real unrelated bug found and fixed along the way.** Live-reported as a severe regression ("crashes faster than ever in all modes," "acted very much like a memory leak, started fine then immediately freezes and closes"). Checked Windows Event Viewer directly: 96 `WATCHDOG_VIOLATION` (bug check `0x141`) kernel dumps across two bursts — materially different from every ordinary D3D9 access-violation crash this project has diagnosed before. Ruled out both leading theories for the specific session analyzed: this session's in-progress `CustomResolutionWidth`/`Height` work was unbuilt at the time, and `InternalRenderScalePercent` read OFF the entire session via the log. **Found instead**: `Hook_DrawGlyphText`'s `[hud-font-id][gate]` diagnostic was never actually gated by its own documented `HudFontIdLogging` toggle — produced 76% (49,525 of 65,318 lines) of one session's log with that toggle OFF. Fixed. **Real-world resolution**: the same mission that reliably crashed within 10 seconds now runs clean, with no code change in between — direct support for the leading theory, "it was culprit for crashes after setting was disabled, seems after some hours the memory cleared out returning stability," pointing at `ForceD3D9On12` leaving the system in a bad driver-level state that outlived the config being turned back off (the same class of corruption already documented once before, issue #91's `DXCache` finding). **`ForceD3D9On12` removed from the mod entirely as a direct result** — see the What's New entry above. `InternalRenderScalePercent`/`CustomResolutionWidth` also picked up a new, un-missable warning at high values, given this project's own 32-bit process has a confirmed hard 4GB address-space ceiling regardless of GPU VRAM size. See `known_issues.md` issues #92/#105.
-16. **`LEVELS_BUTTON_LIST` (Campaign Act mission list, both the top-level and per-mission sub-list depths) recalibrated via a real in-game F2/F3 editor capture, confirmed correct live.** Part of a pre-release Campaign/Spec Ops glyph-coverage pass — superseded the earlier screenshot/estimate-derived positions with real dragged values against the live screen. Both depths added to `kVerifiedGlyphGroups`. A second part of the same capture batch (two Campaign pause-menu confirm popups) turned out wrong and was reverted separately — see `known_issues.md` issue #109; this entry only covers the part that's confirmed correct and shipped. Build clean, deployed.
+7. **Phase A full-screen post-process pipeline (new `[Experimental] FullScreenPassthroughTest`) crashed on launch — a real type-confusion bug on a `Release()` call.** ([Git issue #195](https://github.com/k8se10/MW32011NCP/issues/195)) Live-reported "game crashes on init" immediately after this session's own new full-screen capture/composite pipeline shipped. A first fix attempt (an MSAA-resolve `StretchRect` filter theory) did not stop the crash — the exact same fault offset recurred in the real system `d3d9.dll` even after rebuilding, proof the theory was wrong. Bracketed diagnostic logging (crash-safe via this project's existing `FlushLogOnCrash` handler) isolated the real cause on the next attempt: an offscreen surface was being released through a DIFFERENT object's (its parent texture's) vtable — `Release()` sits at the same COM slot on every D3D9 interface, but the real compiled implementation differs per class, so calling the wrong one with the wrong `this` corrupted memory. Same bug class this codebase already hit once before (`DrawBlurredBackgroundRegion`'s own documented `GetSurfaceLevel` fix), a second independent instance of it. Fixed by fetching the surface's own vtable fresh, matching that function's own established pattern. Confirmed live: clean launch, no crash. See `known_issues.md` issue #93 for the full two-round trail.
+8. **Issue #96 crash ("game literally exited" mid-session) ROOT-CAUSED and fixed — motion blur's original engine hook ran unconditionally during a partially-composited-frame sequence.** ([Git issue #196](https://github.com/k8se10/MW32011NCP/issues/196)) A dedicated debugging session (a new x64dbg-based MCP workflow, after severe stability incidents with the prior debugger forced a switch) plus a `git worktree`-based bisection across the commit history (triggered by the user's own recollection: "the issue wasnt present on the previous 0.3.4 release") root-caused the crash to `Hook_FUN_00497210`'s install call running unconditionally regardless of `MotionBlurEnabled`. That function is called from `FUN_00508970`, a recursive exclusion-zone (killcam/PIP/splitscreen) rect-carving function, once per carved sub-rect — meaning the hook fired a full-screen capture-and-redraw against a PARTIALLY-composited backbuffer during exclusion-zone sequences, a real, concrete state-corruption mechanism. Confirmed via TWO independent live re-tests, including one with an unrelated D3D9 state-restore bug fixed first (see the next entry) to rule out device-state hygiene as an alternative explanation — it crashed again both times. **Fix**: motion blur re-implemented on a different, structurally correct hook point, `FUN_00693ff0` — found via further RE ("what makes this hook work but the other do ui too?", followed by disassembling linked/nearby call sites) to be the real boundary immediately before the engine's per-viewport 2D/HUD command-dispatch loop (`FUN_004ee300`), rather than partway through frame composition. Confirmed crash-free live, correctly excludes both native HUD and this mod's own overlay from the blur. See `known_issues.md` issues #96/#97 for the complete investigation trail (two prior hook-target attempts, both tried and rejected with reasons, are preserved there).
+9. **`DrawFullScreenPass` (the shared full-screen shader-pass helper every visual-suite effect is built on) never fully saved/restored D3D9 device state — found while investigating whether device-state hygiene, not the hook location, was issue #96's real cause.** ([Git issue #197](https://github.com/k8se10/MW32011NCP/issues/197)) It never saved or restored the viewport at all, force-nulled texture stage 0 instead of restoring the actual prior binding (discarding the COM reference incorrectly), and never restored FVF. Fixed: the pass's own full-screen quad now explicitly forces a full-screen viewport for its draw (pre-transformed XYZRHW vertices are still constrained by the ambient viewport) then restores the genuine previous viewport; texture stage 0 and FVF are now properly saved and restored (with correct `Release()` on the saved texture reference) instead of discarded/left dirty. A real, independent bug kept regardless of its role in #96 — every current and future full-screen pass (FSR sharpen, motion blur) benefits.
+10. **`frame_benchmark.cpp`'s rumble-time accumulator had a genuine, unguarded data race, and covered only 1 of this project's 6 real background threads.** ([Git issue #198](https://github.com/k8se10/MW32011NCP/issues/198)) `FrameBenchmark_AddRumbleMs` wrote `g_rumbleMsThisFrame` with zero locking — a real bug introduced when issue #87 moved vibration writes onto their own dedicated thread (this file predates that refactor and was never updated for it). Fixed with an `INIT_ONCE`-guarded `CRITICAL_SECTION` (not a plain bool guard — unlike this project's other per-subsystem locks, this lock's very first use can legitimately race between multiple threads with no single "creator" thread). Extended, per direct instruction ("we should add all threaded stuff since we ever introduced it for controller polling way back"), to cover all six of this project's real background threads (poll, vibration, hot-reload, log-flush, asset-write, resource-log) via a `grep CreateThread` audit — the CSV benchmark output now has real per-thread timing columns for all of them, not just the one the original tool happened to track.
+11. **CRITICAL: FSR's full-screen sharpen pass had zero state gating of any kind — root cause of a real crash/hard-hang plus a loading-screen/cutscene black screen.** ([Git issue #199](https://github.com/k8se10/MW32011NCP/issues/199)) Live-reported as a severe escalation of an earlier, seemingly-cosmetic black-screen report: "the black screen in menus/loading and cutscenes is a critical issue it even made the game crash and process legit hang." Caught live via a `memdiff.exe livedump` capture session (its own `IsInLevel()` gate — the same distrusted heuristic under investigation for motion blur's menu/loading gates — was removed this session so it could capture a main-menu state at all): a 42-snapshot sequence showed a real, abrupt mass deallocation of ~855 memory regions right before the process exited, a fundamentally different signature (855 freed, only 19 newly mapped) from a normal level-transition's healthy churn (499 freed, 376 newly mapped at a nearby, non-fatal transition). Inspecting the freed regions directly (new `dumpregion.exe` tool) found structured mesh-vertex data and a pair of texture-cache-shaped blocks sharing an identical magic number — real asset-streaming/texture-cache content, not incidental heap noise. Direct user isolation testing narrowed it precisely: motion blur fully OFF still crashed; FSR *also* off (render-scale alone, still at 150%) was clean — implicating FSR specifically. The actual bug: unlike motion blur (gated on menu-active + in-level since issue #96/#97), FSR's own full-screen capture-and-redraw had never had any state gating at all, running unguarded through every screen state including background asset-streaming during gameplay. Fixed by applying the exact same gates motion blur already had. **Confirmed live by the reporting tester for all three symptoms**: the crash/hard-hang, the cutscene black screen, and the loading-screen black screen. See `known_issues.md` issue #103 for the complete investigation trail, including two new memory-forensics tools (`diffsnap.exe`, a streaming region/byte-diff between two snapshots that works around the existing `memdiff.exe diff` mode's confirmed failure on multi-GB captures, and `readaddr.exe`) built along the way.
+12. **Motion blur broke native UI — specifically the "you are hurt, get to cover" low-health warning (progressive red-screen vignette + text) — real root cause found and fixed via a 9-round live isolation test.** ([Git issue #200](https://github.com/k8se10/MW32011NCP/issues/200)) Isolated purely to motion blur (not `MotionBlurCenterFalloff`/blur shape, not FSR). Bisected `DrawFullScreenPass`'s own save/set/restore sequence one piece at a time, live-confirmed each round, ruling out in order: the engine hook's mere existence, the backbuffer capture, the real draw command itself, the pixel shader bind, the forced full-screen viewport, and all four render states — before finding it: calling `SetFVF` from that function AT ALL, even restored to the exact original value immediately afterward, breaks the native warning. An earlier theory (the shared stream-0 vertex buffer binding `DrawPrimitiveUP` officially leaves undefined) was tried first and **live-tested failed** ("not the fix, the issue persists") before this investigation found the real cause. **First fix attempt — `SetVertexDeclaration` instead of `SetFVF` — caused a real, repeatable crash and was reverted.** Event Viewer confirmed an access violation in the real system `d3d9.dll`, same exact fault offset on two separate runs; a first theory (the new declaration cache missing from `ReleaseAllCachedTextures()`, a dangling-pointer-after-Reset bug this project has hit twice before) was fixed and **the identical crash recurred anyway**, confirmed via the deployed DLL's own build timestamp that the fix really was running — ruling that theory out. Rather than keep guessing live against a real crash, `SetVertexDeclaration` was fully removed. **Actual shipped fix**: `DrawFullScreenPass` now calls neither `SetFVF` nor `SetVertexDeclaration` at all, reproducing the exact isolation-test stage already proven both to fix the native warning and to never crash — this mod's own motion-blur quad occasionally renders with the wrong vertex format for that one pass specifically (a cosmetic-only "pixelated" look, already reported, right at the moment of an unarmored hit or level entry), a known tradeoff, not a safety issue. A real fix for that remaining cosmetic gap is unstarted follow-up work. Build clean (0 warnings/0 errors), deployed. **Confirmed live** after a full 4-wave Survival playtest: "tested did 4 waves, performant, stable, reliably working, no issues other than that seen." See `known_issues.md` issue #100 for the complete trail.
+13. **FSR's own #103-class bug on "exit level to main menu" escalated to a 100% reproducible crash — found and fixed.** ([Git issue #201](https://github.com/k8se10/MW32011NCP/issues/201)) What started as a reported black screen turned out to be much worse: "new reproducable issue, quit to menu crashes and closes mw3 every time guaranteed." Direct isolation testing ("tested fsr off this time and no such issue") confirmed FSR specifically. Very likely the SAME crash originally (and incorrectly) attributed to the `SetVertexDeclaration` work above — identical Event Viewer signature, and it recurred even after `SetVertexDeclaration` was fully removed, which in hindsight is best explained by this project's own test workflow routinely quitting to menu between rebuilds. Real mechanism: `kInLevelFlagAddr` is a raw per-frame time delta, not a true level-state flag, and can plausibly still read as "in level" for a frame or two while a level is actively tearing down, letting FSR's capture-and-redraw run against a mid-teardown backbuffer — the same class of bug issue #103 already fixed, on a transition that fix doesn't cover. **Fix**: an additional, independent gate check added to both FSR and (defensively) motion blur — `clcState`, a real native screen-state enum rather than a heuristic, checked against the one value this project has already independently confirmed (`0` = menu/disconnected). Build clean (0 warnings/0 errors), deployed, **confirmed live against the exact repro: "fixed."** See `known_issues.md` issue #104.
+14. **[Gyro] never generated into the default config .ini — a real bug, now fixed. Also: sensitivity lowered and a new "gyro only while ADS" toggle added, per this feature's first real live-test report.** ([Git issue #202](https://github.com/k8se10/MW32011NCP/issues/202)) `WriteDefaultConfig()`'s template simply never had a `[Gyro]` section — the keys worked if hand-typed in (confirmed via `ReadBool`/`ReadFloat`), but were undiscoverable to a player scanning the generated file, exactly what the first live tester with real DualSense hardware hit ("I had to manually add [gyro] Enabled = 1 it doesn't generate inside the config ini"). Same report also confirmed glyphs/Sony-style icons and gyro movement itself all work correctly on real hardware, flagged the default `Sensitivity` as "far too high" (lowered 1.0→0.25, a directional correction pending further live tuning), and requested gyro only activate while aiming — added as a new `[Gyro] OnlyWhileAds` toggle (default off, preserves the original always-on behavior). `ConfigVersion` 35→36. Build clean, deployed. **Not yet independently re-confirmed live.** See `known_issues.md` issue #76.
+15. **Severe crash/freeze night, resolved on its own — real Windows kernel-level `WATCHDOG_VIOLATION` events, not a normal app crash, plus a real unrelated bug found and fixed along the way.** ([Git issue #203](https://github.com/k8se10/MW32011NCP/issues/203)) Live-reported as a severe regression ("crashes faster than ever in all modes," "acted very much like a memory leak, started fine then immediately freezes and closes"). Checked Windows Event Viewer directly: 96 `WATCHDOG_VIOLATION` (bug check `0x141`) kernel dumps across two bursts — materially different from every ordinary D3D9 access-violation crash this project has diagnosed before. Ruled out both leading theories for the specific session analyzed: this session's in-progress `CustomResolutionWidth`/`Height` work was unbuilt at the time, and `InternalRenderScalePercent` read OFF the entire session via the log. **Found instead**: `Hook_DrawGlyphText`'s `[hud-font-id][gate]` diagnostic was never actually gated by its own documented `HudFontIdLogging` toggle — produced 76% (49,525 of 65,318 lines) of one session's log with that toggle OFF. Fixed. **Real-world resolution**: the same mission that reliably crashed within 10 seconds now runs clean, with no code change in between — direct support for the leading theory, "it was culprit for crashes after setting was disabled, seems after some hours the memory cleared out returning stability," pointing at `ForceD3D9On12` leaving the system in a bad driver-level state that outlived the config being turned back off (the same class of corruption already documented once before, issue #91's `DXCache` finding). **`ForceD3D9On12` removed from the mod entirely as a direct result** — see the What's New entry above. `InternalRenderScalePercent`/`CustomResolutionWidth` also picked up a new, un-missable warning at high values, given this project's own 32-bit process has a confirmed hard 4GB address-space ceiling regardless of GPU VRAM size. See `known_issues.md` issues #92/#105.
+16. **`LEVELS_BUTTON_LIST` (Campaign Act mission list, both the top-level and per-mission sub-list depths) recalibrated via a real in-game F2/F3 editor capture, confirmed correct live.** ([Git issue #204](https://github.com/k8se10/MW32011NCP/issues/204)) Part of a pre-release Campaign/Spec Ops glyph-coverage pass — superseded the earlier screenshot/estimate-derived positions with real dragged values against the live screen. Both depths added to `kVerifiedGlyphGroups`. A second part of the same capture batch (two Campaign pause-menu confirm popups) turned out wrong and was reverted separately — see `known_issues.md` issue #109; this entry only covers the part that's confirmed correct and shipped. Build clean, deployed.
 
 ### Documentation
 1. **Real-world performance expectation: running every visual-enhancement feature at once is genuinely GPU-intensive.** Direct user account, with `InternalRenderScalePercent`/`CustomResolutionWidth`, `FsrSharpenEnabled`, `MotionBlurEnabled`, and `ForceAnisotropicFiltering` all active together: "it is VERY intensive to run all enhancements(still more than playable, just dont be surpised when your PC turns into a JET ENGINE." Not a bug — each of these already has a separately-confirmed real GPU cost of its own, and stacking them compounds that cost, exactly as expected. Still genuinely playable on reference hardware (RTX 2080 Ti); players on lower-end GPUs should expect to dial back individual settings rather than run everything maxed at once. See `known_issues.md` issue #106.
@@ -865,7 +865,7 @@ Investigated, Not Yet Resolved below.
   would look wrong.
 
 ### Fixed
-1. **Glyph icon jaggedness (controller-glyph hint overlays/menu corner hints/cursor).**
+1. **Glyph icon jaggedness (controller-glyph hint overlays/menu corner hints/cursor).** ([Git issue #155](https://github.com/k8se10/MW32011NCP/issues/155))
   `LoadGlyphIconTexture` created glyph textures with no mip chain at all (`Levels=1`,
   `Usage=0`), and `DrawGenericTexturedQuad` (the function that actually draws every
   glyph icon) never touched sampler filtering, so scaled-down draws inherited D3D9's
@@ -875,7 +875,7 @@ Investigated, Not Yet Resolved below.
   save/set/restore of LINEAR filtering (MAG/MIN/MIP) around the draw, mirroring this
   file's own existing blur-code convention. **Confirmed live 2026-08-24.**
 2. **Real frametime stutter reappeared right after the glyph fix above -- two
-  independent causes, both fixed 2026-08-24.** First: the mip-chain fix's own
+  independent causes, both fixed 2026-08-24.** ([Git issue #156](https://github.com/k8se10/MW32011NCP/issues/156)) First: the mip-chain fix's own
   `CreateTexture` is genuinely more expensive per icon (driver has to generate a full
   mip chain, not just upload one level), and every icon was still loading lazily on
   first display during actual gameplay -- so the first time a given interact prompt
@@ -898,7 +898,7 @@ Investigated, Not Yet Resolved below.
   already found once (issue #67, log-flush-per-call). All four are dev-only and
   DEFAULT OFF per their own INI comments; flipped back to 0.
 3. **Config hot-reload wasn't visually applying FontFamily/FontFamilyCondensed/
-  FontItalic changes to text whose exact string+height hadn't otherwise changed.**
+  FontItalic changes to text whose exact string+height hadn't otherwise changed.** ([Git issue #157](https://github.com/k8se10/MW32011NCP/issues/157))
   Live-reported as "its just the word hold not the full text" -- Survival's ready-up
   hint always says "Hold ", so its cached prefix texture never naturally
   re-rendered on its own; the REST of that same hint's text changes every frame
@@ -910,7 +910,7 @@ Investigated, Not Yet Resolved below.
   and the blur shader specifically is eagerly prewarmed at device-creation time; see
   Fixed item 2 above) whenever `CheckConfigHotReload` actually reloads
   (`InvalidateTextTextureCachesOnConfigChange`, mod_config.cpp).
-4. **Text outline clipped on the left edge of the FIRST glyph only** (live-reported
+4. **Text outline clipped on the left edge of the FIRST glyph only** ([Git issue #158](https://github.com/k8se10/MW32011NCP/issues/158)) (live-reported
   with a screenshot: "Press" in "Press [X] To Reload" missing its outline down one
   side of the P, nowhere else). Root cause: `RenderMaskLuminance` draws every
   outline offset pass at a fixed 8px left inset, but the outline ring itself widened
@@ -923,14 +923,14 @@ Investigated, Not Yet Resolved below.
   fill covering the same span. Fixed by widening the shared inset from a bare `8`
   (independently redeclared at five separate call sites) to one new shared constant,
   `kTextRenderMarginPx = 11` (`overlay_hud.cpp`), used everywhere instead.
-5. **DualSense accel/gyro axes were swapped** (`dualsense_input.cpp`,
+5. **DualSense accel/gyro axes were swapped** ([Git issue #159](https://github.com/k8se10/MW32011NCP/issues/159)) (`dualsense_input.cpp`,
   `kOffsetAccel`/`kOffsetGyro`) -- found via a fresh comparison against
   ds4windowsapp/DS4Windows' own `DualSenseDevice.cs`, which reads gyro first
   (base offset) then accel second (base+6), the opposite order this project had.
   Affects gyro-aim; unrelated to the still-open Bluetooth stick-input bug below.
   Not yet live-tested against real hardware.
 6. **Bluetooth DualSense stick input garbled/unusable -- RESOLVED, known_issues.md
-  issue #77 closed, confirmed live 2026-08-25.** The `HidD_SetNumInputBuffers`
+  issue #77 closed, confirmed live 2026-08-25.** ([Git issue #160](https://github.com/k8se10/MW32011NCP/issues/160)) The `HidD_SetNumInputBuffers`
   fix (input-buffer queue depth, matching DS4Windows) genuinely helped ("isnt as
   bad now") but wasn't the full story -- live-reported a much more specific,
   asymmetric symptom afterward: "forward is backwards, while backwards still
@@ -953,7 +953,7 @@ Investigated, Not Yet Resolved below.
   built to find this rather than guess) in `known_issues.md` issue #77's own
   "Fifth pass" section.
 7. **F3 export never fired for gameplay-hint (Interact/ReadyUp/Reload) glyph
-  calibration** (live-reported: "find out why you havent been getting my f3
+  calibration** ([Git issue #161](https://github.com/k8se10/MW32011NCP/issues/161)) (live-reported: "find out why you havent been getting my f3
   exports"). Root cause: F3 was only ever polled inside
   `EditGlyphPositionsForFrame`, the MENU-ITEM editor's own per-frame function,
   which only runs while a real menu item is focused -- never during actual
@@ -968,7 +968,7 @@ Investigated, Not Yet Resolved below.
   hit once (`AppendGameplayHintEditExport`/`InvalidateTextTextureCachesOnConfigChange`,
   2026-08-24) -- fixed the same surgical close/reopen way.
 8. **Reload prompt stopped showing whenever "Press Y to ready up" was also on
-  screen** (live-reported regression: "when the press y to ready up is on
+  screen** ([Git issue #162](https://github.com/k8se10/MW32011NCP/issues/162)) (live-reported regression: "when the press y to ready up is on
   screen the reload prompt never shows"). The Reload-vs-Interact mutual-
   suppression rule (`DrawGameplayHintSlotsIfRequested`) had wrongly also
   included ReadyUp in its "don't show Reload alongside this" check. Direct
@@ -978,7 +978,7 @@ Investigated, Not Yet Resolved below.
   Interact-only -- ReadyUp and Reload now coexist freely.
 9. **Mantle's on-screen position was silently coupled to Interact/pickup/
   buy-station's own F2/F3 editor calibration, and mantle showing silently
-  suppressed Reload** -- both were the same root cause: mantle shared
+  suppressed Reload** ([Git issue #163](https://github.com/k8se10/MW32011NCP/issues/163)) -- both were the same root cause: mantle shared
   `GameplayHintSlotId::Interact` (same slot every other Interact-role hint
   uses) rather than having its own slot, the exact same "silently fighting
   over one shared slot" bug class ReadyUp was already split out of (BUG-004,
@@ -994,7 +994,7 @@ Investigated, Not Yet Resolved below.
   relationship existing only by accident of the old shared slot.
 10. **Survival's weapon buy-station glyph, long-flagged broken, recalibrated with
   real captures -- plus 10 more buy-station/sub-menu screens captured for the
-  first time.** `WEAPON_POPUP` had carried a screenshot-estimated table entry
+  first time.** ([Git issue #164](https://github.com/k8se10/MW32011NCP/issues/164)) `WEAPON_POPUP` had carried a screenshot-estimated table entry
   since v0.3.0 that the user confirmed live never actually worked
   (`known_issues.md` issue #51's own "having a table entry is not evidence a
   screen works" note); this had sat as an accepted, undone gap since 2026-08-03.
@@ -1014,7 +1014,7 @@ Investigated, Not Yet Resolved below.
   **None of the 12 added groups have been visually re-confirmed live yet** --
   same standard this table already applies to every other manual-position entry.
 11. **`WEAPON_UPGRADE_POPUP` (Survival's weapon-upgrade buy-station screen)
-  added**, same 2026-08-25 F3 session as item 10, in a follow-up round after
+  added** ([Git issue #165](https://github.com/k8se10/MW32011NCP/issues/165)), same 2026-08-25 F3 session as item 10, in a follow-up round after
   direct clarification: "index 7 is basically the gap between selectable lists
   with a separate header[,] makes perfect sense." Same leading-placeholder
   pattern (indices 0-2) as every other group in item 10, plus this one
@@ -1022,7 +1022,7 @@ Investigated, Not Yet Resolved below.
   non-focusable header row never reports a focused index), so leaving it at
   its exported `0,0` is correct, not a gap. Not yet visually re-confirmed live.
 12. **Mantle's drag handle in the in-game glyph position editor silently never
-  worked -- two real, separate bugs, one fix each.** Live-reported: "the
+  worked -- two real, separate bugs, one fix each.** ([Git issue #166](https://github.com/k8se10/MW32011NCP/issues/166)) Live-reported: "the
   mantle drag doesnt work." First fix (real, but NOT the actual blocker):
   `kGameplayHintEditNudgeMax` (the fixed-size pool `FindOrCreateGameplayHintEditNudge`
   allocates `(slotId, FontRole)` combo slots from) was `8`, sized for the
@@ -1054,7 +1054,7 @@ Investigated, Not Yet Resolved below.
   `FindOrCreateGameplayHintEditNudge` as a permanent default
   (`textNudge=(-35.0f, 1.0f)`), same convention as Interact's own baked-in
   calibration.
-13. **Controller-glyph icons had a faint 1-2px white ring around their edges**
+13. **Controller-glyph icons had a faint 1-2px white ring around their edges** ([Git issue #167](https://github.com/k8se10/MW32011NCP/issues/167))
   (live-reported: "any very faint 1-2px white ring from cutting removed
   entirely"; confirmed root cause: "its clearly from when it was cut out they
   were cut well but im guessing not tight enough to avoid clippage"). The
@@ -1075,7 +1075,7 @@ Investigated, Not Yet Resolved below.
   still uses standard straight-alpha blending. Not yet visually re-confirmed
   live.
 14. **"B Back" corner hint showed twice on Survival buy-station screens, 3
-  layers deep** (live-reported: "another issue that resurfaced"). This
+  layers deep** ([Git issue #168](https://github.com/k8se10/MW32011NCP/issues/168)) (live-reported: "another issue that resurfaced"). This
   session's own first-guess theory (a stale Special-Ops-modal sticky flag)
   was directly corrected by the user before it was ever tested: "the 3rd
   deep screen is bigger, so the other screen is under but our mod still
@@ -1282,7 +1282,7 @@ glyph calibration work and new dev-only diagnostic tooling.
 
 ### Fixed
 1. **Controller-glyph icons could visibly snap onto a different item's position for
-  a moment during completely ordinary play, not just while calibrating** (issue
+  a moment during completely ordinary play, not just while calibrating** ([Git issue #134](https://github.com/k8se10/MW32011NCP/issues/134)) (issue
   #51 follow-up, found while building the editor above). Root cause: the real
   focus read every part of this system relies on (a direct itemDef-array memory
   read) can briefly flicker between the correct index and a stale one for a few
@@ -1296,7 +1296,7 @@ glyph calibration work and new dev-only diagnostic tooling.
   agreement before either the real overlay or the editor treats a new item as the
   actual focus target.
 2. **The Special Ops map-select screen specifically kept jumping between two real
-  positions even with the debounce above** -- a different, deeper bug: this
+  positions even with the debounce above** ([Git issue #135](https://github.com/k8se10/MW32011NCP/issues/135)) -- a different, deeper bug: this
   exact screen's real menu-stack depth (`GetMenuStackDepth()`) genuinely,
   repeatedly flip-flops between 2, 3, and 4 for the identical on-screen list
   (same real group/index/sibling count, only depth differs), likely because some
@@ -1308,7 +1308,7 @@ glyph calibration work and new dev-only diagnostic tooling.
   three to carry identical values, so the resolved position can no longer visibly
   differ no matter which of the three depths the flicker lands on.
 3. **Auto-mantle (issue #62) confirmed working for the first time since it was
-  requested back on 2026-08-03** — `[Movement] AutoMantleEnabled` (still off by
+  requested back on 2026-08-03** ([Git issue #136](https://github.com/k8se10/MW32011NCP/issues/136)) — `[Movement] AutoMantleEnabled` (still off by
   default, opt-in by design) previously shipped as a documented non-functional
   feature after two earlier fix rounds could never be live-confirmed. Root cause,
   found this pass: the flag this feature's whole gate reads
@@ -1319,13 +1319,13 @@ glyph calibration work and new dev-only diagnostic tooling.
   detection, independent of icon-resolution success. Direct confirmation after the
   fix: **"it works now."**
 4. **The mantle prompt's text/icon row was sitting noticeably below the real mantle
-  arrow sprite it's meant to align with** — measured against a screenshot and
+  arrow sprite it's meant to align with** ([Git issue #137](https://github.com/k8se10/MW32011NCP/issues/137)) — measured against a screenshot and
   nudged up (in design-space units, so it stays correct at any resolution, not a
   hardcoded real-pixel offset); one follow-up correction after an initial
   overshoot.
 5. **Pickup/throwback/buy-station and similar gameplay hints were sitting
   noticeably too low, confirmed via two real before/after screenshots of the
-  same pickup prompt.** Root cause: issue #70's "round 7" fix (2026-08-08) traded
+  same pickup prompt.** ([Git issue #138](https://github.com/k8se10/MW32011NCP/issues/138)) Root cause: issue #70's "round 7" fix (2026-08-08) traded
   a real ~26-unit downward shift at 16:9 (the resolution this project is
   actually played at) for better proportional consistency across other
   resolutions, and was never live-confirmed against a real screenshot before
@@ -1341,12 +1341,12 @@ glyph calibration work and new dev-only diagnostic tooling.
   reported visibly squished (aspect-ratio distorted) — separate bug, not yet
   investigated, needs its own screenshot.
 6. **The Reload prompt had silently drifted out of sync with the pickup/buy-station
-  hint row it's meant to match**, since 2026-08-08 (issue #70's "round 7" position
+  hint row it's meant to match** ([Git issue #139](https://github.com/k8se10/MW32011NCP/issues/139)), since 2026-08-08 (issue #70's "round 7" position
   fix corrected the general hint-row formula but never updated Reload's own
   separately-hardcoded row constant to match) — found while investigating the
   mantle report above. Recalculated to match the current formula.
 7. **Menu-glyph icons in a vertical list could visibly jitter a few pixels left/right
-  between adjacent items** instead of reading as one aligned column, from ordinary
+  between adjacent items** ([Git issue #140](https://github.com/k8se10/MW32011NCP/issues/140)) instead of reading as one aligned column, from ordinary
   per-item capture noise in `kManualGlyphPositions`. Any items whose X position falls
   within 15px of each other in the same table entry now snap to the rightmost of that
   group at lookup time (a runtime normalization, so it self-applies to every existing
@@ -1355,7 +1355,7 @@ glyph calibration work and new dev-only diagnostic tooling.
   (e.g. the main menu's 3 far-apart tiles, or a popup's fixed-X Yes/No pair) are
   untouched.
 8. **Controller vibration could get stuck on indefinitely if triggered right before a
-  pause, loading screen, or menu.** Root cause: the decay/expiry check that turns
+  pause, loading screen, or menu.** ([Git issue #141](https://github.com/k8se10/MW32011NCP/issues/141)) Root cause: the decay/expiry check that turns
   rumble off after its own scheduled duration only ran on the gameplay-simulation
   tick, which a genuine pause halts entirely (the same class of dead-tick problem
   already solved for pause-menu input) — so the physical motor kept buzzing for the
@@ -1363,7 +1363,7 @@ glyph calibration work and new dev-only diagnostic tooling.
   same per-event expiry check from the always-on menu tick; each event still keeps
   its own real duration (a gunshot's short pulse vs. a longer scripted event), just
   now reliably enforced regardless of pause state.
-9. **Random performance hitching during extended play sessions** (reported against an
+9. **Random performance hitching during extended play sessions** ([Git issue #142](https://github.com/k8se10/MW32011NCP/issues/142)) (reported against an
   older version too, and live-witnessed on stream) — root cause: `proxy_d3d9.log` was
   opened in append ("a") mode, so it was never trimmed between launches. A real
   install's log had grown to 2.6GB / 22.5 million lines across every session since
@@ -1401,7 +1401,7 @@ glyph calibration work and new dev-only diagnostic tooling.
     `re_notes/known_issues.md` issue #79 for the full account and recommended
     next step.
 10. **Survival co-op: damage-taken rumble could trigger off a TEAMMATE's hits, not
-  your own.** Root cause, self-documented as a known risk when originally written
+  your own.** ([Git issue #143](https://github.com/k8se10/MW32011NCP/issues/143)) Root cause, self-documented as a known risk when originally written
   but not confirmed until now: the health-polling code that drives damage-rumble
   always read player-entity array index 0, with a comment assuming "SP is always
   player index 0" — true for Campaign, but Survival co-op has two real player
@@ -1546,7 +1546,7 @@ glyph calibration work and new dev-only diagnostic tooling.
 1. **Root cause found and CONFIRMED LIVE for the "no glyphs at all, mod doesn't
   know it" reports: the controller-glyph overlay's own master enable flag
   defaulted OFF in every release since v0.3.0, and was never exposed in any
-  shipped `.ini` or in-game UI.** `glyphIconOverlayEnabled` was left off as an
+  shipped `.ini` or in-game UI.** ([Git issue #130](https://github.com/k8se10/MW32011NCP/issues/130)) `glyphIconOverlayEnabled` was left off as an
   internal "first live-test round" flag from the day it was written
   (2026-07-31) and never flipped on for release — `ShouldDrawGlyphOverlay()`
   required it to be true before anything else (including `ForceGlyphOverlay`,
@@ -1560,7 +1560,7 @@ glyph calibration work and new dev-only diagnostic tooling.
   theories investigated first weren't the real cause.
 2. **The flag itself is now removed entirely, not just re-defaulted, to close a
   config-migration hazard the first fix would have missed for existing
-  players.** Every prior install had already written a literal
+  players.** ([Git issue #131](https://github.com/k8se10/MW32011NCP/issues/131)) Every prior install had already written a literal
   `GlyphIconOverlay=0` to its own `mw3ncp_config.ini` — just changing the
   in-code default would have kept getting silently overridden back to broken
   for anyone upgrading rather than installing fresh, with no obvious reason
@@ -1614,7 +1614,7 @@ glyph calibration work and new dev-only diagnostic tooling.
 ### Fixed
 1. **CRITICAL, CONFIRMED LIVE: severe mouse-movement-correlated FPS drop ("drops
   to 4fps"), introduced earlier the same day by the XInput multi-slot fix
-  below.** Root cause: this project's `WndProc` hook polls the gamepad on
+  below.** ([Git issue #121](https://github.com/k8se10/MW32011NCP/issues/121)) Root cause: this project's `WndProc` hook polls the gamepad on
   EVERY window message, not once per frame — `WM_MOUSEMOVE` alone can fire
   dozens of times per rendered frame while dragging the mouse, and the
   multi-slot scan below made each of those polls up to 4x more expensive.
@@ -1625,7 +1625,7 @@ glyph calibration work and new dev-only diagnostic tooling.
   "the mouse lag GONE." See `re_notes/known_issues.md` issue #71.
 2. **Corner hints and gameplay hints (pickup/reload/mantle/etc.) distorted and
   mispositioned at non-16:9 resolutions — two distinct real bugs found and
-  fixed, after a first attempt made things worse.** A first fix (a temporary
+  fixed, after a first attempt made things worse.** ([Git issue #122](https://github.com/k8se10/MW32011NCP/issues/122)) A first fix (a temporary
   device viewport swap) was live-tested and confirmed worse, fully reverted.
   Bug 1 (size): a fixed-aspect glyph icon was stretched non-uniformly on any
   non-16:9 screen because element SIZE used the same non-uniform per-axis
@@ -1679,7 +1679,7 @@ glyph calibration work and new dev-only diagnostic tooling.
   directly, without that multiply. See `re_notes/known_issues.md` issue #70.
 3. **Pickup weapon and throw grenade controller prompts didn't show at all at
   4:3 resolutions, while Reload kept working — confirmed root cause via
-  this project's own log, not guessed.** The real engine draws the same
+  this project's own log, not guessed.** ([Git issue #123](https://github.com/k8se10/MW32011NCP/issues/123)) The real engine draws the same
   native hint text with a different, smaller font depending on resolution —
   confirmed via log to be `fonts/bigFont` at 800x600 and `fonts/normalFont`
   at 640x480, versus `fonts/extraBigFont` at 16:9 — none of which except
@@ -1692,13 +1692,13 @@ glyph calibration work and new dev-only diagnostic tooling.
   font-tier system, so an as-yet-untested resolution could still need a
   further addition if reported. See `re_notes/known_issues.md` issue #73.
 4. **Custom mouse cursor position reported "way off / unusable" at non-16:9
-  resolutions — not yet fixed.** The existing window-to-viewport ratio math
+  resolutions — not yet fixed.** ([Git issue #124](https://github.com/k8se10/MW32011NCP/issues/124)) The existing window-to-viewport ratio math
   looks architecturally sound on inspection, so rather than guess a third
   time this session, diagnostic-only logging (`[cursor-pos-diag]`) was added
   to capture real values on the next repro before attempting a real fix. See
   `re_notes/known_issues.md` issue #70.
 5. **Some players saw no controller-glyph icons at all, even on English with
-  default settings — real bug found, likely root cause.** Every real XInput
+  default settings — real bug found, likely root cause.** ([Git issue #125](https://github.com/k8se10/MW32011NCP/issues/125)) Every real XInput
   read in this project was hardcoded to user index 0, never scanning other
   slots — a controller assigned to a different slot (a second pad, a tool like
   x360ce occupying slot 0 with its own virtual device, Steam Input
@@ -1851,14 +1851,14 @@ glyph calibration work and new dev-only diagnostic tooling.
 
 ### Fixed
 1. **PREVIEW/WIP feature fix: custom Options screen could crash the whole game after applying a staged
-  Advanced Video setting.** Reopening the pause menu after confirming "Apply
+  Advanced Video setting.** ([Git issue #113](https://github.com/k8se10/MW32011NCP/issues/113)) Reopening the pause menu after confirming "Apply
   Settings?" (which fires a real `vid_restart`, fully recreating the D3D9
   device) crashed the game — the cached background-blur pixel shader wasn't
   released across that recreation, so the next frame tried to bind a shader
   handle belonging to a device that no longer existed. Not yet live-tested —
   see `re_notes/known_issues.md` issue #66.
 2. **Controller-glyph icons never appearing for non-English game languages —
-  fixed and confirmed live.** Community-reported (Nexus, v0.3.0): an Italian
+  fixed and confirmed live.** ([Git issue #114](https://github.com/k8se10/MW32011NCP/issues/114)) Community-reported (Nexus, v0.3.0): an Italian
   player never saw any controller icons, in menus or gameplay. Root cause:
   several glyph-detection sites matched the game's own on-screen, LOCALIZED
   text against a hardcoded English word instead of a language-independent
@@ -1893,14 +1893,14 @@ glyph calibration work and new dev-only diagnostic tooling.
   yet. Full translation of this mod's OWN added text (Options screen
   labels, etc.) is a distinct, much larger effort tracked separately. See
   `re_notes/known_issues.md` issues #68 and #69.
-3. **PREVIEW/WIP feature fix: custom Options screen crash on open, fixed same day it shipped.** The
+3. **PREVIEW/WIP feature fix: custom Options screen crash on open, fixed same day it shipped.** ([Git issue #115](https://github.com/k8se10/MW32011NCP/issues/115)) The
   first background-blur implementation called `GetSurfaceLevel` through the
   device's own vtable instead of the target texture's — a genuinely different
   COM interface at that vtable index, which invoked the wrong real function
   with the wrong argument count and corrupted the stack. Root-caused and fixed
   as part of the real-shader rewrite above; not yet live-tested. See
   `re_notes/known_issues.md` issue #66.
-4. **Vertical look sensitivity default corrected, confirmed live.** Real MW3
+4. **Vertical look sensitivity default corrected, confirmed live.** ([Git issue #116](https://github.com/k8se10/MW32011NCP/issues/116)) Real MW3
   console has only one Sensitivity slider (no independent vertical control at
   all) at roughly 55-60% of the horizontal turn rate — this project's own
   `SensitivityVertical` default (200 against `SensitivityHorizontal`'s 250, an
@@ -2040,22 +2040,22 @@ glyph calibration work and new dev-only diagnostic tooling.
   `re_notes/known_issues.md` issue #63.
 
 ### Fixed
-1. **CRITICAL: changing display mode crashed the whole game.** Root cause: this
+1. **CRITICAL: changing display mode crashed the whole game.** ([Git issue #95](https://github.com/k8se10/MW32011NCP/issues/95)) Root cause: this
   engine destroys and fully recreates its Direct3D device on a display-mode
   change instead of calling `Reset()` on the existing one — every texture this
   project had cached against the old device was left dangling, corrupting the
   next frame. Fixed by releasing all cached textures whenever a new device is
   detected. See `re_notes/known_issues.md` issue #48.
-2. **Controller-glyph hints were positioned/sized for 1920x1080 only** and broke
+2. **Controller-glyph hints were positioned/sized for 1920x1080 only** ([Git issue #96](https://github.com/k8se10/MW32011NCP/issues/96)) and broke
   at other resolutions (reported at 1440p). Root cause: the window's client
   rect isn't reliable ground truth for this engine's real backbuffer size —
   now read directly from the D3D9 device's own viewport instead. See issue #48.
 3. **Grenade throwback and Survival ready-up glyphs always showed RB/Y
-  regardless of the configured `ButtonLayout`**, showing the wrong button for
+  regardless of the configured `ButtonLayout`** ([Git issue #97](https://github.com/k8se10/MW32011NCP/issues/97)), showing the wrong button for
   anyone not on the default layout. Now resolve through the same
   layout-aware path every other gameplay glyph already uses. See issue #50.
 4. **Menu corner hint showed "Friends" instead of "Back" while inside Special
-  Ops' modal popups, RESOLVED (`re_notes/known_issues.md` issue #50).**
+  Ops' modal popups, RESOLVED (`re_notes/known_issues.md` issue #50).** ([Git issue #98](https://github.com/k8se10/MW32011NCP/issues/98))
   Three earlier fix attempts were tried and ruled out live (documented as
   "investigated, not resolved" in an earlier pass) before issue #51's
   research unblocked the real fix: `getfocuseditemname()`, a safe, single-
@@ -2064,7 +2064,7 @@ glyph calibration work and new dev-only diagnostic tooling.
   Friends list itself was open, and added a B glyph to the main title
   screen's "Quit" (visual-only — input already worked via B's existing
   ESC-forward).
-5. **Custom mouse cursor overlay (`re_notes/known_issues.md` issue #52).**
+5. **Custom mouse cursor overlay (`re_notes/known_issues.md` issue #52).** ([Git issue #99](https://github.com/k8se10/MW32011NCP/issues/99))
   This project's own glyph/hint overlays draw at end-of-frame, after the
   game's own native software cursor — meaning the native cursor rendered
   UNDER this project's icons wherever they overlapped. Fixed by suppressing
@@ -2077,7 +2077,7 @@ glyph calibration work and new dev-only diagnostic tooling.
   differently-sized backbuffer than the actual game window) before a
   two-point corner calibration found the real fix. User-supplied cursor art.
 6. **Custom cursor stopped tracking mouse movement after a display-mode
-  change**, while every other overlay element kept working. Root cause: a
+  change** ([Git issue #100](https://github.com/k8se10/MW32011NCP/issues/100)), while every other overlay element kept working. Root cause: a
   display-mode change creates an entirely new game window (confirmed via a
   direct `hwnd` comparison in the logs), not just a new D3D9 device on the
   same window — contradicting this project's own long-standing "the game has
@@ -2088,7 +2088,7 @@ glyph calibration work and new dev-only diagnostic tooling.
 7. **Highlighted-item A-glyph in vertical list menus — long investigation,
   currently gated to a verified-only allowlist (`re_notes/known_issues.md`
   issue #51, full round-by-round trail there, ~15 rounds across 2026-08-01
-  through 08-03).** Draws the A/select icon after a focused list item's own
+  through 08-03).** ([Git issue #101](https://github.com/k8se10/MW32011NCP/issues/101)) Draws the A/select icon after a focused list item's own
   native text. Root cause behind most rounds: the focus signal
   (`getfocuseditemname()`) doesn't stay in sync with real navigation on every
   screen — replaced with a direct itemDef-memory read
@@ -2107,14 +2107,14 @@ glyph calibration work and new dev-only diagnostic tooling.
   leaderboards, pause menu, in-game popups, Campaign mission sub-list) — see
   issue #51 for what's covered vs. still open.
 8. **Investigated, not yet re-enabled (superseded by the reimplementation
-  further below): vibration/rumble's original crash-on-startup cause.**
+  further below): vibration/rumble's original crash-on-startup cause.** ([Git issue #102](https://github.com/k8se10/MW32011NCP/issues/102))
   Confirmed both replacement hook targets safe via decompile. See issue #24.
 9. **Survival ready-up prompt read "Press Y" instead of "Hold Y", and could
-  vanish this project's own hint text/glyphs entirely** when it overlapped
+  vanish this project's own hint text/glyphs entirely** ([Git issue #103](https://github.com/k8se10/MW32011NCP/issues/103)) when it overlapped
   another gameplay hint (single shared render slot). Gave ready-up/
   interact/Reload independent slots plus one explicit suppression rule. See
   issue #54.
-10. **Custom cursor overlay stayed visible during real gameplay** with no
+10. **Custom cursor overlay stayed visible during real gameplay** ([Git issue #104](https://github.com/k8se10/MW32011NCP/issues/104)) with no
   mouse/keyboard input — four live-reported regressions fixed same day
   (controller-activity tracking centralized so menu nav counts as activity;
   a `WM_MOUSEMOVE` deadzone to filter native jitter; ultimately requiring
@@ -2124,14 +2124,14 @@ glyph calibration work and new dev-only diagnostic tooling.
   re-centering is a separate, still-open half of the same report. See issue
   #55.
 11. **Menu text replacement (Quit's B-glyph, Leaderboards' controller binding)
-  could hijack an unrelated menu item sharing the same label.** Fixed by
+  could hijack an unrelated menu item sharing the same label.** ([Git issue #105](https://github.com/k8se10/MW32011NCP/issues/105)) Fixed by
   requiring the match to also sit at the known corner-hint row position, not
   text content alone. See issue #56.
-12. **Jump from crouch/prone didn't stand the player up first**, same root
+12. **Jump from crouch/prone didn't stand the player up first** ([Git issue #106](https://github.com/k8se10/MW32011NCP/issues/106)), same root
   cause class as Sprint's own earlier fix. Now calls the real `ToggleStance`
   toggle on Jump's rising edge. See issue #59.
 13. **CROUCH INPUT OCCASIONALLY STOPPED RESPONDING (regression), root cause
-  confirmed live and fixed.** A stale "this is the menu's press" latch
+  confirmed live and fixed.** ([Git issue #107](https://github.com/k8se10/MW32011NCP/issues/107)) A stale "this is the menu's press" latch
   (`g_currentBPressTouchedMenu`) was only ever cleared by a separate,
   independently-polled edge tracker that could desync from the real button
   state — every crouch press was silently eaten once that happened, with no
@@ -2141,7 +2141,7 @@ glyph calibration work and new dev-only diagnostic tooling.
   second, independent path to clear the same latch. **Confirmed fixed live.**
   See issue #53.
 14. **Turret placement prompt showed mouse text ("Press Left Mouse...") on
-  controller** — missing a glyph-resolution alias for that literal display
+  controller** ([Git issue #108](https://github.com/k8se10/MW32011NCP/issues/108)) — missing a glyph-resolution alias for that literal display
   text. See issue #58; not yet live-verified.
 
 ### Documentation
@@ -2353,7 +2353,7 @@ glyph calibration work and new dev-only diagnostic tooling.
 
 ### Fixed
 1. **CRITICAL: can't fire while holding breath on a sniper (issue #46,
-  2026-07-31).** Live-reported: Hold Breath + Fire together on a sniper just
+  2026-07-31).** ([Git issue #74](https://github.com/k8se10/MW32011NCP/issues/74)) Live-reported: Hold Breath + Fire together on a sniper just
   didn't work. Root cause found by cross-referencing this project's own
   existing research rather than fresh RE: issue #6 already established
   Hold Breath's "kbutton" address (`0xA98C04`) is literally Fire's own real
@@ -2369,7 +2369,7 @@ glyph calibration work and new dev-only diagnostic tooling.
   `re_notes/known_issues.md` issue #46.
 2. **Crouch/prone intermittently not firing on B — FULLY FIXED, two rounds
   same day, both user-confirmed live (issue #27 Bug #2 / issue #42, first CTA
-  on dev resuming 2026-07-31).** A B tap/hold occasionally didn't change
+  on dev resuming 2026-07-31).** ([Git issue #75](https://github.com/k8se10/MW32011NCP/issues/75)) A B tap/hold occasionally didn't change
   stance at all, no error, no feedback. **Round 1**: `ToggleStance()`'s two
   guard bytes can silently no-op the call; `RequestStanceToggle()`/
   `ProcessPendingStanceRetry()` verify and retry against the real stance field
@@ -2389,7 +2389,7 @@ glyph calibration work and new dev-only diagnostic tooling.
   have also fixed issue #1 as a side effect (not independently re-tested).
   Full trail in `re_notes/known_issues.md` issues #1, #27, and #42.
 3. **Glyph-visibility mechanism (task #6/#34): root cause fixed, pending live
-  confirmation.** A real live test of the glyph-array patch plus the draw-string-append
+  confirmation.** ([Git issue #76](https://github.com/k8se10/MW32011NCP/issues/76)) A real live test of the glyph-array patch plus the draw-string-append
   visibility hook (`LB+RB+B` / `LB+RB+Y`,
   `InjectFontGlyphVisibilityTest_HudBigFont`/`Hook_DrawGlyphText`) ran clean
   end-to-end (no crash, no exception — log confirmed the modified copy was built and
@@ -2431,7 +2431,7 @@ glyph calibration work and new dev-only diagnostic tooling.
   deployed fix** — that test is still pending. See `CONTRIBUTING.md`'s Building
   section for the now-documented worktree/`OutDir` gotcha so this doesn't recur.
 4. **hudBigFont glyph-patch mechanism test hardcoded codepoint 0x81, which collided
-  with a real existing glyph and silently never fired (task #6/#34 follow-up).** A
+  with a real existing glyph and silently never fired (task #6/#34 follow-up).** ([Git issue #77](https://github.com/k8se10/MW32011NCP/issues/77)) A
   live playtest of `InjectFontGlyphPatchTest_HudBigFont` (`LB+RB+B`) logged
   `"codepoint 0x81 already exists at index 128 -- aborting, nothing to insert"` —
   unlike `fonts/bigfont`, `fonts/hudBigFont` already has a real glyph at 0x81 (this
@@ -2459,7 +2459,7 @@ glyph calibration work and new dev-only diagnostic tooling.
   higher than the 0x82 originally predicted. See `re_notes/known_issues.md` issue #34
   for the full trail.
 5. **Bind-resolver hook (`FUN_0061f6f0`) logged implausible data for one real caller;
-  root-caused and fixed (task #6/#35 follow-up).** The live-test above traced to a
+  root-caused and fixed (task #6/#35 follow-up).** ([Git issue #78](https://github.com/k8se10/MW32011NCP/issues/78)) The live-test above traced to a
   genuine, disassembly-confirmed cause, not a bug in the hook's own register-reading:
   one of `FUN_0061f6f0`'s 4 real callers, `FUN_00622970` (a key-rebind-capture UI —
   "waiting for the next physical key press to bind"), pushes its arguments in a
@@ -2812,7 +2812,7 @@ disclosed risk, not a confirmed incident.
 
 ### Fixed
 1. **Hold Breath regressed live ("perma on"), 40ms native-transition debounce
-  added (2026-07-20, task #24 reopened).** After being closed 2026-07-19,
+  added (2026-07-20, task #24 reopened).** ([Git issue #52](https://github.com/k8se10/MW32011NCP/issues/52)) After being closed 2026-07-19,
   Hold Breath got stuck on again live. The diagnostic log for that session
   showed this project's own tracking behaving correctly this time (a clean
   synthetic-Shift `UP` was sent, no stuck-true state on our side) — a
@@ -2831,7 +2831,7 @@ disclosed risk, not a confirmed incident.
   live-tested**; if stuck-on recurs even with the debounce, this theory is
   wrong and the real native consumer of the key state needs further RE.
 2. **Debounce theory falsified live, escalated PostMessage -> SendInput
-  (2026-07-20, task #24 still open).** The debounce did not fix it — a
+  (2026-07-20, task #24 still open).** ([Git issue #53](https://github.com/k8se10/MW32011NCP/issues/53)) The debounce did not fix it — a
   retest logged a single, cleanly-spaced key cycle (well past the 40ms
   debounce, no flicker at all) that still reportedly latched on, and going
   in/out of ADS afterward didn't clear it. New theory: `PostMessage` only
@@ -2845,7 +2845,7 @@ disclosed risk, not a confirmed incident.
   `SendInput` is system-wide rather than window-scoped. Builds clean —
   **not yet live-tested**.
 3. **SendInput ALSO confirmed stuck live, diagnostic-first pivot instead of a
-  third blind fix (2026-07-20, task #24 still open).** Two different
+  third blind fix (2026-07-20, task #24 still open).** ([Git issue #54](https://github.com/k8se10/MW32011NCP/issues/54)) Two different
   transport mechanisms (PostMessage, SendInput) now fail identically,
   meaning transport was never the actual problem — something after the key
   event reaches the native engine is at fault. User's own hypothesis: this
@@ -2863,7 +2863,7 @@ disclosed risk, not a confirmed incident.
   stuck completely uninstrumented. Builds clean. **Diagnostic only — not
   yet live-tested.**
 4. **Diagnostic returned a conclusive answer, force-clear fix shipped
-  (2026-07-20, task #24 still open).** The readback log ruled out the
+  (2026-07-20, task #24 still open).** ([Git issue #55](https://github.com/k8se10/MW32011NCP/issues/55)) The readback log ruled out the
   Sprint-kbutton theory — `0xA98CCC` toggles cleanly the entire session —
   and isolated the real culprit: `0xA98C04`'s (Hold Breath's alias) `active`
   byte (+0x10) latches to `1` on the very first release and never returns to
@@ -2874,14 +2874,14 @@ disclosed risk, not a confirmed incident.
   live-tested**. A pure native (no key-synthesis) variant is the natural
   next step if this holds up, held off shipping in the same build to avoid
   confounding which change actually fixed it.
-5. **CONFIRMED FIXED LIVE — task #24 closed (2026-07-20).** User confirmed
+5. **CONFIRMED FIXED LIVE — task #24 closed (2026-07-20).** ([Git issue #56](https://github.com/k8se10/MW32011NCP/issues/56)) User confirmed
   the force-clear resolved Hold Breath completely. Also corrected this
   project's own description of the effect: it's aim STEADYING while breath
   is held (not weapon-sway reduction), with accuracy dropping noticeably
   once breath runs out — the user had zero control over the state once it
   locked on, matching the "active flag latched forever" root cause exactly.
 6. **Third native attempt for Hold Breath, user-requested — CONFIRMED WORKING
-  LIVE, task #24 permanently closed (2026-07-20).** With the real fix
+  LIVE, task #24 permanently closed (2026-07-20).** ([Git issue #57](https://github.com/k8se10/MW32011NCP/issues/57)) With the real fix
   (force-clearing `0xA98C04`'s `+0x10` byte) already confirmed working via
   the synthetic-Shift path, tried driving the kbutton directly again
   instead — same approach as the first (failed) attempt, now paired with
@@ -3063,7 +3063,7 @@ disclosed risk, not a confirmed incident.
 
 ### Fixed
 1. **Sprint (L3) no longer force-stands the player while ADS'd (2026-07-18,
-  task #24).** `InjectControllerSprint`'s auto-stand-from-crouch/prone call
+  task #24).** ([Git issue #46](https://github.com/k8se10/MW32011NCP/issues/46)) `InjectControllerSprint`'s auto-stand-from-crouch/prone call
   was firing unconditionally on any Sprint rising edge, including while
   aiming down sights with a sniper — breaking the player's crouch/prone
   cover the instant they tried to use Hold Breath (which shares the same
@@ -3077,7 +3077,7 @@ disclosed risk, not a confirmed incident.
   Hold Breath's actual sway-reduction feature remains unimplemented (see
   Investigated section below).
 2. **Full documentation pass across README.md/CONTRIBUTING.md/iw5sp.md
-  (2026-07-18)** to close out the remaining Back/slider/exception-count
+  (2026-07-18)** ([Git issue #47](https://github.com/k8se10/MW32011NCP/issues/47)) to close out the remaining Back/slider/exception-count
   drift the earlier targeted fixes didn't fully catch — found by
   systematically checking every claim rather than just the ones already
   flagged. Fixed: the top-of-file status summary (still said Back
@@ -3097,14 +3097,14 @@ disclosed risk, not a confirmed incident.
   but never copied over here). Also added a superseding pointer to the old
   dead-end Back attempt recorded in `iw5sp.md`.
 3. **Corrected a stale "Campaign mostly untested" claim in README's
-  killstreak sections (2026-07-18)**, in two places — the control-map
+  killstreak sections (2026-07-18)** ([Git issue #48](https://github.com/k8se10/MW32011NCP/issues/48)), in two places — the control-map
   table's Killstreaks row and the dedicated killstreak table's own intro
   line. Both were written before this session's Campaign playtest (8/17
   missions tested, see `re_notes/compatibility_matrix.md`) and were never
   updated. Also clarified the dedicated killstreak table is specifically
   Survival's buy-station roster, distinct from the newer Campaign-mission
   killstreak-type weapon systems table added earlier this session.
-4. **Documentation-drift correction pass, three items (2026-07-18).**
+4. **Documentation-drift correction pass, three items (2026-07-18).** ([Git issue #49](https://github.com/k8se10/MW32011NCP/issues/49))
   Verified against the actual source (not assumed from prior docs) that
   Back's real `+scores` implementation (a third key-synthesis exception,
   synthetic TAB keypress, same technique as Survival ready-up and D-pad
@@ -3124,7 +3124,7 @@ disclosed risk, not a confirmed incident.
   for options-pane drilling, also covered sliders directly). Back itself
   remains implemented-but-not-yet-separately-live-confirmed, not
   overclaimed as done.
-5. **Corrected a stale, self-contradicting README row (2026-07-18).** The
+5. **Corrected a stale, self-contradicting README row (2026-07-18).** ([Git issue #50](https://github.com/k8se10/MW32011NCP/issues/50)) The
   "Current control map" table's "Menu/UI navigation" row said "Not yet
   implemented — mouse/keyboard still required," directly contradicting
   the same table's own pause-menu row two lines above (✅ Confirmed) and
@@ -3521,7 +3521,7 @@ configs keep whatever value is already in them; edit by hand to pick up new defa
 
 ### Fixed
 1. **Aim assist's config default was `true`, not `false` — every brand-new install
-  would have shipped with the confirmed-broken aimbot silently turned on.**
+  would have shipped with the confirmed-broken aimbot silently turned on.** ([Git issue #31](https://github.com/k8se10/MW32011NCP/issues/31))
   `mod_config.h`'s `aimAssistEnabled` struct default was `true` since the feature
   was first added; every doc (README, this changelog, `known_issues.md`) said the
   opposite the whole time (`Enabled=0`, "disabled by default"). Went undetected
@@ -3538,7 +3538,7 @@ configs keep whatever value is already in them; edit by hand to pick up new defa
   fresh-install check (rename/delete the local config, confirm what gets
   regenerated) before any future release, not just before this one.
 2. **Start's pause/unpause could desync from the real game state if the player also
-  used keyboard ESC.** `InjectControllerPauseMenu` tracked its own `g_paused` bool,
+  used keyboard ESC.** ([Git issue #32](https://github.com/k8se10/MW32011NCP/issues/32)) `InjectControllerPauseMenu` tracked its own `g_paused` bool,
   updated only on a controller Start press — the same class of "manually-tracked
   copy can drift from the engine's own real state" bug the crouch/prone rewrite
   (see below) was built to eliminate, just not caught in this specific function at
@@ -3552,7 +3552,7 @@ configs keep whatever value is already in them; edit by hand to pick up new defa
   trusting a local copy, eliminating the desync class entirely rather than
   patching around it.
 3. **Sprint's stamina timer could compute a huge, bogus time delta after a
-  controller disconnect/reconnect.** The tick-baseline timestamp only got
+  controller disconnect/reconnect.** ([Git issue #33](https://github.com/k8se10/MW32011NCP/issues/33)) The tick-baseline timestamp only got
   refreshed on ticks where a controller was actually present — a disconnect while
   sprint was held, followed by a reconnect, computed `dt` across the entire
   disconnected duration on the next tick. Self-correcting in practice (clamps
@@ -3562,19 +3562,19 @@ configs keep whatever value is already in them; edit by hand to pick up new defa
   right below it). Found during the same pre-release review; fixed to refresh the
   baseline on the no-controller path too.
 4. **Two `[Sprint]` config values had no lower-bound guard, unlike every other
-  tunable float in the same file.** Hand-editing `RegenSeconds=0` alone produces a
+  tunable float in the same file.** ([Git issue #34](https://github.com/k8se10/MW32011NCP/issues/34)) Hand-editing `RegenSeconds=0` alone produces a
   divide-by-zero (harmless — clamped away the same tick); `MaxStaminaSeconds=0`
   together with it makes it `0/0`, permanently setting the stamina value to `NaN`
   (the existing `>= 0` clamp is always false for `NaN`, so it never
   self-corrects). Only reachable via manual config editing, not normal play — same
   found-during-pre-release-review batch. Fixed with the same clamp-on-read pattern
   already used for every other config value in this function.
-5. **B didn't exit the pause menu.** The ESC-forward logic (`InjectControllerMenuBack`)
+5. **B didn't exit the pause menu.** ([Git issue #35](https://github.com/k8se10/MW32011NCP/issues/35)) The ESC-forward logic (`InjectControllerMenuBack`)
   was only ever wired into the per-frame gameplay tick, which stops running entirely
   while genuinely paused — so B's menu-back action never fired in the one state it
   exists to handle. Now also driven from the same always-running WndProc/timer tick
   that already handles Start's open/close.
-6. **Crouch fired unexpectedly when exiting pause with B.** A side effect of the fix
+6. **Crouch fired unexpectedly when exiting pause with B.** ([Git issue #36](https://github.com/k8se10/MW32011NCP/issues/36)) A side effect of the fix
   above: B is also the crouch/prone button, and its tap/hold tracking went stale while
   paused, so the same press that closed the menu looked like a fresh crouch tap the
   instant gameplay resumed. Fixed by tracking, per B press, whether it ever touched an
@@ -3582,18 +3582,18 @@ configs keep whatever value is already in them; edit by hand to pick up new defa
   current press rather than any menu open/close in general, so it can't suppress a
   genuine crouch/prone elsewhere. See `re_notes/known_issues.md` issue #13.
 7. **Pausing while a buy-station menu was open left it stacked underneath the pause
-  menu**, and unpausing would have dropped the player back inside it instead of into
+  menu** ([Git issue #37](https://github.com/k8se10/MW32011NCP/issues/37)), and unpausing would have dropped the player back inside it instead of into
   plain gameplay. Start now auto-closes any other open menu (the same real ESC-forward
   mechanism B itself uses) before opening the pause menu, so pause always opens cleanly
   on top of gameplay and unpausing always returns straight to it.
-8. **D-pad Left (Survival AI-squadmate call-in) failed 100% of the time**, while turret
+8. **D-pad Left (Survival AI-squadmate call-in) failed 100% of the time** ([Git issue #38](https://github.com/k8se10/MW32011NCP/issues/38)), while turret
   call-ins on the same slot worked fine. Confirmed unique to Survival, not a general
   regression — real keyboard `'4'` (the same bind) worked correctly the whole time.
   Fixed by synthesizing a real key press for `'4'` instead of calling the native
   weapon-switch function directly, for D-pad Left only (the other three D-pad
   directions are unchanged). Same category of workaround as Survival ready-up's F5
   synthesis, not a general policy change — see `re_notes/known_issues.md` issue #14.
-9. **Turret couldn't be un-toggled once deployed via D-pad Left.** Turns out to be a
+9. **Turret couldn't be un-toggled once deployed via D-pad Left.** ([Git issue #39](https://github.com/k8se10/MW32011NCP/issues/39)) Turns out to be a
   genuine bug in the old direct-call implementation, not a native limitation — the real
   `+actionslot4` behavior is a plain press-to-toggle, but the old call pair only ever
   drove the "deploy" side. Fixed for free by the same key-synthesis change above, since
@@ -3776,7 +3776,7 @@ configs keep whatever value is already in them; edit by hand to pick up new defa
   state-transition writeup anywhere before this pass.
 
 ### Fixed
-1. **Three inaccurate setting descriptions**, found during the proofread pass above,
+1. **Three inaccurate setting descriptions** ([Git issue #24](https://github.com/k8se10/MW32011NCP/issues/24)), found during the proofread pass above,
   corrected in both `mw3ncp_config.ini`'s self-generated comments
   (`mod_config.cpp`'s `WriteDefaultConfig`) and the matching README prose:
   - `[Look] Sensitivity` was described as "right-stick" unconditionally — it's
@@ -3821,7 +3821,7 @@ configs keep whatever value is already in them; edit by hand to pick up new defa
   `re_notes/known_issues.md` issues #10-#11.
 
 ### Fixed
-1. **Keyboard/mouse sprint regression.** The controller Sprint hooks
+1. **Keyboard/mouse sprint regression.** ([Git issue #21](https://github.com/k8se10/MW32011NCP/issues/21)) The controller Sprint hooks
   (`InjectControllerSprintPmFlags`/`ReassertSprintPmFlags`) are wired directly into a
   real per-tick engine entry point and ran unconditionally — with no controller
   engaging sprint, they unconditionally cleared the real `pm_flags` sprint bit every
@@ -3830,7 +3830,7 @@ configs keep whatever value is already in them; edit by hand to pick up new defa
   but idle, both triggered it). Fixed with bit-ownership tracking: the hooks now only
   ever clear a bit they set themselves, leaving real keyboard/native input completely
   untouched otherwise.
-2. **ADS look-slowdown could invert look direction on deep zooms.** The slowdown
+2. **ADS look-slowdown could invert look direction on deep zooms.** ([Git issue #22](https://github.com/k8se10/MW32011NCP/issues/22)) The slowdown
   formula was a linear blend (`1 - strength*(1-ratio)`) that went negative — inverting
   look — for any configured strength above 1.0 once the zoom ratio dropped low enough
   (a real ACOG-level zoom, not an edge case). Not a native engine bug, not FPU
@@ -3838,7 +3838,7 @@ configs keep whatever value is already in them; edit by hand to pick up new defa
   the formula's own shape. Fixed by switching to a power curve (`ratio^strength`),
   which can never go negative for any non-negative strength while still allowing a
   stronger-than-proportional slowdown at high strength values.
-3. **Crouch/Prone rewired to the real native togglecrouch/toggleprone toggle**,
+3. **Crouch/Prone rewired to the real native togglecrouch/toggleprone toggle** ([Git issue #23](https://github.com/k8se10/MW32011NCP/issues/23)),
   replacing the project's own tracked stance state and per-frame bit-forcing. Fixes a real
   stuck-prone bug (a Campaign session neither B nor Sprint could recover from stance
   lock, but real keyboard Ctrl could) and, as a side effect, a separate game-breaking

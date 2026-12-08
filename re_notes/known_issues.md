@@ -38,116 +38,118 @@ One line per issue: number, one-line title, current status. Issue numbers
 gap to fill, just how the numbering happened. Full detail lives in each
 issue's own section below; this is a scan aid, not a replacement.
 
-- [#1](#1-buy-station--pause-menu-completely-breaks-movement--resolved-2026-07-15) — Buy-station + pause menu completely breaks movement — **Resolved**
-- [#2](#2-no-real-one-shot-command-dispatcher-for-weapnext--start-unpause--both-resolved) — No real one-shot command dispatcher for weapnext / Start unpause — **Resolved**
-- [#3](#3-back-scores-regression--bind-name-table-index--fun_00438710-case-number) — Back (`+scores`) regression — bind-name-table index ≠ dispatcher case number — **Resolved** (reverted; real fix in #28)
-- [#4](#4-d-pad-actionslot-1-4--resolved-2026-07-15-later-session) — D-pad (`+actionslot 1-4`) — **Resolved**
-- [#5](#5-survival-ready-up-hold-y--solved-via-a-temporary-keypress-synthesis-workaround) — Survival ready-up (hold Y) — **Resolved**
-- [#6](#6-sprint-staminacooldown--resolved-2026-07-19-real-kbutton-makes-the-whole) — Sprint stamina/cooldown — **Resolved**
-- [#7](#7-remaining-unassigned-controller-inputs) — Remaining unassigned controller inputs — **Open**
-- [#8](#8-ads-look-slowdown--root-cause-found-via-diagnostic-logging-fixed-2026-07-16) — ADS look-slowdown — root cause found, fixed — **Resolved**
-- [#9](#9-crouchprone-rewired-to-the-real-togglecrouchtoggleprone-toggle-2026-07-16) — Crouch/prone rewired to the real togglecrouch/toggleprone toggle — **Resolved**
-- [#10](#10-sprint-pm_flags-hooks-broke-vanilla-keyboard-sprint--resolved-2026-07-16) — Sprint `pm_flags` hooks broke vanilla keyboard sprint — **Resolved**
-- [#11](#11-keyboardmouse-deprioritized-as-a-primary-input-path--decided-2026-07-16) — Keyboard/mouse deprioritized as a primary input path — **Deferred** (standing decision)
-- [#12](#12-regbreak-live-breakpoint-tool-crashed-the-running-game--abandoned-in-favor-of-static-analysis-2026-07-16) — `regbreak` live-breakpoint tool crashed the game — **Deferred**
-- [#13](#13-b-doesnt-exit-pause--partially-resolved-2026-07-16) — B doesn't exit pause — **Partially Resolved**
-- [#14](#14-d-pad-left-squadmate-call-in-failed-100-task-13--fixed-via-a-narrowly-scoped-key-synthesis-exception-2026-07-16) — D-pad Left squadmate call-in failed 100% — **Resolved**
-- [#15](#15-aim-assist-entity-classification--permanently-removed-2026-07-20-superseding-the-parked-status-below) — Aim assist entity classification — **Resolved** (feature permanently removed)
+- [#1](#1-buy-station--pause-menu-completely-breaks-movement--resolved-2026-07-15) — Buy-station + pause menu completely breaks movement — **Resolved** ([Git issue #7](https://github.com/k8se10/MW32011NCP/issues/7))
+- [#2](#2-no-real-one-shot-command-dispatcher-for-weapnext--start-unpause--both-resolved) — No real one-shot command dispatcher for weapnext / Start unpause — **Resolved** ([Git issue #8](https://github.com/k8se10/MW32011NCP/issues/8))
+- [#3](#3-back-scores-regression--bind-name-table-index--fun_00438710-case-number) — Back (`+scores`) regression — bind-name-table index ≠ dispatcher case number — **Resolved** (reverted; real fix in #28) ([Git issue #9](https://github.com/k8se10/MW32011NCP/issues/9))
+- [#4](#4-d-pad-actionslot-1-4--resolved-2026-07-15-later-session) — D-pad (`+actionslot 1-4`) — **Resolved** ([Git issue #10](https://github.com/k8se10/MW32011NCP/issues/10))
+- [#5](#5-survival-ready-up-hold-y--solved-via-a-temporary-keypress-synthesis-workaround) — Survival ready-up (hold Y) — **Resolved** ([Git issue #11](https://github.com/k8se10/MW32011NCP/issues/11))
+- [#6](#6-sprint-staminacooldown--resolved-2026-07-19-real-kbutton-makes-the-whole) — Sprint stamina/cooldown — **Resolved** ([Git issue #12](https://github.com/k8se10/MW32011NCP/issues/12))
+- [#7](#7-remaining-unassigned-controller-inputs) — Remaining unassigned controller inputs — **Open** ([Git issue #13](https://github.com/k8se10/MW32011NCP/issues/13))
+- [#8](#8-ads-look-slowdown--root-cause-found-via-diagnostic-logging-fixed-2026-07-16) — ADS look-slowdown — root cause found, fixed — **Resolved** ([Git issue #14](https://github.com/k8se10/MW32011NCP/issues/14))
+- [#9](#9-crouchprone-rewired-to-the-real-togglecrouchtoggleprone-toggle-2026-07-16) — Crouch/prone rewired to the real togglecrouch/toggleprone toggle — **Resolved** ([Git issue #15](https://github.com/k8se10/MW32011NCP/issues/15))
+- [#10](#10-sprint-pm_flags-hooks-broke-vanilla-keyboard-sprint--resolved-2026-07-16) — Sprint `pm_flags` hooks broke vanilla keyboard sprint — **Resolved** ([Git issue #16](https://github.com/k8se10/MW32011NCP/issues/16))
+- [#11](#11-keyboardmouse-deprioritized-as-a-primary-input-path--decided-2026-07-16) — Keyboard/mouse deprioritized as a primary input path — **Deferred** (standing decision) ([Git issue #17](https://github.com/k8se10/MW32011NCP/issues/17))
+- [#12](#12-regbreak-live-breakpoint-tool-crashed-the-running-game--abandoned-in-favor-of-static-analysis-2026-07-16) — `regbreak` live-breakpoint tool crashed the game — **Deferred** ([Git issue #18](https://github.com/k8se10/MW32011NCP/issues/18))
+- [#13](#13-b-doesnt-exit-pause--partially-resolved-2026-07-16) — B doesn't exit pause — **Partially Resolved** ([Git issue #19](https://github.com/k8se10/MW32011NCP/issues/19))
+- [#14](#14-d-pad-left-squadmate-call-in-failed-100-task-13--fixed-via-a-narrowly-scoped-key-synthesis-exception-2026-07-16) — D-pad Left squadmate call-in failed 100% — **Resolved** ([Git issue #20](https://github.com/k8se10/MW32011NCP/issues/20))
+- [#15](#15-aim-assist-entity-classification--permanently-removed-2026-07-20-superseding-the-parked-status-below) — Aim assist entity classification — **Resolved** (feature permanently removed) ([Git issue #25](https://github.com/k8se10/MW32011NCP/issues/25))
 - *(#16–#21 don't exist in this file)*
-- [#22](#22-real-controller-menu-navigation-d-pad--a--resolved-confirmed-live-2026-07-17) — Real controller menu navigation (D-pad + A) — **Resolved**
-- [#23](#23-real-controller-options-menu--native-zonemenu-injection-blocked-on-a-real-architectural-limit-2026-07-17) — Real controller options menu — **Resolved** (by supersession, 2026-08-20 correction — the native zone-injection plan here was superseded by #66's custom-drawn Options screen, confirmed live and shipped since v0.3.0)
-- [#24](#24-vibrationrumble--reimplemented-2026-08-03-fire-via-a-re-verified-hook-damage-via-a-per-frame-poll-instead-of-a-hook) — Vibration/rumble — **Resolved, confirmed live** (2026-08-20 correction: fixed and confirmed live 2026-08-03 per issue #63's own citation; strength tuning/armor/reload-rumble follow-ups tracked separately under #63)
-- [#25](#25-mw3-client-compatibility--plutoniumalterwaredeckops-survey-2026-07-17) — MW3 client compatibility survey — **Deferred**
-- [#26](#26-full-breadth-engine-research-pass--killstreaks-weapons-perks-hudui-aivehicles-physicshealth-mp-2026-07-17-later-session) — Full-breadth engine research pass — **Resolved** (research complete)
-- [#27](#27-campaign-controller-playtest-live-findings-2026-07-17-later-session--in-progress) — Campaign controller playtest, live findings (multi-bug) — **Open** (mixed — see the entry's own per-bug summary)
-- [#28](#28-back--real-scores-scoreboardobjectives--implemented-via-the-third-key-synthesis-exception-2026-07-17-resolved-2026-08-04) — Back → real `+scores` (scoreboard/objectives) — **Partially Resolved** (live-tested, no visible effect in SP — see #7)
-- [#29](#29-fire-rt-rewired-off-the-raw-usercmd-bit-onto-the-real-attack-kbutton--predator-missile-launch-confirmed-working-via-the-n-1-delivery-index-fix-2026-07-1819-heading-corrected-2026-07-19--see-below-for-the-full-chain-the-kbutton-alone-hypothesis-was-refuted-first-then-superseded-by-the-real-fix) — Fire (RT) real kbutton / Predator Missile launch — **Resolved**
-- [#30](#30-third-analog-input-channel-cmd0x3e0x3f-discovered--likely-unifying-root-cause-for-dpvmortarturret-2026-07-18-research-pass-task-25-refuted-for-predator-missile-guidance-specifically-2026-07-19--see-the-correction-near-the-end-of-this-entry) — Third analog-input channel (DPV/mortar/turret) — **Open** (data collection blocked)
-- [#31](#31-master-notifyonplayercommandnotifyoncommand-survey--two-distinct-builtins-found-squadmate-call-ins-real-failure-mode-identified-2026-07-18-research-pass) — Master `notifyonplayercommand`/`notifyoncommand` survey — **Resolved**
-- [#32](#32-console-look-input-likely-had-a-real-acceleration-ramp--this-projects-look-currently-has-none-2026-07-19-web-research-implemented-same-day--resolved-2026-07-20) — Console look-acceleration ramp — **Resolved**
-- [#33](#33-multiplayer-feasibility-research-2026-07-20--technical-re-vac-risk-and-a-real-cross-project-correction) — Multiplayer feasibility research (VAC risk) — **Investigating** (ongoing research entry, but a real policy decision was reached 2026-08-21 -- see the entry's own "Seventh pass": CVP denied, MP proceeds under a specific input-remapping-only methodology (opt-in switch dropped 2026-12-08, the per-launch notice is the acknowledgment); "Eighth pass", 2026-10-01: real public VAC source (danielkrupinski/VAC) reviewed directly -- none of its four documented detection modules scan the target game's own loaded-module list, consistent with this project's proxy-DLL architecture; "Ninth pass", 2026-12-08: no VAC ban on the developer's own account about three months after live MP testing)
-- [#34](#34-glyph-patch-mechanism-test-injectfontglyphpatchtest-lbrba-still-not-visually-provable--wrong-font-targeted-corrected-no-safe-way-found-yet-to-actually-see-it-2026-07-21) — Glyph-patch mechanism test — **Resolved** (by supersession — #48/#50 shipped a different mechanism)
-- [#35](#35-bind-resolver-text-hook-fun_0061f6f0--log-only-first-pass-implemented-not-yet-live-tested-2026-07-21) — Bind-resolver text hook — **Investigating** (substitution half superseded by #48/#50; diagnostic half still open)
-- [#36](#36-local-splitscreen-co-op--user-roadmap-idea-not-yet-investigated-2026-07-21) — Local splitscreen co-op — **Roadmap Idea**
-- [#37](#37-waw-style-animated-dev-clan-tags--feasibility-research-2026-07-21) — WaW-style animated dev clan tags — **Roadmap Idea**
-- [#38](#38-menu-entry-and-interact-prompt-glyph-substitution--real-ui-pipeline-mapped-pivot-away-from-hudbigfont-ammo-counter-testing-research-pass-2026-07-22) — Menu-entry/interact-prompt glyph substitution — **Resolved** (by supersession — #48/#50 shipped this exact goal a different way)
-- [#39](#39-font-zone-injection-installglyphfontextension-real-new-art-path--precondition-for-enabling-now-met-live-wrong-font-targeted-needs-retargeting-first-research-pass-2026-07-22) — Font-zone injection (real-new-art path) — **Resolved** (by supersession — #48/#50 shipped a different mechanism)
-- [#40](#40-ac-130-iron-lady--fire-mission--confirmed-working-on-controller-except-gun-type-switching-2026-07-23-live-playtest-task-7) — AC-130 (Iron Lady / Fire Mission) — **Partially Resolved**
-- [#41](#41-reframing-hypothesis-reported-killstreakvehicle-control-bugs-may-be-pc-specific-rebalancereimplementation-not-just-missing-controller-wiring-2026-07-23-user-stated-unverified) — Reframing hypothesis: PC-specific rebalance? — **Investigating**
-- [#42](#42-crouch-sometimes-doesnt-fire-until-b-is-pressed-first--first-bug-from-the-users-022-stream-2026-07-31-reported-pre-break-return-live-playtest-not-consistently-reproducible--resolved-2026-07-31) — Crouch sometimes doesn't fire until B is pressed first — **Resolved**
-- [#43](#43-roadmap-idea-not-a-bug-not-implemented-the-pre-native-sprint-implementation-had-a-sprint-while-crouched-side-effect-worth-remembering-recalled-2026-07-31) — Sprint-while-crouched side effect (roadmap idea) — **Roadmap Idea**
-- [#44](#44-ads-look-slowdown-heavily-skewed-toward-3x-scopes-pistolsiron-sights-barely-slowed--tuning-pass-not-yet-live-confirmed-2026-07-31) — ADS look-slowdown skewed toward 3x+ scopes — **Partially Resolved**
-- [#45](#45-config-auto-migration-added--existing-mw3ncp_configini-files-now-carry-forward-across-key-renames-and-retuned-defaults-2026-07-31-implemented--unit-tested-against-real-files-at-every-stage) — Config auto-migration — **Partially Resolved**
-- [#46](#46-critical--cant-fire-while-holding-breath-on-a-sniper--root-caused-via-existing-research-fixed-confirmed-live-2026-07-31) — CRITICAL: can't fire while holding breath on a sniper — **Resolved**
-- [#47](#47-on-screen-top-right-notifications-startup-message--config-hot-reload--new-capability-first-real-render-hook-this-project-has-ever-had-2026-07-31-user-requested-qol) — On-screen notifications (startup message + config hot-reload) — **Resolved**
-- [#48](#48-controller-glyph-icons-rendered-as-a-full-custom-hint-redraw-system--resolved-confirmed-live-2026-07-31) — Render glyphs as independent overlay quads (not in-font injection) — **Resolved** (full custom-hint-redraw system, confirmed live: pickup/swap/buy-station/mantle/reload/grenade/ready-up, plus a critical crash-on-display-mode-change fix and a resolution-scaling fix)
-- [#49](#49-roadmap-idea-generalize-the-overlay-technique-to-arbitrary-in-game-text-not-just-button-glyphs--live-capture-block-original-render-redraw-with-a-custom-font-at-the-same-position-2026-07-31-user-identified-not-yet-implemented) — Generalize overlay technique to arbitrary in-game text/fonts — **Roadmap Idea**
-- [#50](#50-menu-ui-corner-hint-glyphs-backfriends-extended-to-full-menu-system--resolved-confirmed-live-2026-08-01) — Menu corner-hint glyphs (Back/Friends), Friends-list suppression, Quit B-glyph — **Resolved**
-- [#51](#51-highlighted-item-a-glyph-in-vertical-list-menus--resolved-for-single-layer-screens-real-gap-found-for-nested-modals-2026-08-0102) — Highlighted-item A-glyph in vertical list menus — **Partially Resolved** (correct on single-layer screens; nested-modal positioning bug found, 4 Ghidra passes couldn't close the itemDef→position bridge, live hypothesis test in progress)
-- [#52](#52-custom-mouse-cursor-overlay--resolved-confirmed-live-2026-08-01) — Custom mouse cursor overlay (native cursor replaced, correct z-order over glyphs) — **Resolved**
-- [#53](#53-crouch-input-occasionally-stops-responding-first-public-survival-co-op-stream-report-2026-08-02) — Crouch input occasionally stops responding (regression) — **Resolved, confirmed live** (root cause confirmed live: a stale menu-touch latch that a separate, desynced edge tracker never cleared)
-- [#54](#54-survival-ready-up-prompt-ui-conflicts-first-public-survival-co-op-stream-report-2026-08-02) — Survival ready-up prompt UI conflicts (custom UI disappearing, wrong verb text) — **Resolved, confirmed live** (Hold Y text + named-slot hint system)
-- [#55](#55-co-op-mouse-cursor-visible--re-centered-at-buy-stations-first-public-survival-co-op-stream-report-2026-08-02) — Co-op mouse cursor visible + re-centered at buy stations — **Partially Resolved, confirmed live** (cursor-visibility half confirmed live across four rounds of fixes, turned out to never be co-op-specific; buy-station re-center half still open)
-- [#56](#56-menu-text-replacement-targets-incorrect-ui-elements-first-public-survival-co-op-stream-report-2026-08-02) — Menu text replacement targets incorrect UI elements (Quit/Leaderboards text-matching) — **Resolved, confirmed live** (position-guard)
-- [#57](#57-co-op-money-sharing-has-no-dedicated-controller-prompt-first-public-survival-co-op-stream-report-2026-08-02) — Co-op money-sharing has no dedicated controller prompt — **Open** (needs a live capture of the real prompt before implementing)
-- [#58](#58-turret-placement-prompt-shows-mouse-text-on-controller-first-public-survival-co-op-stream-report-2026-08-02) — Turret placement prompt shows mouse text on controller — **Resolved, not yet live-verified** (real string was already captured in an earlier log; just needed a "Left Mouse" glyph-resolution alias, no new draw code)
-- [#59](#59-jump-from-crouchprone-didnt-stand-the-player-up-first-user-reported-2026-08-02) — Jump from crouch/prone didn't stand the player up first — **Resolved, confirmed live**
-- [#60](#60-freeze-while-loading-a-map-triggered-a-crash-reporter-then-recovered-user-reported-2026-08-02) — Freeze while loading a map, crash reporter, then recovered — **Open** (cause unconfirmed)
-- [#61](#61-glyph-overlays-now-hide-whenever-keyboardmouse-is-the-active-input-method-user-requested-2026-08-02) — Glyph overlays now hide whenever keyboard/mouse is the active input method — **Resolved, confirmed live**
-- [#62](#62-auto-mantle-while-sprinting--confirmed-working-2026-08-16-round-3-fix-still-ships-disabled-by-default-2026-08-03) — Auto-mantle while sprinting — **CONFIRMED WORKING** 2026-08-16 (round 3 fix; still ships `AutoMantleEnabled=0` by default, opt-in by design)
-- [#63](#63-vibration-strengthreload-vibration-follow-up-2026-08-03--strength-maxed-out-for-v030-armor-support-and-reload-rumble-deferred) — Vibration strength + Survival armor support — **Open / Partially Resolved** (FireIntensity maxed to its software ceiling for v0.3.0, round 4 not yet live-retested; armor field still unidentified, diagnostic improved; reload-vibration deferred to final scope)
-- [#64](#64-single-av-vendor-flags-the-release-dll--assessed-as-a-false-positive-recurring-pattern-2026-08-03-updated-2026-08-06) — Single AV vendor (VBA32) flags the v0.3.0 release DLL — **Resolved** (assessed as a generic heuristic false positive; every major vendor clean)
-- [#65](#65-xbox-360-console-ground-truth-sensitivity-setting-memory-location-2026-08-03) — Xbox 360 console ground-truth: Sensitivity setting memory location — **Investigating** (one strong single-pair candidate found via Xenia memory diff, not yet cross-validated against a second independent change; no real degrees-per-second citation found for the console's own slider scale)
-- [#66](#66-custom-in-game-options-overlay-first-implementation--2026-08-04) — Custom in-game options overlay — full Options-flow replacement, invoked directly from the real pause menu's own "Options" button (`PAUSE_LIST_1`); restyled 2026-08-05 to match real console reference screenshots (edge-to-edge panel, gradient highlight, inline glyph, corner Back hint) plus new Stick/Button Layout drill-down screens with controller diagrams — **NOT yet live-tested since the restyle**; Video/Audio/AdvancedVideo/Movement/Actions tabs still pending
-- [#67](#67-proxy_d3d9log-has-grown-to-22gb--fixed-2026-08-08) — `proxy_d3d9.log` has grown to ~22GB — **Resolved, confirmed live** (2026-08-20 correction: the 2026-08-08 fix below only throttled flush frequency, not volume; the real fix shipped and was confirmed live under #79)
-- [#68](#68-controller-glyph-icons-never-showing-on-a-non-english-game-language-2026-08-05) — Controller-glyph icons never showing on a non-English game language — **Resolved, confirmed live** (menu-position sub-issue remains open, tracked under #69)
-- [#69](#69-full-mod-localization--multi-language-support-2026-08-05-roadmap-level-tracking-issue) — Full mod localization / multi-language support — **Roadmap Idea / Open**
-- [#70](#70-corner-hints--gameplay-hints-malformedmispositioned-at-non-169-resolutions--2026-08-08) — Corner hints + gameplay hints malformed/mispositioned at non-16:9 resolutions — **Fixed (9 rounds), not yet live-tested**
-- [#71](#71-some-players-see-no-controller-glyph-icons-at-all-even-on-english-with-default-settings--resolved-via-issue-74-2026-08-08-resolved-2026-08-15) — Some players see no controller-glyph icons at all — **Resolved** via #74's root cause (`glyphIconOverlayEnabled` defaulted off since #48), confirmed live 2026-08-15
-- [#72](#72-real-resource-lifecycle-crash-bug-g_optwhitetexture-and-every-options-screen-text-cache-never-released--2026-08-08) — Resource-lifecycle crash bug: Options-screen textures never released on device recreation — **Fixed, not yet live-tested**
-- [#73](#73-pickup-weapon--throw-grenade-controller-prompts-dont-show-at-43-resolutions-reload-unaffected----2026-08-08) — Pickup weapon / throw grenade prompts don't show at 4:3 resolutions — **Fixed, not yet live-tested**
-- [#74](#74-no-glyphs-reports-persist-post-v031h1----resolved-root-cause-found-and-fixed-2026-08-11-resolved-2026-08-15) — "No glyphs" reports persist post-v0.3.1.h1 — **Resolved**, root cause was `glyphIconOverlayEnabled` defaulted off since #48, confirmed live 2026-08-15
-- [#75](#75-dust-to-dust-elevator-mantle----controller-falls-through-instead-of-grabbing-ledge-keyboardmouse-unaffected-2026-08-10-reported-not-yet-investigated) — "Dust to Dust" elevator mantle: controller falls through instead of grabbing ledge — **Partially Resolved (x64)** — root cause confirmed (`notifyoncommand("playerjump",...)` needs a real command dispatch our raw usercmd Jump bit never produces), synthetic-keypress fix shipped, not yet live-tested — see issue #108
-- [#76](#76-native-dualsense-support-raw-hid-bypassing-steam-input--first-pass-gyro-aim----previewwip-implemented-not-live-tested-2026-08-11) — Native DualSense support (raw HID) + first-pass gyro-aim — **PREVIEW/WIP**, implemented, boot-hang regression fixed same day; first real live-test report in (2026-08-27, glyphs/gyro-move confirmed working) — missing `[Gyro]` config-generation bug fixed, sensitivity lowered, new OnlyWhileAds toggle added (2026-08-28), not yet re-confirmed live
-- [#77](#77-bluetooth-dualsense-stick-input-garbledunusable----resolved-real-integer-overflow-found-and-fixed-2026-08-16-resolved-2026-08-25) — Bluetooth DualSense: stick input garbled/unusable — **Resolved**, real int16 overflow at full-forward deflection, confirmed live 2026-08-25
-- [#78](#78-qte-prompts-campaign-scripted-sequences-and-survivals-doghyena-melee-struggle-have-no-controller-glyph-coverage----parked-deliberately-disabled-pending-v034-release-2026-08-17-reopened-and-progressed-2026-08-25-parked-2026-08-25) — QTE prompts (Campaign scripted sequences + Survival's dog/hyena melee-struggle — the latter IS a QTE, not a separate thing) — **Deferred (parked)** — a real Interact-vs-Qte routing bug surfaced (correct icon resolves but at the wrong slot/size); `objectiveFont` removed from the allowlist again to ship v0.3.4 clean, all other work (paren-stripping fix, Mantle-collision fix, sizing/pulse) intact and one line from re-enabling once the routing bug is solved
-- [#79](#79-extended-session-stutter----three-real-evidence-backed-causes-found-and-fixed-one-residual-enemy-look-gpu-cost-parked-not-resolved-2026-08-1718) — Extended-session stutter — **Mostly fixed, confirmed live "miles better"** (one residual enemy-look GPU-cost dip PARKED, not resolved)
-- [#80](#80-full-save-states-emulator-style--paused-key-feature-2026-08-25) — Full save states (emulator-style) — **Paused by user request, key feature** (raw dump/restore ruled out -- heap ASLR; native `save`/`loadgame` commands found but not live-callable; semantic struct mapping is the real path when resumed)
-- [#81](#81-mantles-drag-handle-in-the-in-game-glyph-position-editor-silently-never-worked----resolved-2026-08-25) — Mantle's drag handle in the glyph position editor silently never worked — **Resolved**, allocation-pool sized exactly at capacity with zero headroom
-- [#82](#82-controller-glyph-icons-had-a-faint-white-cutout-fringe-ring----resolved-2026-08-25) — Controller-glyph icons had a faint white cutout-fringe ring — **Resolved**, non-premultiplied alpha at cutout edges, fixed via premultiply + matching blend equation
-- [#83](#83-glyph-style-auto-detect-xbox-360-xbox-modern-playstation----previewwip-not-live-tested-2026-08-25) — Glyph-style auto-detect (Xbox 360/Modern/PlayStation) — **PREVIEW/WIP, not live-tested** — DualSense detection reuses proven HID state; Xbox 360-vs-Modern VID/PID table is best-effort, unverified
-- [#84](#84-pause-menu-right-side-panels----glyph-editor-detects-a-selection-but-nothing-is-verifieddrawn-there-2026-08-25-reported-not-yet-investigated) — Pause menu right-side panels — **Open, reported, not yet investigated** — glyph editor detects a real selection there, but the group is unverified so nothing draws (expected per issue #51's allowlist), worth a proper look
-- [#85](#85-plugin-api-hook-installation-memory-readwrite-textglyph-color-override----confirmed-working-live-2026-08-25) — Plugin API (hook install, memory read/write, text/glyph color override) — **Confirmed working live** — strictly opt-in, ships with the main mod; actual plugins are never shipped/vetted — see PLUGIN_API.md
-- [#86](#86-b-back-corner-hint-shows-twice-on-survival-buy-station-screens-3-layers-deep----resolved-confirmed-live-for-buy-stations-2026-08-25) — "B Back" corner hint shows twice, 3 layers deep in Survival buy stations — **Resolved, confirmed live for buy stations** — a covered screen's own real corner hint kept firing under a bigger popup; added a role-based dedup (`isBackShortcut`) alongside the existing position-based one
-- [#87](#87-recurring-freeze-every-2-5-seconds----three-real-evidence-backed-causes-found-and-fixed-not-yet-live-confirmed-2026-08-25) — Recurring freeze every 2-5 seconds — **Five real causes found and fixed (real, progressive improvement each round); remaining residual traced to a resolution correlation (fine at 1080p/4:3, breaks above 1080p) pointing at native GPU-bound engine cost, not this mod's own code** — poll-thread fixed-rate cadence, vibration writes blocking the gameplay thread, an uninstrumented main-thread file-stat call in config hot-reload (v0.2.5), the log system's periodic fflush() also running on the calling (usually main) thread, and an uncached GDI text-measurement call paid every frame; also caught and fixed a self-inflicted SetEvent-flood regression from this session's own cause-1 fix. Steam Input and this mod's own overlay-draw/scaling code were both directly ruled out; confirmed to affect BOTH XInput and DualSense
-- [#88](#88-internal-render-resolution----confirmed-with-real-numbers-this-engine-renders-at-a-fixed-1920x1080-d3d9-viewport-regardless-of-windowdisplay-size-2026-08-25) — Internal render resolution — **Confirmed with real numbers**: this engine's real D3D9 viewport is 1920x1080 even inside a 2560x1440 backbuffer/window — reframes (doesn't invalidate) issue #87's GPU-cost theory; open question whether this tracks the in-game Video resolution setting or is a hardcoded cap
-- [#89](#89-survival-scoreboard-real-stat-data-source----confirmed-gsc-script-local-state-not-natively-readable-real-policy-checkpoint-now-applies-2026-08-25) — Survival scoreboard real stat data source — **Confirmed: GSC script-local state (`self._id_18D3[...]`), not natively readable — CLOSED for the main mod, deferred to the plugin API** — real decompiled `1571.gsc` source found (was already sitting on disk from an earlier session, a real "check first" miss); every stat is a per-player GSC associative-array field; decision made not to read GSC-VM state from the main mod even SP-only ("even sp that poses a risk"), matching the same policy line the aim-assist removal already established — a real future candidate for a plugin, not main-mod work
-- [#90](#90-60fps-engine-tick-com_maxfpsfixedtimecom_timescale-confirmed-real-registered-and-clustered----fixedtimes-real-mechanism-now-decompiled-and-confirmed-2026-08-25) — 60fps engine tick: `com_maxfps`/`fixedtime`/`com_timescale` — **Investigating** — `fixedtime`'s mechanism confirmed real; 2026-08-27 follow-up ran the two previously-recommended next steps (whole-binary constant scan, remaining `CL_Frame` callee trace) — both came back negative, no patchable gate found yet
-- [#91](#91-vanilla-in-game-resolution-change-also-crashes-the-game----confirms-this-is-a-real-pre-existing-enginehook-compatibility-issue-with-vid_restart-not-specific-to-this-projects-own-r_mode-write-attempt-2026-08-26) — Vanilla in-game Resolution change also crashes the game — **Open, not investigated**
-- [#92](#92-renderer-backend-investigation-d3d1112vulkan----forced3d9on12-removed-entirely-2026-08-29-issue-105-dxvk-still-parked-as-a-real-un-evaluated-vac-risk) — Renderer-backend investigation (D3D11/12/Vulkan) — **`ForceD3D9On12` removed entirely** (issue #105) — DXVK still parked as an un-evaluated VAC risk
-- [#93](#93-phase-a-visual-suite-plan-full-screen-passthrough-crashed-on-init----resolved-phase-a-now-genuinely-done-2026-08-28) — Phase A (visual-suite plan) passthrough init crash — **Resolved**, Phase A is done
-- [#94](#94-phase-b-visual-suite-plan-fsr-10-rcas-full-screen-sharpening----resolved-live-tuned-and-stable-2026-08-28) — Phase B: FSR 1.0 RCAS full-screen sharpening — **Resolved**, live-tuned and stable
-- [#95](#95-phase-e-visual-suite-plan-camera-only-motion-blur----resolved-phase-e-is-done-2026-08-28) — Phase E: camera-only motion blur — **Resolved**, Phase E is done
-- [#96](#96-game-literally-exited-mid-session----resolved-2026-08-27-root-caused-to-hook_fun_00497210s-unconditional-install-firing-during-partially-composited-frames-fixed-via-a-redesigned-hook-point-fun_00693ff0) — Motion blur crash ("game literally exited") — **Resolved** — root-caused to `Hook_FUN_00497210`'s unconditional install; final shipped hook is `FUN_00693ff0`, confirmed crash-free live
-- [#97](#97-motion-blur-issue-96-continuation-menu--loading-screen-gates-shipped-cutscene-report-retracted-on-retest----current-state-closed-for-tonight) — Motion blur menu/loading-screen gates + cutscene report — **Resolved** (cutscene report retracted on retest, no code change needed)
-- [#98](#98-cutscene-skip-audio-keeps-playing-after-skip-x86--start-does-not-skip-cutscenes-at-all-x64----controller-specific-x86-root-caused-and-fixed-2026-09-14-x64-fixed-same-day-different-root-cause) — Cutscene-skip audio persists (x86) / Start does nothing during cutscenes (x64) — **Partially Resolved** — both root-caused via full decompile and build-verified fixed 2026-09-14; neither live-tested yet; a GSC-scripted (non-Bink) cutscene case remains an open gap on both platforms
-- [#99](#99-camera-look-stutterjitter----resolved-real-root-cause-is-vsync-confirmed-via-cross-machine-test-2026-08-27) — Camera-look stutter — **Resolved** (real root cause is vsync, confirmed via cross-machine test); its own in-mod FPS limiter sub-investigation — **removed entirely a second time** (2026-08-29), confirmed via real FPS counter to cap menus only, not gameplay — RTSS remains the standing recommendation
-- [#100](#100-motion-blur-ui-disappears-when-taking-damage-while-moving----reported-not-yet-investigated-2026-08-27) — Motion blur: UI disappears on damage while moving — **Resolved** — real cause was `SetFVF` itself, found via a 9-round live isolation test; `DrawFullScreenPass` now calls neither `SetFVF` nor `SetVertexDeclaration`, confirmed via a 4-wave Survival playtest
-- [#101](#101-roadmap-note-broader-performanceoptimizationmodern-hardware-pass-users-own-framing-2026-08-27) — Roadmap: growing into a "FusionFix-style" general enhancement patch — **Roadmap Idea**, not scoped
-- [#102](#102-external-feature-request-received-custom-widthheight-resolution-override-via-ini-for-custom-monitor-layoutssplitscreen----removed-2026-08-29-live-tested-and-confirmed-not-to-achieve-the-actual-goal-genuine-future-work-post-035) — External feature request: custom Width/Height resolution override via .ini — **Removed (2026-08-29)** — live-tested, confirmed it only overrides internal scene supersampling, never the real output window size; real fix needs `BackBufferWidth`/`Height` control, genuine future work post-0.3.5
-- [#103](#103-real-crash--hard-hang--cutscene-black-screen----resolved-fsrs-own-full-screen-pass-had-zero-state-gating-now-fixed-2026-08-28) — Real crash + hard hang + cutscene/loading black screen — **Resolved** — root cause was FSR's own full-screen pass having zero state gating; fixed by applying the same menu+in-level gate motion blur already had
-- [#104](#104-fsr-black-screen103-class-bug-recurs-specifically-on-exit-level---main-menu----resolved-2026-08-28) — FSR crash on "exit level to main menu" — **Resolved** — `clcState==0` gate added, confirmed live ("fixed")
-- [#105](#105-live-crashfreeze-investigation-2026-08-28-night----resolved-on-its-own-real-world-confirmation-of-the-lingering-driver-corruption-theory-2026-08-29) — Live crash/freeze investigation (WATCHDOG_VIOLATION, not a normal app crash) — **Resolved (self-cleared)**, `ForceD3D9On12` REMOVED ENTIRELY as a result — same repro that reliably crashed now runs clean, supporting the `ForceD3D9On12`/`DXCache` lingering-corruption theory (issue #91's own precedent); unguarded log spam fixed, a high-scale warning added regardless
-- [#106](#106-real-world-performance-note-running-all-visual-enhancement-features-stacked-together-is-genuinely-gpu-intensive----documented-not-a-bug-2026-08-29) — Real-world performance note: running all visual-enhancement features stacked together is GPU-intensive — **Documented, not a bug** — expected, not a defect; genuinely playable on reference hardware, lower-end setups should dial back individual settings
-- [#107](#107-native-shadowlightingreflection-quality-improvements-user-request----tier-1-tuning-dvars-shipped-shadow-map-resolution-investigated-in-depth-but-not-found-2026-08-29) — Native shadow/lighting/reflection quality improvements — **Partially implemented** — `ForceHighQualityShadows`/`ForceHighQualityLighting` shipped (real confirmed dvars); shadow-map resolution investigated in depth (9+ RE rounds, including a full Ghidra analysis pass) but the creation call site not found
-- [#108](#108-campaign-scripted-sequences-require-a-genuine-button-press-event-not-steady-state-kbutton-injection----likely-unifies-issue-75-elevator-mantle-with-a-newly-confirmed-qte-input-gap-2026-08-29) — Campaign scripted sequences ignore controller button presses entirely — **Partially Resolved (x64)** — 2026-09-14: real GSC root cause confirmed for Jump/chopper-elevator-jump (`notifyoncommand` needs a real command dispatch our raw usercmd bit never produces, `dubai_finale.gsc`), synthetic-keypress fix shipped and build-verified; a lower-confidence additive fix also shipped for Interact; not yet live-tested
-- [#109](#109-campaign-pause-menu-popup-batch-swf_common_desc_resize_popup_nameresume_popup-depth3----reverted-needs-better-per-screen-detection-first-levels_button_list-from-the-same-session-was-correct-and-stays-shipped-2026-08-29) — Campaign pause-menu popup batch (`SWF_COMMON_DESC_RESIZE_POPUP_NAME`/`RESUME_POPUP` depth=3) — **Reverted** — needs a reliable per-screen discriminator (likely `requiredTextSubstring`) before this is safe to recapture; deferred to a dedicated pass before v0.4.0/beta. `LEVELS_BUTTON_LIST` from the same session was correct and stays shipped.
-- [#110](#110-buy-station-menu-occasionally-opens-into-a-stuck-thinks-its-open-but-isnt-drawn-state-when-entered-while-crouched----investigating-single-occurrence-not-yet-reproduced-on-demand-2026-08-29) — Buy-station menu occasionally opens into a stuck "thinks it's open but isn't drawn" state when entered while crouched — **Investigating** — single live occurrence during the v0.3.5 confirmation stream, not yet reproduced on demand; plausibly related to issue #1's own menu-open gate bit or crouch's stance-lock usercmd forcing, neither confirmed
-- [#111](#111-critical-mw3-2011-recompiled-to-x64----mod-completely-broken-every-hardcoded-address-invalidated-2026-09-03----moved-see-known_issues_x64md) — **CRITICAL: MW3 (2011) recompiled to x64 — mod completely broken** — **MOVED** — full content now lives in [`known_issues_x64.md`](known_issues_x64.md) issue #1, a dedicated tracker for the x64 architecture line split off 2026-09-03 once this entry outgrew a single-issue scope. This stub is kept only so old links still resolve.
+- [#22](#22-real-controller-menu-navigation-d-pad--a--resolved-confirmed-live-2026-07-17) — Real controller menu navigation (D-pad + A) — **Resolved** ([Git issue #26](https://github.com/k8se10/MW32011NCP/issues/26))
+- [#23](#23-real-controller-options-menu--native-zonemenu-injection-blocked-on-a-real-architectural-limit-2026-07-17) — Real controller options menu — **Resolved** (by supersession, 2026-08-20 correction — the native zone-injection plan here was superseded by #66's custom-drawn Options screen, confirmed live and shipped since v0.3.0) ([Git issue #27](https://github.com/k8se10/MW32011NCP/issues/27))
+- [#24](#24-vibrationrumble--reimplemented-2026-08-03-fire-via-a-re-verified-hook-damage-via-a-per-frame-poll-instead-of-a-hook) — Vibration/rumble — **Resolved, confirmed live** (2026-08-20 correction: fixed and confirmed live 2026-08-03 per issue #63's own citation; strength tuning/armor/reload-rumble follow-ups tracked separately under #63) ([Git issue #28](https://github.com/k8se10/MW32011NCP/issues/28))
+- [#25](#25-mw3-client-compatibility--plutoniumalterwaredeckops-survey-2026-07-17) — MW3 client compatibility survey — **Deferred** ([Git issue #29](https://github.com/k8se10/MW32011NCP/issues/29))
+- [#26](#26-full-breadth-engine-research-pass--killstreaks-weapons-perks-hudui-aivehicles-physicshealth-mp-2026-07-17-later-session) — Full-breadth engine research pass — **Resolved** (research complete) ([Git issue #30](https://github.com/k8se10/MW32011NCP/issues/30))
+- [#27](#27-campaign-controller-playtest-live-findings-2026-07-17-later-session--in-progress) — Campaign controller playtest, live findings (multi-bug) — **Open** (mixed — see the entry's own per-bug summary) ([Git issue #40](https://github.com/k8se10/MW32011NCP/issues/40))
+- [#28](#28-back--real-scores-scoreboardobjectives--implemented-via-the-third-key-synthesis-exception-2026-07-17-resolved-2026-08-04) — Back → real `+scores` (scoreboard/objectives) — **Partially Resolved** (live-tested, no visible effect in SP — see #7) ([Git issue #41](https://github.com/k8se10/MW32011NCP/issues/41))
+- [#29](#29-fire-rt-rewired-off-the-raw-usercmd-bit-onto-the-real-attack-kbutton--predator-missile-launch-confirmed-working-via-the-n-1-delivery-index-fix-2026-07-1819-heading-corrected-2026-07-19--see-below-for-the-full-chain-the-kbutton-alone-hypothesis-was-refuted-first-then-superseded-by-the-real-fix) — Fire (RT) real kbutton / Predator Missile launch — **Resolved** ([Git issue #42](https://github.com/k8se10/MW32011NCP/issues/42))
+- [#30](#30-third-analog-input-channel-cmd0x3e0x3f-discovered--likely-unifying-root-cause-for-dpvmortarturret-2026-07-18-research-pass-task-25-refuted-for-predator-missile-guidance-specifically-2026-07-19--see-the-correction-near-the-end-of-this-entry) — Third analog-input channel (DPV/mortar/turret) — **Open** (data collection blocked) ([Git issue #43](https://github.com/k8se10/MW32011NCP/issues/43))
+- [#31](#31-master-notifyonplayercommandnotifyoncommand-survey--two-distinct-builtins-found-squadmate-call-ins-real-failure-mode-identified-2026-07-18-research-pass) — Master `notifyonplayercommand`/`notifyoncommand` survey — **Resolved** ([Git issue #44](https://github.com/k8se10/MW32011NCP/issues/44))
+- [#32](#32-console-look-input-likely-had-a-real-acceleration-ramp--this-projects-look-currently-has-none-2026-07-19-web-research-implemented-same-day--resolved-2026-07-20) — Console look-acceleration ramp — **Resolved** ([Git issue #45](https://github.com/k8se10/MW32011NCP/issues/45))
+- [#33](#33-multiplayer-feasibility-research-2026-07-20--technical-re-vac-risk-and-a-real-cross-project-correction) — Multiplayer feasibility research (VAC risk) — **Investigating** (ongoing research entry, but a real policy decision was reached 2026-08-21 -- see the entry's own "Seventh pass": CVP denied, MP proceeds under a specific input-remapping-only methodology (opt-in switch dropped 2026-12-08, the per-launch notice is the acknowledgment); "Eighth pass", 2026-10-01: real public VAC source (danielkrupinski/VAC) reviewed directly -- none of its four documented detection modules scan the target game's own loaded-module list, consistent with this project's proxy-DLL architecture; "Ninth pass", 2026-12-08: no VAC ban on the developer's own account about three months after live MP testing) ([Git issue #51](https://github.com/k8se10/MW32011NCP/issues/51))
+- [#34](#34-glyph-patch-mechanism-test-injectfontglyphpatchtest-lbrba-still-not-visually-provable--wrong-font-targeted-corrected-no-safe-way-found-yet-to-actually-see-it-2026-07-21) — Glyph-patch mechanism test — **Resolved** (by supersession — #48/#50 shipped a different mechanism) ([Git issue #58](https://github.com/k8se10/MW32011NCP/issues/58))
+- [#35](#35-bind-resolver-text-hook-fun_0061f6f0--log-only-first-pass-implemented-not-yet-live-tested-2026-07-21) — Bind-resolver text hook — **Investigating** (substitution half superseded by #48/#50; diagnostic half still open) ([Git issue #59](https://github.com/k8se10/MW32011NCP/issues/59))
+- [#36](#36-local-splitscreen-co-op--user-roadmap-idea-not-yet-investigated-2026-07-21) — Local splitscreen co-op — **Roadmap Idea** ([Git issue #60](https://github.com/k8se10/MW32011NCP/issues/60))
+- [#37](#37-waw-style-animated-dev-clan-tags--feasibility-research-2026-07-21) — WaW-style animated dev clan tags — **Roadmap Idea** ([Git issue #61](https://github.com/k8se10/MW32011NCP/issues/61))
+- [#38](#38-menu-entry-and-interact-prompt-glyph-substitution--real-ui-pipeline-mapped-pivot-away-from-hudbigfont-ammo-counter-testing-research-pass-2026-07-22) — Menu-entry/interact-prompt glyph substitution — **Resolved** (by supersession — #48/#50 shipped this exact goal a different way) ([Git issue #62](https://github.com/k8se10/MW32011NCP/issues/62))
+- [#39](#39-font-zone-injection-installglyphfontextension-real-new-art-path--precondition-for-enabling-now-met-live-wrong-font-targeted-needs-retargeting-first-research-pass-2026-07-22) — Font-zone injection (real-new-art path) — **Resolved** (by supersession — #48/#50 shipped a different mechanism) ([Git issue #63](https://github.com/k8se10/MW32011NCP/issues/63))
+- [#40](#40-ac-130-iron-lady--fire-mission--confirmed-working-on-controller-except-gun-type-switching-2026-07-23-live-playtest-task-7) — AC-130 (Iron Lady / Fire Mission) — **Partially Resolved** ([Git issue #64](https://github.com/k8se10/MW32011NCP/issues/64))
+- [#41](#41-reframing-hypothesis-reported-killstreakvehicle-control-bugs-may-be-pc-specific-rebalancereimplementation-not-just-missing-controller-wiring-2026-07-23-user-stated-unverified) — Reframing hypothesis: PC-specific rebalance? — **Investigating** ([Git issue #65](https://github.com/k8se10/MW32011NCP/issues/65))
+- [#42](#42-crouch-sometimes-doesnt-fire-until-b-is-pressed-first--first-bug-from-the-users-022-stream-2026-07-31-reported-pre-break-return-live-playtest-not-consistently-reproducible--resolved-2026-07-31) — Crouch sometimes doesn't fire until B is pressed first — **Resolved** ([Git issue #66](https://github.com/k8se10/MW32011NCP/issues/66))
+- [#43](#43-roadmap-idea-not-a-bug-not-implemented-the-pre-native-sprint-implementation-had-a-sprint-while-crouched-side-effect-worth-remembering-recalled-2026-07-31) — Sprint-while-crouched side effect (roadmap idea) — **Roadmap Idea** ([Git issue #67](https://github.com/k8se10/MW32011NCP/issues/67))
+- [#44](#44-ads-look-slowdown-heavily-skewed-toward-3x-scopes-pistolsiron-sights-barely-slowed--tuning-pass-not-yet-live-confirmed-2026-07-31) — ADS look-slowdown skewed toward 3x+ scopes — **Partially Resolved** ([Git issue #68](https://github.com/k8se10/MW32011NCP/issues/68))
+- [#45](#45-config-auto-migration-added--existing-mw3ncp_configini-files-now-carry-forward-across-key-renames-and-retuned-defaults-2026-07-31-implemented--unit-tested-against-real-files-at-every-stage) — Config auto-migration — **Partially Resolved** ([Git issue #69](https://github.com/k8se10/MW32011NCP/issues/69))
+- [#46](#46-critical--cant-fire-while-holding-breath-on-a-sniper--root-caused-via-existing-research-fixed-confirmed-live-2026-07-31) — CRITICAL: can't fire while holding breath on a sniper — **Resolved** ([Git issue #70](https://github.com/k8se10/MW32011NCP/issues/70))
+- [#47](#47-on-screen-top-right-notifications-startup-message--config-hot-reload--new-capability-first-real-render-hook-this-project-has-ever-had-2026-07-31-user-requested-qol) — On-screen notifications (startup message + config hot-reload) — **Resolved** ([Git issue #71](https://github.com/k8se10/MW32011NCP/issues/71))
+- [#48](#48-controller-glyph-icons-rendered-as-a-full-custom-hint-redraw-system--resolved-confirmed-live-2026-07-31) — Render glyphs as independent overlay quads (not in-font injection) — **Resolved** (full custom-hint-redraw system, confirmed live: pickup/swap/buy-station/mantle/reload/grenade/ready-up, plus a critical crash-on-display-mode-change fix and a resolution-scaling fix) ([Git issue #72](https://github.com/k8se10/MW32011NCP/issues/72))
+- [#49](#49-roadmap-idea-generalize-the-overlay-technique-to-arbitrary-in-game-text-not-just-button-glyphs--live-capture-block-original-render-redraw-with-a-custom-font-at-the-same-position-2026-07-31-user-identified-not-yet-implemented) — Generalize overlay technique to arbitrary in-game text/fonts — **Roadmap Idea** ([Git issue #73](https://github.com/k8se10/MW32011NCP/issues/73))
+- [#50](#50-menu-ui-corner-hint-glyphs-backfriends-extended-to-full-menu-system--resolved-confirmed-live-2026-08-01) — Menu corner-hint glyphs (Back/Friends), Friends-list suppression, Quit B-glyph — **Resolved** ([Git issue #79](https://github.com/k8se10/MW32011NCP/issues/79))
+- [#51](#51-highlighted-item-a-glyph-in-vertical-list-menus--resolved-for-single-layer-screens-real-gap-found-for-nested-modals-2026-08-0102) — Highlighted-item A-glyph in vertical list menus — **Partially Resolved** (correct on single-layer screens; nested-modal positioning bug found, 4 Ghidra passes couldn't close the itemDef→position bridge, live hypothesis test in progress) ([Git issue #80](https://github.com/k8se10/MW32011NCP/issues/80))
+- [#52](#52-custom-mouse-cursor-overlay--resolved-confirmed-live-2026-08-01) — Custom mouse cursor overlay (native cursor replaced, correct z-order over glyphs) — **Resolved** ([Git issue #81](https://github.com/k8se10/MW32011NCP/issues/81))
+- [#53](#53-crouch-input-occasionally-stops-responding-first-public-survival-co-op-stream-report-2026-08-02) — Crouch input occasionally stops responding (regression) — **Resolved, confirmed live** (root cause confirmed live: a stale menu-touch latch that a separate, desynced edge tracker never cleared) ([Git issue #82](https://github.com/k8se10/MW32011NCP/issues/82))
+- [#54](#54-survival-ready-up-prompt-ui-conflicts-first-public-survival-co-op-stream-report-2026-08-02) — Survival ready-up prompt UI conflicts (custom UI disappearing, wrong verb text) — **Resolved, confirmed live** (Hold Y text + named-slot hint system) ([Git issue #83](https://github.com/k8se10/MW32011NCP/issues/83))
+- [#55](#55-co-op-mouse-cursor-visible--re-centered-at-buy-stations-first-public-survival-co-op-stream-report-2026-08-02) — Co-op mouse cursor visible + re-centered at buy stations — **Partially Resolved, confirmed live** (cursor-visibility half confirmed live across four rounds of fixes, turned out to never be co-op-specific; buy-station re-center half still open) ([Git issue #84](https://github.com/k8se10/MW32011NCP/issues/84))
+- [#56](#56-menu-text-replacement-targets-incorrect-ui-elements-first-public-survival-co-op-stream-report-2026-08-02) — Menu text replacement targets incorrect UI elements (Quit/Leaderboards text-matching) — **Resolved, confirmed live** (position-guard) ([Git issue #85](https://github.com/k8se10/MW32011NCP/issues/85))
+- [#57](#57-co-op-money-sharing-has-no-dedicated-controller-prompt-first-public-survival-co-op-stream-report-2026-08-02) — Co-op money-sharing has no dedicated controller prompt — **Open** (needs a live capture of the real prompt before implementing) ([Git issue #86](https://github.com/k8se10/MW32011NCP/issues/86))
+- [#58](#58-turret-placement-prompt-shows-mouse-text-on-controller-first-public-survival-co-op-stream-report-2026-08-02) — Turret placement prompt shows mouse text on controller — **Resolved, not yet live-verified** (real string was already captured in an earlier log; just needed a "Left Mouse" glyph-resolution alias, no new draw code) ([Git issue #87](https://github.com/k8se10/MW32011NCP/issues/87))
+- [#59](#59-jump-from-crouchprone-didnt-stand-the-player-up-first-user-reported-2026-08-02) — Jump from crouch/prone didn't stand the player up first — **Resolved, confirmed live** ([Git issue #88](https://github.com/k8se10/MW32011NCP/issues/88))
+- [#60](#60-freeze-while-loading-a-map-triggered-a-crash-reporter-then-recovered-user-reported-2026-08-02) — Freeze while loading a map, crash reporter, then recovered — **Open** (cause unconfirmed) ([Git issue #89](https://github.com/k8se10/MW32011NCP/issues/89))
+- [#61](#61-glyph-overlays-now-hide-whenever-keyboardmouse-is-the-active-input-method-user-requested-2026-08-02) — Glyph overlays now hide whenever keyboard/mouse is the active input method — **Resolved, confirmed live** ([Git issue #90](https://github.com/k8se10/MW32011NCP/issues/90))
+- [#62](#62-auto-mantle-while-sprinting--confirmed-working-2026-08-16-round-3-fix-still-ships-disabled-by-default-2026-08-03) — Auto-mantle while sprinting — **CONFIRMED WORKING** 2026-08-16 (round 3 fix; still ships `AutoMantleEnabled=0` by default, opt-in by design) ([Git issue #91](https://github.com/k8se10/MW32011NCP/issues/91))
+- [#63](#63-vibration-strengthreload-vibration-follow-up-2026-08-03--strength-maxed-out-for-v030-armor-support-and-reload-rumble-deferred) — Vibration strength + Survival armor support — **Open / Partially Resolved** (FireIntensity maxed to its software ceiling for v0.3.0, round 4 not yet live-retested; armor field still unidentified, diagnostic improved; reload-vibration deferred to final scope) ([Git issue #92](https://github.com/k8se10/MW32011NCP/issues/92))
+- [#64](#64-single-av-vendor-flags-the-release-dll--assessed-as-a-false-positive-recurring-pattern-2026-08-03-updated-2026-08-06) — Single AV vendor (VBA32) flags the v0.3.0 release DLL — **Resolved** (assessed as a generic heuristic false positive; every major vendor clean) ([Git issue #93](https://github.com/k8se10/MW32011NCP/issues/93))
+- [#65](#65-xbox-360-console-ground-truth-sensitivity-setting-memory-location-2026-08-03) — Xbox 360 console ground-truth: Sensitivity setting memory location — **Investigating** (one strong single-pair candidate found via Xenia memory diff, not yet cross-validated against a second independent change; no real degrees-per-second citation found for the console's own slider scale) ([Git issue #94](https://github.com/k8se10/MW32011NCP/issues/94))
+- [#66](#66-custom-in-game-options-overlay-first-implementation--2026-08-04) — Custom in-game options overlay — full Options-flow replacement, invoked directly from the real pause menu's own "Options" button (`PAUSE_LIST_1`); restyled 2026-08-05 to match real console reference screenshots (edge-to-edge panel, gradient highlight, inline glyph, corner Back hint) plus new Stick/Button Layout drill-down screens with controller diagrams — **NOT yet live-tested since the restyle**; Video/Audio/AdvancedVideo/Movement/Actions tabs still pending ([Git issue #109](https://github.com/k8se10/MW32011NCP/issues/109))
+- [#67](#67-proxy_d3d9log-has-grown-to-22gb--fixed-2026-08-08) — `proxy_d3d9.log` has grown to ~22GB — **Resolved, confirmed live** (2026-08-20 correction: the 2026-08-08 fix below only throttled flush frequency, not volume; the real fix shipped and was confirmed live under #79) ([Git issue #110](https://github.com/k8se10/MW32011NCP/issues/110))
+- [#68](#68-controller-glyph-icons-never-showing-on-a-non-english-game-language-2026-08-05) — Controller-glyph icons never showing on a non-English game language — **Resolved, confirmed live** (menu-position sub-issue remains open, tracked under #69) ([Git issue #111](https://github.com/k8se10/MW32011NCP/issues/111))
+- [#69](#69-full-mod-localization--multi-language-support-2026-08-05-roadmap-level-tracking-issue) — Full mod localization / multi-language support — **Roadmap Idea / Open** ([Git issue #112](https://github.com/k8se10/MW32011NCP/issues/112))
+- [#70](#70-corner-hints--gameplay-hints-malformedmispositioned-at-non-169-resolutions--2026-08-08) — Corner hints + gameplay hints malformed/mispositioned at non-16:9 resolutions — **Fixed (9 rounds), not yet live-tested** ([Git issue #117](https://github.com/k8se10/MW32011NCP/issues/117))
+- [#71](#71-some-players-see-no-controller-glyph-icons-at-all-even-on-english-with-default-settings--resolved-via-issue-74-2026-08-08-resolved-2026-08-15) — Some players see no controller-glyph icons at all — **Resolved** via #74's root cause (`glyphIconOverlayEnabled` defaulted off since #48), confirmed live 2026-08-15 ([Git issue #118](https://github.com/k8se10/MW32011NCP/issues/118))
+- [#72](#72-real-resource-lifecycle-crash-bug-g_optwhitetexture-and-every-options-screen-text-cache-never-released--2026-08-08) — Resource-lifecycle crash bug: Options-screen textures never released on device recreation — **Fixed, not yet live-tested** ([Git issue #119](https://github.com/k8se10/MW32011NCP/issues/119))
+- [#73](#73-pickup-weapon--throw-grenade-controller-prompts-dont-show-at-43-resolutions-reload-unaffected----2026-08-08) — Pickup weapon / throw grenade prompts don't show at 4:3 resolutions — **Fixed, not yet live-tested** ([Git issue #120](https://github.com/k8se10/MW32011NCP/issues/120))
+- [#74](#74-no-glyphs-reports-persist-post-v031h1----resolved-root-cause-found-and-fixed-2026-08-11-resolved-2026-08-15) — "No glyphs" reports persist post-v0.3.1.h1 — **Resolved**, root cause was `glyphIconOverlayEnabled` defaulted off since #48, confirmed live 2026-08-15 ([Git issue #126](https://github.com/k8se10/MW32011NCP/issues/126))
+- [#75](#75-dust-to-dust-elevator-mantle----controller-falls-through-instead-of-grabbing-ledge-keyboardmouse-unaffected-2026-08-10-reported-not-yet-investigated) — "Dust to Dust" elevator mantle: controller falls through instead of grabbing ledge — **Partially Resolved (x64)** — root cause confirmed (`notifyoncommand("playerjump",...)` needs a real command dispatch our raw usercmd Jump bit never produces), synthetic-keypress fix shipped, not yet live-tested — see issue #108 ([Git issue #127](https://github.com/k8se10/MW32011NCP/issues/127))
+- [#76](#76-native-dualsense-support-raw-hid-bypassing-steam-input--first-pass-gyro-aim----previewwip-implemented-not-live-tested-2026-08-11) — Native DualSense support (raw HID) + first-pass gyro-aim — **PREVIEW/WIP**, implemented, boot-hang regression fixed same day; first real live-test report in (2026-08-27, glyphs/gyro-move confirmed working) — missing `[Gyro]` config-generation bug fixed, sensitivity lowered, new OnlyWhileAds toggle added (2026-08-28), not yet re-confirmed live ([Git issue #128](https://github.com/k8se10/MW32011NCP/issues/128))
+- [#77](#77-bluetooth-dualsense-stick-input-garbledunusable----resolved-real-integer-overflow-found-and-fixed-2026-08-16-resolved-2026-08-25) — Bluetooth DualSense: stick input garbled/unusable — **Resolved**, real int16 overflow at full-forward deflection, confirmed live 2026-08-25 ([Git issue #129](https://github.com/k8se10/MW32011NCP/issues/129))
+- [#78](#78-qte-prompts-campaign-scripted-sequences-and-survivals-doghyena-melee-struggle-have-no-controller-glyph-coverage----parked-deliberately-disabled-pending-v034-release-2026-08-17-reopened-and-progressed-2026-08-25-parked-2026-08-25) — QTE prompts (Campaign scripted sequences + Survival's dog/hyena melee-struggle — the latter IS a QTE, not a separate thing) — **Deferred (parked)** — a real Interact-vs-Qte routing bug surfaced (correct icon resolves but at the wrong slot/size); `objectiveFont` removed from the allowlist again to ship v0.3.4 clean, all other work (paren-stripping fix, Mantle-collision fix, sizing/pulse) intact and one line from re-enabling once the routing bug is solved ([Git issue #132](https://github.com/k8se10/MW32011NCP/issues/132))
+- [#79](#79-extended-session-stutter----three-real-evidence-backed-causes-found-and-fixed-one-residual-enemy-look-gpu-cost-parked-not-resolved-2026-08-1718) — Extended-session stutter — **Mostly fixed, confirmed live "miles better"** (one residual enemy-look GPU-cost dip PARKED, not resolved) ([Git issue #133](https://github.com/k8se10/MW32011NCP/issues/133))
+- [#80](#80-full-save-states-emulator-style--paused-key-feature-2026-08-25) — Full save states (emulator-style) — **Paused by user request, key feature** (raw dump/restore ruled out -- heap ASLR; native `save`/`loadgame` commands found but not live-callable; semantic struct mapping is the real path when resumed) ([Git issue #144](https://github.com/k8se10/MW32011NCP/issues/144))
+- [#81](#81-mantles-drag-handle-in-the-in-game-glyph-position-editor-silently-never-worked----resolved-2026-08-25) — Mantle's drag handle in the glyph position editor silently never worked — **Resolved**, allocation-pool sized exactly at capacity with zero headroom ([Git issue #145](https://github.com/k8se10/MW32011NCP/issues/145))
+- [#82](#82-controller-glyph-icons-had-a-faint-white-cutout-fringe-ring----resolved-2026-08-25) — Controller-glyph icons had a faint white cutout-fringe ring — **Resolved**, non-premultiplied alpha at cutout edges, fixed via premultiply + matching blend equation ([Git issue #146](https://github.com/k8se10/MW32011NCP/issues/146))
+- [#83](#83-glyph-style-auto-detect-xbox-360-xbox-modern-playstation----previewwip-not-live-tested-2026-08-25) — Glyph-style auto-detect (Xbox 360/Modern/PlayStation) — **PREVIEW/WIP, not live-tested** — DualSense detection reuses proven HID state; Xbox 360-vs-Modern VID/PID table is best-effort, unverified ([Git issue #147](https://github.com/k8se10/MW32011NCP/issues/147))
+- [#84](#84-pause-menu-right-side-panels----glyph-editor-detects-a-selection-but-nothing-is-verifieddrawn-there-2026-08-25-reported-not-yet-investigated) — Pause menu right-side panels — **Open, reported, not yet investigated** — glyph editor detects a real selection there, but the group is unverified so nothing draws (expected per issue #51's allowlist), worth a proper look ([Git issue #148](https://github.com/k8se10/MW32011NCP/issues/148))
+- [#85](#85-plugin-api-hook-installation-memory-readwrite-textglyph-color-override----confirmed-working-live-2026-08-25) — Plugin API (hook install, memory read/write, text/glyph color override) — **Confirmed working live** — strictly opt-in, ships with the main mod; actual plugins are never shipped/vetted — see PLUGIN_API.md ([Git issue #149](https://github.com/k8se10/MW32011NCP/issues/149))
+- [#86](#86-b-back-corner-hint-shows-twice-on-survival-buy-station-screens-3-layers-deep----resolved-confirmed-live-for-buy-stations-2026-08-25) — "B Back" corner hint shows twice, 3 layers deep in Survival buy stations — **Resolved, confirmed live for buy stations** — a covered screen's own real corner hint kept firing under a bigger popup; added a role-based dedup (`isBackShortcut`) alongside the existing position-based one ([Git issue #150](https://github.com/k8se10/MW32011NCP/issues/150))
+- [#87](#87-recurring-freeze-every-2-5-seconds----three-real-evidence-backed-causes-found-and-fixed-not-yet-live-confirmed-2026-08-25) — Recurring freeze every 2-5 seconds — **Five real causes found and fixed (real, progressive improvement each round); remaining residual traced to a resolution correlation (fine at 1080p/4:3, breaks above 1080p) pointing at native GPU-bound engine cost, not this mod's own code** — poll-thread fixed-rate cadence, vibration writes blocking the gameplay thread, an uninstrumented main-thread file-stat call in config hot-reload (v0.2.5), the log system's periodic fflush() also running on the calling (usually main) thread, and an uncached GDI text-measurement call paid every frame; also caught and fixed a self-inflicted SetEvent-flood regression from this session's own cause-1 fix. Steam Input and this mod's own overlay-draw/scaling code were both directly ruled out; confirmed to affect BOTH XInput and DualSense ([Git issue #151](https://github.com/k8se10/MW32011NCP/issues/151))
+- [#88](#88-internal-render-resolution----confirmed-with-real-numbers-this-engine-renders-at-a-fixed-1920x1080-d3d9-viewport-regardless-of-windowdisplay-size-2026-08-25) — Internal render resolution — **Confirmed with real numbers**: this engine's real D3D9 viewport is 1920x1080 even inside a 2560x1440 backbuffer/window — reframes (doesn't invalidate) issue #87's GPU-cost theory; open question whether this tracks the in-game Video resolution setting or is a hardcoded cap ([Git issue #152](https://github.com/k8se10/MW32011NCP/issues/152))
+- [#89](#89-survival-scoreboard-real-stat-data-source----confirmed-gsc-script-local-state-not-natively-readable-real-policy-checkpoint-now-applies-2026-08-25) — Survival scoreboard real stat data source — **Confirmed: GSC script-local state (`self._id_18D3[...]`), not natively readable — CLOSED for the main mod, deferred to the plugin API** — real decompiled `1571.gsc` source found (was already sitting on disk from an earlier session, a real "check first" miss); every stat is a per-player GSC associative-array field; decision made not to read GSC-VM state from the main mod even SP-only ("even sp that poses a risk"), matching the same policy line the aim-assist removal already established — a real future candidate for a plugin, not main-mod work ([Git issue #153](https://github.com/k8se10/MW32011NCP/issues/153))
+- [#90](#90-60fps-engine-tick-com_maxfpsfixedtimecom_timescale-confirmed-real-registered-and-clustered----fixedtimes-real-mechanism-now-decompiled-and-confirmed-2026-08-25) — 60fps engine tick: `com_maxfps`/`fixedtime`/`com_timescale` — **Investigating** — `fixedtime`'s mechanism confirmed real; 2026-08-27 follow-up ran the two previously-recommended next steps (whole-binary constant scan, remaining `CL_Frame` callee trace) — both came back negative, no patchable gate found yet ([Git issue #154](https://github.com/k8se10/MW32011NCP/issues/154))
+- [#91](#91-vanilla-in-game-resolution-change-also-crashes-the-game----confirms-this-is-a-real-pre-existing-enginehook-compatibility-issue-with-vid_restart-not-specific-to-this-projects-own-r_mode-write-attempt-2026-08-26) — Vanilla in-game Resolution change also crashes the game — **Open, not investigated** ([Git issue #169](https://github.com/k8se10/MW32011NCP/issues/169))
+- [#92](#92-renderer-backend-investigation-d3d1112vulkan----forced3d9on12-removed-entirely-2026-08-29-issue-105-dxvk-still-parked-as-a-real-un-evaluated-vac-risk) — Renderer-backend investigation (D3D11/12/Vulkan) — **`ForceD3D9On12` removed entirely** (issue #105) — DXVK still parked as an un-evaluated VAC risk ([Git issue #170](https://github.com/k8se10/MW32011NCP/issues/170))
+- [#93](#93-phase-a-visual-suite-plan-full-screen-passthrough-crashed-on-init----resolved-phase-a-now-genuinely-done-2026-08-28) — Phase A (visual-suite plan) passthrough init crash — **Resolved**, Phase A is done ([Git issue #171](https://github.com/k8se10/MW32011NCP/issues/171))
+- [#94](#94-phase-b-visual-suite-plan-fsr-10-rcas-full-screen-sharpening----resolved-live-tuned-and-stable-2026-08-28) — Phase B: FSR 1.0 RCAS full-screen sharpening — **Resolved**, live-tuned and stable ([Git issue #172](https://github.com/k8se10/MW32011NCP/issues/172))
+- [#95](#95-phase-e-visual-suite-plan-camera-only-motion-blur----resolved-phase-e-is-done-2026-08-28) — Phase E: camera-only motion blur — **Resolved**, Phase E is done ([Git issue #173](https://github.com/k8se10/MW32011NCP/issues/173))
+- [#96](#96-game-literally-exited-mid-session----resolved-2026-08-27-root-caused-to-hook_fun_00497210s-unconditional-install-firing-during-partially-composited-frames-fixed-via-a-redesigned-hook-point-fun_00693ff0) — Motion blur crash ("game literally exited") — **Resolved** — root-caused to `Hook_FUN_00497210`'s unconditional install; final shipped hook is `FUN_00693ff0`, confirmed crash-free live ([Git issue #174](https://github.com/k8se10/MW32011NCP/issues/174))
+- [#97](#97-motion-blur-issue-96-continuation-menu--loading-screen-gates-shipped-cutscene-report-retracted-on-retest----current-state-closed-for-tonight) — Motion blur menu/loading-screen gates + cutscene report — **Resolved** (cutscene report retracted on retest, no code change needed) ([Git issue #175](https://github.com/k8se10/MW32011NCP/issues/175))
+- [#98](#98-cutscene-skip-audio-keeps-playing-after-skip-x86--start-does-not-skip-cutscenes-at-all-x64----controller-specific-x86-root-caused-and-fixed-2026-09-14-x64-fixed-same-day-different-root-cause) — Cutscene-skip audio persists (x86) / Start does nothing during cutscenes (x64) — **Partially Resolved** — both root-caused via full decompile and build-verified fixed 2026-09-14; neither live-tested yet; a GSC-scripted (non-Bink) cutscene case remains an open gap on both platforms ([Git issue #176](https://github.com/k8se10/MW32011NCP/issues/176))
+- [#99](#99-camera-look-stutterjitter----resolved-real-root-cause-is-vsync-confirmed-via-cross-machine-test-2026-08-27) — Camera-look stutter — **Resolved** (real root cause is vsync, confirmed via cross-machine test); its own in-mod FPS limiter sub-investigation — **removed entirely a second time** (2026-08-29), confirmed via real FPS counter to cap menus only, not gameplay — RTSS remains the standing recommendation ([Git issue #177](https://github.com/k8se10/MW32011NCP/issues/177))
+- [#100](#100-motion-blur-ui-disappears-when-taking-damage-while-moving----reported-not-yet-investigated-2026-08-27) — Motion blur: UI disappears on damage while moving — **Resolved** — real cause was `SetFVF` itself, found via a 9-round live isolation test; `DrawFullScreenPass` now calls neither `SetFVF` nor `SetVertexDeclaration`, confirmed via a 4-wave Survival playtest ([Git issue #178](https://github.com/k8se10/MW32011NCP/issues/178))
+- [#101](#101-roadmap-note-broader-performanceoptimizationmodern-hardware-pass-users-own-framing-2026-08-27) — Roadmap: growing into a "FusionFix-style" general enhancement patch — **Roadmap Idea**, not scoped ([Git issue #179](https://github.com/k8se10/MW32011NCP/issues/179))
+- [#102](#102-external-feature-request-received-custom-widthheight-resolution-override-via-ini-for-custom-monitor-layoutssplitscreen----removed-2026-08-29-live-tested-and-confirmed-not-to-achieve-the-actual-goal-genuine-future-work-post-035) — External feature request: custom Width/Height resolution override via .ini — **Removed (2026-08-29)** — live-tested, confirmed it only overrides internal scene supersampling, never the real output window size; real fix needs `BackBufferWidth`/`Height` control, genuine future work post-0.3.5 ([Git issue #180](https://github.com/k8se10/MW32011NCP/issues/180))
+- [#103](#103-real-crash--hard-hang--cutscene-black-screen----resolved-fsrs-own-full-screen-pass-had-zero-state-gating-now-fixed-2026-08-28) — Real crash + hard hang + cutscene/loading black screen — **Resolved** — root cause was FSR's own full-screen pass having zero state gating; fixed by applying the same menu+in-level gate motion blur already had ([Git issue #181](https://github.com/k8se10/MW32011NCP/issues/181))
+- [#104](#104-fsr-black-screen103-class-bug-recurs-specifically-on-exit-level---main-menu----resolved-2026-08-28) — FSR crash on "exit level to main menu" — **Resolved** — `clcState==0` gate added, confirmed live ("fixed") ([Git issue #182](https://github.com/k8se10/MW32011NCP/issues/182))
+- [#105](#105-live-crashfreeze-investigation-2026-08-28-night----resolved-on-its-own-real-world-confirmation-of-the-lingering-driver-corruption-theory-2026-08-29) — Live crash/freeze investigation (WATCHDOG_VIOLATION, not a normal app crash) — **Resolved (self-cleared)**, `ForceD3D9On12` REMOVED ENTIRELY as a result — same repro that reliably crashed now runs clean, supporting the `ForceD3D9On12`/`DXCache` lingering-corruption theory (issue #91's own precedent); unguarded log spam fixed, a high-scale warning added regardless ([Git issue #183](https://github.com/k8se10/MW32011NCP/issues/183))
+- [#106](#106-real-world-performance-note-running-all-visual-enhancement-features-stacked-together-is-genuinely-gpu-intensive----documented-not-a-bug-2026-08-29) — Real-world performance note: running all visual-enhancement features stacked together is GPU-intensive — **Documented, not a bug** — expected, not a defect; genuinely playable on reference hardware, lower-end setups should dial back individual settings ([Git issue #184](https://github.com/k8se10/MW32011NCP/issues/184))
+- [#107](#107-native-shadowlightingreflection-quality-improvements-user-request----tier-1-tuning-dvars-shipped-shadow-map-resolution-investigated-in-depth-but-not-found-2026-08-29) — Native shadow/lighting/reflection quality improvements — **Partially implemented** — `ForceHighQualityShadows`/`ForceHighQualityLighting` shipped (real confirmed dvars); shadow-map resolution investigated in depth (9+ RE rounds, including a full Ghidra analysis pass) but the creation call site not found ([Git issue #185](https://github.com/k8se10/MW32011NCP/issues/185))
+- [#108](#108-campaign-scripted-sequences-require-a-genuine-button-press-event-not-steady-state-kbutton-injection----likely-unifies-issue-75-elevator-mantle-with-a-newly-confirmed-qte-input-gap-2026-08-29) — Campaign scripted sequences ignore controller button presses entirely — **Partially Resolved (x64)** — 2026-09-14: real GSC root cause confirmed for Jump/chopper-elevator-jump (`notifyoncommand` needs a real command dispatch our raw usercmd bit never produces, `dubai_finale.gsc`), synthetic-keypress fix shipped and build-verified; a lower-confidence additive fix also shipped for Interact; not yet live-tested ([Git issue #186](https://github.com/k8se10/MW32011NCP/issues/186))
+- [#109](#109-campaign-pause-menu-popup-batch-swf_common_desc_resize_popup_nameresume_popup-depth3----reverted-needs-better-per-screen-detection-first-levels_button_list-from-the-same-session-was-correct-and-stays-shipped-2026-08-29) — Campaign pause-menu popup batch (`SWF_COMMON_DESC_RESIZE_POPUP_NAME`/`RESUME_POPUP` depth=3) — **Reverted** — needs a reliable per-screen discriminator (likely `requiredTextSubstring`) before this is safe to recapture; deferred to a dedicated pass before v0.4.0/beta. `LEVELS_BUTTON_LIST` from the same session was correct and stays shipped. ([Git issue #187](https://github.com/k8se10/MW32011NCP/issues/187))
+- [#110](#110-buy-station-menu-occasionally-opens-into-a-stuck-thinks-its-open-but-isnt-drawn-state-when-entered-while-crouched----investigating-single-occurrence-not-yet-reproduced-on-demand-2026-08-29) — Buy-station menu occasionally opens into a stuck "thinks it's open but isn't drawn" state when entered while crouched — **Investigating** — single live occurrence during the v0.3.5 confirmation stream, not yet reproduced on demand; plausibly related to issue #1's own menu-open gate bit or crouch's stance-lock usercmd forcing, neither confirmed ([Git issue #188](https://github.com/k8se10/MW32011NCP/issues/188))
+- [#111](#111-critical-mw3-2011-recompiled-to-x64----mod-completely-broken-every-hardcoded-address-invalidated-2026-09-03----moved-see-known_issues_x64md) — **CRITICAL: MW3 (2011) recompiled to x64 — mod completely broken** — **MOVED** — full content now lives in [`known_issues_x64.md`](known_issues_x64.md) issue #1, a dedicated tracker for the x64 architecture line split off 2026-09-03 once this entry outgrew a single-issue scope. This stub is kept only so old links still resolve. ([Git issue #205](https://github.com/k8se10/MW32011NCP/issues/205))
 
 ---
 
 ## 1. Buy-station + pause menu completely breaks movement — RESOLVED (2026-07-15)
+
+([Git issue #7](https://github.com/k8se10/MW32011NCP/issues/7))
 
 **Status:** Resolved.
 
@@ -193,6 +195,9 @@ re-tested against a real buy-station repro. See issue #42 for the full detail.
 ---
 
 ## 2. No real one-shot command dispatcher for weapnext / Start unpause — BOTH RESOLVED
+
+([Git issue #8](https://github.com/k8se10/MW32011NCP/issues/8))
+
     (2026-07-15, later session)
 
 **Status:** Resolved. Start now genuinely opens AND closes the pause menu via
@@ -431,6 +436,9 @@ weapon-inventory-slot cycling stepped by `direction`, ending in a real
 ---
 
 ## 3. Back (`+scores`) regression — bind-name-table index ≠ `FUN_00438710` case number
+
+([Git issue #9](https://github.com/k8se10/MW32011NCP/issues/9))
+
     (2026-07-15, later session)
 
 **Status:** Resolved (reverted here as a regression; the real fix shipped later in
@@ -471,6 +479,8 @@ D-pad/killstreaks.
 
 ## 4. D-pad (`+actionslot 1-4`) — RESOLVED (2026-07-15, later session)
 
+([Git issue #10](https://github.com/k8se10/MW32011NCP/issues/10))
+
 **Status:** Resolved.
 
 Applied the exact lesson from issue #3: never trust a bind-name-table index as a
@@ -509,6 +519,9 @@ confirmed mechanism, so high confidence on the untested ones too).
 ---
 
 ## 5. Survival ready-up (hold Y) — SOLVED via a temporary keypress-synthesis workaround
+
+([Git issue #11](https://github.com/k8se10/MW32011NCP/issues/11))
+
     (2026-07-15, later session)
 
 **Status:** Resolved (via a deliberate, permanent key-synthesis exception — see below).
@@ -707,6 +720,9 @@ addresses, not PC ones):
 ---
 
 ## 6. Sprint stamina/cooldown — RESOLVED 2026-07-19: real kbutton makes the whole
+
+([Git issue #12](https://github.com/k8se10/MW32011NCP/issues/12))
+
     custom timer (and Extreme Conditioning) moot, removed entirely (2026-07-15, later session)
 
 **Status:** Resolved.
@@ -859,6 +875,8 @@ code)*; the header comment was corrected to warn future callers away from the sh
 
 ## 7. Remaining unassigned controller inputs
 
+([Git issue #13](https://github.com/k8se10/MW32011NCP/issues/13))
+
 **Status:** Open, tracked as task #5 (Back, deprioritized), #7 (killstreaks, not yet
 scoped), and #9 (sprint's Extreme Conditioning override).
 
@@ -871,6 +889,8 @@ scoped), and #9 (sprint's Extreme Conditioning override).
 ---
 
 ## 8. ADS look-slowdown — root cause found via diagnostic logging, fixed (2026-07-16)
+
+([Git issue #14](https://github.com/k8se10/MW32011NCP/issues/14))
 
 **Status:** Resolved (root cause conclusively identified and fixed via live
 diagnostic data). Later tuning of the same slowdown system happened separately
@@ -935,6 +955,8 @@ infinity as `ratio` approaches `0`.
 
 ## 9. Crouch/prone rewired to the real togglecrouch/toggleprone toggle (2026-07-16)
 
+([Git issue #15](https://github.com/k8se10/MW32011NCP/issues/15))
+
 **Status:** Resolved. (The two guard bytes found here are the same ones later
 fully diagnosed and fixed in issue #42 — this entry's own root fix stands
 independently of that later work.)
@@ -992,6 +1014,8 @@ Predator missile while prone in the first mission no longer gets stuck.
 
 ## 10. Sprint pm_flags hooks broke vanilla keyboard sprint — RESOLVED (2026-07-16)
 
+([Git issue #16](https://github.com/k8se10/MW32011NCP/issues/16))
+
 **Status:** Resolved.
 
 **Trigger:** live-reported during the same session as the sprint-kbutton memdiff
@@ -1044,6 +1068,8 @@ file for the same class of bug.
 
 ## 11. Keyboard/mouse deprioritized as a primary input path — decided 2026-07-16
 
+([Git issue #17](https://github.com/k8se10/MW32011NCP/issues/17))
+
 **Status:** Deferred (a standing decision, not a bug to fix — revisit only if a
 future session audits every per-tick hook for issue #10's class of bug and
 re-verifies keyboard parity end to end).
@@ -1091,6 +1117,8 @@ own "worth an audit pass" note) and re-verifies keyboard parity end to end.
 
 ## 12. `regbreak` live-breakpoint tool crashed the running game — abandoned in favor of static analysis (2026-07-16)
 
+([Git issue #18](https://github.com/k8se10/MW32011NCP/issues/18))
+
 **Status:** Deferred (dev-tool abandoned in favor of a different technique;
 not a project-facing bug).
 
@@ -1129,6 +1157,8 @@ game unless a future session gets explicit direction to harden and retry it.
 ---
 
 ## 13. B doesn't exit pause — PARTIALLY RESOLVED (2026-07-16)
+
+([Git issue #19](https://github.com/k8se10/MW32011NCP/issues/19))
 
 **Status:** Partially Resolved (three rounds of live-reported regressions the
 same day; the first two are confirmed live, the third — buy-station menu
@@ -1215,6 +1245,8 @@ directly to gameplay, not back into the buy-station menu).
 ---
 
 ## 14. D-pad Left squadmate call-in failed 100% (task #13) — fixed via a narrowly-scoped key-synthesis exception (2026-07-16)
+
+([Git issue #20](https://github.com/k8se10/MW32011NCP/issues/20))
 
 **Status:** Resolved.
 
@@ -1316,6 +1348,8 @@ presses. No further work needed on this specific report; task tracker entry clos
 ---
 
 ## 15. Aim assist entity classification — PERMANENTLY REMOVED (2026-07-20), superseding the "parked" status below
+
+([Git issue #25](https://github.com/k8se10/MW32011NCP/issues/25))
 
 **Status:** Resolved (closed, feature deleted — see below). Task #16. Following issue #33's VAC/anti-cheat
 research, aim assist has been permanently removed from the codebase entirely —
@@ -1444,6 +1478,8 @@ attempted, next actual implementation step whenever this is picked back up.
 ---
 
 ## 22. Real controller menu navigation (D-pad + A) — RESOLVED, confirmed live (2026-07-17)
+
+([Git issue #26](https://github.com/k8se10/MW32011NCP/issues/26))
 
 **Status:** Resolved. Task #22. Per the user's direction to go all-in on reverse
 engineering the UI/menu system (task #6's original scope), this delivers real,
@@ -1897,6 +1933,8 @@ considered done end-to-end.
 
 ## 23. Real controller options menu — native zone/menu injection, blocked on a real architectural limit (2026-07-17)
 
+([Git issue #27](https://github.com/k8se10/MW32011NCP/issues/27))
+
 **Status:** Resolved (by supersession, 2026-08-20 correction, status/Index sync audit). Task #23. Full technical trail in `iw5sp.md`'s "Real
 controller options menu" section — this is a summary. **The blocker below is now
 resolved to an implementation-ready plan — see the "REFINED, implementation-ready
@@ -2039,6 +2077,8 @@ replacement installer fallback.
 ---
 
 ## 24. Vibration/rumble — REIMPLEMENTED (2026-08-03): fire via a re-verified hook, damage via a per-frame poll instead of a hook
+
+([Git issue #28](https://github.com/k8se10/MW32011NCP/issues/28))
 
 **Status:** Resolved, confirmed live (2026-08-20 correction, status/Index sync audit). Full round-by-round history below, oldest first, real verdict at the end.
 
@@ -2263,6 +2303,8 @@ any future GSC-adjacent hook work will likely hit one or the other), in
 
 ## 25. MW3 client compatibility — Plutonium/AlterWare/DeckOps survey (2026-07-17)
 
+([Git issue #29](https://github.com/k8se10/MW32011NCP/issues/29))
+
 **Status:** Deferred (research-only survey toward a long-term goal, no active
 implementation work).
 
@@ -2337,6 +2379,8 @@ wording, especially the anti-cheat callout):
 ---
 
 ## 26. Full-breadth engine research pass — killstreaks, weapons, perks, HUD/UI, AI/vehicles, physics/health, MP (2026-07-17, later session)
+
+([Git issue #30](https://github.com/k8se10/MW32011NCP/issues/30))
 
 **Status:** Resolved (research complete, no code changes needed — this section
 is an index/summary). Full detail in `iw5sp.md`'s "Full-breadth research pass" section.
@@ -2417,6 +2461,8 @@ a large parallel batch of research-only forks, ahead of wrapping the session.
   without the anti-cheat question being resolved first.
 
 ## 27. Campaign controller playtest, live findings (2026-07-17, later session — in progress)
+
+([Git issue #40](https://github.com/k8se10/MW32011NCP/issues/40))
 
 **Status:** Open (multi-bug umbrella entry, mixed sub-statuses — see the
 per-bug summary immediately below before reading the full findings). User
@@ -3560,6 +3606,8 @@ Directly relevant to task #7 (killstreak input) and refines issue #26's vehicle 
 
 ## 28. Back → real `+scores` (scoreboard/objectives) — implemented via the third key-synthesis exception (2026-07-17), RESOLVED (2026-08-04)
 
+([Git issue #41](https://github.com/k8se10/MW32011NCP/issues/41))
+
 **Status:** Resolved. Implemented, wired up, builds clean (0 warnings/0
 errors, verified 2026-07-18), and now confirmed to be doing everything it
 possibly can. **Confirmed live 2026-08-04 by direct user testimony from
@@ -3617,6 +3665,8 @@ this project has now hit this exact gap twice in one session (see also
 issue #22's stale slider-adjustment claim, corrected below).
 
 ## 29. Fire (RT) rewired off the raw usercmd bit onto the real `+attack` kbutton — Predator Missile launch CONFIRMED WORKING via the `"n 1"` delivery-index fix (2026-07-18/19, heading corrected 2026-07-19 — see below for the full chain; the kbutton-alone hypothesis was refuted first, then superseded by the real fix)
+
+([Git issue #42](https://github.com/k8se10/MW32011NCP/issues/42))
 
 **Status:** Resolved (Predator Missile LAUNCH specifically — see the
 `"n 1"` delivery-index fix confirmed live near the end of this entry; the
@@ -4116,6 +4166,8 @@ Predator Missile launch confirmed still broken. The kbutton-level fix
 alone was not sufficient — see "Next step" above for where to look next.
 
 ## 30. Third analog-input channel (`cmd+0x3e`/`0x3f`) discovered — likely UNIFYING root cause for DPV/mortar/turret (2026-07-18, research pass, task #25; REFUTED for Predator Missile guidance specifically, 2026-07-19 — see the correction near the end of this entry)
+
+([Git issue #43](https://github.com/k8se10/MW32011NCP/issues/43))
 
 **Status:** Open on x86 (unchanged — the diagnostic hooks this issue's own
 x86 investigation depends on remain disabled after the issue #6 regression,
@@ -4795,6 +4847,8 @@ mechanism. Full trail: `re_notes/known_issues_x64.md`'s own 2026-09-14
 
 ## 31. Master `notifyonplayercommand`/`notifyoncommand` survey — two distinct builtins found, squadmate call-in's real failure mode identified (2026-07-18, research pass)
 
+([Git issue #44](https://github.com/k8se10/MW32011NCP/issues/44))
+
 **Status:** Resolved (research question answered, no code changes needed).
 Full grep-verified sweep of all 240 decompiled Survival GSC scripts for every
 `notifyonplayercommand(` and `notifyoncommand(` call site.
@@ -4972,6 +5026,8 @@ at all.
 
 ## 32. Console look input likely had a real acceleration ramp — this project's look currently has none (2026-07-19, web research, IMPLEMENTED same day) — RESOLVED 2026-07-20
 
+([Git issue #45](https://github.com/k8se10/MW32011NCP/issues/45))
+
 **Status:** Resolved. Implemented 2026-07-19, first shipped at a 200ms default
 (matching external research), then live-tested against real hardware across many
 values and corrected to **33ms (one 30fps engine frame)** — confirmed live as the
@@ -5045,6 +5101,8 @@ the right feel live — 33ms is now the permanent shipped default.**
 ---
 
 ## 33. Multiplayer feasibility research (2026-07-20) — technical RE, VAC risk, and a real cross-project correction
+
+([Git issue #51](https://github.com/k8se10/MW32011NCP/issues/51))
 
 **Status:** Investigating. Task: user-initiated MP feasibility investigation,
 first real step toward eventually starting `iw5mp.exe` work per the locked
@@ -5911,6 +5969,8 @@ decision is dropped, and the Multiplayer notice shown on every `iw5mp.exe` launc
 
 ## 34. Glyph-patch mechanism test (`InjectFontGlyphPatchTest`, LB+RB+A) still not visually provable — wrong font targeted, corrected; no safe way found yet to actually see it (2026-07-21)
 
+([Git issue #58](https://github.com/k8se10/MW32011NCP/issues/58))
+
 **Status:** Resolved (by supersession, 2026-08-01 doc-audit pass). This
 entry was chasing font-glyph-array injection as the mechanism to make
 controller icons render in real UI text — issue #48 (2026-07-31) shipped a
@@ -6503,6 +6563,8 @@ speculation. This is the concrete next investigative step, not yet attempted.
 
 ## 35. Bind-resolver text hook (`FUN_0061f6f0`) — LOG-ONLY first pass IMPLEMENTED, not yet live-tested (2026-07-21)
 
+([Git issue #59](https://github.com/k8se10/MW32011NCP/issues/59))
+
 **Status:** Investigating (downgraded from Partially Resolved 2026-07-31 — see
 below). The log-only hook itself was live-tested and confirmed safe (see
 `PATCHNOTES.md`'s "residual garbage-log occurrence" entry for a follow-up fix
@@ -6874,6 +6936,8 @@ Build/test note: this pass was pure Ghidra static analysis and documentation, no
 
 ## 36. Local splitscreen co-op — user roadmap idea, NOT YET INVESTIGATED (2026-07-21)
 
+([Git issue #60](https://github.com/k8se10/MW32011NCP/issues/60))
+
 **Status:** Roadmap Idea. User suggested adding local splitscreen
 (real dual-player, same-screen, same-machine co-op) to the project's scope as a way
 to bring back more of the console experience — MW3's Xbox 360/PS3 builds shipped
@@ -6924,6 +6988,8 @@ co-op being a genuinely-supported design target somewhere in this engine, not pu
 speculative from the leftover strings alone.
 
 ## 37. WaW-style animated dev clan tags — feasibility research (2026-07-21)
+
+([Git issue #61](https://github.com/k8se10/MW32011NCP/issues/61))
 
 **Status:** Roadmap Idea (research/scoping pass only, per explicit user
 framing this is a brand-new standalone feature idea. No code shipped this
@@ -7140,6 +7206,8 @@ not-well-understood-enough grounds respectively, not implemented and left untest
 ---
 
 ## 38. Menu-entry and interact-prompt glyph substitution — real UI pipeline mapped, pivot away from hudBigFont-ammo-counter testing (research pass, 2026-07-22)
+
+([Git issue #62](https://github.com/k8se10/MW32011NCP/issues/62))
 
 **Status:** Resolved (by supersession, 2026-08-01 doc-audit pass). This
 entry's real target -- controller-glyph icons on menu entries and interact/
@@ -7389,6 +7457,8 @@ corrected. Commit and build status noted in the commit for this correction.
 
 ## 39. Font-zone injection (`InstallGlyphFontExtension`, real-new-art path) — precondition for enabling now MET live; wrong font targeted, needs retargeting first (research pass, 2026-07-22)
 
+([Git issue #63](https://github.com/k8se10/MW32011NCP/issues/63))
+
 **Status:** Resolved (by supersession, 2026-08-01 doc-audit pass). The
 font-zone-injection path this entry was preparing to retarget is moot --
 issue #48/#50 shipped controller-glyph icons via independent overlay quads
@@ -7538,6 +7608,8 @@ re-decompiling would not add new evidence.
 ---
 
 ## 40. AC-130 (Iron Lady / Fire Mission) — CONFIRMED WORKING on controller except gun-type switching (2026-07-23, live playtest, task #7)
+
+([Git issue #64](https://github.com/k8se10/MW32011NCP/issues/64))
 
 **Status:** Partially Resolved. Flight/camera/fire all confirmed working live.
 Gap 2 (gunship zoom sensitivity) has a real, build-verified fix as of
@@ -7812,6 +7884,8 @@ during the first live test.
 
 ## 41. Reframing hypothesis: reported killstreak/vehicle-control bugs may be PC-specific rebalance/reimplementation, not just missing controller wiring (2026-07-23, user-stated, UNVERIFIED)
 
+([Git issue #65](https://github.com/k8se10/MW32011NCP/issues/65))
+
 **Status:** Investigating (hypothesis only, no RE performed yet — logged as a
 lens for future investigation, not a rewrite of any existing finding).
 
@@ -7876,6 +7950,8 @@ PC-only interaction steps (cursor movement, modifier keys, menu prompts)
 that wouldn't exist in a straight port.
 
 ## 42. Crouch sometimes doesn't fire until B is pressed first — first bug from the user's 0.2.2 stream (2026-07-31, reported pre-break-return, live playtest, NOT consistently reproducible) — RESOLVED 2026-07-31
+
+([Git issue #66](https://github.com/k8se10/MW32011NCP/issues/66))
 
 **Status:** Resolved — both the repeated-intermittent-failure symptom (verify+
 retry fix) AND the "needs an initial click at launch" symptom (synthetic
@@ -8095,6 +8171,8 @@ specific scenario.
 
 ## 43. Roadmap idea (not a bug, not implemented): the pre-native Sprint implementation had a "sprint while crouched" side effect worth remembering (recalled 2026-07-31)
 
+([Git issue #67](https://github.com/k8se10/MW32011NCP/issues/67))
+
 **Status:** Roadmap Idea (pure note for a possible future feature — no code
 exists today and none is planned right now, logged purely so it isn't forgotten).
 
@@ -8125,6 +8203,8 @@ user wants to actually pursue it.
 ---
 
 ## 44. ADS look-slowdown heavily skewed toward 3x+ scopes, pistols/iron sights barely slowed — tuning pass, NOT YET LIVE-CONFIRMED (2026-07-31)
+
+([Git issue #68](https://github.com/k8se10/MW32011NCP/issues/68))
 
 **Status:** Partially Resolved. Three same-day rounds (baseline 0.65→0.45,
 found insufficient for pistols due to a config-mechanics gap; corrected, then
@@ -8254,6 +8334,8 @@ before this can be called settled.
 
 ## 45. Config auto-migration added — existing `mw3ncp_config.ini` files now carry forward across key renames AND retuned defaults (2026-07-31, implemented + unit-tested against real files at every stage)
 
+([Git issue #69](https://github.com/k8se10/MW32011NCP/issues/69))
+
 **Status:** Partially Resolved (implemented and unit-tested against real
 files at every stage, not yet live-tested end-to-end in-game). User-requested
 (2026-07-31, same session as the sensitivity split):
@@ -8308,6 +8390,8 @@ full `LoadModConfig()` call path inside the running DLL.
 
 ## 46. CRITICAL — can't fire while holding breath on a sniper — root-caused via existing research, FIXED, CONFIRMED LIVE (2026-07-31)
 
+([Git issue #70](https://github.com/k8se10/MW32011NCP/issues/70))
+
 **Status:** Resolved. User confirmed live: sniper + Hold Breath + Fire
 together now works. Fixed via a direct code-level root cause (a bind-index
 collision), not a live-diagnostic capture. Live-reported the same session as
@@ -8357,6 +8441,8 @@ reasoning alone.
 ---
 
 ## 47. On-screen top-right notifications (startup message + config hot-reload) — new capability, first real render hook this project has ever had (2026-07-31, user-requested QoL)
+
+([Git issue #71](https://github.com/k8se10/MW32011NCP/issues/71))
 
 **Status:** Resolved, fully confirmed live (2026-07-31) — the startup
 message, config hot-reload message, and the intro-video shader-corruption fix
@@ -8473,6 +8559,8 @@ is gone.
 ---
 
 ## 48. Controller-glyph icons rendered as a full custom hint-redraw system — RESOLVED, confirmed live (2026-07-31)
+
+([Git issue #72](https://github.com/k8se10/MW32011NCP/issues/72))
 
 **Status:** Resolved. What started as "overlay an icon on top of the game's own
 text" (see the original framing further down this entry) went through two full
@@ -8889,6 +8977,8 @@ confirmed live: "fixed now."**
 
 ## 49. Roadmap idea: generalize the overlay technique to arbitrary in-game text, not just button glyphs — live capture, block original render, redraw with a custom font at the same position (2026-07-31, user-identified, not yet implemented)
 
+([Git issue #73](https://github.com/k8se10/MW32011NCP/issues/73))
+
 **Status:** Roadmap Idea (not started — a future generalization, explicitly
 framed by the user as "in future," not part of the current issue #48 glyph
 work). Logged so it isn't lost.
@@ -8948,6 +9038,8 @@ a materially harder set of open questions, not a quick add-on.
 ---
 
 ## 50. Menu UI corner-hint glyphs (Back/Friends) extended to full menu system — RESOLVED, confirmed live (2026-08-01)
+
+([Git issue #79](https://github.com/k8se10/MW32011NCP/issues/79))
 
 **Status:** Resolved. Extending issue #48's custom-hint-overlay technique to menu
 UI (as opposed to in-game hints) is confirmed live end to end — see "Confirmed
@@ -9164,6 +9256,8 @@ more general "arbitrary text replacement" roadmap idea.
 ---
 
 ## 51. Highlighted-item A-glyph in vertical list menus — RESOLVED for single-layer screens, real gap found for nested modals (2026-08-01/02)
+
+([Git issue #80](https://github.com/k8se10/MW32011NCP/issues/80))
 
 **Status:** Partially Resolved — **accepted as the v0.3.0 baseline (2026-08-03)**.
 Mechanism is proven and stable where actually live-confirmed
@@ -9533,6 +9627,8 @@ Every other screen in the table above — including ones with a `kManualGlyphPos
 
 ## 52. Custom mouse cursor overlay — RESOLVED, confirmed live (2026-08-01)
 
+([Git issue #81](https://github.com/k8se10/MW32011NCP/issues/81))
+
 **Status:** Resolved. User-requested: since this project's own glyph/hint
 overlays draw at end-of-frame (after the real game has already drawn
 everything, including its own native software cursor — confirmed via
@@ -9635,6 +9731,8 @@ benefits from the same fix.
 
 ## 53. Crouch input occasionally stops responding (first public Survival co-op stream report, 2026-08-02)
 
+([Git issue #82](https://github.com/k8se10/MW32011NCP/issues/82))
+
 **Status:** Resolved, confirmed live. Root cause confirmed directly from a live `proxy_d3d9.log` capture (not inferred) the same day the diagnostics shipped, fix confirmed live the same session.
 
 **User-reported symptom:** crouch occasionally stops responding during gameplay; restored after performing a melee attack. User separately confirmed (from earlier Campaign-only testing) this happens regardless of whether any menu is involved, and that it seems to correlate with — but is not exclusively caused by — a Survival round transition ("fine all round then next round issue is back").
@@ -9659,6 +9757,8 @@ benefits from the same fix.
 
 ## 54. Survival ready-up prompt UI conflicts (first public Survival co-op stream report, 2026-08-02)
 
+([Git issue #83](https://github.com/k8se10/MW32011NCP/issues/83))
+
 **Status:** Resolved, confirmed live. User confirmed the context-aware named-slot hint system fixed the issue.
 
 **User-reported symptoms:** (1) prompt reads "Press Y to ready up" instead of "Hold Y to ready up" (ready-up is a hold, not a tap). (2) The system built to prevent the Reload reminder and a real interact hint (pickup/mantle/etc.) from showing simultaneously was suppressing MORE than intended — while the ready-up prompt was active, this project's own custom text and glyphs could disappear entirely, and the Reload prompt could still occasionally fail to display. (3) "Teammate Ready" text should be on its own line (not yet addressed — no existing hook into this native string, needs a live capture before it can be fixed correctly, see Deferred items below).
@@ -9675,6 +9775,8 @@ benefits from the same fix.
 ---
 
 ## 55. Co-op mouse cursor visible + re-centered at buy stations (first public Survival co-op stream report, 2026-08-02)
+
+([Git issue #84](https://github.com/k8se10/MW32011NCP/issues/84))
 
 **Status:** Partially Resolved, confirmed live — the "cursor visible" half is confirmed fixed live after four rounds of fixes the same day (turned out to never be co-op-specific); the buy-station re-center half is still open.
 
@@ -9700,6 +9802,8 @@ benefits from the same fix.
 
 ## 56. Menu text replacement targets incorrect UI elements (first public Survival co-op stream report, 2026-08-02)
 
+([Git issue #85](https://github.com/k8se10/MW32011NCP/issues/85))
+
 **Status:** Resolved, confirmed live.
 
 **User-reported symptom:** the menu text-replacement system (Quit's B-glyph, Leaderboards' controller-Back binding) can incorrectly identify and replace text elements that aren't the intended target — example given: a genuine menu ENTRY gets overwritten with corner-hint-style text instead of the actual corner prompt being affected. Observed on two separate occasions, around the Leaderboards and B-back (Quit) implementations specifically.
@@ -9711,6 +9815,8 @@ benefits from the same fix.
 ---
 
 ## 57. Co-op money-sharing has no dedicated controller prompt (first public Survival co-op stream report, 2026-08-02)
+
+([Git issue #86](https://github.com/k8se10/MW32011NCP/issues/86))
 
 **Status:** Open — needs a live capture before implementing.
 
@@ -9726,6 +9832,8 @@ benefits from the same fix.
 
 ## 58. Turret placement prompt shows mouse text on controller (first public Survival co-op stream report, 2026-08-02)
 
+([Git issue #87](https://github.com/k8se10/MW32011NCP/issues/87))
+
 **Status:** Resolved, not yet live-verified.
 
 **User-reported symptom:** Survival's turret placement prompt shows "Press left mouse to place" even when playing on controller (should read the current layout's real Fire button instead). A missed controller conversion, not broken functionality — this specific prompt was never hooked at all.
@@ -9738,6 +9846,8 @@ benefits from the same fix.
 
 ## 59. Jump from crouch/prone didn't stand the player up first (user-reported, 2026-08-02)
 
+([Git issue #88](https://github.com/k8se10/MW32011NCP/issues/88))
+
 **Status:** Resolved, confirmed live.
 
 **User-reported symptom:** jumping while crouched or prone didn't stand the player up first — a gap directly analogous to Sprint's own already-working "auto-stand from crouch/prone" behavior (issue #6/#9, `InjectControllerSprint`'s `ForceStandingViaRealToggle()` call on Sprint's rising edge while `GetRealStance() != 0`).
@@ -9749,6 +9859,8 @@ benefits from the same fix.
 ---
 
 ## 60. Freeze while loading a map, triggered a crash reporter, then recovered (user-reported, 2026-08-02)
+
+([Git issue #89](https://github.com/k8se10/MW32011NCP/issues/89))
 
 **Status:** Open — cause unconfirmed, not reproduced from log evidence.
 
@@ -9764,6 +9876,8 @@ benefits from the same fix.
 
 ## 61. Glyph overlays now hide whenever keyboard/mouse is the active input method (user-requested, 2026-08-02)
 
+([Git issue #90](https://github.com/k8se10/MW32011NCP/issues/90))
+
 **Status:** Resolved, confirmed live.
 
 **Request:** the same input-method-detection signal built for the custom cursor's own visibility (issue #55) should also drive the glyph/hint overlay system — console never shows a mouse cursor and controller button-prompt glyphs at the same time, and this project shouldn't either. Concretely: when keyboard/mouse becomes the active input method mid-gameplay, all controller glyphs (interact hints, corner hints, A-glyph, the Quit/Leaderboards bindings) should disappear until the controller is used again.
@@ -9773,6 +9887,8 @@ benefits from the same fix.
 ---
 
 ## 62. Auto-mantle while sprinting — CONFIRMED WORKING 2026-08-16 (round 3 fix), still ships disabled by default (2026-08-03)
+
+([Git issue #91](https://github.com/k8se10/MW32011NCP/issues/91))
 
 **Status:** CONFIRMED WORKING, live-tested 2026-08-16 (round 3 below) — still ships `AutoMantleEnabled=0` by default (opt-in feature, per its own original design, not because it's unproven anymore). Rounds 1-2 (2026-08-03) fixed a jump-spam regression and a render/tick timing race but were never live-confirmed and shipped disabled for v0.3.0. Round 3 (2026-08-16) found and fixed a real, previously-undiagnosed bug in how the gate's underlying signal was wired — user-confirmed live afterward: **"it works now."**
 
@@ -9810,6 +9926,8 @@ Built and deployed 2026-08-03.
 ---
 
 ## 63. Vibration strength/reload-vibration follow-up (2026-08-03) — strength maxed out for v0.3.0, armor support and reload rumble deferred
+
+([Git issue #92](https://github.com/k8se10/MW32011NCP/issues/92))
 
 **Status:** Open / Partially Resolved for v0.3.0. Rounds 1-3 (DLL fix, then two strength/envelope bumps) all live-reported still too weak; round 4 (2026-08-03, same day) raised `FireIntensity` to its software ceiling (`1.0`) plus a longer sustain — shipped as the v0.3.0 default, not yet independently live-retested after this specific round. Survival armor support (diagnostic added, real field not yet identified) and multi-pulse reload rumble remain open gaps, explicitly documented as such for this release rather than silently left unmentioned.
 
@@ -9870,6 +9988,8 @@ Ran the full 512MB scan requiring simultaneous exact matches of `250, 250, 201` 
 
 ## 64. Single AV vendor flags the release DLL — assessed as a false positive, recurring pattern (2026-08-03, updated 2026-08-06)
 
+([Git issue #93](https://github.com/k8se10/MW32011NCP/issues/93))
+
 **Status:** Resolved/ongoing pattern (assessed, not a real detection, expected to recur on future releases too). No action taken against the binary.
 
 **Report:** a VirusTotal scan of the published `MW32011NCP-v0.3.0.zip`/`d3d9.dll` showed 1/67 vendors flagging it — `VBA32`, label `BScope.Trojan.DBadur` (family `dbadur`). Every other vendor, including every major engine (Microsoft, Kaspersky, ESET, Malwarebytes, CrowdStrike, BitDefender, Sophos, TrendMicro, Avast, McAfee, Google), returned clean/undetected.
@@ -9889,6 +10009,8 @@ Ran the full 512MB scan requiring simultaneous exact matches of `250, 250, 201` 
 ---
 
 ## 65. Xbox 360 console ground-truth: Sensitivity setting memory location (2026-08-03)
+
+([Git issue #94](https://github.com/k8se10/MW32011NCP/issues/94))
 
 **Status:** Investigating. One strong single-pair candidate found; not yet cross-validated against a second independent sensitivity change, per this project's own "single reads are NOT sufficient" standard. No real citable degrees-per-second value found for the console's own slider scale.
 
@@ -9928,6 +10050,8 @@ Same screen, same player, nothing else intentionally changed between captures.
 ---
 
 ## 66. Custom in-game options overlay (first implementation) — 2026-08-04
+
+([Git issue #109](https://github.com/k8se10/MW32011NCP/issues/109))
 
 **Status:** Investigating/in progress. **2026-08-06 major expansion**: all 7 real vanilla tabs (Look/Video/Audio/Voice/AdvancedVideo/Movement/Actions) are now live alongside Controller; Custom Binds is a drill-down subsection of Controller (moved off its own top-level tab same day, see the newest round below) -- see the newest rounds below for the full rundown. Real, tracked work still open:
 - **Positional calibration, both Controller-tab diagram pages, not finished**: Stick Layout has all 6 labels drag-calibrated; Button Layout only has 6 of 11 (FIRE/AIM DOWN SIGHT/THROW FRAG/THROW TACTICAL/SPRINT-BREATH still on the computed fallback); Xbox Modern and PS4 have zero drag data on either page (Xbox 360 only).
@@ -10196,6 +10320,8 @@ Rebuilt `proxy_d3d9.dll` and `ui_hot.dll` after this round -- both compile clean
 
 ## 67. `proxy_d3d9.log` has grown to 22GB — FIXED 2026-08-08
 
+([Git issue #110](https://github.com/k8se10/MW32011NCP/issues/110))
+
 **Status:** Resolved, confirmed live (2026-08-20 correction, status/Index sync audit). Originally found incidentally while diagnosing issue #66's pause-menu-open report on 2026-08-05.
 
 **Correction, 2026-08-20**: this entry's original 2026-08-08 fix (below) was NOT actually the fix that resolved this issue, despite the "FIXED" title-line tag — it reduced flush FREQUENCY (once/second instead of every call), not log VOLUME (how often lines get written), and issue #76 (2026-08-11) directly found the log still sitting at 1.2GB days later, an open question this entry itself never got updated to reflect. The real root cause — `proxy_d3d9.log` opened in append (`"a"`) mode and never trimmed between launches, letting a real install's log grow to 2.6GB / 22.5 million lines across every session since install — was found and fixed separately under issue #79 (switched to truncate/`"w"` mode, fresh log every launch), confirmed live and user-reported "miles better" as part of that issue's own A/B-tested extended-session-stutter fix (2026-08-17/18, shipped v0.3.3). Treat issue #79 as this issue's real resolution; the 2026-08-08 pass below is kept for the record (its flush-throttling/crash-safety work is real and still shipped, just wasn't the actual fix for the headline "22GB" volume problem).
@@ -10291,6 +10417,8 @@ Rebuilt both `proxy_d3d9.dll` (Release/Win32) and the harness's `ui_hot.dll` (De
 
 ## 68. Controller-glyph icons never showing on a non-English game language (2026-08-05)
 
+([Git issue #111](https://github.com/k8se10/MW32011NCP/issues/111))
+
 **Status:** Resolved, confirmed live. Glyph detection itself now confirmed working under a non-English game language by the project owner directly (switched Steam's language locally to retest, after backing up `zone/english` first). All follow-up bugs found during that retest (Reload false-positive, mantle-hint key-name gap, grenade-throwback's identical risk) are fixed; a full audit additionally fixed turret placement and hardened three menu shortcuts, and separately confirmed the ready-up "F5" hint was never actually broken (user-confirmed live: "f5 workd fine and even translates properly") -- see the rounds below. The separately-reported menu POSITIONING issue remains open/deprioritized (see its own round below).
 
 **Reported (2026-08-05, Nexus Mods v0.3.0 comments, not a live playtest by the project owner)**: an Italian player ("ViperManfred") reported the controller-glyph button-prompt icons (issue #48/#51) "never work... not in the menus nor during gameplay campaign/coop," specifically calling out that they have the game's own UI language set to Italian, and that toggling `GlyphStyle` in `mw3ncp_config.ini` made no difference. The project owner's own reply ("most likely an issue with the language change... looking into it") is what triggered this investigation.
@@ -10347,6 +10475,8 @@ Rebuilt `proxy_d3d9.dll` (Release/Win32) -- compiles clean, 0 warnings/0 errors,
 
 ## 69. Full mod localization / multi-language support (2026-08-05, roadmap-level tracking issue)
 
+([Git issue #112](https://github.com/k8se10/MW32011NCP/issues/112))
+
 **Status:** Roadmap Idea / Open. Distinct from issue #68 (which fixes glyph DETECTION breaking under other languages) -- this issue tracks the much broader, separate problem: everything THIS PROJECT ITSELF draws or adds is hardcoded English text, regardless of the real game's own UI language, and would need real translation work, in every affected spot, to ever say something non-English. User-requested (2026-08-05): "also needs its own issue as it affects the entire mod, we will need translations for every single part of it."
 
 **Scope, as far as currently known -- an initial inventory, not a finished audit**:
@@ -10367,6 +10497,8 @@ Rebuilt `proxy_d3d9.dll` (Release/Win32) -- compiles clean, 0 warnings/0 errors,
 ---
 
 ## 70. Corner hints + gameplay hints malformed/mispositioned at non-16:9 resolutions — 2026-08-08
+
+([Git issue #117](https://github.com/k8se10/MW32011NCP/issues/117))
 
 **Status:** Fixed (third, corrected attempt -- two distinct bugs, both now addressed: a SIZE bug and a POSITION bug), rebuilt, **not yet live-tested**. Live-reported by the project owner directly across several rounds the same day: "major scaling issues at small resolutions with the corner friends/back/exit hints" (800x600); then, after a first fix attempt, "the scaling is even worse now at non 16:9 and also the friends hint still shows way up to the left even at 16:9(720p)"; then, testing further, "4:3 even gameplay hints other than reload are broken and all corner hints are majorly malformed this is at 480p" (640x480); then, after a second fix attempt, "its still broken in 4:3 the a glyphs on main menu work correctly... but every other corner glyph in the mod is completely out of position like way up to the left."
 
@@ -10440,6 +10572,8 @@ An intermediate attempt this same session blindly reduced the shared nudge by 5 
 
 ## 73. Pickup weapon / throw grenade controller prompts don't show at 4:3 resolutions (Reload unaffected) -- 2026-08-08
 
+([Git issue #120](https://github.com/k8se10/MW32011NCP/issues/120))
+
 **Status:** Fixed, rebuilt, **not yet live-tested**. Live-reported: "at 4:3 resolutions glyph interact prompts don't show tho reload does, i checked the pickup weapon and the throw grenade prompt at both 4:3 and 16:9 and 4:3 was not showing." A different root cause from issue #70 (that's a scale/position math bug; this is a font-allowlist gap) -- found via direct `proxy_d3d9.log` evidence, not guessed, after two wrong guesses already this session made a log-first approach the only acceptable one.
 
 **Root cause**: `IsGameplayHintFont()` gates this project's entire gameplay-hint replacement (both the pickup/grenade/mantle/etc. path and the Reload path) behind a fixed allowlist of real font names: `fonts/extraBigFont`, `fonts/hudSmallFont`, `fonts/hudBigFont`. Directly comparing the SAME native grenade-throwback hint text (`"^3G or Middle Mouse ^7throw back"`) logged at two different resolutions in this user's own log:
@@ -10469,6 +10603,8 @@ The real engine genuinely switches to a different (smaller) font asset for this 
 
 ## 72. Real resource-lifecycle crash bug: `g_optWhiteTexture` and every Options-screen text cache never released — 2026-08-08
 
+([Git issue #119](https://github.com/k8se10/MW32011NCP/issues/119))
+
 **Status:** Fixed, rebuilt, **not yet live-tested**. Found via a general D3D9 rendering-code health audit (one of 4 parallel research forks launched the same day for issue #70), not from a user report -- same bug CLASS as the already-fixed `g_optBlurPixelShader` crash (2026-08-06), just never back-filled into `ReleaseAllCachedTextures()` as new caches were added during the Options-screen expansion.
 
 **Root cause**: `g_optWhiteTexture` (the general-purpose 1x1 white fill texture nearly every solid-fill quad in the ENTIRE custom Options screen draws with -- background panel, row highlight bars, sliders, toggle switches, drag handles, leader lines, drilldown boxes, 15+ call sites) and every `TextTexCache` instance added during the Options-screen expansion (`g_optRowLabelCache`/`g_optRowValueCache`/`g_tabBarCache`/`g_optTitleCache`/`g_optDescCache`/`g_optScrollUpHintCache`/`g_optScrollDownHintCache`/`g_optCornerBackCache`/`g_optRebindPromptTitleCache`/`g_optRebindPromptSubtitleCache`/`g_optApplyPromptTitleCache`/`g_optApplyYesCache`/`g_optApplyNoCache`/`g_diagLabelCache`/`g_diagEditHandleLabelCache` -- 14 caches total) were never once added to `ReleaseAllCachedTextures()`. `EnsureWhiteTexture`/`EnsureLeftAlignedTextTexture`'s own cache-hit fast paths (`if (texture) return true;`) trust a non-null handle forever, with zero device-recreation invalidation. After a full device recreation (the same `vid_restart` scenario the blur-shader crash was caused by, and the same one this project's own Advanced Video "Apply Settings" flow fires), every one of these would bind a texture handle belonging to a destroyed device on the very next frame the Options screen draws -- likely a BIGGER real-world crash risk than the already-fixed blur-shader one, since these are used far more widely (nearly everything the Options screen draws, not just its background blur).
@@ -10482,6 +10618,8 @@ Rebuilt `proxy_d3d9.dll` and `ui_hot.dll` -- both compile clean, 0 warnings/0 er
 ---
 
 ## 71. Some players see no controller-glyph icons at all, even on English with default settings — RESOLVED via issue #74 (2026-08-08, resolved 2026-08-15)
+
+([Git issue #118](https://github.com/k8se10/MW32011NCP/issues/118))
 
 **Status:** Resolved. **Correction (2026-08-25 documentation audit): this entry's own Status line sat stale for 10 days after the real fix shipped** -- the exact repeat-offender pattern this file's own header already warns about (see the #67 correction). One real, confirmed-relevant bug was found and fixed here (hardcoded XInput slot); a diagnostic escape hatch shipped to help narrow down whether that was the WHOLE story. It wasn't -- **issue #74 (same underlying investigation, different report thread) found the actual root cause 2026-08-15: `glyphIconOverlayEnabled` defaulted to `false` in the config struct since issue #48 (2026-07-31), silently killing the glyph overlay for three full releases (v0.3.0, v0.3.1, v0.3.1.h1) for anyone who never manually flipped it.** That entry's own text states explicitly it "explains every report in this issue and in #71 on its own, no other mechanism required." Fixed and confirmed live 2026-08-15 -- see issue #74 for the full account. **Confirmed NOT reproducible on the developer's own machine** (direct quote: "i did test english its fine for me its not reproducible here") -- this was a per-environment issue, not a universal regression, consistent with only SOME users ever having manually toggled the flag on. **A separate, CRITICAL regression the hardcoded-slot fix introduced (severe mouse-move-correlated FPS drop) has also been found, fixed, and CONFIRMED LIVE** -- see its own round below.
 
@@ -10508,6 +10646,8 @@ Explicitly considered and rejected: moving to multithreading as a first resort f
 ---
 
 ## 74. "No glyphs" reports persist post-v0.3.1.h1 -- RESOLVED, root cause found and fixed (2026-08-11, resolved 2026-08-15)
+
+([Git issue #126](https://github.com/k8se10/MW32011NCP/issues/126))
 
 **Status**: Resolved, confirmed live 2026-08-15. **Correction (2026-08-25 documentation audit): this Status line sat stale for 10 days after the real fix below already shipped** -- same repeat-offender pattern this file's header already warns about (see the #67 correction), and the same staleness independently affected issue #71 (same underlying investigation, different report thread -- fixed there too as part of this same correction pass). Diagnostic logging was added first, per this project's own standard of verifying via logs before changing behavior (every prior round on this exact bug family -- #70/#71/#73 -- had burned real time on guessed fixes that turned out wrong or incomplete) -- that discipline paid off: the real root cause below was found FROM that logging, not guessed.
 
@@ -10624,6 +10764,8 @@ gate first, not a license to escalate to a more exotic theory.
 
 ## 75. "Dust to Dust" elevator mantle -- controller falls through instead of grabbing ledge, keyboard/mouse unaffected (2026-08-10, reported, not yet investigated)
 
+([Git issue #127](https://github.com/k8se10/MW32011NCP/issues/127))
+
 **Status**: Partially Resolved (x64 only) -- see issue #108's 2026-09-14 round for the full investigation and fix; summarized here, not duplicated.
 
 **Report, Saithedarkness, verbatim**: "Sorry just ran into another bug. The last mission 'Dust to Dust' when jumping from one elevator to the next the playable character doesn't grab hold of the ledge and just falls right through. then is only when using the controller and not the keyboard & mouse."
@@ -10635,6 +10777,8 @@ Controller-only, mission-specific (or at least this-scenario-specific) mantle/le
 ---
 
 ## 76. Native DualSense support (raw HID, bypassing Steam Input) + first-pass gyro-aim -- PREVIEW/WIP, implemented, not live-tested (2026-08-11)
+
+([Git issue #128](https://github.com/k8se10/MW32011NCP/issues/128))
 
 **Status**: Implemented, compiles clean (0 warnings/0 errors, Release|Win32), **not live-tested against real DualSense hardware** -- no DualSense is available to the developer. PREVIEW/WIP per this project's own labeling convention (`feedback_preview_wip_labeling`); `[Gyro] Enabled` defaults to `0` specifically because this is genuinely untested, unlike this project's other tunables which at least got one live pass before shipping.
 
@@ -10680,6 +10824,8 @@ Build clean (0 warnings/0 errors, Release|Win32), deployed. **None of this sessi
 ---
 
 ## 77. Bluetooth DualSense: stick input garbled/unusable -- RESOLVED, real integer overflow found and fixed (2026-08-16, resolved 2026-08-25)
+
+([Git issue #129](https://github.com/k8se10/MW32011NCP/issues/129))
 
 **Status**: Resolved, confirmed live 2026-08-25 ("im a genius omg bruh nah it actually fixed it"). Bluetooth support (input parsing + rumble output, neither of which existed before this session -- see issue #76's own "Explicitly NOT claimed as correct" list, now updated) was added same-day specifically because a live tester has a BT DualSense and volunteered to test the vibration-timeout fix (issue unnumbered, same session -- `rumble.cpp`'s `Rumble_TickExpiryWatchdog`). USB is untouched by everything in this entry and is not known to have this problem.
 
@@ -10727,6 +10873,8 @@ Rather than guess a fifth blind fix, added a temporary live diagnostic (`[dualse
 **Fixed**: clamped `leftStickY`/`rightStickY` to the symmetric range -127..127 right at the source (a small local `clampToInt8Range` lambda, not `std::min`/`std::max` -- `windows.h`'s own `min`/`max` macros, `NOMINMAX` not defined project-wide, silently corrupt those calls; a real build-time syntax error caught this immediately rather than shipping broken). **Confirmed live 2026-08-25**: "im a genius omg bruh nah it actually fixed it." Temporary diagnostic removed after confirmation. This closes the issue -- root cause found, fixed, and verified against real hardware, not just theorized.
 
 ## 78. QTE prompts (Campaign scripted sequences AND Survival's dog/hyena melee-struggle) have no controller-glyph coverage -- PARKED, deliberately disabled pending v0.3.4 release (2026-08-17, reopened and progressed 2026-08-25, parked 2026-08-25)
+
+([Git issue #132](https://github.com/k8se10/MW32011NCP/issues/132))
 
 **Status: Deferred (intentionally parked).** Direct user decision, same session: "lets park and explicitly disable this glyph for now as a known issue then my plan is to release 0.3.4 and then work on this." `fonts/objectiveFont` has been REMOVED from `IsGameplayHintFont`'s allowlist again (`analog_input_hooks.cpp`) -- QTE prompts render 100% native/unmodified again, the same as before this issue's 2026-08-25 work started. This is a deliberate, clean park, not an accidental regression: every piece of the fix (glyph substitution, the "( E )" paren-stripping key-name resolution, the Mantle-collision fix, `GameplayHintSlotId::Qte`, `kQteHintScale`, the pulsing icon) is still fully built and intact in the codebase, just unreachable while this one allowlist line is commented out. **Re-enabling is a one-line change** (add `"fonts/objectiveFont"` back to `IsGameplayHintFont`) once the still-open routing bug below is actually solved -- see that comment's own explicit warning against re-enabling blind. Nothing else in this pass was touched: `IsGameplayHintFont`'s other five fonts (`extraBigFont`/`hudSmallFont`/`hudBigFont`/`bigFont`/`normalFont`, covering pickup/buy-station/ready-up/mantle/throwback/sentry-place) and the entirely separate `IsMenuHintFont` (`smallFont`, behind the confirmed-working "B Back" dedup fix) are unaffected -- confirmed by direct review, not assumption, per the same-session instruction to double check this specifically.
 
@@ -10782,6 +10930,8 @@ User-reported: when a dog (or, it turns out, a hyena -- see below) pins the play
 
 ## 79. Extended-session stutter -- three real, evidence-backed causes found and fixed; one residual (enemy-look GPU cost) PARKED, not resolved (2026-08-17/18)
 
+([Git issue #133](https://github.com/k8se10/MW32011NCP/issues/133))
+
 **Status: Mostly fixed, live-confirmed "miles better."** One narrower residual symptom (visible dip specifically when looking toward enemies) remains open, explicitly parked rather than chased further this pass.
 
 **Investigation timeline, each cause found via real evidence, not guessed:**
@@ -10801,6 +10951,8 @@ A custom per-frame benchmark tool was built this pass specifically to catch case
 ---
 
 ## 80. Full save states (emulator-style) — PAUSED, KEY FEATURE (2026-08-25)
+
+([Git issue #144](https://github.com/k8se10/MW32011NCP/issues/144))
 
 **Status: Paused, by explicit user request** ("how about we come back to this in future and disable for now"). Not started, no RE work done beyond the investigation below. Logged here so it isn't lost -- still explicitly a KEY mod feature, not a minor/debug-only convenience, just deliberately deprioritized for now rather than actively worked. Do not resume without the user raising it again.
 
@@ -10837,6 +10989,8 @@ Two real command-shaped tokens exist in the strings (`save`, `loadgame`), and `C
 
 ## 81. Mantle's drag handle in the in-game glyph position editor silently never worked -- RESOLVED, two real bugs, one fix each (2026-08-25)
 
+([Git issue #145](https://github.com/k8se10/MW32011NCP/issues/145))
+
 **Status:** Resolved and confirmed live -- the fix let the user actually drag and F3-export Mantle's own calibration the same session ("i f3 for mantle now thats fixed too"), baked into `FindOrCreateGameplayHintEditNudge` (`textNudge=(-35.0f, 1.0f)`).
 
 **Symptom:** live-reported, "the mantle drag doesnt work" -- the Mantle hint's own TEXT/ICON drag handles in the F2/F3 glyph position editor never responded to drag input, while Interact/ReadyUp/Reload's handles all worked fine.
@@ -10857,6 +11011,8 @@ Two real command-shaped tokens exist in the strings (`save`, `loadgame`), and `C
 
 ## 82. Controller-glyph icons had a faint white cutout-fringe ring -- RESOLVED (2026-08-25)
 
+([Git issue #146](https://github.com/k8se10/MW32011NCP/issues/146))
+
 **Status:** Resolved, root cause found and fixed same day; not yet visually re-confirmed live.
 
 **Symptom:** live-reported: "for all glyphs we have to have any very faint 1-2px white ring from cutting removed entirely." Confirmed root cause via direct follow-up: "its clearly from when it was cut out they were cut well but im guessing not tight enough to avoid clippage."
@@ -10872,6 +11028,8 @@ Two real command-shaped tokens exist in the strings (`save`, `loadgame`), and `C
 ---
 
 ## 83. Glyph-style auto-detect (Xbox 360, Xbox Modern, PlayStation) -- PREVIEW/WIP, not live-tested (2026-08-25)
+
+([Git issue #147](https://github.com/k8se10/MW32011NCP/issues/147))
 
 **Status:** Implemented, builds clean, NOT yet live-tested against real hardware of any kind (Xbox 360, Xbox One/Series, or DualSense). Treat as PREVIEW/WIP per this project's own labeling convention until confirmed.
 
@@ -10892,6 +11050,8 @@ Two real command-shaped tokens exist in the strings (`save`, `loadgame`), and `C
 
 ## 84. Pause menu right-side panels -- glyph editor detects a selection, but nothing is verified/drawn there (2026-08-25, reported, not yet investigated)
 
+([Git issue #148](https://github.com/k8se10/MW32011NCP/issues/148))
+
 **Status:** Open, reported, not yet investigated. Logged so the observation isn't lost, not acted on this pass -- not enough detail yet to know which real group/depth this actually is.
 
 **Symptom, direct quote:** "when in pause etc and looking through right side panels, there is some form of detection mod side but its weird no glyphs draw ofc but glyph editor detects the selection." Reading a pause-menu screen's right-side panel (context not yet pinned down further -- could be a stat/preview panel, a description panel, or a genuinely separate list; not established which) with the in-game glyph position editor active, the editor's own selection-tracking DOES pick up a real focused item there (implying `TryGetRealFocusedGroupAndIndex` or the equivalent ordinal-fallback signal is genuinely firing on this panel), but no glyph is ever drawn.
@@ -10905,6 +11065,8 @@ Two real command-shaped tokens exist in the strings (`save`, `loadgame`), and `C
 ---
 
 ## 85. Plugin API (hook installation, memory read/write, text/glyph color override) -- CONFIRMED WORKING LIVE (2026-08-25)
+
+([Git issue #149](https://github.com/k8se10/MW32011NCP/issues/149))
 
 **Status:** Confirmed working live the same session -- direct user report: "plugin layer works like a charm too." The loader found/loaded/initialized the RGB Text example plugin against the real running game and the `SetTextGlyphColorOverride` extension point visibly rainbow-cycles real in-game text/glyphs as designed. Still PREVIEW/WIP in the sense that only this one example plugin has ever been built against the API -- the ABI itself is young and could still need adjustment once a second, different plugin is written against it.
 
@@ -10929,6 +11091,8 @@ Two real command-shaped tokens exist in the strings (`save`, `loadgame`), and `C
 
 ## 86. "B Back" corner hint shows twice on Survival buy-station screens, 3 layers deep -- RESOLVED, confirmed live for buy stations (2026-08-25)
 
+([Git issue #150](https://github.com/k8se10/MW32011NCP/issues/150))
+
 **Status:** Resolved, real root cause identified directly by the user (not this session's own first guess, see below); fixed and confirmed live the same session. Direct user report: "popup menus seem fixed though i tested buy stations only." **Confirmed specifically for the reported case (Survival buy stations, 3 layers deep) -- other popup-modal families (main menu "Choose Game Mode," Special Ops nested modals, etc.) that could theoretically hit the same position-tolerance gap have NOT been separately re-tested**, since the `isBackShortcut` role-based dedup is a general fix (not scoped to buy stations specifically), it should cover them too, but that's an inference from the fix's own design, not an independent live confirmation for those other screens.
 
 **Symptom:** live-reported, "another issue that resurfaced is that 'B back' shows twice on the buy station screens when you go 3 layers deep into it i think."
@@ -10942,6 +11106,8 @@ Two real command-shaped tokens exist in the strings (`save`, `loadgame`), and `C
 **Confirmed live (2026-08-25, same session)** for the reported case -- Survival buy stations, 3 layers deep. See the Status line above for the scope of what's confirmed vs. inferred.
 
 ## 87. Recurring freeze every 2-5 seconds -- THREE real, evidence-backed causes found and fixed; not yet live-confirmed (2026-08-25)
+
+([Git issue #151](https://github.com/k8se10/MW32011NCP/issues/151))
 
 **Status:** Three real causes found and fixed this investigation (poll-thread cadence, main-thread vibration writes, main-thread config-hot-reload file-stat call). **Not yet live-confirmed** -- needs a real play session to confirm the freezes are actually gone.
 
@@ -11042,6 +11208,8 @@ Builds clean (0 warnings/errors). Deployed. Not yet live-confirmed.
 ---
 
 ## 88. Internal render resolution — RESOLVED: 1920x1080 is a per-profile `r_mode` config value, NOT a hardcoded engine cap — tracks the real in-game Video resolution setting (2026-08-25)
+
+([Git issue #152](https://github.com/k8se10/MW32011NCP/issues/152))
 
 **Status:** Resolved. The open question left by this issue's earlier pass ("does the 1920x1080 viewport track the in-game Video resolution setting, or is it a hardcoded cap independent of it?") is answered by real disassembly evidence this project already had sitting in `re_notes/iw5sp.md` (its own "Render-resolution 'cap': REFUTED as a hard engine limit" section, ~line 3260, same 2026-08-25 session) but had not yet cross-referenced against this issue. No live test was needed — static RE already settles it with higher confidence than a single live capture would.
 
@@ -11225,6 +11393,8 @@ Combined with Gap 1 (closed: `FUN_00463820` confirmed zero-argument, trivially s
 
 ## 89. Survival scoreboard: real stat data source -- CONFIRMED (GSC script-local state, not natively readable), real policy checkpoint now applies (2026-08-25)
 
+([Git issue #153](https://github.com/k8se10/MW32011NCP/issues/153))
+
 **Status: RESOLVED (the RE question), and CLOSED for the main mod -- deferred to the plugin API instead (see the Decision entry below).** The real data source is now definitively known, straight from the actual decompiled GSC source (see below) -- every value the between-round summary shows lives in per-player GSC script-local associative-array fields (`self._id_18D3[...]`), not a dvar, not a native entity-struct field, not anything this project's existing C++ code has any established way to read. Per this project's own standing policy (`CODE_STANDARDS.md`'s Input Validation & Security section), reading live GSC-VM/entity script state is explicitly the class of thing requiring its own separate go/no-go conversation with the user -- this entry stops at reporting the real finding, it does not propose or design a read.
 
 **Direct user follow-up, same day: "do the gsc lookup didnt we already decomp it for inspection"** -- correct, and a real miss in the two prior passes on this issue: `re_notes/survival_mode_overview.md` (an EARLIER session, 2026-07-18) already had this scriptfile identified and partially summarized, and the actual decompiled source was still sitting on disk at `D:\Tools\gsc-tool\extracted\decompiled\iw5\1571.gsc` (2183 lines, `xensik/gsc-tool`'s own real output) the whole time -- neither of the two forks that worked this issue found or checked either the existing summary doc or the existing decompiled file before doing their own from-scratch native-binary searches. A real, avoidable "checking is far cheaper than digging" miss (`CODE_STANDARDS.md`'s own standard) -- an existing-file search by name/topic should happen before dispatching new RE work, not after.
@@ -11274,6 +11444,8 @@ Every single stat on the summary screen -- kills, headshots, accuracy, credits e
 ---
 
 ## 90. 60fps engine tick: com_maxfps/fixedtime/com_timescale CONFIRMED real, registered, and clustered -- fixedtime's real mechanism now DECOMPILED and confirmed (2026-08-25)
+
+([Git issue #154](https://github.com/k8se10/MW32011NCP/issues/154))
 
 **Status: Investigating -- `fixedtime`'s own mechanism and call cadence now fully decompiled and confirmed; the actual downstream 30Hz-gating mechanism (issue #87/#79's own confirmed alternating-frame-cost evidence) is still NOT located, so the plan's core go/no-go question remains genuinely open.** `com_maxfps` stays ruled out (see correction below). No live patch attempted -- this remains static RE only, per the approved plan's own "static RE first, explicit go/no-go before patching" bar.
 
@@ -11480,6 +11652,8 @@ Reused `re_notes/ghidra_project/` directly via `analyzeHeadless.bat -process iw5
 
 ## 91. Vanilla in-game Resolution change also crashes the game -- confirms this is a real, pre-existing engine/hook-compatibility issue with `vid_restart`, not specific to this project's own r_mode write attempt (2026-08-26)
 
+([Git issue #169](https://github.com/k8se10/MW32011NCP/issues/169))
+
 **Status:** Open, not investigated -- logged so the observation isn't lost, not acted on this pass. Direct user report: changing Resolution via the REAL, unmodified, vanilla in-game Options menu (no mod code involved in triggering it -- this project's own `InternalRenderScalePercent` feature was already reverted to inert/0 at the time this was observed) also crashes the game.
 
 **Why this matters for issue #88's own Feature 2 investigation**: this project's original `r_mode`/`vid_restart`-based approach to internal render resolution (tried and abandoned earlier the same day, see this issue's own 2026-08-26 sections above) crashed twice and was blamed, tentatively, on either a raw dvar-type mismatch (writing a string into a `dvarEnum`'s union) or on this project's own D3D9 hooks (`EndScene`/`Reset`/`CreateTexture` MinHook detours) being incompatible with `vid_restart`'s real device-teardown-and-recreate path. **This report shows the SAME crash happens even via the real, native menu flow this project's mod code never touches at all** -- meaning `vid_restart` itself (or this specific install/environment's interaction with it) is unstable regardless of how it's triggered, not something introduced by this project's own dvar-write mechanism specifically. This is genuinely useful, if unfortunate, information: it means the abandoned `r_mode`-write approach may not have been "wrong" in the way originally assumed (a bad write mechanism) so much as it was exercising an already-broken vanilla code path that would have crashed no matter how correctly the write was done.
@@ -11491,6 +11665,8 @@ Reused `re_notes/ghidra_project/` directly via `analyzeHeadless.bat -process iw5
 ---
 
 ## 92. Renderer-backend investigation (D3D11/12/Vulkan) -- ForceD3D9On12 REMOVED ENTIRELY 2026-08-29 (issue #105); DXVK still parked as a real, un-evaluated VAC risk
+
+([Git issue #170](https://github.com/k8se10/MW32011NCP/issues/170))
 
 **Status:** `ForceD3D9On12` removed entirely, not just disabled -- see issue
 #105 for the full removal trail. This was already known unstable from this
@@ -11634,6 +11810,8 @@ Two parallel forks dispatched at the user's request ("lets do some forks into th
 
 ## 93. Phase A (visual-suite plan) full-screen passthrough crashed on init -- RESOLVED, Phase A now genuinely done (2026-08-28)
 
+([Git issue #171](https://github.com/k8se10/MW32011NCP/issues/171))
+
 **Status: Resolved, Phase A's foundation is done.** (Title/status stale until
 2026-08-28 -- issue #96, the last blocker cited below, has been resolved
 since 2026-08-27, and Phase A's own `DrawFullScreenPass` pipeline has since
@@ -11739,6 +11917,8 @@ user.
 
 ## 94. Phase B (visual-suite plan): FSR 1.0 RCAS full-screen sharpening -- RESOLVED, live-tuned and stable (2026-08-28)
 
+([Git issue #172](https://github.com/k8se10/MW32011NCP/issues/172))
+
 **Status: Resolved.** (Title/status stale until 2026-08-29 -- this got live-tuned and stabilized across issues #103/#104 without this entry ever being updated to say so.) `FsrSharpenStrength`'s default was live-tested and corrected (0.5 -> 0.3, "needs more softness"). Two real crashes this feature caused were found and fixed: issue #103 (zero state gating at all, ran unguarded through menus/loading/cutscenes, root cause of a real crash/hard-hang) and issue #104 (a separate crash specifically on exit-level-to-main-menu, `clcState==0` gate added, confirmed live). Original investigation kept below for the trail.
 
 **Original status (2026-08-26):** Built and deployed, not yet live-confirmed for visual quality.
@@ -11800,6 +11980,8 @@ needs retuning.
 ---
 
 ## 95. Phase E (visual-suite plan): camera-only motion blur -- RESOLVED, Phase E is done (2026-08-28)
+
+([Git issue #173](https://github.com/k8se10/MW32011NCP/issues/173))
 
 **Status: Resolved, Phase E is done.** (Title/status stale until 2026-08-28
 -- issue #96 was resolved 2026-08-27, and motion blur has since been through
@@ -12016,6 +12198,8 @@ live-confirmed.
 ---
 
 ## 96. Game "literally exited" mid-session -- RESOLVED 2026-08-27: root-caused to `Hook_FUN_00497210`'s unconditional install firing during partially-composited frames; fixed via a redesigned hook point (`FUN_00693ff0`)
+
+([Git issue #174](https://github.com/k8se10/MW32011NCP/issues/174))
 
 **Status: Resolved, confirmed crash-free live.** (This title line was stale until 2026-08-28 -- the fix below was real and already shipped, but the title still read "root cause still open," exactly the drift pattern this project's own documentation standard warns against. See CLAUDE.md's Version Timeline for the same fix, dated 2026-08-27.) Real root cause: `Hook_FUN_00497210`'s install call ran unconditionally regardless of `MotionBlurEnabled`, and that function is called from `FUN_00508970` (a recursive exclusion-zone/killcam/PIP/splitscreen rect-carving function) once per carved sub-rect -- firing a full-screen capture-and-redraw against a PARTIALLY-composited backbuffer during those sequences, real state corruption. Found via a dedicated x64dbg-based MCP debugging session plus a `git worktree`-based history bisection (from the user's own recollection: "the issue wasnt present on the previous 0.3.4 release"). **Fix**: motion blur re-implemented on `FUN_00693ff0` instead -- the real boundary immediately before the engine's per-viewport 2D/HUD dispatch loop (`FUN_004ee300`), found by disassembling linked/nearby call sites once the original hook point was ruled out. Confirmed crash-free live, correctly excludes both native HUD and this mod's own overlay from the blur.
 
@@ -14684,6 +14868,8 @@ investigate or fix here; this is simply how the underlying engine behaves.
 
 ## 97. Motion blur (issue #96 continuation): menu + loading-screen gates shipped, cutscene report RETRACTED on retest -- current state CLOSED for tonight
 
+([Git issue #175](https://github.com/k8se10/MW32011NCP/issues/175))
+
 **Status: Resolved, as far as tonight's live testing goes.** `RunPreOverlayMotionBlurPassIfEnabled`
 (`proxy_d3d9/src/overlay_hud.cpp`) runs on `Hook_693ff0` (the
 `FUN_00693ff0` PRE-hook, tail-jumping ahead of the real per-viewport HUD
@@ -14725,6 +14911,8 @@ own blockers (Predator Missile guidance movement-breaking, the "Turbulence"
 plane-breakup sequence) are unchanged by tonight's work.
 
 ## 98. Cutscene-skip audio keeps playing after skip (x86) / Start does not skip cutscenes at all (x64) -- CONTROLLER-SPECIFIC, x86 root-caused and fixed 2026-09-14; x64 fixed same day, different root cause
+
+([Git issue #176](https://github.com/k8se10/MW32011NCP/issues/176))
 
 **Status: Partially Resolved.** x86: root-caused via full Ghidra decompile of
 the real native ESC key handler and fixed 2026-09-14 (see "Full root-cause +
@@ -14947,6 +15135,8 @@ which doesn't require a dedicated skip hook to exist at all.
 
 ## 99. Camera-look stutter/jitter -- RESOLVED: real root cause is vsync, confirmed via cross-machine test (2026-08-27)
 
+([Git issue #177](https://github.com/k8se10/MW32011NCP/issues/177))
+
 **Status: Resolved.** Root cause confirmed by the user directly: **"yep
 vsync is the clear culprit."** Full chain of evidence, in order:
 
@@ -15111,6 +15301,8 @@ directly by the user.
 **Do not reintroduce an in-mod framerate limiter without first actually decompiling and confirming the real per-context throttle-consuming code** (the still-unlocated call inside/near `FUN_00458600`) -- two designs based on two different unverified assumptions (a hand-rolled EndScene/Present ordering guess, then an idTech3-analogy guess about `com_maxfps`) have both failed live testing now. A third attempt needs real decompiled evidence for WHY gameplay specifically doesn't respect the dvar, not another plausible-sounding mechanism.
 
 ## 100. Motion blur: UI disappears when taking damage while moving -- RESOLVED (2026-08-27, real fix 2026-08-28)
+
+([Git issue #178](https://github.com/k8se10/MW32011NCP/issues/178))
 
 **Status: Resolved.** Real root cause: `DrawFullScreenPass` (the shared
 full-screen draw helper motion blur/FSR/RCAS all use) called `SetFVF` --
@@ -16363,6 +16555,8 @@ next step once #100's isolation test concludes.
 
 ## 101. Roadmap note: broader performance/optimization/modern-hardware pass, user's own framing (2026-08-27)
 
+([Git issue #179](https://github.com/k8se10/MW32011NCP/issues/179))
+
 **Status: Roadmap Idea, not scoped.** Direct user framing, end of a long
 session covering the issue #96 crash fix, the camera-tick/vsync
 investigation, and the Predator Missile lead: "its definitely feeling a bit
@@ -16398,6 +16592,8 @@ this session is the first concrete step, not the ceiling. Still not
 scoped into specific tasks -- a direction, not a plan.
 
 ## 102. External feature request received: custom Width/Height resolution override via .ini, for custom monitor layouts/splitscreen -- REMOVED (2026-08-29), live-tested and confirmed NOT to achieve the actual goal; genuine future work, post-0.3.5
+
+([Git issue #180](https://github.com/k8se10/MW32011NCP/issues/180))
 
 **Status: Removed, real next step identified.** Live-tested with
 `CustomResolutionWidth=3000`/`CustomResolutionHeight=1440` (native
@@ -16505,6 +16701,8 @@ The real, load-bearing finding: `BackBufferWidth`/`BackBufferHeight` are populat
 **Not attempted this pass** -- flagging the real risk/effort here rather than guessing at an implementation, consistent with this project's "no placeholder hooks, ask before architectural changes" standard. Real next step, if pursued: a dedicated static-RE pass (Ghidra) tracing backward from where `BackBufferWidth`/`BackBufferHeight` in `D3DPRESENT_PARAMETERS` are actually computed, the same technique that found `FUN_00679010` for the render-scale feature, specifically looking for a one-shot pre-device-creation write point rather than a live dvar+restart path.
 
 ## 103. Real crash + hard hang + cutscene black screen -- RESOLVED: FSR's own full-screen pass had zero state gating, now fixed (2026-08-28)
+
+([Git issue #181](https://github.com/k8se10/MW32011NCP/issues/181))
 
 **Status: Resolved, confirmed live by the user for both symptoms.** "it was
 all FSR" / "for cutscenes too" -- with the fix below applied (FSR gated the
@@ -16653,6 +16851,8 @@ root cause. Closed.
 
 ## 104. FSR black-screen/#103-class bug recurs specifically on "exit level -> main menu" -- RESOLVED (2026-08-28)
 
+([Git issue #182](https://github.com/k8se10/MW32011NCP/issues/182))
+
 **Status: Resolved, confirmed live.** User tested the exact "quit to menu"
 repro against the `clcState == 0` gate fix and confirmed: **"fixed."**
 Escalated
@@ -16728,6 +16928,8 @@ exists.
 
 ## 105. Live crash/freeze investigation (2026-08-28 night) -- RESOLVED ON ITS OWN, real-world confirmation of the lingering-driver-corruption theory (2026-08-29)
 
+([Git issue #183](https://github.com/k8se10/MW32011NCP/issues/183))
+
 **Status: Resolved (self-cleared), theory confirmed by real-world retest, not by a controlled A/B.** Direct user report: "now its fine real weird, this is the mission that broke it at first, id say it was alingering stability issuew [a lingering stability issue]." Same mission that reliably crashed within 10 seconds now runs clean, with no code change in between -- strong, real-world support for the leading theory below (a `ForceD3D9On12`-corrupted driver-level state that outlived the config being disabled, self-clearing after several hours), independent of anything this session fixed or shipped. Not a rigorous confirmation (no controlled clear-cache-and-compare test was ever run, so the exact mechanism is still technically unproven), but a real, meaningful data point: the SAME repro, unchanged, stopped failing purely with time passing.
 
 The unrelated bug found and fixed along the way (unguarded `[hud-font-id][gate]` log spam, 76% of one session's log) and the new high-scale VRAM/address-space warning both remain shipped regardless -- real, independent improvements, not contingent on this theory being exactly right.
@@ -16759,11 +16961,15 @@ Real next step, if this recurs: reproduce again with this build (the log-spam fi
 
 ## 106. Real-world performance note: running ALL visual-enhancement features stacked together is genuinely GPU-intensive -- documented, not a bug (2026-08-29)
 
+([Git issue #184](https://github.com/k8se10/MW32011NCP/issues/184))
+
 **Status: Documented, no action needed -- honest expectation-setting, not a defect.** Direct user account, running `InternalRenderScalePercent`/`CustomResolutionWidth`, `FsrSharpenEnabled`, `MotionBlurEnabled`, and `ForceAnisotropicFiltering` all active simultaneously: "it is VERY intensive to run all enhancements(still more than playable, just dont be surpised when your PC turns into a JET ENGINE." Real, expected consequence of stacking independently-real GPU costs on top of each other (each of these has already been separately confirmed to have a genuine, non-trivial GPU cost of its own -- issue #88's supersampling, #94's RCAS pass, #96/#100's motion blur pass, #92's anisotropic filtering) -- not a bug in any one of them, and consistent with this session's own #105 investigation showing real, elevated GPU memory/compute load at high settings.
 
 **Not actioned as a fix** (nothing is broken -- fans running loud under heavy combined GPU load is expected, correct behavior for hardware under real load, not a symptom to chase), but worth keeping visible for anyone reading this file wondering whether high combined settings are "supposed to" feel this heavy: yes, and it's still genuinely playable at that cost on this reference hardware (RTX 2080 Ti). Players on lower-end hardware should expect to dial back individual settings (lower `InternalRenderScalePercent`, disable `ForceAnisotropicFiltering`/`MotionBlurEnabled`) rather than assume something is misconfigured if running everything at once feels heavy.
 
 ## 107. Native shadow/lighting/reflection quality improvements (user request) -- Tier 1 tuning dvars shipped, shadow-map RESOLUTION investigated in depth but not found (2026-08-29)
+
+([Git issue #185](https://github.com/k8se10/MW32011NCP/issues/185))
 
 **Status: Partially implemented.** Direct user request: "id like to chase
 better res shadows, lighting and reflections(strictly native not like
@@ -16856,6 +17062,8 @@ full detail in `re_notes/x64_migration/vulkan_dlss_pipeline_research.md`
 item 10.
 
 ## 108. Campaign scripted sequences require a genuine button-PRESS event, not steady-state kbutton injection -- likely unifies issue #75 (elevator mantle) with a newly-confirmed QTE input gap (2026-08-29)
+
+([Git issue #186](https://github.com/k8se10/MW32011NCP/issues/186))
 
 **Status: Partially Resolved (x64 only) -- real root cause found for the Jump/chopper-elevator-jump half (issue #75), fix shipped, build-verified, NOT YET LIVE-TESTED; a lower-confidence, additive fix also shipped for the Interact/X half. See the 2026-09-14 round at the end of this entry for the full finding.** Direct
 live report during a Campaign QTE: pressing the mapped controller button
@@ -17057,6 +17265,8 @@ controller, x64 build. `known_issues_x64.md` issue #1 updated to match.
 
 ## 109. Campaign pause-menu popup batch (SWF_COMMON_DESC_RESIZE_POPUP_NAME/RESUME_POPUP depth=3) -- REVERTED, needs better per-screen detection first; LEVELS_BUTTON_LIST from the SAME session was correct and stays shipped (2026-08-29)
 
+([Git issue #187](https://github.com/k8se10/MW32011NCP/issues/187))
+
 **Status: Partially reverted, deferred to a dedicated pass before
 v0.4.0/beta.** Live report after testing the whole batch documented in this
 session (recalibrated `LEVELS_BUTTON_LIST` depth=3/4, new
@@ -17099,6 +17309,8 @@ Build clean (0 warnings/0 errors) both times (the full revert, then re-applying 
 ---
 
 ## 110. Buy-station menu occasionally opens into a stuck "thinks it's open but isn't drawn" state when entered while crouched -- Investigating, single occurrence, not yet reproduced on demand (2026-08-29)
+
+([Git issue #188](https://github.com/k8se10/MW32011NCP/issues/188))
 
 **Status: Investigating.** Live-reported during v0.3.5's own confirmation
 stream, direct quote: "the buy station menu sometimes bugs out when you
@@ -17150,6 +17362,8 @@ moment it happens, before attempting any fix.
 ---
 
 ## 111. CRITICAL: MW3 (2011) recompiled to x64 -- mod completely broken, every hardcoded address invalidated (2026-09-03) -- MOVED, see `known_issues_x64.md`
+
+([Git issue #205](https://github.com/k8se10/MW32011NCP/issues/205))
 
 **Status: MOVED to a dedicated tracker, 2026-09-03.** This entry's full
 technical content (the x86->x64 recompile, RE progress, the emergency -x86
