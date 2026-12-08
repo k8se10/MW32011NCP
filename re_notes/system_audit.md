@@ -18,7 +18,7 @@ Ordered by exposure: code every player runs by default comes first. The frozen x
 | 3 | Config: parse, migrate, hot-reload | `mod_config.*`, `ncp_safe_sprintf.h` | Yes | Done 2026-12-08 (build-verified) |
 | 4 | Signature scanning | `signature_scan.*` | Yes | Done 2026-12-08 (build-verified) |
 | 5 | Controller input: integration points | `analog_input_hooks_x64.cpp` (input) | Yes | Done, issue #22 (build-verified) |
-| 6 | Controller polling, DualSense, rumble | `controller_input.*`, `dualsense_input.*`, `rumble.*` | Yes | Pending |
+| 6 | Controller polling, DualSense, rumble | `controller_input.*`, `dualsense_input.*`, `rumble.*` | Yes | `controller_input` done 2026-12-08 (build-verified); `dualsense_input`/`rumble` pending |
 | 7 | Overlay/HUD: glyphs, modals, watermark, cursor | `overlay_hud.*` | Yes | Pending |
 | 8 | Netcode security plugin and plugin loader | `security/`, `plugin_loader.*`, `mw3ncp_plugin_api.h` | Yes (security plugin) | Pending |
 | 9 | Performance: frame pacing, wait coalescing, IWD read cache | `frame_pacing_x64.cpp`, `wait_coalescing_x64.cpp`, `iwd_read_cache_x64.cpp` | Check config defaults | Pending |
@@ -67,3 +67,11 @@ Checked: the INI template against every reader (a script pairs each `Key=%x` wit
 - **Fixed: the archive priority boost never came back down.** `NotifyArchiveIoActivityX64` raises a reading thread to ABOVE_NORMAL and relies on the worker-idle wait to restore it. With that site unresolved, the in-function restore re-boosted in the same call, so a boosted thread stayed above normal all session. The boost now only happens when the restore site resolved.
 - Note, not changed: the security plugin scans its MP-only signatures under SP too, logging 3 harmless "0 matches" lines per SP launch.
 - The 2026-09-27 `signature_resolution_sp_mp_2026-09-27.txt` already listed the 6/5/2 hit counts; the code comments read them as fine. Lesson: a resolution table is only useful if every multi-hit row is treated as a failure.
+
+### 6. Controller polling (2026-12-08, `controller_input.*` part)
+
+- `controller_input.cpp`/`.h` read in full. Threads: poll thread (XInput/DualSense reads), vibration thread (writes), callers on the main thread (WndProc, gameplay tick) and the render thread (overlay modal-dismiss check).
+- **Fixed: a controller that disconnected mid-press left controls held.** Disconnect only set `connected = false` and kept the last sticks/buttons in the cache. Both tick hooks (`Hook_MovementTick`, `Hook_MovementTickMP`) return early when disconnected, and Fire/ADS/Reload kbuttons, the synthetic Jump/Interact keys and Melee/Lethal/Tactical only release when a tick sees the button go up, so a pad dropping out (wireless battery, cable) kept Fire held until a replug. Also, `overlay_hud.cpp`'s modal-dismiss check reads the buttons without the return value and its comment assumed they were zeroed. Now a disconnect zeroes the snapshot and reports "connected, nothing held" for 500ms before flipping to disconnected (`ApplyDisconnectedToCache`), so every consumer releases through its normal path. Limitation: unplugging while no gameplay tick runs (paused, loading) releases on the next tick after reconnect instead.
+- **Fixed: first-call init race.** `EnsurePollThreadStarted`/`EnsureVibrationThreadStarted` used a plain `static bool` set before `InitializeCriticalSection`, while the getters are called from the main and render threads. A second first-caller could enter an uninitialized lock (same class as the 2026-09-29 `IsInFlight` crash). Now `InitOnceExecuteOnce`.
+- **Fixed: auto-detected glyph style lost on hot-reload.** Detection runs once at source lock and writes `g_modConfig.glyphStyle`; a reload re-read `GlyphStyle` from the ini and reverted it for the session. The detected style is now remembered and re-applied by `LoadModConfig`.
+- Checked, no change: DualSense stick scaling (`int16 * 256`, inputs are -128..127, max 32512, inside `SHORT`; issue #77's overflow stays fixed); `Controller_RequestPoll`'s unsynchronized throttle tick is a benign race; vibration-thread handoff is correctly locked. Stale header comments ("slot 0") corrected.

@@ -5,6 +5,7 @@
 #include <cstring>
 #include <climits>
 #include "mod_config.h"
+#include "controller_input.h" // Controller_GetAutoDetectedGlyphStyle
 #include "overlay_hud.h"
 #include "vanilla_settings_table.h"
 #include "vanilla_settings_sync.h"
@@ -1771,6 +1772,12 @@ void LoadModConfig()
         } else if (g_modConfig.glyphStyle != GlyphStyle::Xbox360) {
             g_modConfig.glyphStyleAuto = false;
         } // else: key absent, GlyphStyle at its historical default -- keep the compiled true
+        // Re-apply this session's auto-detected style, if detection already ran (a hot-reload
+        // otherwise reverts it to the ini's GlyphStyle until the next launch). System audit 6.
+        GlyphStyle detected;
+        if (g_modConfig.glyphStyleAuto && Controller_GetAutoDetectedGlyphStyle(detected)) {
+            g_modConfig.glyphStyle = detected;
+        }
     }
     ReadBool(path, "Options", "UseCustomOptionsScreen", g_modConfig.useCustomOptionsScreen);
     ReadBool(path, "Plugins", "Enabled", g_modConfig.pluginsEnabled);

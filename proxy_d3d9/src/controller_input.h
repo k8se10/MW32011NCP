@@ -15,8 +15,11 @@
 // already pending) and safe to call before anything else in this header has run.
 void Controller_RequestPoll();
 
-// Polls once per call; safe to call from multiple hook sites in the same frame (cheap).
-// Returns false (and zeroes the outputs) if no controller is connected.
+// Read the cached sample the poll thread last took (no hardware access); safe to call
+// from multiple hook sites and threads. Returns false if no controller is connected;
+// the outputs are then zero (a disconnect clears the whole cached sample, and for
+// ~500ms first reports "connected, nothing held" so held controls release -- see
+// ApplyDisconnectedToCache in controller_input.cpp).
 bool Controller_GetLeftStick(float& x, float& y);   // both in [-1, 1], deadzone+curve applied
 bool Controller_GetRightStick(float& x, float& y);  // both in [-1, 1], deadzone+curve applied
 
@@ -37,8 +40,8 @@ float Controller_DeltaTimeSeconds();
 // Returns false (zeroing outputs) if no controller is connected.
 bool Controller_GetRawButtonsAndTriggers(unsigned short& buttons, unsigned char& leftTrigger, unsigned char& rightTrigger);
 
-// True if a real XInput controller currently responds on slot 0 -- a thin wrapper
-// around the same XInputGetState poll every function above already does, exposed
+// True if the locked controller (XInput slot or DualSense) is currently connected --
+// reads the same cached sample as every function above, exposed
 // standalone for call sites (e.g. the bind-resolver glyph-substitution work, task #6)
 // that only need a yes/no gate and don't otherwise need stick/button data this frame.
 bool Controller_IsConnected();
@@ -67,8 +70,13 @@ bool Controller_GetGyroRate(float& x, float& y, float& z);
 
 // Sets the controller's two rumble motors directly (task #17). leftMotor/rightMotor
 // are normalized [0, 1] -- clamped internally, so an out-of-range caller can't send a
-// bogus value to XInputSetState. Same controller slot (index 0) as every other XInput
-// call in this codebase. Safe to call every frame; XInputSetState itself is cheap and
-// idempotent for an unchanged value. No-ops (does not error) if no controller is
-// connected or XInput failed to load.
+// bogus value to XInputSetState. Sent to the locked input source (its XInput slot, or
+// the DualSense). Non-blocking: queues the request for the dedicated vibration thread.
+// No-ops (does not error) if no controller is connected or XInput failed to load.
 void Controller_SetVibration(float leftMotor, float rightMotor);
+
+// The glyph style auto-detected when the input source locked (GlyphStyleAuto=1), or
+// false if detection hasn't run. LoadModConfig re-applies it after reading the ini so
+// a config hot-reload doesn't revert the detected style for the rest of the session.
+enum class GlyphStyle;
+bool Controller_GetAutoDetectedGlyphStyle(GlyphStyle& out);

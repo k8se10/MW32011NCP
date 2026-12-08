@@ -389,8 +389,67 @@ constexpr DWORD kPollWakeTimeoutMs = 50;
 // system (ResolveActiveXInputSlotOnPollThread) is still used for the ONE-TIME
 // initial detection below, just never called again once a source locks in.
 enum class LockedInputSource { Undetermined, XInput, DualSense };
+
+// Auto-detected glyph style (2026-12-08, system audit 6). Detection runs once, when
+// the input source locks, and writes g_modConfig.glyphStyle. A config hot-reload
+// re-reads GlyphStyle from the ini and overwrote that result for the rest of the
+// session (a DualSense player with GlyphStyleAuto=1 went back to Xbox glyphs after
+// any outside ini edit). The result is kept here so LoadModConfig can re-apply it.
+volatile LONG g_autoDetectedGlyphStyle = -1; // -1 = not detected yet
+
+void RememberAutoDetectedGlyphStyle(GlyphStyle style)
+{
+    InterlockedExchange(&g_autoDetectedGlyphStyle, static_cast<LONG>(style));
+}
 LockedInputSource g_lockedSource = LockedInputSource::Undetermined;
 int g_lockedXInputSlot = 0;
+
+// ---- Disconnect handling (2026-12-08, system audit 6) ----------------------
+//
+// Every disconnect branch used to set only `connected = false`, leaving the last
+// stick/button/trigger values in the cache. Two real consequences:
+//   1. Callers that read the outputs without checking the return value (the
+//      warning-modal dismiss check in overlay_hud.cpp, whose comment assumed the
+//      buttons were "already guaranteed zeroed") kept seeing the last-held buttons.
+//   2. Every edge-triggered control (Fire/ADS/Reload kbuttons, the synthetic Jump
+//      and Interact keys, Melee/Lethal/Tactical binds) only releases when a tick
+//      OBSERVES the button going up -- but Hook_MovementTick/Hook_MovementTickMP
+//      return early when the controller reports disconnected, so a pad that drops
+//      out mid-press (wireless battery, cable) left Fire held until a replug.
+// Fix: a disconnect zeroes the whole input snapshot and keeps reporting
+// "connected, nothing held" for kDisconnectReleaseGraceMs before flipping to
+// disconnected, so every consumer (both tick hooks, menu nav, the Sprint hook)
+// sees a real all-released state first and releases through its normal path.
+// The poll thread's own 50ms safety-net wake (kPollWakeTimeoutMs) guarantees the
+// grace window ends on time even when no consumer is requesting polls.
+// Limitation: if no gameplay tick runs at all during the window (unplugged while
+// paused or on a loading screen), the held kbutton is released by the next tick
+// after a reconnect instead; the pause menu already zeroes buttons while open.
+constexpr DWORD kDisconnectReleaseGraceMs = 500;
+bool g_disconnectGraceActive = false;   // poll thread only
+DWORD g_disconnectGraceStartMs = 0;     // poll thread only
+
+void ApplyDisconnectedToCache(bool clearDualSenseSource)
+{
+    DWORD now = GetTickCount();
+    EnterCriticalSection(&g_stateLock);
+    bool wasConnected = g_cachedState.connected;
+    g_cachedState.leftX = g_cachedState.leftY = 0.0f;
+    g_cachedState.rightX = g_cachedState.rightY = 0.0f;
+    g_cachedState.buttons = 0;
+    g_cachedState.leftTrigger = g_cachedState.rightTrigger = 0;
+    g_cachedState.gyroX = g_cachedState.gyroY = g_cachedState.gyroZ = 0.0f;
+    if (clearDualSenseSource) g_cachedState.sourceIsDualSense = false;
+    if (wasConnected && !g_disconnectGraceActive) {
+        g_disconnectGraceActive = true;
+        g_disconnectGraceStartMs = now;
+    }
+    if (g_disconnectGraceActive && now - g_disconnectGraceStartMs >= kDisconnectReleaseGraceMs) {
+        g_disconnectGraceActive = false;
+    }
+    g_cachedState.connected = g_disconnectGraceActive;
+    LeaveCriticalSection(&g_stateLock);
+}
 
 void ApplyXInputStateToCache(int slot, const XINPUT_STATE& state)
 {
@@ -410,6 +469,7 @@ void ApplyXInputStateToCache(int slot, const XINPUT_STATE& state)
     g_cachedState.activeSlot = slot;
     g_cachedState.sourceIsDualSense = false;
     g_cachedState.gyroX = g_cachedState.gyroY = g_cachedState.gyroZ = 0.0f;
+    g_disconnectGraceActive = false;
     LeaveCriticalSection(&g_stateLock);
 
     // Marked here, at the moment real input is actually observed, rather than
@@ -450,6 +510,7 @@ bool ApplyDualSenseStateToCache(const DualSenseRawState& dsState)
     g_cachedState.gyroX = static_cast<float>(dsState.gyroX);
     g_cachedState.gyroY = static_cast<float>(dsState.gyroY);
     g_cachedState.gyroZ = static_cast<float>(dsState.gyroZ);
+    g_disconnectGraceActive = false;
     LeaveCriticalSection(&g_stateLock);
 
     bool hadActivity = lx != 0.0f || ly != 0.0f || rx != 0.0f || ry != 0.0f || buttons != 0 ||
@@ -513,6 +574,7 @@ DWORD WINAPI XInputPollThreadProc(LPVOID)
                     // GlyphStyleAuto comment.
                     if (g_modConfig.glyphStyleAuto) {
                         g_modConfig.glyphStyle = Controller_DetectGlyphStyle(g_modConfig.glyphStyle);
+                        RememberAutoDetectedGlyphStyle(g_modConfig.glyphStyle);
                     }
                 }
             }
@@ -531,13 +593,10 @@ DWORD WINAPI XInputPollThreadProc(LPVOID)
                     // single code path as the only place glyphStyle gets auto-written.
                     if (g_modConfig.glyphStyleAuto) {
                         g_modConfig.glyphStyle = Controller_DetectGlyphStyle(g_modConfig.glyphStyle);
+                        RememberAutoDetectedGlyphStyle(g_modConfig.glyphStyle);
                     }
                 } else {
-                    EnterCriticalSection(&g_stateLock);
-                    g_cachedState.connected = false;
-                    g_cachedState.sourceIsDualSense = false;
-                    g_cachedState.gyroX = g_cachedState.gyroY = g_cachedState.gyroZ = 0.0f;
-                    LeaveCriticalSection(&g_stateLock);
+                    ApplyDisconnectedToCache(true);
                     NotifyControllerConnectionChange(false);
                 }
             }
@@ -554,9 +613,7 @@ DWORD WINAPI XInputPollThreadProc(LPVOID)
                 // THIS slot every tick (no fallback, no rescan) so a replug
                 // into the SAME slot resumes working with no restart, matching
                 // "same slot is fine" from the user's own request.
-                EnterCriticalSection(&g_stateLock);
-                g_cachedState.connected = false;
-                LeaveCriticalSection(&g_stateLock);
+                ApplyDisconnectedToCache(false);
             }
             NotifyControllerConnectionChange(connected);
         } else { // LockedInputSource::DualSense
@@ -571,11 +628,7 @@ DWORD WINAPI XInputPollThreadProc(LPVOID)
             if (connected) {
                 ApplyDualSenseStateToCache(dsState);
             } else {
-                EnterCriticalSection(&g_stateLock);
-                g_cachedState.connected = false;
-                g_cachedState.sourceIsDualSense = false;
-                g_cachedState.gyroX = g_cachedState.gyroY = g_cachedState.gyroZ = 0.0f;
-                LeaveCriticalSection(&g_stateLock);
+                ApplyDisconnectedToCache(true);
             }
             NotifyControllerConnectionChange(connected);
         }
@@ -599,11 +652,18 @@ DWORD WINAPI XInputPollThreadProc(LPVOID)
               // project's existing "install once, never uninstall" hook lifetime pattern
 }
 
-void EnsurePollThreadStarted()
+// One-time init via InitOnceExecuteOnce (2026-12-08, system audit 6). This used a
+// plain `static bool started`, set BEFORE InitializeCriticalSection ran, and the
+// Controller_* getters are called from more than one thread (the main thread's
+// WndProc/gameplay tick, and the render thread's overlay modal-dismiss check), so a
+// second first-caller could reach EnterCriticalSection on a not-yet-initialized
+// lock -- the same crash class as the 2026-09-29 TextureUpscaleWorker::IsInFlight
+// crash. InitOnceExecuteOnce blocks every other caller until init has finished.
+INIT_ONCE g_pollThreadInitOnce = INIT_ONCE_STATIC_INIT;
+INIT_ONCE g_vibrationThreadInitOnce = INIT_ONCE_STATIC_INIT;
+
+BOOL CALLBACK StartPollThreadOnce(PINIT_ONCE, PVOID, PVOID*)
 {
-    static bool started = false;
-    if (started) return;
-    started = true;
     InitializeCriticalSection(&g_stateLock);
     g_stateLockInit = true;
     // Auto-reset (bManualReset=false): each SetEvent wakes the thread for exactly one
@@ -615,6 +675,12 @@ void EnsurePollThreadStarted()
     if (!g_pollThreadHandle) {
         LogFromController("[xinput] CreateThread FAILED for the background poll thread -- no controller input this session");
     }
+    return TRUE;
+}
+
+void EnsurePollThreadStarted()
+{
+    InitOnceExecuteOnce(&g_pollThreadInitOnce, StartPollThreadOnce, nullptr, nullptr);
 }
 
 // Own dedicated thread for vibration writes -- see g_vibrationThreadHandle's own
@@ -630,11 +696,8 @@ DWORD WINAPI VibrationThreadProc(LPVOID)
               // existing "install once, never uninstall" background-thread pattern
 }
 
-void EnsureVibrationThreadStarted()
+BOOL CALLBACK StartVibrationThreadOnce(PINIT_ONCE, PVOID, PVOID*)
 {
-    static bool started = false;
-    if (started) return;
-    started = true;
     // Reuses g_stateLock/g_cachedState (already initialized by EnsurePollThreadStarted,
     // called first below) -- vibration and input polling share the same cached-state
     // struct and lock by design (activeSlot/sourceIsDualSense need to be read to know
@@ -645,9 +708,23 @@ void EnsureVibrationThreadStarted()
     if (!g_vibrationThreadHandle) {
         LogFromController("[xinput] CreateThread FAILED for the dedicated vibration thread -- vibration disabled this session");
     }
+    return TRUE;
+}
+
+void EnsureVibrationThreadStarted()
+{
+    InitOnceExecuteOnce(&g_vibrationThreadInitOnce, StartVibrationThreadOnce, nullptr, nullptr);
 }
 
 } // namespace
+
+bool Controller_GetAutoDetectedGlyphStyle(GlyphStyle& out)
+{
+    LONG v = g_autoDetectedGlyphStyle;
+    if (v < 0) return false;
+    out = static_cast<GlyphStyle>(v);
+    return true;
+}
 
 // Wakes the background poll thread to take exactly one fresh sample right now
 // (2026-08-25, see g_pollWakeEvent's own comment for the full rationale). Called from
