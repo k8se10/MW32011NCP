@@ -189,3 +189,32 @@ struct DlssTaggedImageX64 {
     uint32_t width = 0;
     uint32_t height = 0;
 };
+
+// MW32011NCP, 2026-12-08: MW32011DXVK's curved-surface tessellation extension
+// (dxvk/src/d3d9/d3d9_interfaces.h, ID3D9VkExtTessellation /
+// D3D9VkExtTessellationDesc; dxvk/re_notes/known_issues.md issue #3). Only the
+// fork has it: QueryInterface fails on stock DXVK and on native D3D9, and the
+// caller (tessellation_x64.cpp) then does nothing. Mirror any change to the
+// fork's declaration order, layout or IID here.
+
+// {F0F987BA-6C09-4CF5-9041-F51F9E15856F}
+static const IID IID_ID3D9VkExtTessellation_X64 =
+    { 0xf0f987ba, 0x6c09, 0x4cf5, { 0x90, 0x41, 0xf5, 0x1f, 0x9e, 0x15, 0x85, 0x6f } };
+
+struct D3D9VkExtTessellationDescX64 {
+    UINT  Size;              // sizeof(D3D9VkExtTessellationDescX64)
+    float NormalScale[4];    // n = in.xyz * NormalScale.xyz + NormalBias.xyz,
+    float NormalBias[4];     // times (in.w * NormalScale.w + NormalBias.w) if
+    BOOL  NormalMultiplyByW; // NormalMultiplyByW
+    float Strength;          // 0 = flat subdivision, 1 = full PN curvature (max 2)
+    float MaxFactor;         // upper bound for every tessellation factor (1..64)
+    float SegmentsPerNdc;    // edge segments per NDC unit of on-screen edge length
+};
+static_assert(sizeof(D3D9VkExtTessellationDescX64) == 52, "D3D9VkExtTessellationDescX64 must match DXVK's D3D9VkExtTessellationDesc layout");
+static_assert(offsetof(D3D9VkExtTessellationDescX64, NormalMultiplyByW) == 36, "D3D9VkExtTessellationDescX64 layout drift");
+
+struct ID3D9VkExtTessellationX64 : public IUnknown {
+    virtual BOOL STDMETHODCALLTYPE IsTessellationSupported() = 0;
+    virtual HRESULT STDMETHODCALLTYPE SetDrawTessellation(
+        const D3D9VkExtTessellationDescX64* pDesc) = 0;
+};

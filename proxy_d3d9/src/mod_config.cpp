@@ -396,7 +396,8 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 51; // v50->v51: [General] CheckForUpdates (loader update checker).
+constexpr unsigned long kCurrentConfigVersion = 52; // v51->v52: [Video] CurvedSurfaces/Strength/MaxDetail (tessellation preview).
+                                                    // v50->v51: [General] CheckForUpdates (loader update checker).
                                                     // v49->v50: master-sequencer skip reset (see above).
                                                     // v48->v49: [Experimental] DevHotkeys (gates F9/F10).
                                                     // Older notes: // v44->v45: [Video] GraphicsApi (LegacyD3D9/Vulkan selector)
@@ -982,6 +983,17 @@ void WriteDefaultConfig(const char* path)
         "; GraphicsApi=Vulkan; Campaign/Survival only. Pick the mode with\n"
         "; [Experimental] DLSSModeX64. 0 = off (default), 1 = on.\n"
         "StreamlineEnabled=%d\n"
+        "; PREVIEW: rounds the edges of character and weapon models (PN-triangle\n"
+        "; tessellation on the GPU, through MW32011DXVK). Needs GraphicsApi=Vulkan\n"
+        "; and a DXVK build with the tessellation extension; with any other build it\n"
+        "; does nothing. Campaign/Survival only. Not yet tested in game.\n"
+        "; 0 = off (default), 1 = on.\n"
+        "CurvedSurfaces=%d\n"
+        "; How strongly edges are rounded: 0 = flat, 1 = full (default), up to 2.\n"
+        "CurvedSurfacesStrength=%g\n"
+        "; Most subdivisions per triangle edge, 1-64 (default 8). Higher is smoother\n"
+        "; up close and costs more GPU time; distant models use fewer automatically.\n"
+        "CurvedSurfacesMaxDetail=%d\n"
         "; Issue #88: fixes a real engine behavior where the actual 3D scene renders\n"
         "; smaller than your real display, which looks visibly soft/dated (\"2005 bad\")\n"
         "; above 1080p. Set to 100 to render the scene at your real native resolution;\n"
@@ -1551,6 +1563,9 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.useCustomOptionsScreen ? 1 : 0,
         GraphicsApiName(g_modConfig.graphicsApi),
         g_modConfig.streamlineEnabled ? 1 : 0,
+        g_modConfig.curvedSurfacesEnabled ? 1 : 0,
+        static_cast<double>(g_modConfig.curvedSurfacesStrength),
+        g_modConfig.curvedSurfacesMaxDetail,
         g_modConfig.internalRenderScalePercent,
         textureRenderResBuf,
         g_modConfig.customAssetOverridesEnabled ? 1 : 0,
@@ -1974,6 +1989,14 @@ void LoadModConfig()
     ReadGraphicsApi(path, g_modConfig.graphicsApi);
     ReadBool(path, "Video", "DxvkUseBundledFile", g_modConfig.dxvkUseBundledFile);
     ReadBool(path, "Video", "StreamlineEnabled", g_modConfig.streamlineEnabled);
+    ReadBool(path, "Video", "CurvedSurfaces", g_modConfig.curvedSurfacesEnabled);
+    ReadFloat(path, "Video", "CurvedSurfacesStrength", g_modConfig.curvedSurfacesStrength);
+    if (g_modConfig.curvedSurfacesStrength < 0.0f) g_modConfig.curvedSurfacesStrength = 0.0f;
+    if (g_modConfig.curvedSurfacesStrength > 2.0f) g_modConfig.curvedSurfacesStrength = 2.0f;
+    {
+        int v = GetPrivateProfileIntA("Video", "CurvedSurfacesMaxDetail", g_modConfig.curvedSurfacesMaxDetail, path);
+        g_modConfig.curvedSurfacesMaxDetail = v < 1 ? 1 : (v > 64 ? 64 : v);
+    }
     {
         int v = GetPrivateProfileIntA("Experimental", "DLSSModeX64", g_modConfig.dlssModeX64, path);
         // out-of-range -> fall back to eMaxQuality (3), never an invalid enum value

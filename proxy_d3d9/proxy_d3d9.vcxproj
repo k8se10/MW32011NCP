@@ -252,6 +252,11 @@
     <ClCompile Include="src\streamline_object_motion_x64.cpp" Condition="'$(Platform)'=='x64'">
       <ExcludedFromBuild Condition="'$(Platform)'!='x64'">true</ExcludedFromBuild>
     </ClCompile>
+    <!-- x64-only, 2026-12-08: curved surfaces (MW32011DXVK tessellation
+         extension host side). See the file's own header comment. -->
+    <ClCompile Include="src\tessellation_x64.cpp" Condition="'$(Platform)'=='x64'">
+      <ExcludedFromBuild Condition="'$(Platform)'!='x64'">true</ExcludedFromBuild>
+    </ClCompile>
     <!-- x64-only, 2026-09-16; see iwd_read_cache_x64.cpp's own header
          comment for attribution. -->
     <ClCompile Include="src\iwd_read_cache_x64.cpp" Condition="'$(Platform)'=='x64'">

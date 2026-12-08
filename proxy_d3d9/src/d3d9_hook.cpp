@@ -61,6 +61,7 @@ extern bool IsDxvkActive(); // dllmain.cpp -- see g_dxvkActive's own comment the
 #if defined(_M_X64) || defined(_WIN64)
 extern bool ResolveAndCacheDxvkVulkanHandlesX64(IUnknown* d3d9Device); // streamline_integration_x64.cpp,
     // 2026-09-26 -- real DXVK Vulkan instance/device/queue resolution, independent of Streamline.
+extern "C" void InitTessellationForDeviceX64(IUnknown* d3d9Device); // tessellation_x64.cpp (2026-12-08)
 extern bool TryInitStreamlineX64(IUnknown* d3d9Device); // streamline_integration_x64.cpp,
     // 2026-09-24 -- deliberately called from here (after CreateDevice returns), NOT from
     // DllMain -- see that file's own header comment and dllmain.cpp's TryLoadVendoredDxvk()
@@ -1157,6 +1158,11 @@ HRESULT WINAPI Hook_CreateDevice(void* This, UINT Adapter, DWORD DeviceType,
             ResolveAndCacheDxvkVulkanHandlesX64(static_cast<IUnknown*>(*ppReturnedDeviceInterface));
         }
     }
+    // 2026-12-08: curved surfaces -- on EVERY successful CreateDevice, not
+    // one-shot: it keeps a non-owning pointer to the current device's
+    // tessellation extension, which a recreated device replaces.
+    if (SUCCEEDED(hr) && ppReturnedDeviceInterface && *ppReturnedDeviceInterface)
+        InitTessellationForDeviceX64(static_cast<IUnknown*>(*ppReturnedDeviceInterface));
 #endif
 
     char logBuf[128];

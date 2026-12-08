@@ -12,7 +12,7 @@ investigation rounds after, `issue #N` cross-reference form.
 
 - [#1](#1-motion-blur-post-process-pass-produces-no-visible-effect) — Motion blur post-process pass produces no visible effect — **Resolved (not a DXVK bug)**
 - [#2](#2-dlss-required-vk_nvx-extensions-never-enabled-on-native-windows) — DLSS-required `VK_NVX_*` extensions never enabled on native Windows — **Partially Resolved**
-- [#3](#3-curved-surface-tessellation-pn-triangles-for-d3d9-draws) — Curved-surface tessellation (PN triangles) for D3D9 draws — **Investigating**
+- [#3](#3-curved-surface-tessellation-pn-triangles-for-d3d9-draws) — Curved-surface tessellation (PN triangles) for D3D9 draws — **Investigating** (implemented, untested in game)
 
 ---
 
@@ -254,7 +254,7 @@ first patch. `MW32011NCP`'s own `TryLoadVendoredDxvk()` sets this env var
 
 ## #3: Curved-surface tessellation (PN triangles) for D3D9 draws
 
-**Status: Investigating — design settled 2026-12-08, baseline fork build working, no tessellation code yet.** A general, opt-in, off-by-default capability: the host marks which draws to tessellate, and this fork curves them with PN triangles. It contains no MW3-specific code, so it needs no game-identity gate (this file's charter, requirement 3's 2026-09-24 clarification). `MW32011NCP` is the first host.
+**Status: Investigating — implemented 2026-12-08, verified offline, not yet tested in game.** A general, opt-in, off-by-default capability: the host marks which draws to tessellate, and this fork curves them with PN triangles. It contains no MW3-specific code, so it needs no game-identity gate (this file's charter, requirement 3's 2026-09-24 clarification). `MW32011NCP` is the first host (`[Video] CurvedSurfaces`).
 
 ### Design (2026-12-08)
 
@@ -278,3 +278,20 @@ D3D9 has no tessellation stage, so it has to be added during translation. The fi
 
 Native MinGW build from an MSYS2 MINGW64 shell (g++ 15.2.0, Meson 1.9.0, Ninja 1.13.1, glslang), build directory outside the repo: `meson setup --buildtype release --strip -Denable_d3d8=false -Denable_d3d10=false -Denable_d3d11=false -Denable_dxgi=false <builddir>`, then `ninja -C <builddir>`. Produces a 10.8 MB `d3d9.dll` (imports msvcrt, where the official release imports the UCRT). No cross file needed.
 
+### Implementation (2026-12-08)
+
+- **Interface.** `ID3D9VkExtTessellation` (`d3d9_interfaces.h`, IID `f0f987ba-6c09-4cf5-9041-f51f9e15856f`), reached by `QueryInterface` on the device: `IsTessellationSupported()` (the device's `tessellationShader` feature) and `SetDrawTessellation(desc)` / `SetDrawTessellation(nullptr)`. The descriptor carries the normal decode (`NormalScale`, `NormalBias`, `NormalMultiplyByW`), `Strength` (0-2), `MaxFactor` (1-64) and `SegmentsPerNdc`.
+- **Per draw.** While a descriptor is set, `DrawIndexedPrimitive` with TRIANGLELIST and a programmable vertex shader looks up a variant of that shader (`D3D9TessShaderSet`, cached per shader and parameters, md5 key includes `mw32011dxvk-tess-v1`). A usable variant binds three stages: the game's vertex shader augmented to also output object-space position, normal and its clip transform (`d3d9_tess_vs_pass.cpp`), a hull stage (`d3d9_tess_stages.cpp`) and a domain stage. The input assembler switches to a 3-point patch list for that draw, batching is off for it, and the original shader and topology are restored after.
+- **Hull stage.** Passes the control points through. Edge factors come from on-screen edge length (`SegmentsPerNdc`), clamped to [1, `MaxFactor`]; the outer factor for edge *i* belongs to the edge opposite vertex *i*; the inner factor is the largest outer factor. Patches entirely behind the camera get factor 0 (culled).
+- **Domain stage.** Blends every varying linearly, evaluates the PN-triangle position (Vlachos et al. 2001) in object space scaled by `Strength`, and maps it to clip space through the affine object-to-clip transform rebuilt from the three control points (Cramer's rule), so the game's own world/view/projection stays in charge. Degenerate triangles fall back to the flat position.
+- **Rejected shaders.** A vertex shader without POSITION0 and NORMAL0 (2D and vertex-colour shaders) gets no variant and draws normally; DXVK's log says "lacks outputs needed for tessellation".
+- **Offline check.** `tests/d3d9_tess/` builds a harness against dxbc-spirv. On the 69 `sp_dubai` vertex shaders, 64 tessellate and all three stages pass `spirv-val --target-env vulkan1.3`; 5 are rejected (no normal); none crash. The PN math was checked numerically against a reference (worst relative error 1.8e-14). Re-run after the v3.2.1 sync: same result.
+
+### MW32011NCP host (2026-12-08)
+
+`proxy_d3d9/src/tessellation_x64.cpp`. The renderer's generic draw-surf list dispatches surface runs through a 16-entry surfType jump table; the host hooks entries 7 (`SF_XMODEL_RIGID`) and 8 (`SF_XMODEL_SKINNED`), read from that table by signature, and wraps each run in `SetDrawTessellation(desc)` / `SetDrawTessellation(nullptr)` with IW5's normal decode (scale `1/127` x3, `1/255`; bias `-1` x3, `192/255`; multiply by w). Every pass of those models goes through the same two functions, so the depth, shadow and lit passes see the same treatment wherever their shaders have normals. Depth consistency was checked against `RB_DrawView`: the float-Z pass renders to its own target and the scene target's depth is cleared before the lit list, so a flat float-Z or shadow pass can't cut holes into the curved lit pass; at worst shadows and SSAO see the flat shape.
+
+### Still to do
+
+- In-game test: visual result, cost, and which passes tessellate (DXVK log lines above).
+- The mod's bundled DXVK is stock v3.1.1, which lacks the extension; testing uses this fork's build via `[Video] DxvkUseBundledFile=1` and `dxvk\d3d9.dll` beside the game. Shipping the feature means bundling this fork's build.
