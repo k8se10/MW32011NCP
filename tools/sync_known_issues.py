@@ -1,31 +1,36 @@
 #!/usr/bin/env python3
-"""Mirror the known-issues trackers and the release notes' fixes into GitHub Issues (one-way: the markdown files are
-the source of truth).
+"""Mirror the known-issues trackers and the release notes' fixes into GitHub Issues. The markdown files are the
+source of truth; the issues are regenerated from them.
 
-Release notes (PATCHNOTES.md for x64, legacy-x86-docs/PATCHNOTES.md for x86): every item under a release's
-"### Fixed" heading becomes its own issue, labelled "release-note fix" and "fixed in <version>", closed as completed.
-Fixes in the Unreleased section stay open ("fixed, unreleased") and close once that section becomes a release.
+Sources:
+  re_notes/known_issues.md       x86 tracker   -> label "x86 (legacy)" + "known-issue"
+  re_notes/known_issues_x64.md   x64 tracker   -> label "x64"          + "known-issue"
+  legacy-x86-docs/PATCHNOTES.md  x86 releases  -> label "x86 (legacy)" + "release-note fix" + "fixed in <version>"
+  PATCHNOTES.md                  x64 releases  -> label "x64"          + "release-note fix" + "fixed in <version>"
 
-Trackers:
-  re_notes/known_issues_x64.md  -> label "x64"           (current line)
-  re_notes/known_issues.md      -> label "x86 (legacy)"  (frozen x86 line, historical record)
-
-Each entry in a tracker's Index ("- [#N](#anchor) -- title -- **Status**") becomes one GitHub issue titled
-"[x64 #N] title". The issue body holds the status, the opening of the entry (where the root cause and fix are
-usually stated) and a link to the full entry in the file. A hidden marker (<!-- known-issue:x64-N -->) ties the
-issue to its entry, so later runs update it in place. Only issues carrying that marker are ever touched; issues
-filed by people are left alone.
-
-State:
+Tracker entries: each Index line ("- [#N](#anchor) -- title -- **Status**") becomes "[x64 #N] title", with the
+status, how it was resolved, the opening of the entry and a link to the full entry.
   resolved / fixed / superseded / moved ...  -> closed as completed
   open / investigating / partially resolved / deferred / roadmap
       x64 -> open
-      x86 -> closed as "not planned" (the x86 line gets no updates), status label kept so the record shows where
-             it stood when the line was frozen
+      x86 -> closed as "not planned" (the x86 line gets no updates); the status label keeps where it stood
+Release-note fixes: every item under a release's "### Fixed" heading becomes "[v0.3.4-x86 fix] title", closed as
+completed. Fixes in the Unreleased section stay open ("fixed, unreleased") and close once that section becomes a
+release (they're keyed by line + title, so the rename updates them in place).
+
+Issues are created oldest to newest (tracker entries dated by the commit that added their heading, fixes by their
+release date), so GitHub's numbering follows the project's history.
+
+A hidden marker (<!-- ncp-mirror:<key> -->) ties each issue to its source, so later runs update it in place.
+Community-filed issues are never touched: see main().
+
+--annotate writes "(Git issue #N)" links back into the source files: on each tracker Index line, on a line under
+each tracker heading (headings themselves are left alone, their text is the anchor everything links to), and after
+each release-note fix's bold title. Those annotations are stripped before parsing, so they never change an issue.
 
 Usage:
-  python tools/sync_known_issues.py --dry-run [--preview-dir DIR]   # print the plan, write rendered bodies
-  python tools/sync_known_issues.py                                 # apply (needs GITHUB_TOKEN with issues:write)
+  python tools/sync_known_issues.py --dry-run [--preview-dir DIR]   # print the plan, change nothing
+  python tools/sync_known_issues.py --annotate                      # apply (needs GITHUB_TOKEN with issues:write)
 """
 
 import argparse
@@ -43,10 +48,15 @@ BRANCH = "main"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 TRACKERS = [
-    # (key, file, tracker label, frozen) -- x86 first so the historical issues get the older GitHub numbers
+    # (line, file, line label, frozen)
     ("x86", "re_notes/known_issues.md", "x86 (legacy)", True),
     ("x64", "re_notes/known_issues_x64.md", "x64", False),
 ]
+RELEASE_NOTES = [
+    ("x86", "legacy-x86-docs/PATCHNOTES.md", "x86 (legacy)", True),
+    ("x64", "PATCHNOTES.md", "x64", False),
+]
+LINE_START = {"x86": "2026-07-13", "x64": "2026-09-03"}  # project start; the x64 recompile
 
 LABELS = {
     "known-issue": ("5319e7", "Mirrored from a re_notes/known_issues*.md tracker (regenerated automatically)"),
@@ -65,13 +75,32 @@ LABELS = {
 EXCERPT_CHARS = 6000
 MARKER_RE = re.compile(r"<!-- ncp-mirror:(\S+) -->")
 
+# "(Git issue #N)" written back into the sources, as a link ("#N" doesn't autolink inside .md files).
+_ANNOT = r"\((?:\[Git issue #\d+\]\([^)\s]*\)|Git issue #\d+)\)"
+ANNOT_INLINE_RE = re.compile(r"[ \t]?" + _ANNOT)
+ANNOT_LINE_RE = re.compile(r"(?m)^" + _ANNOT + r"[ \t]*\n?")
+
+
+def annotation(number):
+    return f"([Git issue #{number}](https://github.com/{REPO}/issues/{number}))"
+
+
+def strip_annotations(text):
+    return ANNOT_INLINE_RE.sub("", ANNOT_LINE_RE.sub("", text))
+
+
+def read_lf(path):
+    with open(os.path.join(ROOT, path), encoding="utf-8", newline="") as f:
+        return f.read().replace("\r\n", "\n")
+
 
 # ---------------------------------------------------------------------------------------------------------------
-# Parsing
+# Trackers
 
 INDEX_RE = re.compile(r"^- \[#(\d+)\]\(#([^)]+)\)\s+—\s+(.*)$")
 STATUS_TAIL_RE = re.compile(r"\s+—\s+\*\*([^*]+)\*\*(.*)$")
 SECTION_RE = re.compile(r"^## (\d+)\.\s+(.*)$", re.M)
+DATE_RE = re.compile(r"\b(20\d\d-\d\d-\d\d)\b")
 
 
 def classify_words(s):
@@ -101,33 +130,66 @@ def classify(status):
 
 
 def parse_tracker(path):
-    text = open(os.path.join(ROOT, path), encoding="utf-8").read()
+    text = read_lf(path)
     entries = {}
     for line in text.splitlines():
         m = INDEX_RE.match(line)
         if not m:
             continue
-        num, anchor, rest = int(m.group(1)), m.group(2), m.group(3)
+        num, anchor, rest = int(m.group(1)), m.group(2), strip_annotations(m.group(3)).rstrip()
         tail = None
         for t in STATUS_TAIL_RE.finditer(rest):
             tail = t
         if tail:
             title = rest[: tail.start()]
             status = (tail.group(1) + tail.group(2)).strip()
-            status_word = tail.group(1).strip()
         else:
-            title, status, status_word = rest, "Open", "Open"
-        title = title.replace("**", "").strip()
-        entries[num] = {"num": num, "anchor": anchor, "title": title, "status": status,
-                        "category": classify(status), "body": ""}
+            title, status = rest, "Open"
+        entries[num] = {"num": num, "anchor": anchor, "title": title.replace("**", "").strip(), "status": status,
+                        "category": classify(status), "body": "", "heading": ""}
     # Section bodies: from "## N. ..." to the next level-2 heading.
-    heads = [(m.start(), m.end(), int(m.group(1))) for m in SECTION_RE.finditer(text)]
+    heads = [(m.start(), m.end(), int(m.group(1)), m.group(2)) for m in SECTION_RE.finditer(text)]
     level2 = [m.start() for m in re.finditer(r"^## ", text, re.M)]
-    for start, end, num in heads:
+    for start, end, num, heading in heads:
         nxt = next((p for p in level2 if p > start), len(text))
         if num in entries:
-            entries[num]["body"] = text[end:nxt].strip()
+            entries[num]["body"] = strip_annotations(text[end:nxt]).strip()
+            entries[num]["heading"] = heading
     return entries
+
+
+def git_heading_dates(path):
+    """{entry number: date of the commit that first added its "## N." heading}. Empty without full history."""
+    try:
+        shallow = subprocess.run(["git", "-C", ROOT, "rev-parse", "--is-shallow-repository"],
+                                 capture_output=True, text=True).stdout.strip()
+        if shallow != "false":
+            return {}
+        log = subprocess.run(["git", "-C", ROOT, "log", "--reverse", "--date=short", "--format=@@%ad", "-p",
+                              "--no-renames", "--", path], capture_output=True, text=True, encoding="utf-8",
+                             errors="replace", check=True).stdout
+    except Exception:
+        return {}
+    dates, cur = {}, ""
+    for line in log.splitlines():
+        if line.startswith("@@") and line[2:3].isdigit():
+            cur = line[2:]
+            continue
+        m = re.match(r"\+## (\d+)\. ", line)
+        if m and int(m.group(1)) not in dates:
+            dates[int(m.group(1))] = cur
+    return dates
+
+
+def tracker_entry_date(arch, e):
+    """Fallback when git history isn't available: the date in the heading, else the earliest date near the top of
+    the entry (later dates there are usually update notes), never before the line existed."""
+    floor = LINE_START[arch]
+    head = [d for d in DATE_RE.findall(e.get("heading", "")) if d >= floor]
+    if head:
+        return head[0]
+    top = sorted(d for d in DATE_RE.findall(e["body"][:1500]) if d >= floor)
+    return top[0] if top else ""
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -146,8 +208,9 @@ def neutralise(text, path):
     """Stop the mirrored text from creating GitHub cross-links or mentions it never meant to.
 
     "#27" in a tracker means that tracker's issue 27 (or sometimes the other tracker's), never GitHub issue 27, so
-    it's written as an HTML entity that renders as "#27" without linking. "@name" likewise never pings anyone.
-    Relative links are pointed at the file on GitHub. Code spans are left untouched (GitHub doesn't link inside them).
+    it's written as an HTML entity that renders as "#27" without linking -- which also means a mirrored issue never
+    links to, or notifies the author of, a community issue. "@name" likewise never pings anyone. Relative links are
+    pointed at the file on GitHub. Code spans are left untouched (GitHub doesn't link inside them).
     """
     text = EMAIL_RE.sub("(email removed)", text)
     base_dir = os.path.dirname(path)
@@ -210,11 +273,11 @@ def find_resolution(body):
     return None, None
 
 
-def render(key, path, frozen, e):
+def render_tracker(arch, path, frozen, e):
     link = f"{file_url(path)}#{e['anchor']}"
     ex, truncated = excerpt(e["body"])
     lines = [
-        f"<!-- ncp-mirror:known-issue:{key}-{e['num']} -->",
+        f"<!-- ncp-mirror:known-issue:{arch}-{e['num']} -->",
         f"> Mirrored from [`{path}` entry #{e['num']}]({link}). That file is the source of truth: this issue is "
         f"regenerated from it, so edits to this text are overwritten. Comments are welcome.",
     ]
@@ -235,8 +298,11 @@ def render(key, path, frozen, e):
     return "\n".join(lines).strip() + "\n"
 
 
-def desired_tracker(key, path, label, frozen, e):
-    title = f"[{key} #{e['num']}] {e['title']}"
+def clip_title(title):
+    return title if len(title) <= 240 else title[:237].rstrip() + "..."
+
+
+def desired_tracker(arch, path, label, frozen, e, date):
     cat = e["category"]
     labels = {"known-issue", label, f"status: {cat}"}
     if cat == "resolved":
@@ -245,25 +311,17 @@ def desired_tracker(key, path, label, frozen, e):
         state, reason = "closed", "not_planned"
     else:
         state, reason = "open", None
-    return {"key": f"known-issue:{key}-{e['num']}", "kind": "known-issue", "arch": key, "title": clip_title(title),
-            "body": render(key, path, frozen, e), "labels": labels, "state": state, "reason": reason}
-
-
-def clip_title(title):
-    return title if len(title) <= 240 else title[:237].rstrip() + "..."
+    return {"key": f"known-issue:{arch}-{e['num']}", "kind": "known-issue", "arch": arch, "date": date,
+            "title": clip_title(f"[{arch} #{e['num']}] {e['title']}"), "body": render_tracker(arch, path, frozen, e),
+            "labels": labels, "state": state, "reason": reason, "src": (path, "index", e["num"])}
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Release notes: every item under a release's "### Fixed" heading becomes its own (closed) issue, so fixes that never
-# got a tracker number are part of the history too.
+# Release notes: every item under a release's "### Fixed" heading becomes its own issue, so fixes that never got a
+# tracker number are part of the history too.
 
-RELEASE_NOTES = [
-    # (arch, file, tracker label, frozen)
-    ("x86", "legacy-x86-docs/PATCHNOTES.md", "x86 (legacy)", True),
-    ("x64", "PATCHNOTES.md", "x64", False),
-]
 FIXED_SECTION_RE = re.compile(r"(?ms)^### Fixed[^\n]*\n(.*?)(?=^### |^## |\Z)")
-ITEM_SPLIT_RE = re.compile(r"(?m)^(?=(?:\d+\.|-) )")
+ITEM_START_RE = re.compile(r"(?m)^(?:\d+\.|-) ")
 
 
 def github_slug(heading):
@@ -271,12 +329,14 @@ def github_slug(heading):
 
 
 def parse_release_notes(arch, path):
-    """[(version or None for unreleased, date, heading, item title, item text)], oldest release first."""
-    text = open(os.path.join(ROOT, path), encoding="utf-8").read()
-    releases = [r for r in re.split(r"(?m)^## ", text)[1:]]
+    """Release-note fixes, oldest release first: dicts with version (None = unreleased), date, heading, title, text
+    and pos (offset of the item in the LF-normalised file, for --annotate)."""
+    text = read_lf(path)
+    starts = [m.start() for m in re.finditer(r"(?m)^## ", text)] + [len(text)]
     out = []
-    for rel in reversed(releases):
-        heading = rel.split("\n", 1)[0].strip()
+    for a, b in reversed(list(zip(starts, starts[1:]))):
+        rel = text[a:b]
+        heading = rel[3:].split("\n", 1)[0].strip()
         if heading.lower().startswith("unreleased"):
             if arch == "x86":
                 continue  # the legacy file's "Unreleased" notice is x64 port work, covered by the x64 notes
@@ -291,26 +351,27 @@ def parse_release_notes(arch, path):
         date = re.search(r"\((\d{4}-\d{2}-\d{2})", heading)
         for sec in FIXED_SECTION_RE.finditer(rel):
             body = re.split(r"(?m)^---\s*$", sec.group(1))[0]
-            for item in ITEM_SPLIT_RE.split(body):
-                item = item.strip()
-                if not re.match(r"(?:\d+\.|-) ", item):
-                    continue
+            item_starts = [m.start() for m in ITEM_START_RE.finditer(body)] + [len(body)]
+            for s, e in zip(item_starts, item_starts[1:]):
+                item = strip_annotations(body[s:e]).strip()
                 item = re.sub(r"^(?:\d+\.|-)\s+", "", item)
-                b = re.match(r"\*\*(.+?)\*\*", item)
-                title = (b.group(1) if b else re.split(r"(?<=[.!?])\s", item, 1)[0]).strip().rstrip(".")
-                title = title.replace("`", "")
-                out.append((version, date.group(1) if date else None, heading, title, item))
+                bold = re.match(r"\*\*(.+?)\*\*", item, re.S)
+                title = bold.group(1) if bold else re.split(r"(?<=[.!?])\s", item, 1)[0]
+                title = re.sub(r"\s+", " ", title.replace("**", "").replace("`", "")).strip().rstrip(".")
+                out.append({"version": version, "date": date.group(1) if date else None, "heading": heading,
+                            "title": title, "text": item, "pos": a + sec.start(1) + s})
     return out
 
 
 def desired_release_fixes(arch, path, label, frozen):
     out, seen = [], {}
-    for version, date, heading, title, item in parse_release_notes(arch, path):
+    for f in parse_release_notes(arch, path):
+        version, date, title = f["version"], f["date"], f["title"]
         slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:80] or "fix"
         seen[slug] = seen.get(slug, 0) + 1
         if seen[slug] > 1:
             slug = f"{slug}-{seen[slug]}"
-        link = f"{file_url(path)}#{github_slug(heading)}"
+        link = f"{file_url(path)}#{github_slug(f['heading'])}"
         lines = [f"<!-- ncp-mirror:release-fix:{arch}:{slug} -->"]
         if version:
             lines.append(f"> Mirrored from the [`{version}` release notes]({link}) (`{path}`), the source of truth: "
@@ -322,19 +383,111 @@ def desired_release_fixes(arch, path, label, frozen):
             lines += [">", "> **Historical (x86 legacy line).** The x86 build has had no updates since the game's "
                            "2026-09-03 x64 recompile. Current work is tracked under the `x64` label."]
         when = f"{version} ({date})" if version and date else (version or "not released yet")
-        lines += ["", f"**Fixed in:** {when}", "", "---", "", neutralise(item, path)[:60000], ""]
+        lines += ["", f"**Fixed in:** {when}", "", "---", "", neutralise(f["text"], path)[:60000], ""]
         if version:
             labels = {"release-note fix", label, f"fixed in {version}"}
-            state, reason = "closed", "completed"
-            prefix = version
+            state, reason, prefix = "closed", "completed", version
         else:
             labels = {"release-note fix", label, "fixed, unreleased"}
-            state, reason = "open", None
-            prefix = f"{arch} unreleased"
+            state, reason, prefix = "open", None, f"{arch} unreleased"
         out.append({"key": f"release-fix:{arch}:{slug}", "kind": "release-note fix", "arch": arch,
+                    "date": date or ("9999-12-31" if not version else LINE_START[arch]),
                     "title": clip_title(f"[{prefix} fix] {title}"), "body": "\n".join(lines).strip() + "\n",
-                    "labels": labels, "state": state, "reason": reason})
+                    "labels": labels, "state": state, "reason": reason, "src": (path, "item", f["pos"])})
     return out
+
+
+def build_plan():
+    """Everything to mirror, oldest to newest, so GitHub's numbering follows the project's history.
+
+    Tracker entries are dated by the commit that first added their heading (falling back to dates in the text when
+    history isn't available); release-note fixes by their release date. On the same day an entry comes before a fix.
+    Unreleased fixes go last.
+    """
+    items = []
+    for (arch, tpath, label, frozen), (_, rpath, _, _) in zip(TRACKERS, RELEASE_NOTES):
+        git_dates = git_heading_dates(tpath)
+        last = LINE_START[arch]
+        for num, e in sorted(parse_tracker(tpath).items()):
+            if not e["body"]:
+                print(f"warning: {arch} #{num} is in the index but has no section; skipped", file=sys.stderr)
+                continue
+            last = git_dates.get(num) or tracker_entry_date(arch, e) or last
+            items.append(desired_tracker(arch, tpath, label, frozen, e, last))
+        items += desired_release_fixes(arch, rpath, label, frozen)
+    order = {id(d): i for i, d in enumerate(items)}
+    items.sort(key=lambda d: (d["date"], d["kind"] != "known-issue", order[id(d)]))
+    return items
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Writing "(Git issue #N)" back into the sources
+
+def annotate_sources(plan, numbers):
+    """numbers: {plan key: GitHub issue number}. Returns the files changed."""
+    by_path = {}
+    for d in plan:
+        if d["key"] in numbers:
+            path, kind, where = d["src"]
+            by_path.setdefault(path, []).append((kind, where, numbers[d["key"]]))
+    changed = []
+    for path, marks in by_path.items():
+        full = os.path.join(ROOT, path)
+        with open(full, encoding="utf-8", newline="") as f:
+            original = f.read()
+        crlf = "\r\n" in original
+        text = original.replace("\r\n", "\n")
+
+        # Release-note items, last first so earlier offsets stay valid: right after the bold title (or the list
+        # marker when there's no bold title).
+        for _, pos, number in sorted((m for m in marks if m[0] == "item"), key=lambda m: -m[1]):
+            m = re.match(r"((?:\d+\.|-)\s+)(\*\*.+?\*\*)?", text[pos:], re.S)
+            at = pos + m.end()
+            old = re.match(ANNOT_INLINE_RE.pattern, text[at:])
+            if old:
+                text = text[:at] + text[at + old.end():]
+            ins = f" {annotation(number)}" if m.group(2) else f"{annotation(number)} "
+            text = text[:at] + ins + text[at:]
+
+        # Tracker entries: the Index line, and a line under the heading.
+        index_marks = {where: number for kind, where, number in marks if kind == "index"}
+        if index_marks:
+            lines = text.split("\n")
+            out, i = [], 0
+            while i < len(lines):
+                line = lines[i]
+                im = INDEX_RE.match(line)
+                hm = re.match(r"^## (\d+)\.\s", line)
+                if im and int(im.group(1)) in index_marks:
+                    out.append(ANNOT_INLINE_RE.sub("", line).rstrip() + " " + annotation(index_marks[int(im.group(1))]))
+                    i += 1
+                    continue
+                if hm and int(hm.group(1)) in index_marks:
+                    out.append(line)
+                    j = i + 1
+                    while j < len(lines) and not lines[j].strip():
+                        j += 1
+                    if j < len(lines) and ANNOT_LINE_RE.fullmatch(lines[j] + "\n"):
+                        i = j + 1  # drop the old annotation line; re-added below
+                        while i < len(lines) and not lines[i].strip():
+                            i += 1
+                    else:
+                        i += 1
+                        while i < len(lines) and not lines[i].strip():
+                            i += 1
+                    out += ["", annotation(index_marks[int(hm.group(1))]), ""]
+                    continue
+                out.append(line)
+                i += 1
+            text = "\n".join(out)
+
+        if crlf:
+            text = text.replace("\n", "\r\n")
+        if text != original:
+            with open(full, "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+            changed.append(path)
+    return changed
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -397,23 +550,11 @@ class GitHub:
         return out
 
 
-def build_plan():
-    """Everything to mirror, in creation order: each line's tracker, then its release-note fixes (oldest first)."""
-    plan = []
-    for (arch, tpath, label, frozen), (_, rpath, _, _) in zip(TRACKERS, RELEASE_NOTES):
-        for num, e in sorted(parse_tracker(tpath).items()):
-            if not e["body"]:
-                print(f"warning: {arch} #{num} is in the index but has no section; skipped", file=sys.stderr)
-                continue
-            plan.append(desired_tracker(arch, tpath, label, frozen, e))
-        plan += desired_release_fixes(arch, rpath, label, frozen)
-    return plan
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true", help="print the plan; change nothing on GitHub")
-    ap.add_argument("--preview-dir", help="write each rendered issue body here (with --dry-run)")
+    ap.add_argument("--preview-dir", help="write each rendered issue body here")
+    ap.add_argument("--annotate", action="store_true", help='write "(Git issue #N)" links back into the sources')
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
@@ -458,7 +599,7 @@ def main():
             print(f"create label: {name}")
             gh.write("POST", "/labels", {"name": name, "color": color, "description": desc})
 
-    counts = {}
+    counts, numbers = {}, {}
     planned_keys = {d["key"] for d in plan}
     for d in plan:
         ck = (d["kind"], d["arch"], d["state"], d["reason"])
@@ -466,15 +607,19 @@ def main():
         if args.preview_dir:
             fname = re.sub(r"[^\w.-]+", "_", d["key"])[:120] + ".md"
             with open(os.path.join(args.preview_dir, fname), "w", encoding="utf-8") as f:
-                f.write(f"# {d['title']}\n\nlabels: {sorted(d['labels'])}\nstate: {d['state']} {d['reason'] or ''}\n\n")
+                f.write(f"# {d['title']}\n\ndate: {d['date']}\nlabels: {sorted(d['labels'])}\n"
+                        f"state: {d['state']} {d['reason'] or ''}\n\n")
                 f.write(d["body"])
         cur = existing.get(d["key"])
         if cur is None:
-            print(f"create: {d['title'][:110]}  [{d['state']}]")
+            print(f"create: {d['date']} {d['title'][:100]}  [{d['state']}]", flush=True)
             made = gh.write("POST", "/issues", {"title": d["title"], "body": d["body"], "labels": sorted(d["labels"])})
-            if d["state"] == "closed" and made:
-                gh.write("PATCH", f"/issues/{made['number']}", {"state": "closed", "state_reason": d["reason"]})
+            if made:
+                numbers[d["key"]] = made["number"]
+                if d["state"] == "closed":
+                    gh.write("PATCH", f"/issues/{made['number']}", {"state": "closed", "state_reason": d["reason"]})
             continue
+        numbers[d["key"]] = cur["number"]
         patch = {}
         if cur["title"] != d["title"]:
             patch["title"] = d["title"]
@@ -487,7 +632,7 @@ def main():
             if d["reason"]:
                 patch["state_reason"] = d["reason"]
         if patch:
-            print(f"update #{cur['number']} ({', '.join(patch)}): {d['title'][:90]}")
+            print(f"update #{cur['number']} ({', '.join(patch)}): {d['title'][:90]}", flush=True)
             gh.write("PATCH", f"/issues/{cur['number']}", patch)
 
     for key, issue in sorted(existing.items()):
@@ -495,11 +640,15 @@ def main():
             print(f"warning: GitHub #{issue['number']} mirrors {key}, which is no longer in the source; left as is",
                   file=sys.stderr)
 
+    if args.annotate:
+        changed = annotate_sources(plan, numbers)
+        print(f"annotated: {', '.join(changed) if changed else 'nothing to change'}")
+
     print("\nSummary (kind, line, state, reason):")
     for (kind, arch, state, reason), n in sorted(counts.items(), key=str):
         print(f"  {kind:17} {arch}  {state}{'/' + reason if reason else '':14} {n}")
     print(f"{len(plan)} issues planned, {len(existing)} already mirrored."
-          + (" Dry run: nothing changed." if args.dry_run else ""))
+          + (" Dry run: nothing changed on GitHub." if args.dry_run else ""))
 
 
 if __name__ == "__main__":
