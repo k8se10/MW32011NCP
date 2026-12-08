@@ -142,6 +142,14 @@ namespace
     }
 
     volatile LONG g_cancelRequested = 0;
+
+    // A lost GPU device makes every later upscale fail. After this many
+    // failures in a row the run stops (keeping every staged file and leaving
+    // the current archive unmarked) so the next run retries them.
+    constexpr LONG kMaxConsecutiveUpscaleFailures = 12;
+    volatile LONG g_consecutiveUpscaleFailures = 0;
+    volatile LONG g_totalUpscaleFailures = 0;
+    volatile LONG g_stoppedForGpuFailure = 0;
     volatile LONG g_totalQueued = 0;
     volatile LONG g_totalProcessed = 0;
     volatile LONG g_totalCached = 0;
@@ -298,8 +306,16 @@ namespace
             char buf[300];
             sprintf_s(buf, "[builder] '%.200s': UpscaleRGBA4x failed", assetName);
             LogFromController(buf);
+            InterlockedIncrement(&g_totalUpscaleFailures);
+            if (InterlockedIncrement(&g_consecutiveUpscaleFailures) >= kMaxConsecutiveUpscaleFailures
+             && !InterlockedExchange(&g_stoppedForGpuFailure, 1)) {
+                LogFromController("[builder] upscaling keeps failing (GPU device lost?) -- stopping. "
+                    "Nothing is lost: run the builder again to continue where it stopped.");
+                InterlockedExchange(&g_cancelRequested, 1);
+            }
             return false;
         }
+        InterlockedExchange(&g_consecutiveUpscaleFailures, 0);
 
         uint32_t finalW = static_cast<uint32_t>(width) * static_cast<uint32_t>(scaleMultiplier);
         uint32_t finalH = static_cast<uint32_t>(height) * static_cast<uint32_t>(scaleMultiplier);
@@ -542,6 +558,7 @@ namespace
                 continue;
             }
 
+            bool keepStagedFile = false;
             FILE* f = nullptr;
             if (fopen_s(&f, fullPath, "rb") == 0 && f) {
                 fseek(f, 0, SEEK_END);
@@ -565,9 +582,17 @@ namespace
                                 sprintf_s(buf2, "[builder] '%.200s': normal map, skipped (original texture stays)", assetName);
                                 LogFromController(buf2);
                             } else if (parsed) {
+                                const LONG upscaleFailuresBefore = g_totalUpscaleFailures;
                                 bool ok = ProcessOneTexture(assetName, format, width, height, sourceMipCount,
                                                              baseMipData, baseMipSize, scaleMultiplier, sourceFlags);
-                                if (ok) ++processedCount; else InterlockedIncrement(&g_totalFailed);
+                                if (ok) {
+                                    ++processedCount;
+                                } else {
+                                    InterlockedIncrement(&g_totalFailed);
+                                    // A GPU-side failure is worth retrying: keep the staged file
+                                    if (g_totalUpscaleFailures != upscaleFailuresBefore)
+                                        keepStagedFile = true;
+                                }
                             } else {
                                 char buf2[300];
                                 sprintf_s(buf2, "[builder] '%.200s': staged file failed to parse as a valid IWI -- skipping", assetName);
@@ -580,7 +605,8 @@ namespace
                 }
                 fclose(f);
             }
-            DeleteFileA(fullPath);
+            if (!keepStagedFile)
+                DeleteFileA(fullPath);
             InterlockedIncrement(&g_totalProcessed);
             PostProgress();
         } while (FindNextFileA(h, &findData));
@@ -769,12 +795,15 @@ namespace
             sprintf_s(buf, "[builder] archive %d/%d: %s -- %d texture(s).", archiveIndex,
                 static_cast<int>(archives.size()), a.cFileName, count);
             LogFromController(buf);
+            const LONG upscaleFailedBefore = g_totalUpscaleFailures;
             if (count > 0) {
                 InterlockedExchangeAdd(&g_totalQueued, count);
                 PostProgress();
                 cachedTotal += WalkAndProcessStagingDir(tmpDir, scaleMultiplier);
             }
-            const bool finished = !g_cancelRequested;
+            // Only mark the archive done if every texture in it made it; a
+            // later run re-extracts it and skips whatever is already cached.
+            const bool finished = !g_cancelRequested && g_totalUpscaleFailures == upscaleFailedBefore;
             DeleteTreeA(tmpDir);
             if (finished) {
                 done.push_back(key);
@@ -859,7 +888,8 @@ namespace
 
         sprintf_s(buf, "[builder] DONE. %d newly cached (%ld total cached, %ld already up to date, %ld failed).%s",
             newlyCachedThisRun, g_totalCached, g_totalSkippedExisting, g_totalFailed,
-            g_cancelRequested ? " (cancelled)" : "");
+            g_stoppedForGpuFailure ? " (stopped: upscaling kept failing -- run again to continue)"
+                : g_cancelRequested ? " (cancelled)" : "");
         LogFromController(buf);
 
         if (knownTotal > 0) {
@@ -939,6 +969,8 @@ namespace
                     int sel = static_cast<int>(SendMessageA(g_scaleCombo, CB_GETCURSEL, 0, 0));
                     g_scaleMultiplier = (sel == 0) ? 2 : (sel == 1) ? 3 : 4;
                     g_cancelRequested = 0;
+                    g_stoppedForGpuFailure = 0;
+                    g_consecutiveUpscaleFailures = 0;
                     g_totalQueued = g_totalProcessed = g_totalCached = g_totalSkippedExisting = g_totalFailed = 0;
                     SetWindowTextA(g_startButton, "Cancel");
                     EnableWindow(g_scaleCombo, FALSE);
