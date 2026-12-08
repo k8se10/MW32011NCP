@@ -27,7 +27,18 @@ namespace dxvk {
     float maxFactor      = 8.0f;  ///< Upper bound for every tessellation factor
     float segmentsPerNdc = 60.0f; ///< Edge segments per NDC unit of on-screen edge length
     bool  clockwise      = true;  ///< Winding of the generated triangles (D3D convention)
+    /// Crack-free (PN-AEN) curves from 9-point patches: the triangle's
+    /// corners, then the neighbouring triangle's vertices on each edge (see
+    /// D3D9BuildTessAdjacencyPatches). Each edge curve then uses the normals
+    /// of both triangles that share it, so triangles split for a hard edge
+    /// or a seam bend their common edge identically.
+    bool  adjacentNormals = false;
   };
+
+  /** Control points per input patch for the given configuration */
+  inline uint32_t D3D9GetTessInputControlPoints(const D3D9TessConfig& config) {
+    return config.adjacentNormals ? 9u : 3u;
+  }
 
   /**
    * \brief Reads the outputs of an augmented vertex shader's IR

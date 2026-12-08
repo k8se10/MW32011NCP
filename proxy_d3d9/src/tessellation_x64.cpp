@@ -1,6 +1,7 @@
-// MW32011NCP, 2026-12-08: curved surfaces (PN-triangle tessellation) for
-// character and weapon models -- the host side of MW32011DXVK's
-// ID3D9VkExtTessellation extension (dxvk/re_notes/known_issues.md issue #3).
+// MW32011NCP, 2026-12-08: curved surfaces (crack-free PN-triangle
+// tessellation) for character and weapon models, world geometry and static
+// props -- the host side of MW32011DXVK's ID3D9VkExtTessellation extension
+// (dxvk/re_notes/known_issues.md issue #3).
 //
 // How it works. DXVK does the tessellation; this file only tells it WHICH
 // draws to curve and how IW5 packs its normals:
@@ -14,12 +15,28 @@
 //     clears it. Every pass of these models goes through the same functions
 //     (depth prepass, shadow maps, lit pass), so all passes see the same
 //     curved geometry and depth stays consistent between them.
-//   - World geometry, static models (lists 3-7) and everything else never
-//     pass through these two entries and stay untouched: PN triangles round
-//     boxy geometry into blobs (issue #3).
-//   - IW5's model vertex shaders decode the packed normal as
+//   - World geometry and static props have their own draw-list sources
+//     (renderer_end_to_end.md 8.1) with their own drawers, all the same
+//     (context*, iterator*) shape: list 3 (BSP from the static world VB),
+//     lists 4/5 (the static-model cache) and list 6 (rigid static models
+//     from their own XSurface buffers). Those drawers are wrapped the same
+//     way, gated on [Video] CurvedSurfacesWorld. List 1 (BSP through a
+//     per-frame dynamic index buffer) and list 7 (skinned static models in a
+//     dynamic ring VB) are not hooked: their buffers change every frame.
+//   - Every draw asks for CRACK-FREE curves (PN-AEN, 9-point patches built
+//     once per draw range by DXVK from the static buffers): where a triangle
+//     and its neighbour have different normals on a shared edge (a hard edge
+//     split for shading, a seam), both bend that edge identically, so no
+//     gaps open, and a hard edge whose faces carry face normals stays
+//     straight. That is what keeps boxes and walls flat while pillars,
+//     arches and pipes round off. Draws DXVK can't patch (dynamic buffers)
+//     fall back to plain per-triangle curves for models and stay flat for
+//     the world.
+//   - IW5's model AND world vertex shaders decode the packed normal as
 //     mad r0, v3, (1/127,1/127,1/127,1/255), (-1,-1,-1,192/255); r0.xyz *= r0.w
-//     (issue #3's IW5 findings). The descriptor passes exactly that decode.
+//     (issue #3's IW5 findings; the world vs_lm_* shaders carry the same
+//     constants). v3 is D3DDECLTYPE_UBYTE4 (raw 0-255), which the descriptor
+//     also states, so DXVK skips any draw whose NORMAL0 has another type.
 //
 // Gates: GraphicsApi=Vulkan on iw5sp.exe (the only place DXVK is loaded at
 // all), a DXVK build that answers QueryInterface for the extension (only
@@ -30,7 +47,9 @@
 // Addresses: the jump table is read from the LEA in the generic list's draw
 // function, found by signature (project rule: x64 is sig-scan only, data
 // tables included). Each table entry is then checked against a few of its
-// own prologue bytes before hooking.
+// own prologue bytes before hooking. The world/static drawers are found by
+// their own signatures; the two static-model-cache drawers are byte-identical
+// apart from their call targets, so that signature must match exactly twice.
 
 #if defined(_M_X64) || defined(_WIN64)
 
@@ -51,6 +70,9 @@ using SurfTypeDrawFn = void (*)(void* context, void* drawSurfIter);
 
 SurfTypeDrawFn g_origRigidX64 = nullptr;   // surfType 7, SF_XMODEL_RIGID
 SurfTypeDrawFn g_origSkinnedX64 = nullptr; // surfType 8, SF_XMODEL_SKINNED
+SurfTypeDrawFn g_origWorldBspX64 = nullptr;        // list 3 drawer, BSP from the static world VB
+SurfTypeDrawFn g_origSmodelCacheX64[2] = { };      // lists 4/5 drawers, static-model cache
+SurfTypeDrawFn g_origSmodelRigidX64 = nullptr;     // list 6 drawer, rigid static models
 bool g_hooksInstalledX64 = false;
 bool g_hookInstallAttemptedX64 = false;
 
@@ -61,6 +83,30 @@ bool g_hookInstallAttemptedX64 = false;
 ID3D9VkExtTessellationX64* volatile g_tessExtX64 = nullptr;
 
 volatile LONG g_runsTessellatedX64 = 0;
+volatile LONG g_worldRunsTessellatedX64 = 0;
+
+constexpr INT kD3DDeclTypeUByte4 = 5; // D3DDECLTYPE_UBYTE4
+
+// Drawer signatures (2026-09-03 build addresses for reference only).
+// List 3 drawer 0x140199080: shared prologue with lists 4/5, then
+//   mov rax,[rbx+170h]; test byte ptr [rax+8],20h  (world vertex format pick)
+#define NCP_TESS_DRAWER_PROLOGUE \
+    "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 40 48 8B D9 0F 29 74 24 30 " \
+    "0F 10 31 48 8D 4C 24 20 48 8B F2 0F 29 74 24 20 E8 ?? ?? ?? ?? 8B 6B 18 48 8D 15 ?? ?? ?? ?? " \
+    "66 48 0F 7E F7 48 39 97 78 17 00 00 74 0F 48 8B CF 48 89 97 78 17 00 00 E8 ?? ?? ?? ?? " \
+    "33 D2 48 8B CF E8 ?? ?? ?? ?? 66 0F 6F C6 66 0F 73 D8 08 66 48 0F 7E C3 "
+constexpr const char* kWorldBspDrawerSig =
+    NCP_TESS_DRAWER_PROLOGUE "48 8B 83 70 01 00 00 F6 40 08 20";
+// Lists 4/5 drawers 0x1401993e0/0x1401994c0: same prologue, then
+//   mov rcx,rbx; mov dword ptr [rbx+120h],0Fh  (VERTDECL_STATICMODELCACHE)
+constexpr const char* kSmodelCacheDrawerSig =
+    NCP_TESS_DRAWER_PROLOGUE "48 8B CB C7 83 20 01 00 00 0F 00 00 00";
+// List 6 drawer 0x1401995a0: ... mov qword ptr [rbx+1778h],3 (own XSurface streams)
+constexpr const char* kSmodelRigidDrawerSig =
+    "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 40 48 8B 71 10 "
+    "48 8B FA 44 8B 71 18 0F 29 70 E8 0F 10 31 48 8D 48 D8 0F 29 70 D8 E8 ?? ?? ?? ?? "
+    "66 48 0F 7E F3 33 D2 48 8B CB 48 C7 83 78 17 00 00 03 00 00 00";
+#undef NCP_TESS_DRAWER_PROLOGUE
 
 // Generic draw-surf list draw function (0x140184c20 in the 2026-09-03 build):
 //   mov rax,[rbx]; lea rsi,[surfTypeTable]; mov [rbx+10h],rax; mov rdx,rbx;
@@ -98,10 +144,10 @@ bool BytesMatch(uintptr_t addr, const unsigned char* expected, size_t n)
     }
 }
 
-void RunWithTessellation(SurfTypeDrawFn original, void* context, void* iter)
+void RunWithTessellation(SurfTypeDrawFn original, void* context, void* iter, bool world)
 {
     ID3D9VkExtTessellationX64* ext = g_tessExtX64;
-    if (!ext || !g_modConfig.curvedSurfacesEnabled) {
+    if (!ext || !g_modConfig.curvedSurfacesEnabled || (world && !g_modConfig.curvedSurfacesWorld)) {
         original(context, iter);
         return;
     }
@@ -116,6 +162,12 @@ void RunWithTessellation(SurfTypeDrawFn original, void* context, void* iter)
     desc.Strength = g_modConfig.curvedSurfacesStrength;
     desc.MaxFactor = static_cast<float>(g_modConfig.curvedSurfacesMaxDetail);
     desc.SegmentsPerNdc = 60.0f; // ~1 segment per 1.7% of screen height
+    desc.Flags = D3D9VK_TESS_FLAG_CRACK_FREE_X64;
+    // Models (skinned ones may use dynamic buffers) keep plain curves when
+    // DXVK can't patch them; the world stays flat rather than risk cracks.
+    if (!world)
+        desc.Flags |= D3D9VK_TESS_FLAG_FALLBACK_TO_PLAIN_X64;
+    desc.NormalDeclType = kD3DDeclTypeUByte4;
 
     if (FAILED(ext->SetDrawTessellation(&desc))) {
         original(context, iter);
@@ -124,12 +176,71 @@ void RunWithTessellation(SurfTypeDrawFn original, void* context, void* iter)
     original(context, iter);
     ext->SetDrawTessellation(nullptr);
 
-    if (InterlockedIncrement(&g_runsTessellatedX64) == 1)
+    if (world) {
+        if (InterlockedIncrement(&g_worldRunsTessellatedX64) == 1)
+            LogFromController("[tessellation] first world/static-prop draw run sent through curved-surface tessellation");
+    } else if (InterlockedIncrement(&g_runsTessellatedX64) == 1) {
         LogFromController("[tessellation] first character/weapon draw run sent through curved-surface tessellation");
+    }
 }
 
-void Hook_SurfTypeRigidX64(void* context, void* iter)   { RunWithTessellation(g_origRigidX64, context, iter); }
-void Hook_SurfTypeSkinnedX64(void* context, void* iter) { RunWithTessellation(g_origSkinnedX64, context, iter); }
+void Hook_SurfTypeRigidX64(void* context, void* iter)   { RunWithTessellation(g_origRigidX64, context, iter, false); }
+void Hook_SurfTypeSkinnedX64(void* context, void* iter) { RunWithTessellation(g_origSkinnedX64, context, iter, false); }
+void Hook_WorldBspDrawerX64(void* context, void* iter)  { RunWithTessellation(g_origWorldBspX64, context, iter, true); }
+void Hook_SmodelCacheDrawer0X64(void* context, void* iter) { RunWithTessellation(g_origSmodelCacheX64[0], context, iter, true); }
+void Hook_SmodelCacheDrawer1X64(void* context, void* iter) { RunWithTessellation(g_origSmodelCacheX64[1], context, iter, true); }
+void Hook_SmodelRigidDrawerX64(void* context, void* iter)  { RunWithTessellation(g_origSmodelRigidX64, context, iter, true); }
+
+bool HookOneDrawerX64(uintptr_t target, void* detour, SurfTypeDrawFn* original, const char* name)
+{
+    char buf[200];
+    MH_STATUS st = MH_CreateHook(reinterpret_cast<void*>(target), detour, reinterpret_cast<void**>(original));
+    if (st == MH_OK) {
+        st = MH_EnableHook(reinterpret_cast<void*>(target));
+        if (st != MH_OK)
+            MH_RemoveHook(reinterpret_cast<void*>(target));
+    }
+    sprintf_s(buf, "[tessellation] %s drawer @ %p: %s (MH %d)", name, reinterpret_cast<void*>(target),
+        st == MH_OK ? "hooked" : "NOT hooked", st);
+    LogFromController(buf);
+    if (st != MH_OK)
+        *original = nullptr;
+    return st == MH_OK;
+}
+
+// World and static-prop drawers. Each is optional: a missing signature only
+// loses that list, never the model hooks.
+void InstallWorldDrawerHooksX64()
+{
+    SigScan::Result world = SigScan::FindPatternInMainModule(kWorldBspDrawerSig);
+    if (world.found && InMainModule(world.address))
+        HookOneDrawerX64(world.address, reinterpret_cast<void*>(&Hook_WorldBspDrawerX64), &g_origWorldBspX64, "world BSP (list 3)");
+    else
+        LogFromController("[tessellation] world BSP drawer signature NOT found -- world geometry stays flat");
+
+    SigScan::Result cache0 = SigScan::FindPatternInMainModule(kSmodelCacheDrawerSig, 2);
+    SigScan::Result cache1;
+    if (cache0.found) {
+        // FindPattern returns the first of the two; scan past it for the second
+        const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleA(nullptr));
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+        const uintptr_t end = base + nt->OptionalHeader.SizeOfImage;
+        cache1 = SigScan::FindPattern(kSmodelCacheDrawerSig, cache0.address + 1, end - (cache0.address + 1), 1);
+    }
+    if (cache0.found && cache1.found && cache0.address != cache1.address &&
+        InMainModule(cache0.address) && InMainModule(cache1.address)) {
+        HookOneDrawerX64(cache0.address, reinterpret_cast<void*>(&Hook_SmodelCacheDrawer0X64), &g_origSmodelCacheX64[0], "static-model cache (list 4)");
+        HookOneDrawerX64(cache1.address, reinterpret_cast<void*>(&Hook_SmodelCacheDrawer1X64), &g_origSmodelCacheX64[1], "static-model cache (list 5)");
+    } else {
+        LogFromController("[tessellation] static-model cache drawer signatures NOT found as a pair -- cached static props stay flat");
+    }
+
+    SigScan::Result rigid = SigScan::FindPatternInMainModule(kSmodelRigidDrawerSig);
+    if (rigid.found && InMainModule(rigid.address))
+        HookOneDrawerX64(rigid.address, reinterpret_cast<void*>(&Hook_SmodelRigidDrawerX64), &g_origSmodelRigidX64, "rigid static model (list 6)");
+    else
+        LogFromController("[tessellation] rigid static model drawer signature NOT found -- those props stay flat");
+}
 
 bool InstallSurfTypeHooksX64()
 {
@@ -207,15 +318,17 @@ extern "C" void InitTessellationForDeviceX64(IUnknown* d3d9Device)
     if (!g_hookInstallAttemptedX64) {
         g_hookInstallAttemptedX64 = true;
         g_hooksInstalledX64 = InstallSurfTypeHooksX64();
+        if (g_hooksInstalledX64)
+            InstallWorldDrawerHooksX64();
     }
     if (!g_hooksInstalledX64)
         return;
 
     g_tessExtX64 = ext;
-    char buf[160];
-    sprintf_s(buf, "[tessellation] ready (CurvedSurfaces=%d, Strength=%.2f, MaxDetail=%d)",
-        g_modConfig.curvedSurfacesEnabled ? 1 : 0, g_modConfig.curvedSurfacesStrength,
-        g_modConfig.curvedSurfacesMaxDetail);
+    char buf[200];
+    sprintf_s(buf, "[tessellation] ready (CurvedSurfaces=%d, World=%d, Strength=%.2f, MaxDetail=%d)",
+        g_modConfig.curvedSurfacesEnabled ? 1 : 0, g_modConfig.curvedSurfacesWorld ? 1 : 0,
+        g_modConfig.curvedSurfacesStrength, g_modConfig.curvedSurfacesMaxDetail);
     LogFromController(buf);
 }
 

@@ -1249,7 +1249,8 @@ namespace dxvk {
         && config.strength == other.config.strength
         && config.maxFactor == other.config.maxFactor
         && config.segmentsPerNdc == other.config.segmentsPerNdc
-        && config.clockwise == other.config.clockwise;
+        && config.clockwise == other.config.clockwise
+        && config.adjacentNormals == other.config.adjacentNormals;
   }
 
 
@@ -1281,7 +1282,7 @@ namespace dxvk {
     // tag mixed in, so a change to the tessellation code never reuses stale
     // cached shaders.
     auto makeKey = [&] (VkShaderStageFlagBits stage) {
-      static const char VersionTag[] = "mw32011dxvk-tess-v1";
+      static const char VersionTag[] = "mw32011dxvk-tess-v2";
 
       auto hasher = dxbc_spv::util::md5::Hasher();
       hasher.update(m_bytecode.data(), m_bytecode.size());
@@ -1290,7 +1291,8 @@ namespace dxvk {
       hasher.update(Params.decode.scale, sizeof(Params.decode.scale));
       hasher.update(Params.decode.bias, sizeof(Params.decode.bias));
 
-      uint32_t flags = (Params.decode.multiplyByW ? 1u : 0u) | (Params.config.clockwise ? 2u : 0u);
+      uint32_t flags = (Params.decode.multiplyByW ? 1u : 0u) | (Params.config.clockwise ? 2u : 0u)
+                     | (Params.config.adjacentNormals ? 4u : 0u);
       float values[3] = { Params.config.strength, Params.config.maxFactor, Params.config.segmentsPerNdc };
       hasher.update(&flags, sizeof(flags));
       hasher.update(values, sizeof(values));

@@ -396,7 +396,7 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 52; // v51->v52: [Video] CurvedSurfaces/Strength/MaxDetail (tessellation preview).
+constexpr unsigned long kCurrentConfigVersion = 53; // v52->v53: [Video] CurvedSurfacesWorld (world/static-prop tessellation).
                                                     // v50->v51: [General] CheckForUpdates (loader update checker).
                                                     // v49->v50: master-sequencer skip reset (see above).
                                                     // v48->v49: [Experimental] DevHotkeys (gates F9/F10).
@@ -983,12 +983,16 @@ void WriteDefaultConfig(const char* path)
         "; GraphicsApi=Vulkan; Campaign/Survival only. Pick the mode with\n"
         "; [Experimental] DLSSModeX64. 0 = off (default), 1 = on.\n"
         "StreamlineEnabled=%d\n"
-        "; PREVIEW: rounds the edges of character and weapon models (PN-triangle\n"
-        "; tessellation on the GPU, through MW32011DXVK). Needs GraphicsApi=Vulkan\n"
-        "; and a DXVK build with the tessellation extension; with any other build it\n"
-        "; does nothing. Campaign/Survival only. Not yet tested in game.\n"
-        "; 0 = off (default), 1 = on.\n"
+        "; PREVIEW: rounds low-poly curves (PN-triangle tessellation on the GPU,\n"
+        "; through MW32011DXVK) without opening cracks at hard edges or seams;\n"
+        "; flat walls and boxes stay flat. Needs GraphicsApi=Vulkan and a DXVK build\n"
+        "; with the tessellation extension; with any other build it does nothing.\n"
+        "; Campaign/Survival only. Not yet tested in game.\n"
+        "; 0 = off (default), 1 = on (character and weapon models).\n"
         "CurvedSurfaces=%d\n"
+        "; With CurvedSurfaces=1: also round world geometry and static props\n"
+        "; (pillars, pipes, arches, terrain). 1 = on (default), 0 = models only.\n"
+        "CurvedSurfacesWorld=%d\n"
         "; How strongly edges are rounded: 0 = flat, 1 = full (default), up to 2.\n"
         "CurvedSurfacesStrength=%g\n"
         "; Most subdivisions per triangle edge, 1-64 (default 8). Higher is smoother\n"
@@ -1564,6 +1568,7 @@ void WriteDefaultConfig(const char* path)
         GraphicsApiName(g_modConfig.graphicsApi),
         g_modConfig.streamlineEnabled ? 1 : 0,
         g_modConfig.curvedSurfacesEnabled ? 1 : 0,
+        g_modConfig.curvedSurfacesWorld ? 1 : 0,
         static_cast<double>(g_modConfig.curvedSurfacesStrength),
         g_modConfig.curvedSurfacesMaxDetail,
         g_modConfig.internalRenderScalePercent,
@@ -1990,6 +1995,7 @@ void LoadModConfig()
     ReadBool(path, "Video", "DxvkUseBundledFile", g_modConfig.dxvkUseBundledFile);
     ReadBool(path, "Video", "StreamlineEnabled", g_modConfig.streamlineEnabled);
     ReadBool(path, "Video", "CurvedSurfaces", g_modConfig.curvedSurfacesEnabled);
+    ReadBool(path, "Video", "CurvedSurfacesWorld", g_modConfig.curvedSurfacesWorld);
     ReadFloat(path, "Video", "CurvedSurfacesStrength", g_modConfig.curvedSurfacesStrength);
     if (g_modConfig.curvedSurfacesStrength < 0.0f) g_modConfig.curvedSurfacesStrength = 0.0f;
     if (g_modConfig.curvedSurfacesStrength > 2.0f) g_modConfig.curvedSurfacesStrength = 2.0f;

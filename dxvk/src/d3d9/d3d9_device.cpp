@@ -1,4 +1,5 @@
 #include "d3d9_device.h"
+#include "d3d9_tess_patch.h"
 
 #include "d3d9_annotation.h"
 #include "d3d9_common_texture.h"
@@ -3139,6 +3140,11 @@ namespace dxvk {
 
     uint32_t indexCount = GetVertexCount(PrimitiveType, PrimitiveCount);
 
+    // Per-draw uploads rebase these; crack-free patches are built from the
+    // application's own buffers, so keep the original values.
+    const INT  originalBaseVertex = BaseVertexIndex;
+    const UINT originalStartIndex = StartIndex;
+
     UploadPerDrawData(MinVertexIndex, NumVertices, StartIndex, indexCount,
       BaseVertexIndex, &dynamicSysmemVBOs, &dynamicSysmemIBO);
 
@@ -3146,13 +3152,37 @@ namespace dxvk {
 
     const auto* tessVariant = GetDrawTessVariant(PrimitiveType);
 
+    // MW32011DXVK fork: crack-free variants draw 9-point patches from their
+    // own index data; a draw that can't have them isn't tessellated at all.
+    D3D9TessPatchRange patchRange;
+    bool usePatches = false;
+
+    if (unlikely(tessVariant && tessVariant->params.config.adjacentNormals)) {
+      usePatches = GetTessPatchRange(originalBaseVertex, originalStartIndex, PrimitiveCount, &patchRange);
+
+      if (!usePatches)
+        tessVariant = m_tessFallbackToPlain ? GetDrawTessVariant(PrimitiveType, true) : nullptr;
+    }
+
     if (unlikely(tessVariant))
       BindTessVariant(tessVariant);
 
+    if (unlikely(usePatches)) {
+      EmitCs([
+        cSlice = patchRange.slice,
+        cType  = patchRange.indexType
+      ] (DxvkContext* ctx) mutable {
+        ctx->bindIndexBuffer(std::move(cSlice), cType);
+      });
+
+      // The next draw binds the application's index buffer again
+      m_dirty.set(D3D9DeviceDirtyFlag::IndexBuffer);
+    }
+
     VkDrawIndexedIndirectCommand draw = {};
-    draw.indexCount = indexCount;
+    draw.indexCount = usePatches ? PrimitiveCount * 9u : indexCount;
     draw.instanceCount = GetInstanceCount();
-    draw.firstIndex = StartIndex;
+    draw.firstIndex = usePatches ? 0u : StartIndex;
     draw.vertexOffset = BaseVertexIndex;
 
     // Batch draws without state changes if possible
@@ -8510,7 +8540,11 @@ namespace dxvk {
       return D3D_OK;
     }
 
-    if (pDesc->Size != sizeof(D3D9VkExtTessellationDesc))
+    // Version 1 descriptors end before Flags
+    constexpr UINT SizeV1 = UINT(offsetof(D3D9VkExtTessellationDesc, Flags));
+    const bool isV2 = pDesc->Size == sizeof(D3D9VkExtTessellationDesc);
+
+    if (!isV2 && pDesc->Size != SizeV1)
       return D3DERR_INVALIDCALL;
 
     D3D9TessParams params;
@@ -8524,18 +8558,24 @@ namespace dxvk {
     params.config.strength = std::clamp(pDesc->Strength, 0.0f, 2.0f);
     params.config.maxFactor = std::clamp(pDesc->MaxFactor, 1.0f, 64.0f);
     params.config.segmentsPerNdc = std::max(pDesc->SegmentsPerNdc, 0.0f);
+    params.config.adjacentNormals = isV2 && (pDesc->Flags & D3D9VK_TESSELLATION_FLAG_CRACK_FREE);
 
+    m_tessNormalDeclType = isV2 ? pDesc->NormalDeclType : -1;
+    m_tessFallbackToPlain = isV2 && (pDesc->Flags & D3D9VK_TESSELLATION_FLAG_FALLBACK_TO_PLAIN);
     m_tessParams = params;
     m_tessActive = true;
     return D3D_OK;
   }
 
 
-  const D3D9TessShaderSet::Variant* D3D9DeviceEx::GetDrawTessVariant(D3DPRIMITIVETYPE PrimitiveType) {
+  const D3D9TessShaderSet::Variant* D3D9DeviceEx::GetDrawTessVariant(D3DPRIMITIVETYPE PrimitiveType, bool ForcePlain) {
     if (likely(!m_tessActive))
       return nullptr;
 
     if (PrimitiveType != D3DPT_TRIANGLELIST || !UseProgrammableVS() || !IsTessellationSupported())
+      return nullptr;
+
+    if (!TessNormalTypeMatches())
       return nullptr;
 
     auto* tess = GetCommonShader(m_state.vertexShader)->GetTessShaderSet();
@@ -8543,7 +8583,12 @@ namespace dxvk {
     if (!tess)
       return nullptr;
 
-    auto* variant = tess->GetVariant(this, m_tessParams);
+    auto params = m_tessParams;
+
+    if (ForcePlain)
+      params.config.adjacentNormals = false;
+
+    auto* variant = tess->GetVariant(this, params);
     return variant->usable ? variant : nullptr;
   }
 
@@ -8556,7 +8601,7 @@ namespace dxvk {
 
     DxvkInputAssemblyState ia = DecodeInputAssemblyState(D3DPT_TRIANGLELIST);
     ia.setPrimitiveTopology(VK_PRIMITIVE_TOPOLOGY_PATCH_LIST);
-    ia.setPatchVertexCount(3u);
+    ia.setPatchVertexCount(D3D9GetTessInputControlPoints(pVariant->params.config));
 
     EmitCs([
       cVs = pVariant->vs,
@@ -8583,6 +8628,259 @@ namespace dxvk {
 
     // Not a real primitive type, so the next draw sets its own topology again
     m_iaState.primitiveType = D3DPRIMITIVETYPE(0);
+  }
+
+
+  bool D3D9DeviceEx::TessNormalTypeMatches() {
+    if (m_tessNormalDeclType < 0)
+      return true;
+
+    for (const auto& element : m_state.vertexDecl->GetElements()) {
+      if (element.Usage != D3DDECLUSAGE_NORMAL || element.UsageIndex != 0u)
+        continue;
+
+      if (int32_t(element.Type) == m_tessNormalDeclType)
+        return true;
+
+      // The host's normal decode doesn't fit this layout; say so once per type
+      static std::atomic<uint32_t> s_logged = { 0u };
+      uint32_t bit = 1u << std::min<uint32_t>(element.Type, 31u);
+
+      if (!(s_logged.fetch_or(bit) & bit)) {
+        Logger::info(str::format("D3D9: Not tessellating draws whose NORMAL0 type is ", uint32_t(element.Type),
+          " (host expects ", m_tessNormalDeclType, ")"));
+      }
+
+      return false;
+    }
+
+    return false;
+  }
+
+
+  bool D3D9DeviceEx::GetTessPatchRange(
+          INT                 BaseVertexIndex,
+          UINT                StartIndex,
+          UINT                PrimitiveCount,
+          D3D9TessPatchRange* pRange) {
+    // Triangles built per 16 ms window at most, so streaming in a large
+    // level spreads the work instead of stalling one frame
+    constexpr uint64_t BudgetTriangles = 100000u;
+    constexpr auto BudgetWindow = std::chrono::milliseconds(16);
+    // Cached patch data before the cache starts over
+    constexpr VkDeviceSize MaxCacheBytes = VkDeviceSize(128u) << 20;
+
+    auto skip = [this] (D3D9TessPatchSkip reason) {
+      m_tessStatsSkipped[reason]++;
+      m_tessStatsDirty = true;
+      LogTessPatchStats(false);
+      return false;
+    };
+
+    D3D9CommonBuffer* ibo = GetCommonBuffer(m_state.indices);
+
+    if (unlikely(!ibo))
+      return skip(D3D9TessPatchSkipNoBuffer);
+
+    const D3DVERTEXELEMENT9* position = nullptr;
+
+    for (const auto& element : m_state.vertexDecl->GetElements()) {
+      if (element.Usage == D3DDECLUSAGE_POSITION && element.UsageIndex == 0u) {
+        position = &element;
+        break;
+      }
+    }
+
+    if (!position || (position->Type != D3DDECLTYPE_FLOAT3 && position->Type != D3DDECLTYPE_FLOAT4))
+      return skip(D3D9TessPatchSkipPositionFormat);
+
+    const auto& stream = m_state.vertexBuffers[position->Stream];
+    D3D9CommonBuffer* vbo = GetCommonBuffer(stream.vertexBuffer);
+
+    if (unlikely(!vbo || !stream.stride))
+      return skip(D3D9TessPatchSkipNoBuffer);
+
+    // Dynamic buffers change every frame and are often write-combined memory
+    // that is slow to read back; leave those draws flat
+    if ((ibo->Desc()->Usage & D3DUSAGE_DYNAMIC) || (vbo->Desc()->Usage & D3DUSAGE_DYNAMIC) || vbo->NeedsReadback())
+      return skip(D3D9TessPatchSkipDynamic);
+
+    const bool index32 = ibo->Desc()->Format == D3D9Format::INDEX32;
+    const uint64_t indexSize = index32 ? 4u : 2u;
+    const uint64_t indexOffset = uint64_t(StartIndex) * indexSize;
+    const uint64_t indexBytes = uint64_t(PrimitiveCount) * 3u * indexSize;
+
+    if (indexOffset + indexBytes > ibo->Desc()->Size)
+      return skip(D3D9TessPatchSkipRange);
+
+    D3D9TessPatchKey key = { };
+    key.indexBuffer    = ibo->GetUniqueId();
+    key.vertexBuffer   = vbo->GetUniqueId();
+    key.indexWrites    = ibo->GetWriteCount();
+    key.vertexWrites   = vbo->GetWriteCount();
+    key.positionOffset = stream.offset + position->Offset;
+    key.stride         = stream.stride;
+    key.baseVertex     = BaseVertexIndex;
+    key.startIndex     = StartIndex;
+    key.primitiveCount = PrimitiveCount;
+
+    auto cached = m_tessPatches.find(key);
+
+    if (likely(cached != m_tessPatches.end())) {
+      *pRange = cached->second;
+      m_tessStatsDraws++;
+      return true;
+    }
+
+    // Content changes per buffer before it counts as dynamic
+    constexpr uint32_t MaxContentChanges = 16u;
+
+    auto isVolatile = [this] (uint64_t id, uint32_t writes) {
+      auto& churn = m_tessBufferChurn[id];
+
+      if (!churn.seen) {
+        churn.seen = true;
+        churn.writes = writes;
+      } else if (churn.writes != writes) {
+        churn.writes = writes;
+        churn.changes++;
+      }
+
+      return churn.changes > MaxContentChanges;
+    };
+
+    bool ibVolatile = isVolatile(key.indexBuffer, key.indexWrites);
+    bool vbVolatile = isVolatile(key.vertexBuffer, key.vertexWrites);
+
+    if (ibVolatile || vbVolatile)
+      return skip(D3D9TessPatchSkipDynamic);
+
+    auto now = dxvk::high_resolution_clock::now();
+
+    if (now - m_tessBudgetWindow > BudgetWindow) {
+      m_tessBudgetWindow = now;
+      m_tessBudgetTriangles = 0u;
+    }
+
+    if (m_tessBudgetTriangles && m_tessBudgetTriangles + PrimitiveCount > BudgetTriangles)
+      return skip(D3D9TessPatchSkipBudget);
+
+    auto ibData = reinterpret_cast<const uint8_t*>(ibo->GetMappedSlice()->mapPtr());
+    auto vbData = reinterpret_cast<const uint8_t*>(vbo->GetMappedSlice()->mapPtr());
+
+    if (unlikely(!ibData || !vbData))
+      return skip(D3D9TessPatchSkipNoData);
+
+    m_tessBudgetTriangles += PrimitiveCount;
+
+    D3D9TessPatchSource source;
+    source.indices        = ibData + indexOffset;
+    source.index32        = index32;
+    source.triangleCount  = PrimitiveCount;
+    source.vertexData     = vbData;
+    source.vertexDataSize = vbo->Desc()->Size;
+    source.positionOffset = key.positionOffset;
+    source.stride         = stream.stride;
+    source.baseVertex     = BaseVertexIndex;
+
+    std::vector<uint32_t> patches;
+    D3D9BuildTessAdjacencyPatches(source, patches);
+
+    if (m_tessPatchBytes > MaxCacheBytes) {
+      // In-flight draws keep their chunks alive through their own references
+      Logger::info(str::format("D3D9: Tessellation patch cache reached ", m_tessPatchBytes >> 20, " MiB, starting over"));
+      m_tessPatches.clear();
+      m_tessBufferChurn.clear();
+      m_tessPatchChunk = nullptr;
+      m_tessPatchBytes = 0u;
+    }
+
+    void* mapPtr = nullptr;
+    D3D9TessPatchRange range;
+    range.indexType = index32 ? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16;
+    range.slice = AllocTessPatchStorage(patches.size() * indexSize, &mapPtr);
+
+    if (index32) {
+      std::memcpy(mapPtr, patches.data(), patches.size() * sizeof(uint32_t));
+    } else {
+      auto dst = reinterpret_cast<uint16_t*>(mapPtr);
+      for (size_t i = 0u; i < patches.size(); i++)
+        dst[i] = uint16_t(patches[i]);
+    }
+
+    m_tessPatches.emplace(key, range);
+
+    m_tessStatsBuilt++;
+    m_tessStatsBuiltTriangles += PrimitiveCount;
+    m_tessStatsDraws++;
+    m_tessStatsDirty = true;
+    LogTessPatchStats(m_tessStatsBuilt == 1u);
+
+    *pRange = std::move(range);
+    return true;
+  }
+
+
+  DxvkBufferSlice D3D9DeviceEx::AllocTessPatchStorage(VkDeviceSize Size, void** ppMapPtr) {
+    constexpr VkDeviceSize ChunkSize = VkDeviceSize(4u) << 20;
+
+    VkDeviceSize alignedSize = align(Size, VkDeviceSize(64u));
+
+    auto createBuffer = [this] (VkDeviceSize size) {
+      DxvkBufferCreateInfo info;
+      info.size   = size;
+      info.usage  = VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+      info.access = VK_ACCESS_INDEX_READ_BIT;
+      info.stages = VK_PIPELINE_STAGE_VERTEX_INPUT_BIT;
+      info.debugName = "Tessellation patches";
+
+      return m_dxvkDevice->createBuffer(info,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+        VK_MEMORY_PROPERTY_HOST_COHERENT_BIT |
+        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    };
+
+    m_tessPatchBytes += alignedSize;
+
+    if (alignedSize > ChunkSize / 4u) {
+      // Large ranges get their own buffer
+      auto buffer = createBuffer(alignedSize);
+      *ppMapPtr = buffer->mapPtr(0);
+      return DxvkBufferSlice(std::move(buffer), 0, Size);
+    }
+
+    if (!m_tessPatchChunk || m_tessPatchChunkOffset + alignedSize > ChunkSize) {
+      m_tessPatchChunk = createBuffer(ChunkSize);
+      m_tessPatchChunkPtr = reinterpret_cast<uint8_t*>(m_tessPatchChunk->mapPtr(0));
+      m_tessPatchChunkOffset = 0u;
+    }
+
+    VkDeviceSize offset = m_tessPatchChunkOffset;
+    m_tessPatchChunkOffset += alignedSize;
+
+    *ppMapPtr = m_tessPatchChunkPtr + offset;
+    return DxvkBufferSlice(m_tessPatchChunk, offset, Size);
+  }
+
+
+  void D3D9DeviceEx::LogTessPatchStats(bool force) {
+    auto now = dxvk::high_resolution_clock::now();
+
+    if (!m_tessStatsDirty || (!force && now - m_tessStatsTime < std::chrono::seconds(10)))
+      return;
+
+    m_tessStatsTime = now;
+    m_tessStatsDirty = false;
+
+    const auto& s = m_tessStatsSkipped;
+    Logger::info(str::format("D3D9: Crack-free tessellation: ", m_tessStatsBuilt, " draw ranges built (",
+      m_tessStatsBuiltTriangles, " triangles, ", m_tessPatchBytes >> 10, " KiB cached), ", m_tessStatsDraws,
+      " patched draws; not tessellated: dynamic ", s[D3D9TessPatchSkipDynamic],
+      ", position format ", s[D3D9TessPatchSkipPositionFormat],
+      ", no buffer ", s[D3D9TessPatchSkipNoBuffer],
+      ", out of range ", s[D3D9TessPatchSkipRange],
+      ", no CPU data ", s[D3D9TessPatchSkipNoData],
+      ", over build budget ", s[D3D9TessPatchSkipBudget]));
   }
 
 

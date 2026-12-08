@@ -837,14 +837,17 @@ struct ModConfig
     // own device, resource tagging, the jitter/motion-vector contract).
     bool streamlineEnabled = false;
 
-    // [Video] CurvedSurfaces / CurvedSurfacesStrength / CurvedSurfacesMaxDetail
-    // (2026-12-08, preview, OFF by default). Rounds character and weapon models
-    // with PN-triangle tessellation done inside MW32011DXVK (its
+    // [Video] CurvedSurfaces / CurvedSurfacesWorld / CurvedSurfacesStrength /
+    // CurvedSurfacesMaxDetail (2026-12-08, preview, OFF by default). Rounds
+    // character and weapon models, and with CurvedSurfacesWorld also world
+    // geometry and static props, with crack-free PN-triangle tessellation
+    // done inside MW32011DXVK (its
     // ID3D9VkExtTessellation extension, dxvk/re_notes/known_issues.md issue #3).
     // Needs GraphicsApi=Vulkan, Campaign/Survival, and a DXVK build that has the
     // extension; with any other DXVK it does nothing. Hot-reloadable.
     // tessellation_x64.cpp.
     bool curvedSurfacesEnabled = false;
+    bool curvedSurfacesWorld = true;       // also world BSP + static props (needs curvedSurfacesEnabled)
     float curvedSurfacesStrength = 1.0f;   // 0..2, 1 = full PN curvature
     int curvedSurfacesMaxDetail = 8;       // max tessellation factor, 1..64
 

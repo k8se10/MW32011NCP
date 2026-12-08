@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 #include "../dxvk/dxvk_device.h"
 #include "../dxvk/dxvk_cs.h"
 
@@ -160,6 +162,16 @@ namespace dxvk {
     inline bool NeedsReadback() const     { return m_needsReadback; }
 
     /**
+     * rief Identity and content version (MW32011DXVK fork)
+     *
+     * The unique id is never reused, unlike the object's address. The write
+     * count goes up on every lock that may write, so CPU-side data derived
+     * from the contents (tessellation patches) can tell when it is stale.
+     */
+    inline uint64_t GetUniqueId() const { return m_uniqueId; }
+    inline uint32_t GetWriteCount() const { return m_writeCount.load(std::memory_order_acquire); }
+
+    /**
     * \brief Sets whether or not the buffer was written to by the GPU
     */
     inline void SetNeedsReadback(bool state) { m_needsReadback = state; }
@@ -244,6 +256,9 @@ namespace dxvk {
     uint32_t                    m_lockCount = 0;
 
     uint64_t                    m_seq = 0ull;
+
+    uint64_t                    m_uniqueId;
+    std::atomic<uint32_t>       m_writeCount = { 0u };
 
   };
 

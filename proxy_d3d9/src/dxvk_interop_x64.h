@@ -209,8 +209,19 @@ struct D3D9VkExtTessellationDescX64 {
     float Strength;          // 0 = flat subdivision, 1 = full PN curvature (max 2)
     float MaxFactor;         // upper bound for every tessellation factor (1..64)
     float SegmentsPerNdc;    // edge segments per NDC unit of on-screen edge length
+    // Version 2 (2026-12-08). MW32011DXVK still accepts a 52-byte version 1.
+    UINT  Flags;             // D3D9VK_TESS_FLAG_*_X64
+    INT   NormalDeclType;    // D3DDECLTYPE NORMAL0 must have, or -1 for any
 };
-static_assert(sizeof(D3D9VkExtTessellationDescX64) == 52, "D3D9VkExtTessellationDescX64 must match DXVK's D3D9VkExtTessellationDesc layout");
+static_assert(sizeof(D3D9VkExtTessellationDescX64) == 60, "D3D9VkExtTessellationDescX64 must match DXVK's D3D9VkExtTessellationDesc layout");
+static_assert(offsetof(D3D9VkExtTessellationDescX64, Flags) == 52, "D3D9VkExtTessellationDescX64 layout drift");
+
+// Crack-free curves: neighbouring triangles bend shared edges identically, so
+// hard edges and seams don't open gaps (needs static index/vertex buffers).
+constexpr UINT D3D9VK_TESS_FLAG_CRACK_FREE_X64 = 0x1u;
+// With CRACK_FREE: plain curves for draws that can't be crack-free, instead
+// of drawing them flat.
+constexpr UINT D3D9VK_TESS_FLAG_FALLBACK_TO_PLAIN_X64 = 0x2u;
 static_assert(offsetof(D3D9VkExtTessellationDescX64, NormalMultiplyByW) == 36, "D3D9VkExtTessellationDescX64 layout drift");
 
 struct ID3D9VkExtTessellationX64 : public IUnknown {

@@ -75,6 +75,18 @@ Both off by default, so behavior is unchanged unless set.
    `spirv-val` for 64 of 69 MW3 vertex shaders, the other 5 have no normal
    and are rejected); not yet live-tested. See `re_notes/known_issues.md`
    issue #3.
+5. **Crack-free curves for the tessellation extension.** Descriptor version
+   2 adds `D3D9VK_TESSELLATION_FLAG_CRACK_FREE` (PN-AEN): draws become
+   9-point patches carrying each edge's neighbouring vertices, found once per
+   draw range on the CPU by matching positions and cached, so triangles that
+   meet with different normals (hard edges, seams) bend their shared edge
+   identically and no gaps open, while hard edges stay straight. That makes
+   world geometry and props viable, not only characters. Dynamic buffers are
+   not patched; those draws stay flat, or get plain curves with
+   `D3D9VK_TESSELLATION_FLAG_FALLBACK_TO_PLAIN`. `NormalDeclType` lets the
+   host skip draws whose normal isn't the format it described. Verified
+   offline (patch builder test; 120 world and model shader runs pass
+   `spirv-val`); not yet live-tested. Issue #3.
 
 ### Groundwork
 1. **Issue #1 resolved as not a DXVK bug.** A motion-blur post-process pass

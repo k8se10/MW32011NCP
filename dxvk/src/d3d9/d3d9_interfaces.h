@@ -310,7 +310,30 @@ struct D3D9VkExtTessellationDesc {
   float Strength;          ///< 0 = flat subdivision, 1 = full PN curvature
   float MaxFactor;         ///< Upper bound for every tessellation factor (1..64)
   float SegmentsPerNdc;    ///< Edge segments per NDC unit of on-screen edge length
+  /* Version 2 (MW32011DXVK, 2026-12-08). A version 1 descriptor, which ends
+   * after SegmentsPerNdc, is still accepted: flags 0, any normal type. */
+  UINT  Flags;             ///< D3D9VK_TESSELLATION_FLAG_*
+  INT   NormalDeclType;    ///< D3DDECLTYPE NORMAL0 must have, or -1 for any
 };
+
+/**
+ * rief Crack-free curves
+ *
+ * Triangles that share an edge but have different normals there (split for
+ * a hard edge, a smoothing group or a seam) bend that edge identically, so
+ * no gaps open between them, and hard edges stay straight. Costs a one-time
+ * CPU pass per draw range to find neighbouring triangles by position; draws
+ * whose index or vertex buffer is dynamic are left untessellated.
+ */
+#define D3D9VK_TESSELLATION_FLAG_CRACK_FREE 0x1u
+
+/**
+ * rief With CRACK_FREE: plain curves where crack-free ones aren't possible
+ *
+ * Without this flag a draw that can't get crack-free patches (dynamic
+ * buffers) is drawn flat; with it, it gets the plain per-triangle curves.
+ */
+#define D3D9VK_TESSELLATION_FLAG_FALLBACK_TO_PLAIN 0x2u
 
 /**
  * \brief Curved-surface tessellation (MW32011DXVK extension)

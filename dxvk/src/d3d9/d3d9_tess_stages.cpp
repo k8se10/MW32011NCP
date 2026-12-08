@@ -71,20 +71,39 @@ namespace dxvk {
       return !var.isPosition && var.semantic == semantic;
     }
 
-    /* The position varies as a regular output between the tessellation
-     * stages; give it a location no other output uses. */
-    uint32_t findPositionLocation(const std::vector<D3D9TessIoVar>& outputs) {
+    /* Hull-to-domain locations for the varyings the stages add themselves:
+     * the clip position, and for crack-free patches the neighbour normals.
+     * Both stages derive them from the same outputs, so they always agree. */
+    struct ExtraLocations {
+      uint32_t position;
+      uint32_t adjacentA; ///< Neighbour normal at corner i across edge (i, i+1)
+      uint32_t adjacentB; ///< Neighbour normal at corner i across edge (i-1, i)
+    };
+
+    ExtraLocations findExtraLocations(const std::vector<D3D9TessIoVar>& outputs) {
       std::set<uint32_t> used;
       for (const auto& var : outputs) {
         if (!var.isPosition)
           used.insert(var.location);
       }
 
-      uint32_t location = 0u;
-      while (used.count(location))
-        location++;
-      return location;
+      auto next = [&] () {
+        uint32_t location = 0u;
+        while (used.count(location))
+          location++;
+        used.insert(location);
+        return location;
+      };
+
+      ExtraLocations result;
+      result.position = next();
+      result.adjacentA = next();
+      result.adjacentB = next();
+      return result;
     }
+
+    constexpr const char* TessAdjacentASemantic = "DXVK_TESS_NA";
+    constexpr const char* TessAdjacentBSemantic = "DXVK_TESS_NB";
 
     /* Clip position as a plain varying between the tessellation stages;
      * a private name so semantic matching never confuses it with a built-in */
@@ -186,13 +205,16 @@ namespace dxvk {
     builder.add(ir::Op::SetTessPrimitive(entryPoint, ir::PrimitiveType::eTriangles,
       config.clockwise ? ir::TessWindingOrder::eCw : ir::TessWindingOrder::eCcw,
       ir::TessPartitioning::eInteger));
-    builder.add(ir::Op::SetTessControlPoints(entryPoint, PatchControlPoints, PatchControlPoints));
+    const uint32_t inputControlPoints = D3D9GetTessInputControlPoints(config);
+    builder.add(ir::Op::SetTessControlPoints(entryPoint, inputControlPoints, PatchControlPoints));
     builder.add(ir::Op::SetTessDomain(entryPoint, ir::PrimitiveType::eTriangles));
 
-    const uint32_t positionLocation = findPositionLocation(outputs);
+    const auto locations = findExtraLocations(outputs);
+    const uint32_t positionLocation = locations.position;
 
     std::vector<ir::SsaDef> inputs, cpOutputs;
     ir::SsaDef positionIn = { };
+    ir::SsaDef normalIn = { };
 
     for (const auto& var : outputs) {
       auto type = varType(var);
@@ -210,6 +232,8 @@ namespace dxvk {
 
       if (var.isPosition)
         positionIn = in;
+      if (isAugmentation(var, D3D9TessSemanticObjectNrm))
+        normalIn = in;
 
       inputs.push_back(in);
       cpOutputs.push_back(out);
@@ -233,6 +257,36 @@ namespace dxvk {
     for (size_t i = 0u; i < outputs.size(); i++) {
       auto value = builder.add(ir::Op::InputLoad(varType(outputs[i]), inputs[i], cpId));
       builder.add(ir::Op::OutputStore(cpOutputs[i], cpId, value));
+    }
+
+    /* Crack-free patches: input points 3..8 are the neighbours' edge
+     * vertices, two per edge (see D3D9BuildTessAdjacencyPatches). Output
+     * point i carries the neighbour normal at corner i for both edges that
+     * meet there: across edge (i, i+1) from input 3 + 2i, and across edge
+     * (i-1, i) from input 3 + (2i + 5) % 6. */
+    if (config.adjacentNormals) {
+      auto u32 = ir::Type(ir::ScalarType::eU32);
+      auto f32x3 = ir::Type(ir::ScalarType::eF32, 3u);
+      auto twoI = builder.add(ir::Op::IMul(u32, cpId, builder.makeConstant(2u)));
+
+      auto indexA = builder.add(ir::Op::IAdd(u32, twoI, builder.makeConstant(3u)));
+      auto indexB = builder.add(ir::Op::IAdd(u32, builder.add(ir::Op::UMod(u32,
+        builder.add(ir::Op::IAdd(u32, twoI, builder.makeConstant(5u))), builder.makeConstant(6u))),
+        builder.makeConstant(3u)));
+
+      struct { uint32_t location; const char* semantic; ir::SsaDef index; } adjacent[2] = {
+        { locations.adjacentA, TessAdjacentASemantic, indexA },
+        { locations.adjacentB, TessAdjacentBSemantic, indexB },
+      };
+
+      for (const auto& a : adjacent) {
+        auto out = builder.add(ir::Op::DclOutput(ir::Type(f32x3).addArrayDimension(PatchControlPoints),
+          entryPoint, a.location, 0u));
+        builder.add(ir::Op::Semantic(out, 0u, a.semantic));
+
+        auto value = builder.add(ir::Op::InputLoad(f32x3, normalIn, a.index));
+        builder.add(ir::Op::OutputStore(out, cpId, value));
+      }
     }
 
     builder.add(ir::Op::Return());
@@ -319,7 +373,8 @@ namespace dxvk {
     auto v = builder.add(ir::Op::InputLoad(m.f32, tessCoordDecl, builder.makeConstant(1u)));
     auto w = builder.add(ir::Op::InputLoad(m.f32, tessCoordDecl, builder.makeConstant(2u)));
 
-    const uint32_t positionLocation = findPositionLocation(outputs);
+    const auto locations = findExtraLocations(outputs);
+    const uint32_t positionLocation = locations.position;
 
     /* Load every corner value and blend everything except the position */
     struct Loaded {
@@ -371,24 +426,62 @@ namespace dxvk {
       return Vec3 { l.components[0][i], l.components[1][i], l.components[2][i] };
     };
 
+    auto normalize = [&] (const Vec3& v) {
+      return m.scale(v, m.rsq(m.max(m.dot(v, v), m.k(1e-12f))));
+    };
+
     Vec3 p[3], nRaw[3], n[3];
 
     for (uint32_t i = 0u; i < 3u; i++) {
       p[i] = corner(objPos, i);
       nRaw[i] = corner(objNrm, i);
-      n[i] = m.scale(nRaw[i], m.rsq(m.max(m.dot(nRaw[i], nRaw[i]), m.k(1e-12f))));
+      n[i] = normalize(nRaw[i]);
     }
 
-    // b_ij = (2 Pi + Pj - dot(Pj - Pi, Ni) Ni) / 3
-    auto edgePoint = [&] (uint32_t i, uint32_t j) {
-      auto d = m.dot(m.sub(p[j], p[i]), n[i]);
-      auto sum = m.sub(m.add(m.add(p[i], p[i]), p[j]), m.scale(n[i], d));
+    // b_ij = (2 Pi + Pj - dot(Pj - Pi, N) N) / 3
+    auto edgePointWith = [&] (uint32_t i, uint32_t j, const Vec3& normal) {
+      auto d = m.dot(m.sub(p[j], p[i]), normal);
+      auto sum = m.sub(m.add(m.add(p[i], p[i]), p[j]), m.scale(normal, d));
       return m.scale(sum, m.k(1.0f / 3.0f));
     };
 
-    Vec3 b210 = edgePoint(0u, 1u), b120 = edgePoint(1u, 0u);
-    Vec3 b021 = edgePoint(1u, 2u), b012 = edgePoint(2u, 1u);
-    Vec3 b102 = edgePoint(2u, 0u), b201 = edgePoint(0u, 2u);
+    /* Crack-free (PN-AEN): average the edge point built from this
+     * triangle's normal with the one built from the neighbour's normal at
+     * the same corner. Both triangles on an edge then compute the same
+     * curve. A hard edge with face normals stays straight, since each of
+     * those normals is perpendicular to the edge. */
+    Vec3 adjA[3], adjB[3];
+
+    if (config.adjacentNormals) {
+      for (uint32_t s = 0u; s < 2u; s++) {
+        auto in = builder.add(ir::Op::DclInput(ir::Type(ir::ScalarType::eF32, 3u).addArrayDimension(PatchControlPoints),
+          entryPoint, s ? locations.adjacentB : locations.adjacentA, 0u));
+        builder.add(ir::Op::Semantic(in, 0u, s ? TessAdjacentBSemantic : TessAdjacentASemantic));
+
+        for (uint32_t i = 0u; i < 3u; i++) {
+          Vec3 value;
+          for (uint32_t c = 0u; c < 3u; c++)
+            value[c] = builder.add(ir::Op::InputLoad(m.f32, in, builder.makeConstant(i, c)));
+          (s ? adjB : adjA)[i] = normalize(value);
+        }
+      }
+    }
+
+    // fromA: the edge runs (i, i+1), so the neighbour normal at i is adjA[i];
+    // otherwise it runs (i-1, i) and the neighbour normal is adjB[i].
+    auto edgePoint = [&] (uint32_t i, uint32_t j, bool fromA) {
+      auto own = edgePointWith(i, j, n[i]);
+
+      if (!config.adjacentNormals)
+        return own;
+
+      auto other = edgePointWith(i, j, fromA ? adjA[i] : adjB[i]);
+      return m.scale(m.add(own, other), m.k(0.5f));
+    };
+
+    Vec3 b210 = edgePoint(0u, 1u, true),  b120 = edgePoint(1u, 0u, false);
+    Vec3 b021 = edgePoint(1u, 2u, true),  b012 = edgePoint(2u, 1u, false);
+    Vec3 b102 = edgePoint(2u, 0u, true),  b201 = edgePoint(0u, 2u, false);
 
     // b111 = E + (E - V) / 2, E = mean of edge points, V = mean of corners
     Vec3 e = m.scale(m.add(m.add(m.add(b210, b120), m.add(b021, b012)), m.add(b102, b201)), m.k(1.0f / 6.0f));

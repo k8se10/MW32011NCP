@@ -60,7 +60,7 @@ static bool emitSpirv(ir::Builder builder, const std::string& path) {
 
 int main(int argc, char** argv) {
   if (argc < 3) {
-    std::cerr << "usage: tess_harness <in.cso> <out.spv> [--ir]" << std::endl;
+    std::cerr << "usage: tess_harness <in.cso> <out.spv> [--ir] [--crack-free]" << std::endl;
     return 2;
   }
 
@@ -114,6 +114,11 @@ int main(int argc, char** argv) {
     return 3;
 
   dxvk::D3D9TessConfig config;
+
+  for (int i = 3; i < argc; i++) {
+    if (std::string(argv[i]) == "--crack-free")
+      config.adjacentNormals = true;
+  }
 
   ir::Builder hs;
   ok &= dxvk::D3D9BuildTessControlShader(hs, outputs, config, "tess_hs");

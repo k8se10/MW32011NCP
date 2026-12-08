@@ -12,7 +12,7 @@ investigation rounds after, `issue #N` cross-reference form.
 
 - [#1](#1-motion-blur-post-process-pass-produces-no-visible-effect) — Motion blur post-process pass produces no visible effect — **Resolved (not a DXVK bug)**
 - [#2](#2-dlss-required-vk_nvx-extensions-never-enabled-on-native-windows) — DLSS-required `VK_NVX_*` extensions never enabled on native Windows — **Partially Resolved**
-- [#3](#3-curved-surface-tessellation-pn-triangles-for-d3d9-draws) — Curved-surface tessellation (PN triangles) for D3D9 draws — **Investigating** (implemented, untested in game)
+- [#3](#3-curved-surface-tessellation-pn-triangles-for-d3d9-draws) — Curved-surface tessellation (PN triangles) for D3D9 draws — **Investigating** (implemented incl. crack-free mode, untested in game)
 
 ---
 
@@ -272,7 +272,9 @@ D3D9 has no tessellation stage, so it has to be added during translation. The fi
 - The normal decode is `mad r0, v3, (1/127, 1/127, 1/127, 1/255), (-1, -1, -1, 192/255)` then `r0.xyz *= r0.w`: IW's packed unit vector, read from raw bytes (UBYTE4, inferred from the /127 scale, not yet confirmed from the declaration).
 - Position is `worldMatrix` (c4-c7) then `viewProjectionMatrix` (c0-c3), an affine transform of `v0` alone.
 - IW5 skins on the CPU into a dynamic vertex buffer, so "skin" shaders see already-deformed positions.
-- PN triangles round hard edges, so they suit characters and weapons but turn boxy world geometry (crates, walls) into blobs. World geometry is out of scope until a displacement stage exists.
+- ~~PN triangles round hard edges, so they suit characters and weapons but turn boxy world geometry (crates, walls) into blobs.~~ **Corrected 2026-12-08:** plain PN only bends an edge where a vertex normal isn't perpendicular to it. Hard edges that IW5 shades flat store split vertices with face normals, which are perpendicular to every edge of their face, so those faces stay flat. The real problem with split normals is cracks: the two sides of a split bend the shared edge differently. The crack-free mode below fixes that, which makes world geometry and static props viable.
+- World vertex shaders (`vs_lm_*`, lightmapped BSP) decode `NORMAL0` with the same constants as the model shaders (checked in the harness IR: `1/127`, `1/255`, `192/255`). `GfxWorldVertex` is 44 bytes: float3 position at 0, packed normal at 36.
+- IW5 builds vertex declarations at runtime from stream routing; the executable holds no static `D3DVERTEXELEMENT9` tables, so the normal's declaration type can only be checked at draw time. The host states it (`NormalDeclType`, UBYTE4) and draws with any other type are skipped and logged.
 
 ### Build (2026-12-08)
 
@@ -291,7 +293,19 @@ Native MinGW build from an MSYS2 MINGW64 shell (g++ 15.2.0, Meson 1.9.0, Ninja 1
 
 `proxy_d3d9/src/tessellation_x64.cpp`. The renderer's generic draw-surf list dispatches surface runs through a 16-entry surfType jump table; the host hooks entries 7 (`SF_XMODEL_RIGID`) and 8 (`SF_XMODEL_SKINNED`), read from that table by signature, and wraps each run in `SetDrawTessellation(desc)` / `SetDrawTessellation(nullptr)` with IW5's normal decode (scale `1/127` x3, `1/255`; bias `-1` x3, `192/255`; multiply by w). Every pass of those models goes through the same two functions, so the depth, shadow and lit passes see the same treatment wherever their shaders have normals. Depth consistency was checked against `RB_DrawView`: the float-Z pass renders to its own target and the scene target's depth is cleared before the lit list, so a flat float-Z or shadow pass can't cut holes into the curved lit pass; at worst shadows and SSAO see the flat shape.
 
+### Crack-free mode (2026-12-08)
+
+Descriptor version 2 adds `Flags` and `NormalDeclType`; a version 1 (52-byte) descriptor is still accepted.
+
+- **`D3D9VK_TESSELLATION_FLAG_CRACK_FREE`: PN-AEN (McDonald and Kilgard 2010).** The draw becomes 9-point patches: the triangle's corners, then for each edge the neighbouring triangle's two vertices at the same positions (`d3d9_tess_patch.cpp`). The hull passes each corner's two neighbour normals to the domain stage, which averages the edge control point built from its own normal with the one built from the neighbour's. Both triangles on an edge then compute the same curve, so splits for hard edges, smoothing groups and UV seams open no gaps. Edge tessellation factors already depended only on the edge's two corners, so they agree too. A hard edge whose faces carry face normals stays straight, since both normals are perpendicular to it.
+- **Patch building.** On the CPU, once per draw range, from the buffers' CPU copies: vertices are matched by the exact bits of their position (`-0.0` = `0.0`), neighbours by reversed directed edges. Cached per index/vertex buffer unique id and write count (new on `D3D9CommonBuffer`, bumped by every non-read-only `Lock`), base vertex, start index and count, in 4 MB host-visible index-buffer chunks; the cache starts over past 128 MB. The draw binds the patch index data instead of the application's index buffer, with the same base vertex; the next draw rebinds the real one.
+- **Limits.** Dynamic buffers (`D3DUSAGE_DYNAMIC`, usually write-combined memory that is slow to read) and buffers whose contents changed more than 16 times are not patched. At most 100,000 triangles are built per 16 ms window, so loading a big level spreads the work over several frames. A draw that can't be patched is drawn flat, or with plain per-triangle curves if the host sets `D3D9VK_TESSELLATION_FLAG_FALLBACK_TO_PLAIN`. Neighbours are only searched within one draw, so an edge shared with another draw (a different material) bends from its own normals only; that is still crack-free when the edge is hard, but can open a gap on a smooth edge across a material boundary.
+- **Log.** Every 10 seconds while it changes: "Crack-free tessellation: N draw ranges built (... triangles, ... KiB cached), ... patched draws; not tessellated: dynamic ..., over build budget ...".
+- **Offline checks.** `tests/d3d9_tess/patch_test.cpp` checks the builder (split edges, shared vertices, `-0.0`, out-of-range vertices, base vertex, a fully split cube). The harness's `--crack-free` flag builds the 9-point stages: 60 world (`vs_lm_*`) and model (`vs_lp_*`) shaders from the `rescue_2` dump, both modes, 120 runs, all pass `spirv-val`. Shader key tag bumped to `mw32011dxvk-tess-v2`.
+- **MW32011NCP host.** Also wraps the world BSP drawer (list 3), the two static-model-cache drawers (lists 4/5) and the rigid static model drawer (list 6), gated on `[Video] CurvedSurfacesWorld`. All draws ask for crack-free curves; character and weapon models also set the plain fallback.
+
 ### Still to do
 
-- In-game test: visual result, cost, and which passes tessellate (DXVK log lines above).
+- In-game test: visual result, cost, and which passes tessellate (DXVK log lines above), including the crack-free statistics line and how many world draws are skipped as dynamic.
+- Gaps on smooth edges across material boundaries, if they show up: needs neighbours from other draws (for the world, the host could supply a level-wide patch index buffer built from `GfxWorld`).
 - The mod's bundled DXVK is stock v3.1.1, which lacks the extension; testing uses this fork's build via `[Video] DxvkUseBundledFile=1` and `dxvk\d3d9.dll` beside the game. Shipping the feature means bundling this fork's build.

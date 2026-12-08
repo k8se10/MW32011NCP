@@ -10,6 +10,9 @@ namespace dxvk {
     const D3D9_BUFFER_DESC*  pDesc)
     : m_parent ( pDevice ), m_desc ( *pDesc ),
       m_mapMode(DetermineMapMode(pDevice->GetOptions())) {
+    static std::atomic<uint64_t> s_nextUniqueId = { 1ull };
+    m_uniqueId = s_nextUniqueId.fetch_add(1ull, std::memory_order_relaxed);
+
     m_buffer = CreateBuffer();
     if (m_mapMode == D3D9_COMMON_BUFFER_MAP_MODE_BUFFER)
       m_stagingBuffer = CreateStagingBuffer();
@@ -33,6 +36,9 @@ namespace dxvk {
           UINT   SizeToLock,
           void** ppbData,
           DWORD  Flags) {
+    if (!(Flags & D3DLOCK_READONLY))
+      m_writeCount.fetch_add(1u, std::memory_order_acq_rel);
+
     return m_parent->LockBuffer(
       this,
       OffsetToLock,
