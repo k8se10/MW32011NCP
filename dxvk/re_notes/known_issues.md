@@ -12,6 +12,7 @@ investigation rounds after, `issue #N` cross-reference form.
 
 - [#1](#1-motion-blur-post-process-pass-produces-no-visible-effect) — Motion blur post-process pass produces no visible effect — **Resolved (not a DXVK bug)**
 - [#2](#2-dlss-required-vk_nvx-extensions-never-enabled-on-native-windows) — DLSS-required `VK_NVX_*` extensions never enabled on native Windows — **Partially Resolved**
+- [#3](#3-curved-surface-tessellation-pn-triangles-for-d3d9-draws) — Curved-surface tessellation (PN triangles) for D3D9 draws — **Investigating**
 
 ---
 
@@ -250,3 +251,30 @@ first patch. `MW32011NCP`'s own `TryLoadVendoredDxvk()` sets this env var
   sections 2.7 and 4.4 — the Streamline integration this serves.
 - `MW32011NCP/proxy_d3d9/src/streamline_integration_x64.cpp` — the host
   side (`slSetVulkanInfo`, DLSS requirements logging).
+
+## #3: Curved-surface tessellation (PN triangles) for D3D9 draws
+
+**Status: Investigating — design settled 2026-12-08, baseline fork build working, no tessellation code yet.** A general, opt-in, off-by-default capability: the host marks which draws to tessellate, and this fork curves them with PN triangles. It contains no MW3-specific code, so it needs no game-identity gate (this file's charter, requirement 3's 2026-09-24 clarification). `MW32011NCP` is the first host.
+
+### Design (2026-12-08)
+
+D3D9 has no tessellation stage, so it has to be added during translation. The first attempt (branch `k8se10-dxvk-tessellation`, merged and reverted on `MW32011NCP` 2026-09-30/10-01 while that repo bisected an unrelated image-pool bug; it compiled but never ran in game) tessellated the vertex shader's outputs. That is the wrong place: the outputs are already in clip space, and nothing says which output is the normal. The new design:
+
+1. **The game's vertex shader still runs at each triangle corner.** Every new vertex linearly blends the corners' outputs (texcoords, colour, lighting terms), which is correct for them.
+2. **Only the position is recomputed, in object space.** The evaluation stage curves the object-space position with PN triangles (Vlachos et al. 2001), using normals decoded from the input whose vertex-declaration usage is NORMAL. It then runs the position path of the game's own vertex shader on that point, so the world/view/projection transform stays the game's.
+3. **Why raw inputs can't simply be blended before the vertex shader:** IW5 packs its texcoords as custom 16-bit floats split across bytes (decoded with `frc`/`exp`), so blending raw input bytes gives garbage.
+4. **The host tags draws and supplies the normal decode** through a fork interop call (same channel as the existing `ID3D9VkInteropDevice` use). The decode is parameterised as `n = (v*scale + bias).xyz * (v*scale + bias).w`.
+5. **Split count comes from on-screen size**, so distant objects cost nothing.
+
+### IW5 findings used by the host (2026-12-08)
+
+- Model vertex shaders (e.g. `vs_lp_sm_skin_sun_fog_tc0_dtex_sm3`, disassembled with `fxc -dumpbin` from `tools/iw5oat`'s `sp_dubai` dump) read `dcl_position v0` (float3), `dcl_color v1`, `dcl_texcoord v2` (packed 16-bit floats) and `dcl_normal v3`.
+- The normal decode is `mad r0, v3, (1/127, 1/127, 1/127, 1/255), (-1, -1, -1, 192/255)` then `r0.xyz *= r0.w`: IW's packed unit vector, read from raw bytes (UBYTE4, inferred from the /127 scale, not yet confirmed from the declaration).
+- Position is `worldMatrix` (c4-c7) then `viewProjectionMatrix` (c0-c3), an affine transform of `v0` alone.
+- IW5 skins on the CPU into a dynamic vertex buffer, so "skin" shaders see already-deformed positions.
+- PN triangles round hard edges, so they suit characters and weapons but turn boxy world geometry (crates, walls) into blobs. World geometry is out of scope until a displacement stage exists.
+
+### Build (2026-12-08)
+
+Native MinGW build from an MSYS2 MINGW64 shell (g++ 15.2.0, Meson 1.9.0, Ninja 1.13.1, glslang), build directory outside the repo: `meson setup --buildtype release --strip -Denable_d3d8=false -Denable_d3d10=false -Denable_d3d11=false -Denable_dxgi=false <builddir>`, then `ninja -C <builddir>`. Produces a 10.8 MB `d3d9.dll` (imports msvcrt, where the official release imports the UCRT). No cross file needed.
+
