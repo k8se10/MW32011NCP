@@ -15,7 +15,7 @@ Ordered by exposure: code every player runs by default comes first. The frozen x
 |---|---|---|---|---|
 | 1 | DLL bootstrap and export forwarding | `dllmain.cpp`, `forward_stubs_x64.asm`, `game_exe_detect.*` | Yes, every launch | Done 2026-12-07 (build-verified) |
 | 2 | D3D9 device hooks and window subclass | `d3d9_hook.cpp` | Yes | Done 2026-12-07 (build-verified) |
-| 3 | Config: parse, migrate, hot-reload | `mod_config.*`, `ncp_safe_sprintf.h` | Yes | Pending |
+| 3 | Config: parse, migrate, hot-reload | `mod_config.*`, `ncp_safe_sprintf.h` | Yes | Done 2026-12-08 (build-verified) |
 | 4 | Signature scanning | `signature_scan.*` | Yes | Pending |
 | 5 | Controller input: integration points | `analog_input_hooks_x64.cpp` (input) | Yes | Done, issue #22 (build-verified) |
 | 6 | Controller polling, DualSense, rumble | `controller_input.*`, `dualsense_input.*`, `rumble.*` | Yes | Pending |
@@ -47,8 +47,12 @@ Checked: the `CreateDevice` vtable hook, device recreation (the game destroys an
 - Checked, no change: the `EndScene`/`Reset` vtable hooks install once and stay valid across recreation (every device of the same class shares the same functions, for both the system D3D9 and DXVK). The `Reset` hook releases our cached textures before the real `Reset`.
 - **Found, belongs to system 12:** DXVK creates a new Vulkan device for every D3D9 device (`dxvk/src/d3d9/d3d9_interface.cpp:413`), but the Vulkan handles and Streamline's `slSetVulkanInfo` are resolved only for the first device. After a resolution change under Vulkan, Streamline/DLSS and the GPU timing probe hold handles to a destroyed device.
 
-### 3. Config: parse, migrate, hot-reload (2026-12-07, partial -- hot-reload threading still to check)
+### 3. Config: parse, migrate, hot-reload (2026-12-07; hot-reload threading 2026-12-08)
 Checked: the INI template against every reader (a script pairs each `Key=%x` with its argument in order and each `Read*`/`GetPrivateProfile*` call with its field): 110 keys, 110 format specifiers, 110 arguments, every written key read back into the same field. The live INI holds the same 109 keys (v47, before `DevHotkeys`). Locale is not a risk: our DLL links the CRT statically, so its locale stays "C" whatever the game does (and the game never calls `setlocale`).
 - **Fixed: non-finite floats were accepted.** `strtof` parses `nan`, `inf` and `1e39` (as infinity), and `ClampFloatSetting` let NaN through because every comparison with NaN is false. All float readers now reject non-finite values and keep the default; the clamp catches NaN.
 - **Fixed: five floats had no range check**: both look sensitivities (min 0), `FsrSharpenStrength` (0-1, as documented), `MotionBlurStrength` and `MotionBlurCenterFalloff` (min 0), `ReverbWetScale` (0-1; its consumer already clamped). Out-of-range values now show in the config-issues modal like every other setting.
 - Note: `[Video] DxvkUseBundledFile` is read but never written to the INI, so it is a hidden key (dev use).
+- Hot-reload threading (2026-12-08). The watcher thread stats the file once a second and sets a pending flag; `CheckConfigHotReload` (called from `InjectMenuInputTick`, the WndProc tick, reachable on x64) consumes it and runs `LoadModConfig` on that thread.
+- **Fixed: our own writes could be reported as an external edit.** `SaveModConfig` (options screen, `overlay_hud.cpp`) updated the watcher's baseline write time without the watcher's lock, and neither it nor the post-reload refresh cleared the pending flag. A watcher poll landing between the write and the baseline update caused a second reload and a spurious "Config Reloaded" toast. One helper, `RecordOwnConfigWrite`, now updates the baseline and clears the flag under the lock. The lock is now a statically initialized `SRWLOCK`, valid from any thread before the watcher starts (the old `CRITICAL_SECTION` was only initialized when the WndProc tick first ran).
+- Checked, no change: `ModConfig` has no heap members (the two font names are fixed 64-byte arrays), so a reload racing a reader on another thread can at worst see one half-copied font name for a frame, never freed memory. Aligned 4-byte fields are written atomically. `SyncVanillaSettingsToIni` has no callers; the other `WritePrivateProfileString` calls write `mw3ncp_state.ini`, a separate file.
+- Known limit, not fixed: the watcher takes its first baseline when it starts (first WndProc tick), so an edit made in the few seconds between `DllMain` reading the file and that tick is not picked up until the next edit.

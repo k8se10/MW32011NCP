@@ -2068,10 +2068,30 @@ namespace {
 constexpr DWORD kHotReloadCheckIntervalMs = 1000;
 FILETIME g_lastConfigWriteTime = {};
 bool g_haveLastConfigWriteTime = false;
-CRITICAL_SECTION g_hotReloadLock;
-bool g_hotReloadLockInit = false;
+// SRWLOCK, statically initialized (2026-12-08 audit, system 3): usable from any thread
+// before the watcher starts. SaveModConfig() runs from the options screen in
+// overlay_hud.cpp, not only from the WndProc tick that starts the watcher.
+SRWLOCK g_hotReloadLock = SRWLOCK_INIT;
 bool g_configFileChangedPending = false; // set by the background thread, consumed by the main thread
 HANDLE g_hotReloadThreadHandle = nullptr;
+bool g_hotReloadThreadOk = false;
+
+// Records the file's current write time as "ours" and drops any change the watcher
+// flagged in the meantime. Called after this mod itself writes the file (a save, or
+// LoadModConfig() rewriting it during a reload or migration): without clearing the
+// pending flag, a watcher poll that landed between the write and this update
+// reported our own write as an external edit -- a second reload and a spurious
+// "Config Reloaded" toast.
+void RecordOwnConfigWrite(const char* path)
+{
+    WIN32_FILE_ATTRIBUTE_DATA attrData{};
+    if (!GetFileAttributesExA(path, GetFileExInfoStandard, &attrData)) return;
+    AcquireSRWLockExclusive(&g_hotReloadLock);
+    g_lastConfigWriteTime = attrData.ftLastWriteTime;
+    g_haveLastConfigWriteTime = true;
+    g_configFileChangedPending = false;
+    ReleaseSRWLockExclusive(&g_hotReloadLock);
+}
 
 DWORD WINAPI ConfigHotReloadThreadProc(LPVOID)
 {
@@ -2094,7 +2114,7 @@ DWORD WINAPI ConfigHotReloadThreadProc(LPVOID)
         FrameBenchmark_AddHotReloadThreadMs(
             (static_cast<double>(end.QuadPart - start.QuadPart) * 1000.0) / static_cast<double>(freq.QuadPart));
         if (gotAttrs) {
-            EnterCriticalSection(&g_hotReloadLock);
+            AcquireSRWLockExclusive(&g_hotReloadLock);
             if (!g_haveLastConfigWriteTime) {
                 // First check since DLL load -- LoadModConfig() already read this
                 // exact file at startup, so just record its current write-time as
@@ -2104,7 +2124,7 @@ DWORD WINAPI ConfigHotReloadThreadProc(LPVOID)
             } else if (CompareFileTime(&attrData.ftLastWriteTime, &g_lastConfigWriteTime) != 0) {
                 g_configFileChangedPending = true;
             }
-            LeaveCriticalSection(&g_hotReloadLock);
+            ReleaseSRWLockExclusive(&g_hotReloadLock);
         }
         Sleep(kHotReloadCheckIntervalMs);
     }
@@ -2118,9 +2138,8 @@ void EnsureHotReloadThreadStarted()
     static bool started = false;
     if (started) return;
     started = true;
-    InitializeCriticalSection(&g_hotReloadLock);
-    g_hotReloadLockInit = true;
     g_hotReloadThreadHandle = CreateThread(nullptr, 0, ConfigHotReloadThreadProc, nullptr, 0, nullptr);
+    g_hotReloadThreadOk = (g_hotReloadThreadHandle != nullptr);
     if (!g_hotReloadThreadHandle) {
         LogFromController("[config] CreateThread FAILED for the hot-reload watcher thread -- config hot-reload disabled this session");
     }
@@ -2130,12 +2149,12 @@ void EnsureHotReloadThreadStarted()
 extern "C" void CheckConfigHotReload()
 {
     EnsureHotReloadThreadStarted();
-    if (!g_hotReloadLockInit) return; // thread failed to start -- nothing to consume
+    if (!g_hotReloadThreadOk) return; // thread failed to start -- nothing to consume
 
-    EnterCriticalSection(&g_hotReloadLock);
+    AcquireSRWLockExclusive(&g_hotReloadLock);
     bool changed = g_configFileChangedPending;
     g_configFileChangedPending = false;
-    LeaveCriticalSection(&g_hotReloadLock);
+    ReleaseSRWLockExclusive(&g_hotReloadLock);
     if (!changed) return;
 
     LogFromController("[config] mw3ncp_config.ini changed on disk -- hot-reloading");
@@ -2160,12 +2179,7 @@ extern "C" void CheckConfigHotReload()
     // the SAME shared baseline the background thread reads, under the same lock.
     char path[MAX_PATH];
     GetConfigPath(path, sizeof(path));
-    WIN32_FILE_ATTRIBUTE_DATA attrData;
-    if (GetFileAttributesExA(path, GetFileExInfoStandard, &attrData)) {
-        EnterCriticalSection(&g_hotReloadLock);
-        g_lastConfigWriteTime = attrData.ftLastWriteTime;
-        LeaveCriticalSection(&g_hotReloadLock);
-    }
+    RecordOwnConfigWrite(path);
 }
 
 // Persists the CURRENT in-memory g_modConfig to disk, in the current schema --
@@ -2187,11 +2201,7 @@ extern "C" void SaveModConfig()
     // 1 second) would see the file we just wrote as an EXTERNAL change and reload +
     // show the "Config Reloaded" toast, which would fire on every single value
     // adjustment in the new overlay -- confusing, not an external change to react to.
-    WIN32_FILE_ATTRIBUTE_DATA attrData{};
-    if (GetFileAttributesExA(path, GetFileExInfoStandard, &attrData)) {
-        g_lastConfigWriteTime = attrData.ftLastWriteTime;
-        g_haveLastConfigWriteTime = true;
-    }
+    RecordOwnConfigWrite(path); // under the watcher's lock (2026-12-08 audit)
 }
 
 // ---- Vanilla settings mirror (issue #66, 2026-08-04 full-scope pivot) -------------
