@@ -138,12 +138,15 @@ default — a shared internal rendering path looked worse than off even
 without the SMAA math); and Back's `+scores` scoreboard (a real, cheap
 gap — but a confirmed no-op even on the prior line's own final build, since
 Campaign/Survival has no scoreboard UI at all; real value arrives once
-Multiplayer ships).
+Back is wired up in Multiplayer).
 
-**Multiplayer** (`iw5mp.exe`) is a separate binary under active, independent
-reverse engineering — not part of the release above, expected as a close
-fast-follow once Campaign/Survival reaches parity, shipping opt-in only
-given Valve Anti-Cheat's confirmed presence on that binary.
+**Multiplayer** (`iw5mp.exe`) is a separate binary, reverse-engineered on its
+own. It currently has controller menu navigation, Sprint, Hold Breath and
+auto-stand on Sprint, plus render scale, the performance fixes and the
+netcode fixes. Controller movement, aiming and firing in a match are not
+supported yet; use keyboard/mouse there. VAC is active on retail
+Multiplayer: no user of this mod has reported a ban, but the risk is real,
+and every Multiplayer launch shows a notice saying so.
 
 ## ⚠ Do not use this with Plutonium multiplayer
 
