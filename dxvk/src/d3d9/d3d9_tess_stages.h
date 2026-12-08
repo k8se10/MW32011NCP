@@ -46,8 +46,9 @@ namespace dxvk {
    *
    * Passes every vertex output through per control point and computes
    * per-edge factors from the on-screen length of each edge.
+   * \returns \c false if the outputs aren't tessellation-compatible
    */
-  void D3D9BuildTessControlShader(
+  bool D3D9BuildTessControlShader(
           dxbc_spv::ir::Builder&      builder,
     const std::vector<D3D9TessIoVar>& outputs,
     const D3D9TessConfig&             config,
@@ -59,8 +60,9 @@ namespace dxvk {
    * Blends every vertex output linearly and places the vertex on the PN
    * triangle surface, mapped to clip space through the vertex shader's own
    * transform (reconstructed from the augmentation outputs).
+   * \returns \c false if the outputs aren't tessellation-compatible
    */
-  void D3D9BuildTessEvaluationShader(
+  bool D3D9BuildTessEvaluationShader(
           dxbc_spv::ir::Builder&      builder,
     const std::vector<D3D9TessIoVar>& outputs,
     const D3D9TessConfig&             config,

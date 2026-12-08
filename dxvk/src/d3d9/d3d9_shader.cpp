@@ -1147,10 +1147,12 @@ namespace dxvk {
 
           dxbc_spv::ir::Builder stage;
 
-          if (m_tessStage == D3D9TessStage::Control)
-            D3D9BuildTessControlShader(stage, outputs, m_tessParams.config, debugName.c_str());
-          else
-            D3D9BuildTessEvaluationShader(stage, outputs, m_tessParams.config, debugName.c_str());
+          bool built = m_tessStage == D3D9TessStage::Control
+            ? D3D9BuildTessControlShader(stage, outputs, m_tessParams.config, debugName.c_str())
+            : D3D9BuildTessEvaluationShader(stage, outputs, m_tessParams.config, debugName.c_str());
+
+          if (!built)
+            throw DxvkError(str::format("Shader outputs not usable for tessellation: ", m_key.toString()));
 
           builder = std::move(stage);
           return;

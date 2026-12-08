@@ -110,17 +110,20 @@ int main(int argc, char** argv) {
   std::string prefix = argv[2];
   bool ok = emitSpirv(builder, prefix + ".vs.spv");
 
+  if (!augmented || !dxvk::D3D9IsTessCompatible(outputs))
+    return 3;
+
   dxvk::D3D9TessConfig config;
 
   ir::Builder hs;
-  dxvk::D3D9BuildTessControlShader(hs, outputs, config, "tess_hs");
+  ok &= dxvk::D3D9BuildTessControlShader(hs, outputs, config, "tess_hs");
   if (argc > 3 && std::string(argv[3]) == "--ir-raw") { ir::Disassembler d(hs, { }); d.disassemble(std::cout); }
   ir::legalizeIr(hs, compileOptions);
   if (dumpIr) { ir::Disassembler d(hs, { }); d.disassemble(std::cout); }
   ok &= emitSpirv(hs, prefix + ".hs.spv");
 
   ir::Builder ds;
-  dxvk::D3D9BuildTessEvaluationShader(ds, outputs, config, "tess_ds");
+  ok &= dxvk::D3D9BuildTessEvaluationShader(ds, outputs, config, "tess_ds");
   ir::legalizeIr(ds, compileOptions);
   if (dumpIr) { ir::Disassembler d(ds, { }); d.disassemble(std::cout); }
   ok &= emitSpirv(ds, prefix + ".ds.spv");

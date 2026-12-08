@@ -163,12 +163,15 @@ namespace dxvk {
   }
 
 
-  void D3D9BuildTessControlShader(
+  bool D3D9BuildTessControlShader(
           dxbc_spv::ir::Builder&      builder,
     const std::vector<D3D9TessIoVar>& outputs,
     const D3D9TessConfig&             config,
     const char*                       name) {
     using namespace dxbc_spv;
+
+    if (!D3D9IsTessCompatible(outputs))
+      return false;
 
     auto cpFunc = builder.add(ir::Op::Function(ir::Type()));
     builder.add(ir::Op::FunctionEnd());
@@ -281,15 +284,19 @@ namespace dxvk {
       builder.add(ir::Op::OutputStore(innerDecl, builder.makeConstant(i), inner));
 
     builder.add(ir::Op::Return());
+    return true;
   }
 
 
-  void D3D9BuildTessEvaluationShader(
+  bool D3D9BuildTessEvaluationShader(
           dxbc_spv::ir::Builder&      builder,
     const std::vector<D3D9TessIoVar>& outputs,
     const D3D9TessConfig&             config,
     const char*                       name) {
     using namespace dxbc_spv;
+
+    if (!D3D9IsTessCompatible(outputs))
+      return false;
 
     auto mainFunc = builder.add(ir::Op::Function(ir::Type()));
     builder.add(ir::Op::FunctionEnd());
@@ -438,6 +445,7 @@ namespace dxvk {
     }
 
     builder.add(ir::Op::Return());
+    return true;
   }
 
 }
