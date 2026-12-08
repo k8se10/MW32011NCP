@@ -15,7 +15,7 @@ status, how it was resolved, the opening of the entry and a link to the full ent
       x64 -> open
       x86 -> closed as "not planned" (the x86 line gets no updates); the status label keeps where it stood
 Release-note fixes: every item under a release's "### Fixed" heading becomes "[v0.3.4-x86 fix] title", closed as
-completed. Fixes in the Unreleased section stay open ("fixed, unreleased") and close once that section becomes a
+completed. Fixes in the Unreleased section stay open ("fixed: unreleased") and close once that section becomes a
 release (they're keyed by line + title, so the rename updates them in place).
 
 Issues are created oldest to newest (tracker entries dated by the commit that added their heading, fixes by their
@@ -61,7 +61,7 @@ LINE_START = {"x86": "2026-07-13", "x64": "2026-09-03"}  # project start; the x6
 LABELS = {
     "known-issue": ("5319e7", "Mirrored from a re_notes/known_issues*.md tracker (regenerated automatically)"),
     "release-note fix": ("5319e7", "A fix from the release notes (PATCHNOTES.md), mirrored automatically"),
-    "fixed, unreleased": ("c2e0c6", "Fixed on main, ships in the next release"),
+    "fixed: unreleased": ("c2e0c6", "Fixed on main, ships in the next release"),
     "x64": ("1d76db", "Current x64 line"),
     "x86 (legacy)": ("bfbfbf", "Frozen x86 line (no updates since the 2026-09-03 x64 recompile)"),
     "status: resolved": ("0e8a16", "Fixed or otherwise closed out"),
@@ -388,7 +388,7 @@ def desired_release_fixes(arch, path, label, frozen):
             labels = {"release-note fix", label, f"fixed in {version}"}
             state, reason, prefix = "closed", "completed", version
         else:
-            labels = {"release-note fix", label, "fixed, unreleased"}
+            labels = {"release-note fix", label, "fixed: unreleased"}
             state, reason, prefix = "open", None, f"{arch} unreleased"
         out.append({"key": f"release-fix:{arch}:{slug}", "kind": "release-note fix", "arch": arch,
                     "date": date or ("9999-12-31" if not version else LINE_START[arch]),
