@@ -712,6 +712,23 @@ namespace dxvk {
       return rtFormat != VK_FORMAT_UNDEFINED;
     }
 
+    VkSampleCountFlagBits determineRasterSamples(bool allowOverride) const {
+      auto msCount = ms.sampleCount();
+      auto rsCount = rs.sampleCount();
+
+      // If there are any render targets bound, we generally want to use that
+      // sample count. If the device supports it, we may potentially use more
+      // rasterization samples.
+      if (msCount && (msCount >= rsCount || !allowOverride))
+        return VkSampleCountFlagBits(msCount);
+
+      if (rsCount)
+        return VkSampleCountFlagBits(rsCount);
+
+      // Fallback if both are 0 for whatever reason.
+      return VK_SAMPLE_COUNT_1_BIT;
+    }
+
 
     DxvkIaInfo              ia;
     DxvkIlInfo              il;
@@ -778,7 +795,7 @@ namespace dxvk {
     V* find(const K& k) const {
       // If the number of variants is small, avoid computing the
       // state hash since that is somewhat expensive to do
-      uint32_t mask = m_table.mask.load(std::memory_order::memory_order_acquire);
+      uint32_t mask = m_table.mask.load(std::memory_order_acquire);
 
       bool useSimple = !(mask & (mask - 1u));
 

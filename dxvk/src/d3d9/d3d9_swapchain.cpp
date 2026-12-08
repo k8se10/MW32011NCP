@@ -17,11 +17,11 @@ namespace dxvk {
           D3D9DeviceEx*          pDevice,
           D3DPRESENT_PARAMETERS* pPresentParams,
     const D3DDISPLAYMODEEX*      pFullscreenDisplayMode,
-          bool                   EnableLatencyTracking)
+          D3D9Adapter*           pAdapter)
     : D3D9SwapChainExBase(pDevice)
     , m_device           (pDevice->GetDXVKDevice())
     , m_frameLatencyCap  (pDevice->GetOptions()->maxFrameLatency)
-    , m_latencyTracking  (EnableLatencyTracking)
+    , m_adapter          (pAdapter)
     , m_swapchainExt     (this) {
     this->NormalizePresentParameters(pPresentParams);
     m_presentParams = *pPresentParams;
@@ -205,7 +205,10 @@ namespace dxvk {
   #define DCX_USESTYLE 0x00010000
 
   HRESULT D3D9SwapChainEx::PresentImageGDI(HWND Window) {
-    m_parent->EndFrame(nullptr);
+    m_parent->EmitCs([] (DxvkContext* ctx) {
+      ctx->endFrame();
+    });
+
     m_parent->Flush();
 
     if (!std::exchange(m_warnedAboutGDIFallback, true))
@@ -269,7 +272,7 @@ namespace dxvk {
 
     if (unlikely(dstTexInfo->Desc()->Pool != D3DPOOL_SYSTEMMEM && dstTexInfo->Desc()->Pool != D3DPOOL_SCRATCH))
       return D3DERR_INVALIDCALL;
-    
+
     if (unlikely(m_parent->IsDeviceLost())) {
       return D3DERR_DEVICELOST;
     }
@@ -281,7 +284,7 @@ namespace dxvk {
                        || dstTexExtent.width > srcTexExtent.width
                        || dstTexExtent.height > srcTexExtent.height;
 
-    dstTexInfo->CreateBuffer(clearDst, dstTexInfo->GetTotalSize());
+    dstTexInfo->EnsureBufferExists(clearDst);
     DxvkBufferSlice dstBufferSlice = dstTexInfo->GetBufferSlice(dst->GetSubresource());
     Rc<DxvkImage>   srcImage       = srcTexInfo->GetImage();
 
@@ -307,7 +310,7 @@ namespace dxvk {
                                 | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
       resolveInfo.tiling        = VK_IMAGE_TILING_OPTIMAL;
       resolveInfo.layout        = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-      
+
       Rc<DxvkImage> resolvedSrc = m_device->createImage(
         resolveInfo, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 
@@ -362,7 +365,7 @@ namespace dxvk {
                                    | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
       blitCreateInfo.tiling        = VK_IMAGE_TILING_OPTIMAL;
       blitCreateInfo.layout        = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-      
+
       Rc<DxvkImage> blittedSrc = m_device->createImage(
         blitCreateInfo, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 
@@ -466,6 +469,14 @@ namespace dxvk {
     dstTexInfo->SetNeedsReadback(dst->GetSubresource(), true);
     m_parent->TrackTextureMappingBufferSequenceNumber(dstTexInfo, dst->GetSubresource());
 
+    if (dstTexInfo->GetImportedPointer() != nullptr) {
+      // See D3D9Device::GetRenderTargetData
+      Logger::warn("Stalling in GetFrontBufferData because we have to sync an imported pointer.");
+      m_parent->WaitForResource(*dstTexInfo->GetBuffer(), dstTexInfo->GetMappingBufferSequenceNumber(dst->GetSubresource()), D3DLOCK_READONLY);
+      dstTexInfo->CopyBufferToImportedPointer();
+      dstTexInfo->SetNeedsReadback(dst->GetSubresource(), false);
+    }
+
     return D3D_OK;
   }
 
@@ -531,7 +542,7 @@ namespace dxvk {
     return D3D_OK;
   }
 
-  
+
   HRESULT STDMETHODCALLTYPE D3D9SwapChainEx::GetDisplayMode(D3DDISPLAYMODE* pMode) {
     if (unlikely(pMode == nullptr))
       return D3DERR_INVALIDCALL;
@@ -605,7 +616,7 @@ namespace dxvk {
 
       wsi::WsiMode devMode = { };
 
-      if (!wsi::getCurrentDisplayMode(wsi::getDefaultMonitor(), &devMode)) {
+      if (!wsi::getCurrentDisplayMode(m_adapter->GetMonitor(), &devMode)) {
         Logger::err("D3D9SwapChainEx::GetDisplayModeEx: Failed to enum display settings");
         return D3DERR_INVALIDCALL;
       }
@@ -629,6 +640,12 @@ namespace dxvk {
     bool changeFullscreen = m_presentParams.Windowed != pPresentParams->Windowed;
 
     if (m_window != pPresentParams->hDeviceWindow) {
+      if (!m_presentParams.Windowed) {
+        this->LeaveFullscreenMode();
+        if (!pPresentParams->Windowed)
+          changeFullscreen = true;
+      }
+
       m_window = pPresentParams->hDeviceWindow;
       m_displayRefreshRateDirty = true;
     }
@@ -638,7 +655,9 @@ namespace dxvk {
         this->LeaveFullscreenMode();
     }
     else {
-      m_parent->NotifyFullscreen(m_window, true);
+      // Device loss on focus loss only tracks head 0's window.
+      if (!IsGroupSubordinate())
+        m_parent->NotifyFullscreen(m_window, true);
 
       if (changeFullscreen) {
         hr = this->EnterFullscreenMode(pPresentParams, pFullscreenDisplayMode);
@@ -681,19 +700,32 @@ namespace dxvk {
     return D3D_OK;
   }
 
-  static bool validateGammaRamp(const WORD (&ramp)[256]) {
+
+  static bool ValidateGammaRamp(const WORD (&ramp)[256]) {
     if (ramp[0] >= ramp[std::size(ramp) - 1]) {
-      Logger::warn("validateGammaRamp: ramp inverted or flat");
+      static bool s_flatErrorShown = false;
+
+      if (!std::exchange(s_flatErrorShown, true))
+        Logger::warn("ValidateGammaRamp: ramp inverted or flat");
+
       return false;
     }
 
     for (size_t i = 1; i < std::size(ramp); i++) {
       if (ramp[i] < ramp[i - 1]) {
-        Logger::warn("validateGammaRamp: ramp not monotonically increasing");
+        static bool s_increasingErrorShown = false;
+
+        if (!std::exchange(s_increasingErrorShown, true))
+          Logger::warn("ValidateGammaRamp: ramp not monotonically increasing");
+
         return false;
       }
       if (ramp[i] - ramp[i - 1] >= UINT16_MAX / 2) {
-        Logger::warn("validateGammaRamp: huuuge jump");
+        static bool s_jumpErrorShown = false;
+
+        if (!std::exchange(s_jumpErrorShown, true))
+          Logger::warn("ValidateGammaRamp: huuuge jump");
+
         return false;
       }
     }
@@ -702,7 +734,7 @@ namespace dxvk {
   }
 
 
-  void    D3D9SwapChainEx::SetGammaRamp(
+  void D3D9SwapChainEx::SetGammaRamp(
             DWORD         Flags,
       const D3DGAMMARAMP* pRamp) {
     D3D9DeviceLock lock = m_parent->LockDevice();
@@ -710,9 +742,9 @@ namespace dxvk {
     if (unlikely(pRamp == nullptr))
       return;
 
-    if (unlikely(!validateGammaRamp(pRamp->red)
-              && !validateGammaRamp(pRamp->blue)
-              && !validateGammaRamp(pRamp->green)))
+    if (unlikely(!ValidateGammaRamp(pRamp->red)
+              && !ValidateGammaRamp(pRamp->blue)
+              && !ValidateGammaRamp(pRamp->green)))
       return;
 
     m_ramp = *pRamp;
@@ -720,7 +752,7 @@ namespace dxvk {
     bool isIdentity = true;
 
     std::array<DxvkGammaCp, NumControlPoints> cp;
-      
+
     for (uint32_t i = 0; i < NumControlPoints; i++) {
       uint16_t identity = MapGammaControlPoint(float(i) / float(NumControlPoints - 1));
 
@@ -741,7 +773,7 @@ namespace dxvk {
   }
 
 
-  void    D3D9SwapChainEx::GetGammaRamp(D3DGAMMARAMP* pRamp) {
+  void D3D9SwapChainEx::GetGammaRamp(D3DGAMMARAMP* pRamp) {
     D3D9DeviceLock lock = m_parent->LockDevice();
 
     if (likely(pRamp != nullptr))
@@ -749,7 +781,7 @@ namespace dxvk {
   }
 
 
-  void    D3D9SwapChainEx::Invalidate(HWND hWindow) {
+  void D3D9SwapChainEx::Invalidate(HWND hWindow) {
     if (!hWindow)
       hWindow = m_parent->GetWindow();
 
@@ -759,9 +791,6 @@ namespace dxvk {
       if (entry->second.presenter) {
         entry->second.presenter->destroyResources();
         entry->second.presenter = nullptr;
-
-        if (m_presentParams.hDeviceWindow == hWindow)
-          DestroyLatencyTracker();
       }
 
       if (m_wctx == &entry->second)
@@ -827,7 +856,7 @@ namespace dxvk {
         pPresentParams->BackBufferHeight ? nullptr : &pPresentParams->BackBufferHeight);
     }
     else {
-      wsi::getMonitorClientSize(wsi::getDefaultMonitor(),
+      wsi::getMonitorClientSize(m_adapter->GetMonitor(),
         pPresentParams->BackBufferWidth  ? nullptr : &pPresentParams->BackBufferWidth,
         pPresentParams->BackBufferHeight ? nullptr : &pPresentParams->BackBufferHeight);
     }
@@ -841,11 +870,7 @@ namespace dxvk {
 
 
   void D3D9SwapChainEx::PresentImage(UINT SyncInterval) {
-    m_parent->EndFrame(m_latencyTracker);
     m_parent->Flush();
-
-    if (m_latencyTracker)
-      m_latencyTracker->notifyCpuPresentBegin(m_wctx->frameId + 1u);
 
     // Retrieve the image and image view to present
     VkResult status = VK_SUCCESS;
@@ -887,15 +912,18 @@ namespace dxvk {
         cDevice         = m_device,
         cPresenter      = m_wctx->presenter,
         cBlitter        = m_blitter,
+        cHud            = m_hud,
         cColorSpace     = m_colorspace,
         cSrcView        = swapImageView,
         cSrcRect        = srcRect,
         cDstView        = backBuffer->createView(viewInfo),
         cDstRect        = dstRect,
         cSync           = sync,
-        cFrameId        = m_wctx->frameId,
-        cLatency        = m_latencyTracker
+        cFrameId        = m_wctx->frameId
       ] (DxvkContext* ctx) {
+        if (cHud)
+          cHud->update(*cPresenter);
+
         // Update back buffer color space as necessary
         if (cSrcView->image()->info().colorSpace != cColorSpace) {
           DxvkImageUsageInfo usage = { };
@@ -907,39 +935,21 @@ namespace dxvk {
         // Blit back buffer onto Vulkan swap chain
         auto contextObjects = ctx->beginExternalRendering();
 
-        cBlitter->present(contextObjects, VkClearColorValue(),
+        cBlitter->present(contextObjects, cHud, VkClearColorValue(),
           cDstView, cDstRect, cSrcView, cSrcRect);
 
         // Submit command list and present
+        ctx->endFrame();
         ctx->synchronizeWsi(cSync);
-        ctx->flushCommandList(nullptr, nullptr);
+        ctx->flushCommandList(nullptr, 0u);
 
-        cDevice->presentImage(cPresenter, cLatency, cFrameId, 0, nullptr, nullptr);
+        cDevice->presentImage(cPresenter, cFrameId, 0, 0, nullptr);
       });
 
       m_parent->FlushCsChunk();
     }
 
-    if (m_latencyTracker) {
-      if (status == VK_SUCCESS)
-        m_latencyTracker->notifyCpuPresentEnd(m_wctx->frameId);
-      else
-        m_latencyTracker->discardTimings();
-    }
-
     SyncFrameLatency();
-
-    DxvkLatencyStats latencyStats = { };
-
-    if (m_latencyTracker && status == VK_SUCCESS) {
-      latencyStats = m_latencyTracker->getStatistics(m_wctx->frameId);
-      m_latencyTracker->sleepAndBeginFrame(m_wctx->frameId + 1, std::abs(m_targetFrameRate));
-
-      m_parent->BeginFrame(m_latencyTracker, m_wctx->frameId + 1u);
-    }
-
-    if (m_latencyHud)
-      m_latencyHud->accumulateStats(latencyStats);
 
     // Rotate swap chain buffers so that the back
     // buffer at index 0 becomes the front buffer.
@@ -1008,9 +1018,6 @@ namespace dxvk {
 
       entry->second.frameLatencySignal = new sync::Fence(entry->second.frameId);
       entry->second.presenter = CreatePresenter(m_window, entry->second.frameLatencySignal);
-
-      if (m_presentParams.hDeviceWindow == m_window && m_latencyTracking)
-        m_latencyTracker = m_device->createLatencyTracker(entry->second.presenter);
     }
 
     m_wctx = &entry->second;
@@ -1053,7 +1060,7 @@ namespace dxvk {
     for (uint32_t i = 0; i < bufferCount; i++) {
       D3D9Surface* surface;
       try {
-        surface = new D3D9Surface(m_parent, &desc, isExtended, this, nullptr);
+        surface = new D3D9Surface(m_parent, &desc, isExtended, this, nullptr, nullptr);
         m_parent->IncrementLosableCounter();
       } catch (const DxvkError& e) {
         DestroyBackBuffers();
@@ -1084,22 +1091,18 @@ namespace dxvk {
 
 
   void D3D9SwapChainEx::CreateBlitter() {
-    Rc<hud::Hud> hud = hud::Hud::createHud(m_device);
+    m_hud = hud::Hud::createHud(m_device);
 
-    if (hud) {
-      m_apiHud = hud->addItem<hud::HudClientApiItem>("api", 1, GetApiName());
-
-      if (m_latencyTracking)
-        m_latencyHud = hud->addItem<hud::HudLatencyItem>("latency", 4);
-
-      hud->addItem<hud::HudSWVPState>("swvp", -1, m_parent);
+    if (m_hud) {
+      m_apiHud = m_hud->addItem<hud::HudClientApiItem>("api", 1, GetApiName());
+      m_hud->addItem<hud::HudSWVPState>("swvp", -1, m_parent);
 
 #ifdef DXVK_USE_UNMAPPABLE_MEMORY
-      hud->addItem<hud::HudTextureMemory>("memory", -1, m_parent);
+      m_hud->addItem<hud::HudTextureMemory>("memory", -1, m_parent);
 #endif
     }
 
-    m_blitter = new DxvkSwapchainBlitter(m_device, std::move(hud));
+    m_blitter = new DxvkSwapchainBlitter(m_device);
   }
 
 
@@ -1114,29 +1117,20 @@ namespace dxvk {
   }
 
 
-  void D3D9SwapChainEx::DestroyLatencyTracker() {
-    if (!m_latencyTracker)
-      return;
-
-    m_parent->InjectCs([
-      cTracker = std::move(m_latencyTracker)
-    ] (DxvkContext* ctx) {
-      ctx->endLatencyTracking(cTracker);
-    });
-  }
-
-
   void D3D9SwapChainEx::UpdateTargetFrameRate(uint32_t SyncInterval) {
     double frameRate = double(m_parent->GetOptions()->maxFrameRate);
 
     if (frameRate != -1.0) {
       if (frameRate == 0.0 && SyncInterval) {
-        bool engageLimiter = SyncInterval > 1u || m_monitor ||
-          m_device->config().latencySleep == Tristate::True;
+        bool engageLimiter = SyncInterval > 1u || m_monitor;
 
         if (engageLimiter)
           frameRate = -m_displayRefreshRate / double(SyncInterval);
       }
+
+      // Head 0 paces presentation for the whole adapter group.
+      if (IsGroupSubordinate())
+        frameRate = 0.0;
 
       m_wctx->presenter->setFrameRateLimit(frameRate, GetActualFrameLatency());
       m_targetFrameRate = frameRate;
@@ -1229,7 +1223,7 @@ namespace dxvk {
 
   HRESULT D3D9SwapChainEx::EnterFullscreenMode(
           D3DPRESENT_PARAMETERS* pPresentParams,
-    const D3DDISPLAYMODEEX*      pFullscreenDisplayMode) {    
+    const D3DDISPLAYMODEEX*      pFullscreenDisplayMode) {
     if (FAILED(ChangeDisplayMode(pPresentParams, pFullscreenDisplayMode))) {
       Logger::err("D3D9: EnterFullscreenMode: Failed to change display mode");
       return D3DERR_INVALIDCALL;
@@ -1244,8 +1238,8 @@ namespace dxvk {
     HookWindowProc(m_window, this);
 
     D3D9WindowMessageFilter filter(m_window);
-    
-    m_monitor = wsi::getDefaultMonitor();
+
+    m_monitor = m_adapter->GetMonitor();
 
     wsi::saveWindowState(m_window, &m_windowState, true);
 
@@ -1253,36 +1247,38 @@ namespace dxvk {
         Logger::err("D3D9: EnterFullscreenMode: Failed to enter fullscreen mode");
         return D3DERR_INVALIDCALL;
     }
-    
-    m_parent->NotifyFullscreen(m_window, true);
-    
+
+    if (!IsGroupSubordinate())
+      m_parent->NotifyFullscreen(m_window, true);
+
     return D3D_OK;
   }
-  
-  
+
+
   HRESULT D3D9SwapChainEx::LeaveFullscreenMode() {
     if (!wsi::isWindow(m_window))
       return D3DERR_INVALIDCALL;
-    
+
     if (FAILED(RestoreDisplayMode(m_monitor)))
       Logger::warn("D3D9: LeaveFullscreenMode: Failed to restore display mode");
-    
+
     m_monitor = nullptr;
 
     ResetWindowProc(m_window);
-    
+
     if (!wsi::leaveFullscreenMode(m_window, &m_windowState)) {
       Logger::err("D3D9: LeaveFullscreenMode: Failed to exit fullscreen mode");
       return D3DERR_NOTAVAILABLE;
     }
     wsi::restoreWindowState(m_window, &m_windowState, false);
 
-    m_parent->NotifyFullscreen(m_window, false);
-    
+    if (!IsGroupSubordinate())
+      m_parent->NotifyFullscreen(m_window, false);
+
     return D3D_OK;
   }
-  
-  
+
+
   HRESULT D3D9SwapChainEx::ChangeDisplayMode(
           D3DPRESENT_PARAMETERS* pPresentParams,
     const D3DDISPLAYMODEEX*      pFullscreenDisplayMode) {
@@ -1300,11 +1296,22 @@ namespace dxvk {
     }
 
     wsi::WsiMode wsiMode = ConvertDisplayMode(mode);
-    
-    HMONITOR monitor = wsi::getDefaultMonitor();
 
-    if (!wsi::setWindowMode(monitor, m_window, &m_windowState, wsiMode))
+    HMONITOR monitor = m_adapter->GetMonitor();
+
+    // Only head 0 changes and restores display modes,
+    // subordinate heads are scaled to the desktop mode.
+    if (IsGroupSubordinate()) {
+      wsi::WsiMode currentMode = { };
+
+      if (wsi::getCurrentDisplayMode(monitor, &currentMode)
+       && (currentMode.width != wsiMode.width || currentMode.height != wsiMode.height)) {
+        Logger::warn(str::format("D3D9SwapChainEx::ChangeDisplayMode: Keeping desktop mode ",
+          currentMode.width, "x", currentMode.height, " for adapter group head"));
+      }
+    } else if (!wsi::setWindowMode(monitor, m_window, &m_windowState, wsiMode)) {
       return D3DERR_NOTAVAILABLE;
+    }
 
     m_displayRefreshRate = 0.0;
 
@@ -1316,17 +1323,25 @@ namespace dxvk {
     m_displayRefreshRateDirty = false;
     return D3D_OK;
   }
-  
-  
+
+
   HRESULT D3D9SwapChainEx::RestoreDisplayMode(HMONITOR hMonitor) {
     if (hMonitor == nullptr)
       return D3DERR_INVALIDCALL;
-    
+
+    // Head 0 restores every display.
+    if (IsGroupSubordinate())
+      return D3D_OK;
+
     if (!wsi::restoreDisplayMode())
       return D3DERR_NOTAVAILABLE;
 
     m_displayRefreshRateDirty = true;
     return D3D_OK;
+  }
+
+  bool D3D9SwapChainEx::IsGroupSubordinate() const {
+    return m_adapter != m_parent->GetAdapter();
   }
 
   void D3D9SwapChainEx::UpdatePresentRegion(const RECT* pSourceRect, const RECT* pDestRect) {
@@ -1342,7 +1357,7 @@ namespace dxvk {
     } else {
       m_srcRect = *pSourceRect;
     }
-    
+
     UINT width, height;
     wsi::getWindowSize(m_window, &width, &height);
 
@@ -1403,15 +1418,15 @@ namespace dxvk {
     : m_swapchain(pSwapChain) {
 
   }
-  
+
   ULONG STDMETHODCALLTYPE D3D9VkExtSwapchain::AddRef() {
     return m_swapchain->AddRef();
   }
-  
+
   ULONG STDMETHODCALLTYPE D3D9VkExtSwapchain::Release() {
     return m_swapchain->Release();
   }
-  
+
   HRESULT STDMETHODCALLTYPE D3D9VkExtSwapchain::QueryInterface(
           REFIID                  riid,
           void**                  ppvObject) {
@@ -1427,7 +1442,7 @@ namespace dxvk {
           VkColorSpaceKHR           ColorSpace) {
     if (!CheckColorSpaceSupport(ColorSpace))
       return D3DERR_INVALIDCALL;
-    
+
     m_swapchain->m_colorspace = ColorSpace;
 
     if (m_swapchain->m_wctx)

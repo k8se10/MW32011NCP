@@ -11,7 +11,10 @@ investigation/reverse-engineering trail behind each entry.
 
 ## Unreleased
 
-**Summary:** Two patches on top of upstream `v3.1.1`, both real build/host
+**Summary:** Synced to upstream DXVK `v3.2.1` (2026-12-08). Adds an opt-in,
+host-driven curved-surface tessellation extension (`ID3D9VkExtTessellation`,
+PN triangles on indexed D3D9 draws), off unless a host turns it on. Also
+carries two patches that are build/host
 prerequisites for NVIDIA Streamline/DLSS integration: an opt-in
 `dxvk.enableNvCudaInteropNative` option (live-confirmed enabling the real
 `VK_NVX_*` extensions DLSS needs), and `DXVK_VULKAN_LOADER_OVERRIDE`, an
@@ -47,6 +50,31 @@ Both off by default, so behavior is unchanged unless set.
    it. Not game-specific. Not yet build-verified against a real Streamline
    session (built clean; the interposer itself hasn't been exercised through
    this path live yet).
+
+3. **Synced with upstream DXVK `v3.2.1`.** 260 upstream commits since the
+   fork's base (upstream `25ca63f17`, 2026-09-23) are merged, up to upstream
+   `83247ae03` ("Release 3.2.1", 2026-12-08), including new dxbc-spirv,
+   Vulkan-Headers and libdisplay-info submodule versions. Upstream rewrote
+   its commit hashes after this fork was made, so the merge is a squash
+   (upstream's changes since the base, applied on top) and the upstream
+   commit is recorded here for the next sync. The out-of-memory null check
+   in `DxvkBuffer::assignStorage` moved with upstream's refactor into
+   `dxvk_buffer.cpp`. Build note: an existing build folder needs
+   `meson setup --wipe` once, so libdisplay-info picks up upstream's
+   `pnp-ids=auto`.
+4. **Curved-surface tessellation extension (`ID3D9VkExtTessellation`),
+   preview.** A host can ask the device (`QueryInterface`) to tessellate the
+   draws it issues while a descriptor is set: indexed TRIANGLELIST draws
+   whose vertex shader has POSITION0 and NORMAL0 get a variant of that shader
+   plus generated hull and domain shaders. Triangles are curved as PN
+   triangles (Vlachos et al. 2001) in object space and mapped to clip space
+   through the vertex shader's own transform, with tessellation factors from
+   on-screen edge length. The host passes the normal decode, so nothing here
+   is game-specific, and with no descriptor set nothing changes. Variants are
+   cached per shader and parameters. Verified offline (all three stages pass
+   `spirv-val` for 64 of 69 MW3 vertex shaders, the other 5 have no normal
+   and are rejected); not yet live-tested. See `re_notes/known_issues.md`
+   issue #3.
 
 ### Groundwork
 1. **Issue #1 resolved as not a DXVK bug.** A motion-blur post-process pass

@@ -23,11 +23,11 @@ namespace dxvk {
   class D3D9VkExtSwapchain final : public ID3D9VkExtSwapchain {
   public:
     D3D9VkExtSwapchain(D3D9SwapChainEx *pSwapChain);
-    
+
     ULONG STDMETHODCALLTYPE AddRef();
-    
+
     ULONG STDMETHODCALLTYPE Release();
-    
+
     HRESULT STDMETHODCALLTYPE QueryInterface(
             REFIID                  riid,
             void**                  ppvObject);
@@ -70,7 +70,7 @@ namespace dxvk {
             D3D9DeviceEx*          pDevice,
             D3DPRESENT_PARAMETERS* pPresentParams,
       const D3DDISPLAYMODEEX*      pFullscreenDisplayMode,
-            bool                   EnableLatencyTracking);
+            D3D9Adapter*           pAdapter);
 
     ~D3D9SwapChainEx();
 
@@ -130,6 +130,10 @@ namespace dxvk {
 
     const D3DPRESENT_PARAMETERS* GetPresentParams() const { return &m_presentParams; }
 
+    D3D9Adapter* GetAdapter() const { return m_adapter; }
+
+    bool IsGroupSubordinate() const;
+
     void SyncFrameLatency();
 
     void DestroyBackBuffers();
@@ -149,6 +153,8 @@ namespace dxvk {
     Rc<DxvkDevice>            m_device;
     Rc<DxvkSwapchainBlitter>  m_blitter;
 
+    Rc<hud::Hud>              m_hud;
+
     std::unordered_map<
       HWND,
       D3D9WindowContext>      m_presenters;
@@ -156,7 +162,7 @@ namespace dxvk {
     D3D9WindowContext*        m_wctx = nullptr;
 
     std::vector<Com<D3D9Surface, false>> m_backBuffers;
-    
+
     RECT                      m_srcRect;
     RECT                      m_dstRect;
     VkExtent2D                m_swapchainExtent = { 0u, 0u };
@@ -166,6 +172,8 @@ namespace dxvk {
 
     HWND                      m_window   = nullptr;
     HMONITOR                  m_monitor  = nullptr;
+
+    D3D9Adapter*              m_adapter  = nullptr;
 
     wsi::DxvkWindowState      m_windowState;
 
@@ -178,11 +186,7 @@ namespace dxvk {
 
     VkColorSpaceKHR           m_colorspace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
 
-    bool                      m_latencyTracking = false;
-    Rc<DxvkLatencyTracker>    m_latencyTracker = nullptr;
-
     Rc<hud::HudClientApiItem> m_apiHud;
-    Rc<hud::HudLatencyItem>   m_latencyHud;
 
     std::optional<VkHdrMetadataEXT> m_hdrMetadata;
 
@@ -200,8 +204,6 @@ namespace dxvk {
 
     void CreateBlitter();
 
-    void DestroyLatencyTracker();
-
     void InitRamp();
 
     void UpdateTargetFrameRate(uint32_t SyncInterval);
@@ -209,7 +211,7 @@ namespace dxvk {
     uint32_t GetActualFrameLatency();
 
     VkSurfaceFormatKHR GetSurfaceFormat();
-    
+
     void NormalizePresentParameters(D3DPRESENT_PARAMETERS* pPresentParams);
 
     void UpdateWindowedRefreshRate();
@@ -217,13 +219,13 @@ namespace dxvk {
     HRESULT EnterFullscreenMode(
             D3DPRESENT_PARAMETERS*  pPresentParams,
       const D3DDISPLAYMODEEX*       pFullscreenDisplayMode);
-    
+
     HRESULT LeaveFullscreenMode();
-    
+
     HRESULT ChangeDisplayMode(
             D3DPRESENT_PARAMETERS*  pPresentParams,
       const D3DDISPLAYMODEEX*       pFullscreenDisplayMode);
-    
+
     HRESULT RestoreDisplayMode(HMONITOR hMonitor);
 
     void UpdatePresentRegion(const RECT* pSourceRect, const RECT* pDestRect);

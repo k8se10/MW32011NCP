@@ -73,6 +73,62 @@ namespace dxvk {
 
 
   /**
+   * \brief Per-chunk resource allocation list
+   */
+  class DxvkResourceAllocationList {
+
+  public:
+
+    class iterator {
+    public:
+      using iterator_category = std::input_iterator_tag;
+      using value_type = DxvkResourceAllocation*;
+      using difference_type = std::ptrdiff_t;
+      using pointer = DxvkResourceAllocation* const*;
+      using reference = DxvkResourceAllocation*;
+
+      explicit iterator(DxvkResourceAllocation* entry)
+      : m_entry(entry) { }
+
+      iterator& operator ++ ();
+      iterator operator ++ (int);
+
+      reference operator * () const {
+        return m_entry;
+      }
+
+      bool operator == (iterator other) const { return m_entry == other.m_entry; }
+      bool operator != (iterator other) const { return m_entry != other.m_entry; }
+
+    private:
+
+      DxvkResourceAllocation* m_entry = nullptr;
+
+    };
+
+    iterator begin() const { return iterator(m_head); }
+    iterator end() const { return iterator(nullptr); }
+
+    /**
+     * \brief Adds allocation to list
+     * \param allocation Allocation to add
+     */
+    void add(DxvkResourceAllocation* allocation);
+
+    /**
+     * \brief Removes allocation from list
+     * \param allocation Allocation to remove
+     */
+    void remove(DxvkResourceAllocation* allocation);
+
+  private:
+
+    DxvkResourceAllocation* m_head = nullptr;
+
+  };
+
+
+  /**
    * \brief Memory chunk
    *
    * Stores a device memory object with some metadata.
@@ -84,13 +140,10 @@ namespace dxvk {
     /// be set to 0 when allocating memory from the chunk
     high_resolution_clock::time_point unusedTime = { };
     /// Unordered list of resources suballocated from this chunk.
-    DxvkResourceAllocation* allocationList = nullptr;
+    DxvkResourceAllocationList allocations;
     /// Whether defragmentation can be performed on this chunk.
     /// Only relevant for chunks in non-mappable device memory.
     VkBool32 canMove = true;
-
-    void addAllocation(DxvkResourceAllocation* allocation);
-    void removeAllocation(DxvkResourceAllocation* allocation);
   };
 
   
@@ -148,7 +201,6 @@ namespace dxvk {
     VkDeviceSize      memoryBudget  = 0u;
     VkMemoryHeap      properties    = { };
     bool              enforceBudget = false;
-    bool              enableEviction = false;
   };
 
 
@@ -172,6 +224,7 @@ namespace dxvk {
     DxvkMemoryPool    devicePool;
     DxvkMemoryPool    mappedPool;
 
+    DxvkResourceAllocationList dedicatedAllocations;
     DxvkSharedAllocationCache* sharedCache = nullptr;
   };
 
@@ -248,6 +301,29 @@ namespace dxvk {
         info.queueFamilyIndexCount = queueFamilies.size();
         info.pQueueFamilyIndices = queueFamilies.data();
       }
+    }
+
+    template<typename CreateInfo>
+    bool writeBack(CreateInfo& info) const {
+      info.sharingMode = sharingMode();
+
+      if (info.sharingMode == VK_SHARING_MODE_CONCURRENT) {
+        if (info.pQueueFamilyIndices) {
+          info.queueFamilyIndexCount = std::min<uint32_t>(queueFamilies.size(), info.queueFamilyIndexCount);
+
+          for (uint32_t i = 0u; i < info.queueFamilyIndexCount; i++)
+            const_cast<uint32_t&>(info.pQueueFamilyIndices[i]) = queueFamilies.at(i);
+
+          if (info.queueFamilyIndexCount < queueFamilies.size())
+            return false;
+        } else {
+          info.queueFamilyIndexCount = queueFamilies.size();
+        }
+      } else {
+        info.queueFamilyIndexCount = 0u;
+      }
+
+      return true;
     }
   };
 
@@ -510,6 +586,7 @@ namespace dxvk {
    */
   class alignas(CACHE_LINE_SIZE) DxvkResourceAllocation {
     friend DxvkMemoryAllocator;
+    friend DxvkResourceAllocationList;
 
     friend struct DxvkMemoryChunk;
     friend class DxvkLocalAllocationCache;
@@ -631,6 +708,23 @@ namespace dxvk {
     }
 
     /**
+     * \brief Assigns resource cookie
+     *
+     * Used to rotate storage between resources. We still
+     * need to assign cookies on allocation regardless, or
+     * otherwise resource relocation will get confused.
+     *
+     * There is a small chance that requesting relocation
+     * for a rotating resource will hit the wrong resource,
+     * but that does not lead to correctness issues since we
+     * allocate new storage for the resource on demand anyway.
+     * \param [in] cookie Resource cookie
+     */
+    void assignResource(uint64_t cookie) {
+      m_resourceCookie.store(cookie, std::memory_order_relaxed);
+    }
+
+    /**
      * \brief Creates buffer view
      *
      * \param [in] key View properties
@@ -653,7 +747,7 @@ namespace dxvk {
     std::atomic<uint32_t>       m_useCount = { 0u };
     DxvkAllocationFlags         m_flags = 0u;
 
-    uint64_t                    m_resourceCookie = 0u;
+    std::atomic<uint64_t>       m_resourceCookie = { 0u };
 
     VkDeviceMemory              m_memory = VK_NULL_HANDLE;
     VkDeviceSize                m_address = 0u;
@@ -1028,13 +1122,15 @@ namespace dxvk {
    */
   struct DxvkRelocationEntry {
     DxvkRelocationEntry() = default;
-    DxvkRelocationEntry(Rc<DxvkPagedResource>&& r, DxvkAllocationModes m)
-    : resource(std::move(r)), mode(m) { }
+    DxvkRelocationEntry(Rc<DxvkPagedResource>&& r, DxvkAllocationModes m, bool c)
+    : resource(std::move(r)), mode(m), changesResidency(c) { }
 
     /// Resource to relocate
     Rc<DxvkPagedResource> resource;
     /// Resource to relocate
     DxvkAllocationModes mode = 0u;
+    /// Relocation request changes resource residency
+    bool changesResidency = false;
   };
 
 
@@ -1068,14 +1164,21 @@ namespace dxvk {
     /**
      * \brief Adds relocation entry to the list
      *
+     * If a resource is already queued for relocation,
+     * the previous entry will be overwritten.
      * \param [in] resource Resource to add
      * \param [in] allocation Resource storage
      * \param [in] mode Allocation mode
+     * \param [in] changesResidency Set to \c true if the relocation
+     *    request is done to alter the resource residency status.
+     * \returns \c true if the request was added, and
+     *    \c false if a stronger request already exists.
      */
-    void addResource(
+    bool addResource(
             Rc<DxvkPagedResource>&&     resource,
       const DxvkResourceAllocation*     allocation,
-            DxvkAllocationModes         mode);
+            DxvkAllocationModes         mode,
+            bool                        changesResidency);
 
     /**
      * \brief Clears list
@@ -1108,6 +1211,13 @@ namespace dxvk {
       DxvkResourceMemoryInfo,
       DxvkRelocationEntry,
       RelocationOrdering>       m_entries;
+
+    std::unordered_map<
+      Rc<DxvkPagedResource>,
+      DxvkResourceMemoryInfo,
+      RcHash>                   m_resources;
+
+    DxvkResourceMemoryInfo      m_lastKey = {};
 
   };
 
@@ -1435,6 +1545,11 @@ namespace dxvk {
     uint32_t countEmptyChunksInPool(
       const DxvkMemoryPool&       pool) const;
 
+    void freeEmptyChunksForType(
+            DxvkMemoryType&       type,
+            VkDeviceSize          allocationSize,
+            high_resolution_clock::time_point time);
+
     void freeEmptyChunksInHeap(
       const DxvkMemoryHeap&       heap,
             VkDeviceSize          allocationSize,
@@ -1467,7 +1582,7 @@ namespace dxvk {
       const DxvkDeviceMemory&     memory,
       const DxvkAllocationInfo&   allocationInfo);
 
-    DxvkResourceAllocation* createAllocation(
+    DxvkResourceAllocation* allocateSparsePageTable(
             DxvkSparsePageTable*  sparsePageTable,
       const DxvkAllocationInfo&   allocationInfo);
 
@@ -1497,6 +1612,12 @@ namespace dxvk {
 
     void logMemoryError(
       const VkMemoryRequirements& req) const;
+
+    void logResourceInfo(
+      const VkBufferCreateInfo&   info) const;
+
+    void logResourceInfo(
+      const VkImageCreateInfo&    info) const;
 
     void logMemoryStats() const;
 

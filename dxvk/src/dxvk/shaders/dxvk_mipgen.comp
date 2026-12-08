@@ -140,6 +140,7 @@ uint determine_format_mode() {
 
     case VK_FORMAT_R16G16B16A16_UNORM:
     case VK_FORMAT_R16G16B16A16_SNORM:
+    case VK_FORMAT_R32G32B32A32_SFLOAT:
       return FORMAT_MODE_F32x4;
   }
 
@@ -484,6 +485,7 @@ pixel_t quantize_pixel(pixel_t data) {
 
     case VK_FORMAT_R32_SFLOAT:
     case VK_FORMAT_R32G32_SFLOAT:
+    case VK_FORMAT_R32G32B32A32_SFLOAT:
       return data;
 
     default:
@@ -604,6 +606,13 @@ void store_pixel_to_lds(uvec2 coord, pixel_t px) {
       g_pixels[idx + 0u] = floatBitsToUint(px_as_f32(px).x);
       g_pixels[idx + 1u] = floatBitsToUint(px_as_f32(px).y);
     } break;
+
+    case VK_FORMAT_R32G32B32A32_SFLOAT: {
+      g_pixels[idx + 0u] = floatBitsToUint(px_as_f32(px).x);
+      g_pixels[idx + 1u] = floatBitsToUint(px_as_f32(px).y);
+      g_pixels[idx + 2u] = floatBitsToUint(px_as_f32(px).z);
+      g_pixels[idx + 3u] = floatBitsToUint(px_as_f32(px).w);
+    } break;
   }
 }
 
@@ -614,11 +623,16 @@ pixel_t load_pixel_from_lds(uvec2 coord, uvec2 ofs) {
   idx += LDS_SIZE * ofs.y + ofs.x;
   idx *= c_format_dwords;
 
-  uvec2 px = {};
+  uvec4 px = {};
   px.x = g_pixels[idx];
 
   if (c_format_dwords >= 2u)
     px.y = g_pixels[idx + 1u];
+
+  if (c_format_dwords >= 4u) {
+    px.z = g_pixels[idx + 2u];
+    px.w = g_pixels[idx + 3u];
+  }
 
   switch (c_format) {
     case VK_FORMAT_R8_UNORM: {
@@ -708,51 +722,49 @@ pixel_t load_pixel_from_lds(uvec2 coord, uvec2 ofs) {
     }
 
     case VK_FORMAT_R16_UNORM: {
-      float data = float(unpack16(px.x).x) / float(65535.0f);
-      return px_set_f32(vec4(data, 0.0f.xxx));
+      return px_set_f32(vec4(unpackUnorm2x16(px.x).x, 0.0f.xxx));
     }
 
     case VK_FORMAT_R16_SNORM: {
-      float data = float(unpack16(int(px.x))) / float(32767.0f);
-      return px_set_f32(vec4(data, 0.0f.xxx));
+      return px_set_f32(vec4(unpackSnorm2x16(px.x).x, 0.0f.xxx));
     }
 
     case VK_FORMAT_R16G16_UNORM: {
-      vec2 data = vec2(unpack16(px.x)) / float(65535.0f);
-      return px_set_f32(vec4(data, 0.0f.xx));
+      return px_set_f32(vec4(unpackUnorm2x16(px.x), 0.0f.xx));
     }
 
     case VK_FORMAT_R16G16_SNORM: {
-      vec2 data = vec2(unpack16(int(px.x))) / float(32767.0f);
-      return px_set_f32(vec4(data, 0.0f.xx));
+      return px_set_f32(vec4(unpackSnorm2x16(px.x), 0.0f.xx));
     }
 
     case VK_FORMAT_R16G16B16A16_UNORM: {
-      uvec2 xy = unpack16(px.x);
-      uvec2 zw = unpack16(px.y);
-
-      vec4 data = vec4(xy, zw) / float(65535.0f);
-      return px_set_f32(vec4(data));
+      return px_set_f32(vec4(
+        unpackUnorm2x16(px.x),
+        unpackUnorm2x16(px.y)));
     }
 
     case VK_FORMAT_R16G16B16A16_SNORM: {
-      uvec2 xy = unpack16(px.x);
-      uvec2 zw = unpack16(px.y);
-
-      vec4 data = vec4(xy, zw) / float(32767.0f);
-      return px_set_f32(vec4(data));
+      return px_set_f32(vec4(
+        unpackSnorm2x16(px.x),
+        unpackSnorm2x16(px.y)));
     }
 
     case VK_FORMAT_R32_SFLOAT: {
-      return px_set_f32(vec4(
-        uintBitsToFloat(px.x), 0.0f.xxx));
+      return px_set_f32(vec4(uintBitsToFloat(px.x), 0.0f.xxx));
     }
 
     case VK_FORMAT_R32G32_SFLOAT: {
-      float x = uintBitsToFloat(px.x);
-      float y = uintBitsToFloat(px.y);
+      return px_set_f32(vec4(
+        uintBitsToFloat(px.x),
+        uintBitsToFloat(px.y), 0.0f.xx));
+    }
 
-      return px_set_f32(vec4(x, y, 0.0f.xx));
+    case VK_FORMAT_R32G32B32A32_SFLOAT: {
+      return px_set_f32(vec4(
+        uintBitsToFloat(px.x),
+        uintBitsToFloat(px.y),
+        uintBitsToFloat(px.z),
+        uintBitsToFloat(px.w)));
     }
   }
 
@@ -860,12 +872,14 @@ pixel_t filter_shared_mip(uvec2 mip0_size, uvec2 dst_coord) {
 
 
 /* Samples pixel data from LDS */
-pixel_t filter_lds_mip(uvec2 mip0_size, uint base_mip, uvec2 dst_coord) {
+pixel_t filter_lds_mip(uvec2 mip0_size, uint base_mip, uvec2 base_coord, uvec2 local_coord) {
+  uvec2 dst_coord = base_coord + local_coord;
+
   uvec2 src_size = compute_mip_size(mip0_size, base_mip);
   uvec2 dst_size = compute_mip_size(src_size, 1u);
 
   vec2 src_coord_f = (vec2(dst_coord) / vec2(dst_size)) * vec2(src_size) + 0.5f;
-  quad_t quad = load_quad_from_lds(uvec2(src_coord_f));
+  quad_t quad = load_quad_from_lds(uvec2(src_coord_f) - (base_coord << 1u));
   return interpolate_quad_at(quad, src_coord_f, src_size);
 }
 
@@ -1022,17 +1036,17 @@ uvec3 get_block_properties(uvec2 mip0_size, uint dst_mip) {
 
 
 /* Helper function to filter and process the mip stored in LDS */
-pixel_t process_lds_pixels(uvec2 mip0_size, uint base_mip, uint dst_mip, uvec2 local_coord, uvec2 pixel_coord, uvec4 write_area, uint even_count) {
-  pixel_t pixel = filter_lds_mip(mip0_size, base_mip, local_coord);
+pixel_t process_lds_pixels(uvec2 mip0_size, uint base_mip, uint dst_mip, uvec2 local_coord, uvec4 write_area, uint even_count) {
+  pixel_t pixel = filter_lds_mip(mip0_size, base_mip, write_area.xy, local_coord);
 
   return process_even_mips(dst_mip, dst_mip + even_count,
-    pixel_coord, write_area.zw, pixel);
+    write_area.xy + local_coord, write_area.zw, pixel);
 }
 
 
 /* Helper function to conditionally write processed pixel back to LDS */
-void process_lds_writeback(uvec2 local_coord, uvec2 pixel_coord, uvec4 read_area, uint even_count, pixel_t pixel) {
-  if (all(lessThan(pixel_coord, read_area.zw))) {
+void process_lds_writeback(uvec2 local_coord, uvec4 read_area, uint even_count, pixel_t pixel) {
+  if (all(lessThan(read_area.xy + local_coord, read_area.zw))) {
     /* Only use one the first thread of each block to store the result */
     if (bitfieldExtract(gl_SubgroupInvocationID, 0, int(even_count + even_count)) == 0u)
       store_pixel_to_lds(local_coord >> even_count, pixel);
@@ -1074,7 +1088,7 @@ uint process_base_mip(uvec2 mip0_size, uint base_mip, uint last_mip) {
         pixel_coord, dst_w_area.zw, pixel);
 
       if (dst_mip + even_count < last_mip)
-        process_lds_writeback(local_coord, pixel_coord, dst_r_area, even_count, pixel);
+        process_lds_writeback(local_coord, dst_r_area, even_count, pixel);
     }
   }
 
@@ -1102,16 +1116,14 @@ uint process_lds_mip(uvec2 mip0_size, uint base_mip, uint last_mip) {
   if (block_count > block_count_per_wave) {
     /* Iterate over blocks */
     for (uint i = 0u; i < block_count; i += block_info.z) {
+      pixel_t pixel = {};
+
       uvec4 block_coord = compute_block_coord(block_info.xy, i);
-
-      pixel_t pixel;
-
       uvec2 local_coord = block_size.x * block_coord.xy + block_coord.zw;
-      uvec2 pixel_coord = dst_r_area.xy + local_coord;
 
       if (block_coord.y < block_info.y) {
         pixel = process_lds_pixels(mip0_size, base_mip, dst_mip,
-          local_coord, pixel_coord, dst_w_area, even_count);
+          local_coord, dst_w_area, even_count);
       }
 
       if (dst_mip + even_count < last_mip) {
@@ -1122,7 +1134,7 @@ uint process_lds_mip(uvec2 mip0_size, uint base_mip, uint last_mip) {
           gl_StorageSemanticsShared, gl_SemanticsAcquireRelease);
 
         if (block_coord.y < block_info.y)
-          process_lds_writeback(local_coord, pixel_coord, dst_r_area, even_count, pixel);
+          process_lds_writeback(local_coord, dst_r_area, even_count, pixel);
       }
     }
   } else {
@@ -1131,19 +1143,17 @@ uint process_lds_mip(uvec2 mip0_size, uint base_mip, uint last_mip) {
      * some more constant-folding because there will only be one iteration.
      * This is very common when downsampling typical render resolutions. */
     uvec4 block_coord = compute_block_coord(block_info.xy, 0u);
-
     uvec2 local_coord = block_size.x * block_coord.xy + block_coord.zw;
-    uvec2 pixel_coord = dst_r_area.xy + local_coord;
 
     if (block_coord.y < block_info.y) {
       pixel_t pixel = process_lds_pixels(mip0_size, base_mip, dst_mip,
-        local_coord, pixel_coord, dst_w_area, even_count);
+        local_coord, dst_w_area, even_count);
 
       controlBarrier(gl_ScopeSubgroup, gl_ScopeSubgroup,
         gl_StorageSemanticsShared, gl_SemanticsAcquireRelease);
 
       if (dst_mip + even_count < last_mip)
-        process_lds_writeback(local_coord, pixel_coord, dst_r_area, even_count, pixel);
+        process_lds_writeback(local_coord, dst_r_area, even_count, pixel);
     }
   }
 
@@ -1208,8 +1218,10 @@ bool finalize_group(uvec2 mip0_size) {
 
 void main() [[subgroup_uniform_control_flow]] {
   /* There will be LDS sync at some point so this is fine */
-  g_subgroups_done = 0u;
-  g_workgroups_done = 0u;
+  if (gl_LocalInvocationIndex == 0u) {
+    g_subgroups_done = 0u;
+    g_workgroups_done = 0u;
+  }
 
   /* Handle first set of mips */
   uvec2 mip0_size = uvec2(textureSize(s_base_mip, 0).xy);

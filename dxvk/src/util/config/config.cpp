@@ -145,6 +145,10 @@ namespace dxvk {
     { R"(\\s2_sp64_ship\.exe$)", {{
       { "dxgi.hideNvidiaGpu",              "False" },
     }} },
+    /* Call of Duty Ghosts */
+    { R"(\\iw6sp64_ship\.exe$)", {{
+      { "dxvk.zeroShaderScratchMemory",     "True" },
+    }} },
     /* Need for Speed 2015                        */
     { R"(\\NFS16\.exe$)", {{
       { "dxgi.hideNvidiaGpu",              "False" },
@@ -498,10 +502,13 @@ namespace dxvk {
      * because the game doesn't manage to respect *
      * pitch for an A8_UNORM image. Resolves are  *
      * not needed because the game dynamically    *
-     * checks sample count in affected shaders.   */
+     * checks sample count in affected shaders.   *
+     * Compute shaders have LDS race conditions.  */
     { R"(\\Pharaoh\.exe$)", {{
       { "d3d11.disableDirectImageMapping",  "True" },
+      { "d3d11.forceComputeLdsBarriers",    "True" },
       { "dxvk.enableImplicitResolves",     "False" },
+      { "dxvk.zeroMappedMemory",            "True" },
     }} },
     /* Skyrim Speshul Edition                     */
     { R"(\\SkyrimSE\.exe$)", {{
@@ -551,8 +558,8 @@ namespace dxvk {
      * The Sims Life Stories,                     *
      * The Sims Pet Stories,                      *
      * and The Sims Castaway Stories              */
-    { R"(\\(Sims2.*|TS2BodyShop|SimsLS|SimsPS|SimsCS)"
-      R"(|The Sims 2 Content Manager|TS2HomeCrafterPlus)\.exe$)", {{
+    { R"(\\(.*Sims( )?2.*|TS2BodyShop|SimsLS|SimsPS|SimsCS)"
+      R"(|TS2ContentManager|TS2HomeCrafterPlus|(TS|CS)Bin\\PackageInstaller)\.exe$)", {{
       { "d3d9.customVendorId",              "10de" },
       { "d3d9.customDeviceId",              "0091" },
       { "d3d9.customDeviceDesc", "GeForce 7800 GTX" },
@@ -955,7 +962,7 @@ namespace dxvk {
      * depth buffer resolves                      */
     { R"(\\Fallout( -)? New Vegas.*\\(FalloutNV)?(Launcher)?\.exe$)", {{
       { "d3d9.floatEmulation",            "Strict" },
-      { "d3d9.hideNvidiaGpu",               "True" },
+      { "d3d9.customVendorId",              "1002" },
     }} },
     /* Dungeons and Dragons: Dragonshard          *
      * Massive FPS decreases in some scenes       */
@@ -1012,10 +1019,6 @@ namespace dxvk {
      * improve perf on all hardware.              */
     { R"(\\(FarCry2|farcry2game)\.exe$)", {{
       { "d3d9.cachedWriteOnlyBuffers",      "True" },
-    }} },
-    /* Dark Sector - Crashes in places            */
-    { R"(\\DS\.exe$)", {{
-      { "d3d9.textureMemory",                  "0" },
     }} },
     /* Arcana Heart 3 Love Max + Xtend version    *
      * Game speed is too fast above 60 fps        */
@@ -1202,10 +1205,6 @@ namespace dxvk {
       { "d3d9.memoryTrackTest",             "True" },
       { "d3d9.maxAvailableMemory",          "1024" },
     }} },
-    /* Motor City Online                          */
-    { R"(\\MCity_d\.exe$)", {{
-      { "d3d8.batching",                    "True" },
-    }} },
     /* Railroad Tycoon 3                          */
     { R"(\\RT3\.exe$)", {{
       { "d3d9.maxFrameRate",                 "-60" },
@@ -1217,11 +1216,6 @@ namespace dxvk {
     { R"(\\Pure Pinball 2\.0 REDUX\.exe$)", {{
       { "d3d8.forceVsDecl",  "0:2,4:2,7:4,9:1,8:1" },
     }} },
-    /* Need for Speed III: Hot Pursuit            *
-     * (with the "Modern Patch")                  */
-    { R"(\\nfs3\.exe$)", {{
-      { "d3d8.batching",                    "True" },
-    }} },
     /* Need for Speed: High Stakes / Road         *
      * Challenge (with the "Modern Patch") -      *
      * Won't actually render anything in game     *
@@ -1229,7 +1223,6 @@ namespace dxvk {
     { R"(\\nfs4\.exe$)", {{
       { "d3d9.memoryTrackTest",             "True" },
       { "d3d9.maxAvailableMemory",          "1024" },
-      { "d3d8.batching",                    "True" },
     }} },
     /* Need for Speed: Hot Pursuit 2              */
     { R"(\\NFSHP2\.exe$)", {{

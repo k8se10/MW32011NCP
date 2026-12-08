@@ -25,9 +25,10 @@ namespace dxvk {
       const D3D9_COMMON_TEXTURE_DESC* pDesc,
       const bool                      Extended,
             D3DRESOURCETYPE           ResourceType,
-            HANDLE*                   pSharedHandle)
+            HANDLE*                   pSharedHandle,
+            void*                     pImportedPointer)
       : D3D9Resource<Base...> ( pDevice, pDesc->Pool, Extended )
-      , m_texture             ( pDevice, this, pDesc, ResourceType, pSharedHandle )
+      , m_texture             ( pDevice, this, pDesc, ResourceType, pSharedHandle, pImportedPointer )
       , m_lod                 ( 0 ) {
       const uint32_t arraySlices = m_texture.Desc()->ArraySize;
       const uint32_t mipLevels   = m_texture.Desc()->MipLevels;
@@ -59,12 +60,15 @@ namespace dxvk {
 
     DWORD STDMETHODCALLTYPE SetLOD(DWORD LODNew) final {
       DWORD oldLod = m_lod;
-      m_lod = std::min<DWORD>(LODNew, m_texture.Desc()->MipLevels - 1);
 
-      if (m_lod != oldLod) {
-        m_texture.CreateSampleView(m_lod);
-        if (this->GetPrivateRefCount() > 0)
-          this->m_parent->MarkTextureBindingDirty(this);
+      if (likely(m_texture.GetPool() == D3DPOOL_MANAGED)) {
+        m_lod = std::min<DWORD>(LODNew, m_texture.Desc()->MipLevels - 1);
+
+        if (m_lod != oldLod) {
+          m_texture.CreateSampleView(m_lod);
+          if (this->GetPrivateRefCount() > 0)
+            this->m_parent->MarkTextureBindingDirty(this);
+        }
       }
 
       return oldLod;
@@ -135,7 +139,8 @@ namespace dxvk {
             D3D9DeviceEx*             pDevice,
       const D3D9_COMMON_TEXTURE_DESC* pDesc,
       const bool                      Extended,
-            HANDLE*                   pSharedHandle);
+      HANDLE*                         pSharedHandle,
+      void*                           pImportedPointer);
 
     D3D9Texture2D(
             D3D9DeviceEx*             pDevice,

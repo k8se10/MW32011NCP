@@ -6,13 +6,13 @@
   #if defined(__x86_64__) || defined(_M_X64) || defined(__e2k__)
     #define DXVK_ARCH_X86_64
   #endif
-#elif defined(__aarch64__) || defined(_M_ARM64) || defined(_M_ARM64EC)
+#elif defined(__aarch64__) || defined(__arm64ec__) || defined(_M_ARM64) || defined(_M_ARM64EC)
   #define DXVK_ARCH_ARM64
 #endif
 
 #ifdef DXVK_ARCH_X86
   #ifndef _MSC_VER
-    #if defined(_WIN32) && (defined(__AVX__) || defined(__AVX2__))
+    #if defined(_WIN32) && !defined(__clang__) && (defined(__AVX__) || defined(__AVX2__))
       #error "AVX-enabled builds not supported due to stack alignment issues."
     #endif
     #if defined(__WINE__) && defined(__clang__)
@@ -26,6 +26,11 @@
   #else
     #include <intrin.h>
   #endif
+#endif
+
+#if defined(DXVK_ARCH_ARM64) && (defined(__GNUC__) || defined(__clang__))
+  #define DXVK_ARCH_ARM64_NEON
+  #include <arm_neon.h>
 #endif
 
 #include "util_likely.h"
@@ -43,7 +48,7 @@ namespace dxvk::bit {
   template<typename T, typename J>
   T cast(const J& src) {
     static_assert(sizeof(T) == sizeof(J));
-    static_assert(std::is_trivially_copyable<J>::value && std::is_trivial<T>::value);
+    static_assert(std::is_trivially_copyable_v<J> && std::is_trivially_default_constructible_v<T> && std::is_trivially_copyable_v<T>);
 
     T dst;
     std::memcpy(&dst, &src, sizeof(T));
@@ -247,6 +252,17 @@ namespace dxvk::bit {
       _mm_stream_si128(ptr + 2u, zero);
       _mm_stream_si128(ptr + 3u, zero);
     }
+    #elif defined(DXVK_ARCH_ARM64_NEON)
+    // Non-temporal store pairs are the AArch64 counterpart of the streaming stores above
+    auto ptr = reinterpret_cast<char*>(mem);
+    uint8x16_t zero = vdupq_n_u8(0u);
+
+    for (size_t i = 0; i < size; i += 64u) {
+      __asm__ __volatile__ (
+        "stnp %q1, %q1, [%0]\n\t"
+        "stnp %q1, %q1, [%0, #32]\n\t"
+        :: "r" (ptr + i), "w" (zero) : "memory");
+    }
     #else
     std::memset(mem, 0, size);
     #endif
@@ -300,6 +316,31 @@ namespace dxvk::bit {
     }
 
     return true;
+    #elif defined(DXVK_ARCH_ARM64_NEON)
+    auto ai = reinterpret_cast<const uint8_t*>(a);
+    auto bi = reinterpret_cast<const uint8_t*>(b);
+
+    size_t i = 0;
+
+    for ( ; i + 64u <= sizeof(T); i += 64u) {
+      uint8x16_t d0 = veorq_u8(vld1q_u8(ai + i +  0u), vld1q_u8(bi + i +  0u));
+      uint8x16_t d1 = veorq_u8(vld1q_u8(ai + i + 16u), vld1q_u8(bi + i + 16u));
+      uint8x16_t d2 = veorq_u8(vld1q_u8(ai + i + 32u), vld1q_u8(bi + i + 32u));
+      uint8x16_t d3 = veorq_u8(vld1q_u8(ai + i + 48u), vld1q_u8(bi + i + 48u));
+      uint8x16_t d = vorrq_u8(vorrq_u8(d0, d1), vorrq_u8(d2, d3));
+
+      if (vmaxvq_u32(vreinterpretq_u32_u8(d)))
+        return false;
+    }
+
+    for ( ; i < sizeof(T); i += 16u) {
+      uint8x16_t d = veorq_u8(vld1q_u8(ai + i), vld1q_u8(bi + i));
+
+      if (vmaxvq_u32(vreinterpretq_u32_u8(d)))
+        return false;
+    }
+
+    return true;
     #else
     return !std::memcmp(a, b, sizeof(T));
     #endif
@@ -333,6 +374,24 @@ namespace dxvk::bit {
       mask |= (_mm_movemask_ps(_mm_castsi128_ps(eqMask)) ^ 0xf) << index;
 
       _mm_storeu_si128(dst, srcData);
+
+      index += 4u;
+    }
+    #elif defined(DXVK_ARCH_ARM64_NEON)
+    static const uint32_t laneBits[4] = { 1u, 2u, 4u, 8u };
+    uint32x4_t bits = vld1q_u32(laneBits);
+
+    while (index + 4u <= count) {
+      auto src = reinterpret_cast<const uint32_t*>(srcPtr + index * sizeof(uint32_t));
+      auto dst = reinterpret_cast<      uint32_t*>(dstPtr + index * sizeof(uint32_t));
+
+      uint32x4_t srcData = vld1q_u32(src);
+      uint32x4_t dstData = vld1q_u32(dst);
+
+      uint32x4_t neMask = vmvnq_u32(vceqq_u32(dstData, srcData));
+      mask |= vaddvq_u32(vandq_u32(neMask, bits)) << index;
+
+      vst1q_u32(dst, srcData);
 
       index += 4u;
     }
@@ -468,116 +527,6 @@ namespace dxvk::bit {
   private:
 
     uint32_t m_dwords[Dwords];
-
-  };
-
-  class bitvector {
-  public:
-
-    bool get(uint32_t idx) const {
-      uint32_t dword = idx / 32;
-      uint32_t bit   = idx % 32;
-
-      return m_dwords[dword] & (1u << bit);
-    }
-
-    void ensureSize(uint32_t bitCount) {
-      uint32_t dword = bitCount / 32;
-      if (unlikely(dword >= m_dwords.size())) {
-        m_dwords.resize(dword + 1);
-      }
-      m_bitCount = std::max(m_bitCount, bitCount);
-    }
-
-    void set(uint32_t idx, bool value) {
-      ensureSize(idx + 1);
-
-      uint32_t dword = 0;
-      uint32_t bit   = idx;
-
-      if (value)
-        m_dwords[dword] |= 1u << bit;
-      else
-        m_dwords[dword] &= ~(1u << bit);
-    }
-
-    bool exchange(uint32_t idx, bool value) {
-      ensureSize(idx + 1);
-
-      bool oldValue = get(idx);
-      set(idx, value);
-      return oldValue;
-    }
-
-    void flip(uint32_t idx) {
-      ensureSize(idx + 1);
-
-      uint32_t dword = idx / 32;
-      uint32_t bit   = idx % 32;
-
-      m_dwords[dword] ^= 1u << bit;
-    }
-
-    void setAll() {
-      if (m_bitCount % 32 == 0) {
-        for (size_t i = 0; i < m_dwords.size(); i++)
-          m_dwords[i] = std::numeric_limits<uint32_t>::max();
-      }
-      else {
-        for (size_t i = 0; i < m_dwords.size() - 1; i++)
-          m_dwords[i] = std::numeric_limits<uint32_t>::max();
-
-        m_dwords[m_dwords.size() - 1] = (1u << (m_bitCount % 32)) - 1;
-      }
-    }
-
-    void clearAll() {
-      for (size_t i = 0; i < m_dwords.size(); i++)
-        m_dwords[i] = 0;
-    }
-
-    bool any() const {
-      for (size_t i = 0; i < m_dwords.size(); i++) {
-        if (m_dwords[i] != 0)
-          return true;
-      }
-
-      return false;
-    }
-
-    uint32_t& dword(uint32_t idx) {
-      return m_dwords[idx];
-    }
-
-    size_t bitCount() const {
-      return m_bitCount;
-    }
-
-    size_t dwordCount() const {
-      return m_dwords.size();
-    }
-
-    bool operator [] (uint32_t idx) const {
-      return get(idx);
-    }
-
-    void setN(uint32_t bits) {
-      ensureSize(bits);
-
-      uint32_t fullDwords = bits / 32;
-      uint32_t offset = bits % 32;
-
-      for (size_t i = 0; i < fullDwords; i++)
-        m_dwords[i] = std::numeric_limits<uint32_t>::max();
-
-      if (offset > 0)
-        m_dwords[fullDwords] = (1u << offset) - 1;
-    }
-
-  private:
-
-    std::vector<uint32_t> m_dwords;
-    uint32_t              m_bitCount = 0;
 
   };
 
