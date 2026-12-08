@@ -75,7 +75,16 @@ jobs:
           fi
           git commit -m "docs: link known issues and release-note fixes to their GitHub issues"
           for attempt in 1 2 3; do
-            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            if ! git pull --rebase origin main; then
+              # main moved and touched the same lines. A conflict can only come
+              # from a push to one of the files above, and every such push
+              # starts its own run of this workflow, which rebuilds the links
+              # from the new main. So stop cleanly and leave it to that run.
+              git rebase --abort || true
+              echo "main changed the same files meanwhile; the run it triggered will add the links"
+              exit 0
+            fi
+            git push origin HEAD:main && exit 0
             sleep 5
           done
           exit 1
