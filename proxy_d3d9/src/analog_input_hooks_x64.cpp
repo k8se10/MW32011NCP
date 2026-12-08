@@ -13694,6 +13694,138 @@ void QueueLevelImagePreloadX64()
     LogFromController(buf);
 }
 
+// ---- Image-decode serialization + pending-image pass replacement (2026-12-08) ----
+// known_issues_x64.md issue #25. Two native contracts the texture upscaler broke:
+//
+// 1. The engine decodes images on ONE thread at a time. Every decode goes through
+//    FUN_1401bae80 (Hook_ImageFileLoadX64), which bump-allocates from the loose-image
+//    scratch pool (FUN_1401ba830) and releases by subtracting from the same counter,
+//    strictly LIFO, with no lock. Natively the only bulk caller is the pending-image
+//    pass FUN_1400a6d90, run by the zone loader (FUN_14008eba0, "IWff0100" magic) on
+//    the database thread. The proactive preload pump calls the same load trigger
+//    (FUN_1401b9760) from EndScene (main or render-backend thread), so two threads
+//    could bump and rewind the counter at once and get overlapping buffers.
+//    g_imageDecodeLockX64 (recursive) is held across every FUN_1401bae80 call and
+//    across the whole pending-image pass; the pump only ever TryEnters it.
+//
+// 2. FUN_1400a6d90 collects every pending image (header byte +0xB bit 0x4, cleared
+//    as it collects) into a STACK array sized for the native pool: frame 0x8B30,
+//    array at rsp+0x28, 4449 pointers, no bounds check. With ImagePoolRealExpansion
+//    more than 4448 images can exist, and the pump creates entries faster than it
+//    loads them, so the next zone load could collect more than 4449 and overwrite
+//    the pass's own return address. Hook_PendingImagePassX64 is an exact
+//    re-implementation (same enumerator call, same second list walk, same order of
+//    trigger calls) with a heap list.
+INIT_ONCE g_imageDecodeLockOnceX64 = INIT_ONCE_STATIC_INIT;
+CRITICAL_SECTION g_imageDecodeLockX64;
+
+BOOL CALLBACK InitImageDecodeLockX64(PINIT_ONCE, PVOID, PVOID*)
+{
+    InitializeCriticalSection(&g_imageDecodeLockX64);
+    return TRUE;
+}
+
+void EnsureImageDecodeLockX64()
+{
+    InitOnceExecuteOnce(&g_imageDecodeLockOnceX64, InitImageDecodeLockX64, nullptr, nullptr);
+}
+
+constexpr uint8_t kImagePendingLoadFlagX64 = 0x04; // GfxImage byte +0xB, bit 0x4 (FUN_1400aaa70)
+
+using AssetEnumCallbackX64 = void(__fastcall*)(void* header, void* ctx);
+using AssetEnumFnX64 = void(__fastcall*)(int assetType, AssetEnumCallbackX64 cb, void* ctx, int includeOverride);
+AssetEnumFnX64 g_realAssetEnumX64 = nullptr;        // FUN_1402bd880 (thunk to FUN_1400a56f0)
+const uint32_t* g_pendingAssetListCountX64 = nullptr; // DAT_140c75720
+void* const* g_pendingAssetListX64 = nullptr;         // DAT_140c71720 (XAssetEntry* array)
+ImageLoadTriggerFnX64 g_pendingPassTriggerX64 = nullptr; // FUN_1401b9760, from the pass's own call
+int g_pendingPassLargestX64 = 0;
+
+struct PendingImageListX64 { void** items; size_t count; size_t cap; bool oom; };
+
+void PendingImageListPushX64(PendingImageListX64* l, void* p)
+{
+    if (l->count == l->cap) {
+        size_t cap = l->cap ? l->cap * 2 : 1024;
+        void** grown = static_cast<void**>(realloc(l->items, cap * sizeof(void*)));
+        if (!grown) { l->oom = true; return; }
+        l->items = grown;
+        l->cap = cap;
+    }
+    l->items[l->count++] = p;
+}
+
+// Same body as the native callback FUN_1400aaa70.
+void __fastcall CollectPendingImageCbX64(void* header, void* ctx)
+{
+    uint8_t* flags = static_cast<uint8_t*>(header) + 0xB;
+    if (*flags & kImagePendingLoadFlagX64) {
+        *flags = static_cast<uint8_t>(*flags & ~kImagePendingLoadFlagX64);
+        PendingImageListPushX64(static_cast<PendingImageListX64*>(ctx), header);
+    }
+}
+
+void PendingImagePassBodyX64(PendingImageListX64* list)
+{
+    g_realAssetEnumX64(0xA, &CollectPendingImageCbX64, list, 0);
+    const uint32_t n = *g_pendingAssetListCountX64;
+    for (uint32_t i = 0; i < n; ++i) {
+        const int32_t* entry = static_cast<const int32_t*>(g_pendingAssetListX64[i]);
+        if (*entry != 0xA) continue;
+        uint8_t* header = *reinterpret_cast<uint8_t* const*>(reinterpret_cast<const uint8_t*>(entry) + 8);
+        if (header[0xB] & kImagePendingLoadFlagX64) {
+            header[0xB] = static_cast<uint8_t>(header[0xB] & ~kImagePendingLoadFlagX64);
+            PendingImageListPushX64(list, header);
+        }
+    }
+    for (size_t i = 0; i < list->count; ++i) g_pendingPassTriggerX64(list->items[i]);
+}
+
+void __fastcall Hook_PendingImagePassX64()
+{
+    EnsureImageDecodeLockX64();
+    PendingImageListX64 list = {};
+    EnterCriticalSection(&g_imageDecodeLockX64);
+    __try {
+        PendingImagePassBodyX64(&list);
+    } __finally {
+        LeaveCriticalSection(&g_imageDecodeLockX64);
+        free(list.items);
+    }
+    if (list.oom || static_cast<int>(list.count) > g_pendingPassLargestX64) {
+        if (static_cast<int>(list.count) > g_pendingPassLargestX64) g_pendingPassLargestX64 = static_cast<int>(list.count);
+        char buf[260];
+        sprintf_s(buf, "[x64-pending-images] zone-load image pass loaded %zu image(s)%s%s", list.count,
+            list.count > 4449 ? " -- more than the native pass's 4449-slot stack array could hold" : "",
+            list.oom ? " -- OUT OF MEMORY growing the list, some pending images were not loaded" : "");
+        LogFromController(buf);
+    }
+}
+
+// Pump side: never blocks. Returns 1 if the trigger ran, 0 if the image was already
+// loaded (the database thread's pass got it first), -1 on an exception.
+int TriggerPreloadUnderDecodeLockX64(void* imageStructPtr)
+{
+    int outcome = 0;
+    __try {
+        __try {
+            void* firstField = *reinterpret_cast<void* const*>(imageStructPtr);
+            const bool alreadyLoaded = (firstField != nullptr) &&
+                (g_placeholderImageDataX64 == nullptr || firstField != g_placeholderImageDataX64);
+            if (!alreadyLoaded) {
+                uint8_t* flags = static_cast<uint8_t*>(imageStructPtr) + 0xB;
+                *flags = static_cast<uint8_t>(*flags & ~kImagePendingLoadFlagX64); // as the native pass does
+                g_imageLoadTriggerX64(imageStructPtr);
+                outcome = 1;
+            }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            outcome = -1;
+        }
+    } __finally {
+        LeaveCriticalSection(&g_imageDecodeLockX64);
+    }
+    return outcome;
+}
+
 // Called every frame (overlay_hud.cpp's per-frame Hook_EndScene body). Drains a
 // small, fixed number of queued entries per frame -- deliberately conservative
 // (real file I/O per call, unknown real per-call cost) so a bad interaction
@@ -13704,7 +13836,12 @@ void PumpLevelImagePreloadX64()
     if (g_imageLoadTriggerX64 == nullptr || g_levelPreloadQueueHead == nullptr) return;
 
     constexpr int kMaxPerFrame = 2;
+    EnsureImageDecodeLockX64();
     for (int i = 0; i < kMaxPerFrame && g_levelPreloadQueueHead != nullptr; ++i) {
+        // Never decode while another thread is (issue #25): if the database thread's
+        // zone-load image pass (or any native image load) holds the lock, leave the
+        // queue as it is until a later frame. Rendering never waits on it.
+        if (!TryEnterCriticalSection(&g_imageDecodeLockX64)) break;
         LevelPreloadQueueNode* node = g_levelPreloadQueueHead;
         g_levelPreloadQueueHead = node->next;
         if (g_levelPreloadQueueHead == nullptr) g_levelPreloadQueueTail = nullptr;
@@ -13719,14 +13856,14 @@ void PumpLevelImagePreloadX64()
             name = nullptr;
         }
 
-        __try {
-            g_imageLoadTriggerX64(imageStructPtr);
+        const int outcome = TriggerPreloadUnderDecodeLockX64(imageStructPtr); // releases the lock
+        if (outcome == 1) {
             ++g_levelPreloadTriggeredCount;
             char buf[380];
             sprintf_s(buf, "[x64-level-preload] triggered #%d: name=\"%.300s\" ptr=%p",
                 g_levelPreloadTriggeredCount, name ? name : "(null)", imageStructPtr);
             LogFromController(buf);
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        } else if (outcome < 0) {
             char buf[220];
             sprintf_s(buf, "[x64-level-preload] EXCEPTION calling trigger for ptr=%p (name=\"%.100s\") -- "
                 "skipped, continuing with remaining queue.", imageStructPtr, name ? name : "(null)");
@@ -14159,7 +14296,27 @@ long long __fastcall FakeSubstitutionReadCallback(long long pathIgnored, long lo
     return static_cast<long long>(g_activeTextureSubstitutionX64.size);
 }
 
+long long __fastcall Hook_ImageFileLoadInnerX64(long long param_1, void* param_2);
+
+// Every native image decode goes through here, so this is where decodes are
+// serialized (issue #25, see g_imageDecodeLockX64). Recursive: the pending-image
+// pass already holds it on the database thread when its triggers reach here.
+// __finally, not a plain Leave, so a native Com_Error longjmp out of the decode
+// (x64 longjmp unwinds) can't leave the lock held.
 long long __fastcall Hook_ImageFileLoadX64(long long param_1, void* param_2)
+{
+    EnsureImageDecodeLockX64();
+    long long result = 0;
+    EnterCriticalSection(&g_imageDecodeLockX64);
+    __try {
+        result = Hook_ImageFileLoadInnerX64(param_1, param_2);
+    } __finally {
+        LeaveCriticalSection(&g_imageDecodeLockX64);
+    }
+    return result;
+}
+
+long long __fastcall Hook_ImageFileLoadInnerX64(long long param_1, void* param_2)
 {
     // Read the real name pointer at param_1+0x20 BEFORE calling through --
     // param_1 is a struct this function itself mutates internally (per the
@@ -14770,6 +14927,53 @@ void InstallImageScratchPoolWideningHookX64()
     char buf[250];
     sprintf_s(buf, "[x64-imagescratch] image-scratch pool widening hook installed and enabled -- FUN_1401ba830 @ 0x%llX, cap=%dMB (vanilla 26MB)",
         static_cast<unsigned long long>(r.address), g_modConfig.imageScratchMB);
+    LogFromController(buf);
+}
+
+// Pending-image pass replacement (issue #25, see Hook_PendingImagePassX64).
+// Installed whenever the pump or the pool expansion is on: those are the only
+// ways more than 4448 images can exist or a second thread can decode. SP-only,
+// like the rest of the image hooks. Signature verified unique in iw5sp.exe
+// (FUN_1400a6d90); offsets within it: +0x27 call enumerator, +0x2C mov eax,
+// [count], +0x36 lea rcx,[list], +0x85 call trigger.
+constexpr const char* kPendingImagePassSignature =
+    "40 53 B8 30 8B 00 00 E8 ?? ?? ?? ?? 48 2B E0 33 DB 4C 8D 44 24 20 45 33 C9 89 5C 24 20 "
+    "48 8D 15 ?? ?? ?? ?? 8D 4B 0A E8 ?? ?? ?? ?? 8B 05 ?? ?? ?? ?? 85 C0 74 ?? 48 8D 0D";
+
+void InstallPendingImagePassHookX64()
+{
+    if (!g_modConfig.proactiveLevelTexturePreloadEnabled && !g_modConfig.imagePoolRealExpansionEnabled) return;
+    EnsureImageDecodeLockX64();
+    SigScan::Result r = SigScan::FindPatternInMainModule(kPendingImagePassSignature);
+    if (!r.found) {
+        LogFromController("[x64-pending-images] FATAL: pending-image pass signature did not resolve -- "
+            "the native pass keeps its 4449-slot stack array this session");
+        return;
+    }
+    const uintptr_t fn = r.address;
+    g_realAssetEnumX64 = reinterpret_cast<AssetEnumFnX64>(SigScan::ResolveRipRelative(fn + 0x27, 5));
+    g_pendingAssetListCountX64 = reinterpret_cast<const uint32_t*>(SigScan::ResolveRipRelative(fn + 0x2C, 6));
+    g_pendingAssetListX64 = reinterpret_cast<void* const*>(SigScan::ResolveRipRelative(fn + 0x36, 7));
+    const uint8_t* triggerCall = reinterpret_cast<const uint8_t*>(fn + 0x85);
+    if (triggerCall[0] != 0xE8) {
+        LogFromController("[x64-pending-images] FATAL: expected a call at +0x85 of the pending-image pass -- not hooking");
+        return;
+    }
+    g_pendingPassTriggerX64 = reinterpret_cast<ImageLoadTriggerFnX64>(SigScan::ResolveRipRelative(fn + 0x85, 5));
+    if (!g_realAssetEnumX64 || !g_pendingAssetListCountX64 || !g_pendingAssetListX64 || !g_pendingPassTriggerX64 ||
+        (g_imageLoadTriggerX64 && g_pendingPassTriggerX64 != g_imageLoadTriggerX64)) {
+        LogFromController("[x64-pending-images] FATAL: pending-image pass operands did not resolve consistently -- not hooking");
+        return;
+    }
+    void* target = reinterpret_cast<void*>(fn);
+    void* origUnused = nullptr; // full replacement
+    MH_STATUS createStatus = MH_CreateHook(target, reinterpret_cast<void*>(&Hook_PendingImagePassX64), &origUnused);
+    MH_STATUS enableStatus = (createStatus == MH_OK) ? MH_EnableHook(target) : createStatus;
+    char buf[300];
+    sprintf_s(buf, "[x64-pending-images] pending-image pass @ 0x%llX %s (create=%d enable=%d) -- enum @ %p, list @ %p, count @ %p",
+        static_cast<unsigned long long>(fn), enableStatus == MH_OK ? "replaced (heap list, decode lock)" : "NOT replaced",
+        static_cast<int>(createStatus), static_cast<int>(enableStatus),
+        reinterpret_cast<void*>(g_realAssetEnumX64), g_pendingAssetListX64, g_pendingAssetListCountX64);
     LogFromController(buf);
 }
 

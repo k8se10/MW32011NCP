@@ -57,6 +57,7 @@ void InstallReadBytesSubstitutionHookX64(); // defined in analog_input_hooks_x64
 void InstallImageScratchPoolWideningHookX64(); // defined in analog_input_hooks_x64.cpp --
     // 2026-09-29, real root-cause fix for the native 26MB loose-image-scratch
     // pool a 4x-upscaled substituted texture can exceed (FUN_1401ba830).
+void InstallPendingImagePassHookX64(); // analog_input_hooks_x64.cpp -- issue #25
 void InstallImagePoolExpandHookX64(); // defined in analog_input_hooks_x64.cpp --
     // 2026-09-29, real native 4448-image pool expansion. REPLACES the removed
     // ImagePoolOverflowFallback mechanism after it caused a real, confirmed
@@ -1116,6 +1117,11 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved)
             ResolveImageLoadTriggerX64_Exported(); // 2026-09-29, proactive level-load
                 // texture preload -- resolves the real force-load trigger function.
                 // Inert unless [Video] ProactiveLevelTexturePreload=1 (default OFF).
+            InstallPendingImagePassHookX64(); // 2026-12-08, issue #25: heap-list
+                // replacement for the zone-load image pass (its stack array holds
+                // only 4449) plus the image-decode lock. Needs the trigger resolved
+                // first (consistency check). Inert unless the pump or the pool
+                // expansion is on.
             InstallImagePoolExpandHookX64(); // 2026-09-29, real 4448-image pool
                 // expansion (replaces the removed ImagePoolOverflowFallback --
                 // see known_issues_x64.md issue #13). Always installs; actual
