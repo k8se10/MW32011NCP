@@ -75,9 +75,8 @@ Only Activision fixing the real binary protects every player.
 
 ## How the fixes work
 
-Same proxy-DLL injection technique already proven working in the main mod
-(`../proxy_d3d9/`, a proxy `d3d9.dll` gets code execution inside the game
-process), but hooking the real, vulnerable network-message-parsing functions
+Same injection technique as the rest of MW32011NCP (code loaded through
+`d3d9.dll` runs inside the game process), but hooking the real, vulnerable network-message-parsing functions
 directly instead of input functions. Each fix is a pre-hook that validates/
 clamps incoming attacker-controlled data to a real, known-safe size *before*
 the vulnerable copy runs — the original vulnerable code path is otherwise
@@ -98,10 +97,13 @@ per-finding modules):
 1. **Standalone** (`security/proxy_d3d9/`) — this component's own injected
    `d3d9.dll`, for anyone who wants the protection without the rest of
    this mod, or who doesn't use it at all.
-2. **Built into the main mod directly, on by default**
+2. **As NSP, one of MW32011NCP's three parts, on by default**
    (`security/tools/ncp_plugin_netcode_fixes/`, builds to
-   `mw32011nsp_security.dll`) — the main mod's own plugin loader
-   (`../../proxy_d3d9/src/plugin_loader.cpp`) has a small, explicit
+   `plugins\mw32011nsp_security.dll`). MW32011NCP ships as a loader
+   (`d3d9.dll`, `../loader/`), the mod (NCP, `plugins\mw32011ncp.dll`) and this
+   plugin (NSP); NCP and NSP each work without the other. The loader's plugin
+   host (`../loader/src/plugin_host.cpp`; in `v0.0.4-x64` and earlier, the
+   mod's own `../proxy_d3d9/src/plugin_loader.cpp`) has a small, explicit
    "greenlit" allowlist that loads this one specific, first-party,
    defensive-only plugin automatically, without requiring a player to have
    opted into arbitrary third-party plugins. See `../PLUGIN_API.md` for the

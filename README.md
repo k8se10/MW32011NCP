@@ -84,10 +84,13 @@ is preserved in [`legacy-x86-docs/`](legacy-x86-docs/).
 
 A native, from-scratch reverse-engineering platform for **Call of Duty:
 Modern Warfare 3 (2011, IW5 engine)** — not a single mod, but a patch layer
-with four real, distinct components, all built on the same technique (a
-proxy `d3d9.dll` that hooks the game's own real engine functions directly —
+covering four areas of work, all built on the same technique (code loaded
+through `d3d9.dll` that hooks the game's own real engine functions directly —
 never a keyboard/mouse-emulation mapper, never synthesized input where a
-native call exists, never a config tweak):
+native call exists, never a config tweak). It ships as three files: a small
+**loader** (`d3d9.dll`), the mod itself, **NCP** (`plugins\mw32011ncp.dll`),
+and the netcode security patches, **NSP** (`plugins\mw32011nsp_security.dll`).
+See [How it works](#how-it-works).
 
 | Component | What you get | Status in `v0.0.4-x64` |
 |---|---|---|
@@ -510,18 +513,30 @@ Full detail, investigation trails, and current status on every item:
 
 ## How it works
 
-The same core technique underlies all four components:
+### The three parts
 
-- **Injection**: a proxy `d3d9.dll` sits beside the game's real one, forwards
-  every real export through untouched, and gets code execution with no
-  external injector needed. On x64 (after `v0.0.4-x64`) that `d3d9.dll` is a
-  small loader that also hosts the plugin API and the update check, and loads
-  the mod itself (`plugins\mw32011ncp.dll`) and the netcode security plugin
-  side by side.
+| Part | File in the game folder | Source | What it does | Depends on |
+|---|---|---|---|---|
+| **Loader** | `d3d9.dll` | [`loader/`](loader/) | The file the game loads. Passes every Direct3D 9 call through to the real one, hosts the [plugin API](PLUGIN_API.md), reads [`versions.json`](versions.json) to show this version's status and offer updates, and loads the other two parts | Nothing |
+| **NCP** (the mod) | `plugins\mw32011ncp.dll` | [`proxy_d3d9/`](proxy_d3d9/) | Controller support, the visual and performance features, controller glyphs and on-screen messages, and `mw3ncp_config.ini`. Chooses which real renderer the game gets: Vulkan through DXVK, or the system Direct3D 9 | The loader |
+| **NSP** (netcode security) | `plugins\mw32011nsp_security.dll` | [`security/`](security/) | Patches the base game's netcode vulnerabilities, in every mode | The loader, as a plugin |
+
+- **NCP and NSP don't depend on each other.** Remove NCP and the security fixes still run; remove NSP and the mod still works. With both removed, the loader just passes the game's graphics calls through (and still checks for updates).
+- **Load order:** the game loads `d3d9.dll` → the loader finishes any update installed last session → loads NCP → loads NSP (always) and any third-party plugins (only with `[Plugins] Enabled=1`) → checks for updates in the background.
+- **Logs:** the loader writes `ncp_loader.log`; NCP writes `proxy_d3d9.log`, and NSP's lines go there too (or to `ncp_loader.log` when NCP isn't installed).
+- **Which releases have this layout:** the release after `v0.0.4-x64` onward. In `v0.0.4-x64` and earlier, the loader and NCP are one `d3d9.dll` and NSP is the only plugin (included in the zip from `v0.0.4-x64`). The frozen `v0.3.5-x86` Legacy build is a single `d3d9.dll` with no NSP.
+
+### Techniques
+
+- **Injection**: the game loads `d3d9.dll` from its own folder before the
+  system one (standard Windows DLL search order), so the loader gets code
+  execution with no external injector, and forwards every real export through
+  untouched.
 - **Updates and version status**: [`versions.json`](versions.json) lists every
   release and its status. A workflow regenerates it from the Releases list and
   the hand-edited [`release_policy.json`](release_policy.json); the loader reads
-  it at startup to show the running version's status and offer newer releases.
+  it at startup to show the running version's status and offer newer releases,
+  which it checks against GitHub's SHA-256 and installs for the next launch.
 - **Controller input**: this project links XInput itself (the game never
   did) and hooks the engine's own per-frame usercmd-build function to feed
   movement/look/buttons in natively — not synthesized keypresses.
@@ -552,6 +567,9 @@ Full technical trail (every function found, every dead end ruled out):
 [`re_notes/x64_migration/README.md`](re_notes/x64_migration/README.md).
 
 ## Repository structure — nested components
+
+The three shipped parts build from [`loader/`](loader/), [`proxy_d3d9/`](proxy_d3d9/)
+and [`security/`](security/) (see [How it works](#how-it-works)).
 
 This isn't one flat codebase. Two real, separate git histories are merged
 into specific subdirectories here, each via a history-preserving
@@ -639,7 +657,8 @@ statement, kept current in one place: [`LTS_POLICY.md`](LTS_POLICY.md#support-sc
    Steam.
 2. Drop `d3d9.dll` (and its companion files) **and the `plugins` folder**
    into the game's install directory, alongside `iw5sp.exe`. The `plugins`
-   folder holds the netcode security fixes.
+   folder holds the netcode security fixes (and, from the next release, the
+   mod itself; see [the three parts](#the-three-parts)).
 3. Launch the game normally — the mod loads automatically, no separate
    injector needed.
 4. Configuration lives in `mw3ncp_config.ini`, generated on first launch next
@@ -698,9 +717,10 @@ MW32011NSP` repo is now archived as a read-only pointer to this location;
 nothing there was lost, just superseded. Full decision record: `CLAUDE.md`'s
 2026-09-12 Version Timeline entry.
 
-This mod ships `security/`'s fixes **built in by default**: a small,
-explicit "greenlit" allowlist in this project's own plugin loader
-auto-loads the security-fix plugin (built from
+This mod ships `security/`'s fixes **on by default** as NSP, the third of
+its [three parts](#the-three-parts): a small, explicit "greenlit" allowlist in
+the loader's plugin host (`loader/src/plugin_host.cpp`; in `v0.0.4-x64` and
+earlier, the mod's own `plugin_loader.cpp`) auto-loads the security-fix plugin (built from
 [`security/tools/ncp_plugin_netcode_fixes/`](security/tools/ncp_plugin_netcode_fixes/))
 without requiring the normal third-party-plugin opt-in
 (`[Plugins] Enabled=1`) — see [`PLUGIN_API.md`](PLUGIN_API.md) for the full

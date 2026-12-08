@@ -11,7 +11,7 @@ and Multiplayer support (in active development). None of it works by faking
 keyboard/mouse input underneath a mapper — every piece hooks the game's own
 real internal engine functions directly.
 
-## ⚠ Alpha-stage software — `v0.0.3-x64` is out now
+## ⚠ Alpha-stage software — `v0.0.4-x64` is out now
 
 This project hooks directly into a live game process. Expect bugs, rough
 edges, and unfinished features. The `-x64` line was rebuilt from scratch
@@ -103,8 +103,16 @@ look, and combat — drives real engine state.
 2026-09-12) uses the same technique against a different target: it hooks
 the game's own real network-message-parsing functions to fix genuine,
 exploitable buffer-overflow vulnerabilities in MW3's own netcode. It ships
-built into this mod by default, and also builds as a standalone DLL for
-anyone who wants the protection without the rest of this mod.
+in this mod's download as its own plugin, on by default, and also builds as
+a standalone DLL for anyone who wants the protection without the rest of
+this mod.
+
+**From the next release, the download is three parts:** a small loader
+(`d3d9.dll`) that the game loads, which also checks for updates; the mod
+itself (`plugins\mw32011ncp.dll`); and the netcode security plugin
+(`plugins\mw32011nsp_security.dll`). The mod and the security plugin each
+work without the other. Installing stays the same: copy `d3d9.dll` and the
+`plugins` folder.
 
 ## Feature status
 
