@@ -17,6 +17,7 @@
       "tag": "v0.0.3-x64",
       "released": "2026-09-27",
       "status": "supported",
+      "note": "Deprecation announced 2026-12-08; archived automatically on 2026-12-15 (scheduled-archival workflow)",
       "label": "Supported"
     },
     {
