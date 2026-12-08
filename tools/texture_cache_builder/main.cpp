@@ -909,7 +909,19 @@ namespace
 
     void AppendLog(const char* msg)
     {
+        // The box shows the newest part of the log (the full log is in
+        // texture_cache_builder.log). An edit control silently stops taking
+        // text at its limit, so trim the oldest lines once it gets large.
+        constexpr int kMaxChars = 512 * 1024;
         int len = GetWindowTextLengthA(g_logEdit);
+        if (len > kMaxChars) {
+            int cut = static_cast<int>(SendMessageA(g_logEdit, EM_LINEINDEX,
+                SendMessageA(g_logEdit, EM_LINEFROMCHAR, len / 2, 0) + 1, 0));
+            if (cut <= 0 || cut > len) cut = len / 2;
+            SendMessageA(g_logEdit, EM_SETSEL, 0, cut);
+            SendMessageA(g_logEdit, EM_REPLACESEL, FALSE, reinterpret_cast<LPARAM>(""));
+            len = GetWindowTextLengthA(g_logEdit);
+        }
         SendMessageA(g_logEdit, EM_SETSEL, len, len);
         SendMessageA(g_logEdit, EM_REPLACESEL, FALSE, reinterpret_cast<LPARAM>(msg));
         SendMessageA(g_logEdit, EM_REPLACESEL, FALSE, reinterpret_cast<LPARAM>("\r\n"));
@@ -955,6 +967,8 @@ namespace
             g_logEdit = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "",
                 WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
                 10, 96, 760, 400, hwnd, nullptr, nullptr, nullptr);
+            // Default limit is ~32K characters; AppendLog keeps it well under this
+            SendMessageA(g_logEdit, EM_SETLIMITTEXT, 1024 * 1024, 0);
             HFONT font = CreateFontA(14, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
                 DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                 DEFAULT_QUALITY, FIXED_PITCH, "Consolas");
