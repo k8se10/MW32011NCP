@@ -4,6 +4,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <climits>
+#include <string>
+#include <vector>
 #include "mod_config.h"
 #include "controller_input.h" // Controller_GetAutoDetectedGlyphStyle
 #include "overlay_hud.h"
@@ -724,6 +726,66 @@ void ReadStickLayout(const char* path, StickLayout& outValue)
 // Writes a fresh, fully-commented default INI -- called only when no file exists yet,
 // so a first run leaves something discoverable and self-documenting next to the DLL
 // rather than a silent set of in-memory defaults the player has no way to find.
+// Merges repeated [Section] blocks into the first block of that name (2026-12-08,
+// known_issues_x64.md issue #26). GetPrivateProfile*A only ever searches the FIRST
+// section with a given name, so every key in a second or third [Video] or
+// [Experimental] block was invisible and silently replaced by its built-in default
+// (ImagePoolRealExpansion among them). WriteDefaultConfig's template repeats those
+// sections, because settings were appended over time. Lines keep their order within
+// each block, comments travel with their keys, and nothing is dropped. Section
+// names compare case-insensitively, as Windows does. Returns true if the file was
+// rewritten.
+bool MergeDuplicateIniSections(const char* path)
+{
+    FILE* in = nullptr;
+    if (fopen_s(&in, path, "rb") != 0 || !in) return false;
+    std::string text;
+    char chunk[4096];
+    size_t got;
+    while ((got = fread(chunk, 1, sizeof(chunk), in)) > 0) text.append(chunk, got);
+    fclose(in);
+
+    struct Block { std::string name; std::string text; };
+    std::string preamble;
+    std::vector<Block> blocks;
+    bool merged = false;
+    Block* current = nullptr;
+    size_t pos = 0;
+    while (pos < text.size()) {
+        size_t nl = text.find('\n', pos);
+        size_t end = (nl == std::string::npos) ? text.size() : nl + 1;
+        std::string line = text.substr(pos, end - pos);
+        pos = end;
+
+        size_t a = line.find_first_not_of(" \t");
+        size_t close = (a != std::string::npos && line[a] == '[') ? line.find(']', a) : std::string::npos;
+        if (close != std::string::npos) {
+            std::string name = line.substr(a + 1, close - a - 1);
+            current = nullptr;
+            for (Block& b : blocks) {
+                if (_stricmp(b.name.c_str(), name.c_str()) == 0) { current = &b; merged = true; break; }
+            }
+            if (current) continue; // drop the repeated header; its lines go to the first block
+            blocks.push_back({ name, line });
+            current = &blocks.back();
+            continue;
+        }
+        if (current) current->text += line; else preamble += line;
+    }
+    if (!merged) return false;
+
+    std::string out = preamble;
+    for (const Block& b : blocks) {
+        out += b.text;
+        if (!out.empty() && out.back() != '\n') out += "\r\n";
+    }
+    FILE* o = nullptr;
+    if (fopen_s(&o, path, "wb") != 0 || !o) return false;
+    const bool ok = fwrite(out.data(), 1, out.size(), o) == out.size();
+    fclose(o);
+    return ok;
+}
+
 void WriteDefaultConfig(const char* path)
 {
     FILE* f = nullptr;
@@ -1566,7 +1628,10 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.gyroOnlyWhileAds ? 1 : 0);
 
     fclose(f);
+    MergeDuplicateIniSections(path); // the template repeats [Video]/[Experimental] -- see above
 }
+
+void RecordOwnConfigWrite(const char* path); // defined below, hot-reload bookkeeping
 
 } // namespace
 
@@ -1713,6 +1778,15 @@ void LoadModConfig()
         g_buttonMap = ResolveButtonMap(g_modConfig.buttonLayout, g_modConfig.flipTriggers);
         LogFromController("[config] no mw3ncp_config.ini found -- wrote a default one");
         return;
+    }
+
+    // Repair files written before the writer merged repeated sections (issue #26):
+    // without this, every key after the first [Video]/[Experimental] block reads as
+    // missing. Keeps every value; runs once, since a merged file has nothing to merge.
+    if (MergeDuplicateIniSections(path)) {
+        RecordOwnConfigWrite(path);
+        LogFromController("[config] merged repeated [Section] blocks in mw3ncp_config.ini -- keys in the "
+            "later blocks were being ignored and replaced by defaults");
     }
 
     unsigned long configVersion = static_cast<unsigned long>(GetPrivateProfileIntA("Meta", "ConfigVersion", 0, path));

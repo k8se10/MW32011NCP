@@ -91,6 +91,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#23](#23-texture-upscale-cache-vs-the-native-image-loaders-contract-2026-12-07----three-real-mismatches-fixed-memory-cost-halved-for-opaque-textures-esrgan-robustness-pass-round-2) — Texture-upscale cache vs the native image loader's contract; ESRGAN robustness pass — **Resolved, build-verified and unit-tested offline**
 - [#24](#24-github-issue-3-follow-up-report-2026-12-07----ready-up-rebinding-dog-melee-non-pausing-menus-vibration-on-mousekeyboard) — GitHub issue #3 report: ready-up rebinding, dog melee, non-pausing menus, rumble on mouse/keyboard — **Resolved, build-verified, ships in v0.0.5-x64**
 - [#25](#25-texture-upscaling-vs-the-engines-image-loading-contract-2026-12-08----two-crash-mechanisms-fixed-cross-thread-image-decodes-and-the-zone-load-image-passs-4449-slot-stack-array) — Texture upscaling vs the engine's image-loading contract: cross-thread decodes and the 4449-slot pass array — **Partially Resolved (build-verified, needs a dump/live test)**
+- [#26](#26-settings-in-repeated-video-and-experimental-ini-sections-were-silently-ignored-2026-12-08) — Settings in repeated `[Video]`/`[Experimental]` INI sections were silently ignored — **Resolved (build-verified)**
 
 ---
 
@@ -12231,3 +12232,12 @@ The 24 `main\*.iwd` archives are standard zip files holding 23,894 `.iwi` textur
 
 ### Still needed
 A crash dump from the next crash. Windows keeps only 10 dumps in `%LOCALAPPDATA%\CrashDumps` by default, and other programs' crashes rotated the game's out, so a dedicated `LocalDumps\iw5sp.exe` key with its own folder is needed.
+
+## 26. Settings in repeated `[Video]` and `[Experimental]` INI sections were silently ignored (2026-12-08)
+**Status:** Resolved (build-verified, merge tested offline against the user's real INI; not yet live-tested)
+
+**Symptom.** With `ImagePoolRealExpansion=1` in the INI, a launch crashed on "Exceeded limit of 4448 'image' assets" before reaching the menu. The log said `Real expansion is off -- diagnostic-only this session`, and the preloader's image objects sat inside the native static pool (`0x140AAB6F8`).
+
+**Cause.** `GetPrivateProfile*A` only searches the first section with a given name. `WriteDefaultConfig`'s template writes `[Video]` four times and `[Experimental]` four times, because settings were appended over time, and that has been true since at least `v0.0.4-x64`. Every key in a later block read as missing and silently fell back to its built-in default. Tested against the live INI with `GetPrivateProfileIntA`: all 9 keys in repeated blocks were unreadable (`ImagePoolRealExpansion`, `ImagePoolExtraCapacity`, `ImageScratchMB`, `TextureUpscaleWorkerThreads`, `AutoExitOnCacheComplete`, `MaxMemoryUsagePercentForProactiveFeatures`, `DlssNeuralRenderingEnabled`, `GpuCaptureEnabled`, `GpuSyncTimingLogging`), while 100 of the 102 first-block keys read fine.
+
+**Fix.** `MergeDuplicateIniSections` (`mod_config.cpp`) folds every repeated section into the first one with that name, keeping line order, comments and every value. It runs after `WriteDefaultConfig` writes the file, and once at the start of `LoadModConfig` to repair existing files (logged as `[config] merged repeated [Section] blocks`). Checked offline on a copy of the user's INI: 111 key lines before and after, 4 repeated headers removed, and all 9 keys now read their written values.
