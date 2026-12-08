@@ -7300,20 +7300,42 @@ int __fastcall Hook_MemDetectFix()
 // visual scope of "stale" is not fully mapped -- a real, live playtest at high render
 // scale is the way to confirm this doesn't look wrong anywhere, not something static RE
 // alone can settle.
+// Reads the disp32 of a `[base + index*scale + disp32]` operand in which the engine's
+// base register holds its own module base (set by the function's own `lea reg,[rip-x]`),
+// so the disp32 is an RVA. The opcode bytes are compared first; returns 0 on any
+// mismatch. This is how fixed engine tables are located from sig-scanned code instead
+// of hardcoded addresses (2026-12-08).
+uintptr_t ResolveModuleRvaOperandX64(uintptr_t insnAddr, const char* opcodeBytes, size_t opcodeLen)
+{
+    __try {
+        if (memcmp(reinterpret_cast<const void*>(insnAddr), opcodeBytes, opcodeLen) != 0) return 0;
+        const uint32_t rva = *reinterpret_cast<const uint32_t*>(insnAddr + opcodeLen);
+        return reinterpret_cast<uintptr_t>(GetModuleHandleA(nullptr)) + rva;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+
+// True if the `lea reg,[rip+disp32]` at insnAddr (7 bytes) points at the module base,
+// i.e. the function really uses that register as the image base.
+bool LeaResolvesToModuleBaseX64(uintptr_t insnAddr)
+{
+    return SigScan::ResolveRipRelative(insnAddr, 7) == reinterpret_cast<uintptr_t>(GetModuleHandleA(nullptr));
+}
+
 constexpr const char* kSavedScreenCaptureSignature =
     "48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 40 83 3D ?? ?? ?? ?? 00 48 8B F9 48 8B 31 "
     "74 ?? E8 ?? ?? ?? ?? 48 63 4E 04 48 8D 2D ?? ?? ?? ?? 8B 15 ?? ?? ?? ?? "
-    "39 94 8D 20 7E 88 01 0F 84 ?? ?? ?? ?? 0F 10 05 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? "
+    "39 94 8D ?? ?? ?? ?? 0F 84 ?? ?? ?? ?? 0F 10 05 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? "
     "48 89 5C 24 50 0F 29 44 24 30 E8 ?? ?? ?? ?? 0F 28 44 24 30 4C 8B C8 66 0F 73 D8 08 "
     "45 33 C0 66 48 0F 7E C2 C7 44 24 28 02 00 00 00 48 8B D8 48 C7 44 24 20 00 00 00 00 "
     "48 8B 8A 10 01 00 00 48 63 92 D8 0B 00 00 48 C1 E2 05 4C 8B 11 48 8B 94 2A 08 6E BB 01 "
     "41 FF 92 10 01 00 00 48 8B 03 48 8B CB FF 50 10 8B 4E 04 8B 15 ?? ?? ?? ?? "
     "48 8B 5C 24 50 48 8B 74 24 60";
 constexpr ptrdiff_t kSavedScreenGenReadInsnOffset = 0x2E; // "MOV EDX,[rip+disp32]" -- DAT_1415e9438
-constexpr uintptr_t kSavedScreenStampArrayRva = 0x1887e20; // DAT_141887e20, module-relative
-    // (a pure link-time RVA constant baked into the CMP instruction's own disp32 field,
-    // added to a runtime-computed image base -- not RIP-relative, no ASLR-sensitive
-    // resolution needed, just moduleBase + this fixed offset)
+constexpr ptrdiff_t kSavedScreenBaseLeaInsnOffset = 0x27;  // "LEA RBP,[rip+disp32]" -> module base
+constexpr ptrdiff_t kSavedScreenStampCmpInsnOffset = 0x34; // "CMP [RBP+RCX*4+disp32],EDX" -- DAT_141887e20;
+    // the disp32 is an RVA (RBP holds the module base), read from the matched bytes.
 
 using SavedScreenCaptureFn = void(__fastcall*)(void* param_1);
 SavedScreenCaptureFn g_origSavedScreenCapture = nullptr;
@@ -7903,12 +7925,10 @@ constexpr char kCursorDrawDispatcherSignatureX64[] =
 // CALL FUN_14028c2b0 @ 0x14029d60a (confirmed via live disassembly, not the
 // decompile's pseudo-C) -- return address = call+5 (direct CALL rel32 is
 // always 5 bytes), offset from the anchor above.
-constexpr ptrdiff_t kCursorDrawCallReturnOffsetX64 = 0x14029d60f - 0x14029d170; // 0x49f
-// Fixed offset from the SAME anchor to the shared quad-draw primitive's own
-// entry point -- both addresses are within the same static module image,
-// stable across ASLR exactly like every other anchor-plus-fixed-offset
-// resolution this project's own x64 work already relies on.
-constexpr ptrdiff_t kSharedQuadDrawOffsetFromCursorDispatcherX64 = 0x14028c2b0 - 0x14029d170; // -0x10EC0
+constexpr ptrdiff_t kCursorDrawCallInsnOffsetX64 = 0x14029d60a - 0x14029d170; // 0x49a, the CALL itself
+constexpr ptrdiff_t kCursorDrawCallReturnOffsetX64 = kCursorDrawCallInsnOffsetX64 + 5;
+// The shared quad-draw primitive (FUN_14028c2b0) is that CALL's target, read from its
+// own rel32 at runtime (2026-12-08) -- not an assumed distance between two functions.
 
 uintptr_t g_cursorDrawSuppressReturnAddrX64 = 0;
 using SharedQuadDrawFnX64 = void(__fastcall*)(void*, uint32_t, uint32_t, float, float,
@@ -11974,7 +11994,11 @@ void InstallAnalogInputHooksX64()
             uintptr_t genReadInsnAddr = r.address + kSavedScreenGenReadInsnOffset;
             g_savedScreenGenCounter = reinterpret_cast<int32_t*>(SigScan::ResolveRipRelative(genReadInsnAddr, 6));
             uint8_t* moduleBase = reinterpret_cast<uint8_t*>(GetModuleHandleA(nullptr));
-            g_savedScreenStampArray = moduleBase ? reinterpret_cast<int32_t*>(moduleBase + kSavedScreenStampArrayRva) : nullptr;
+            (void)moduleBase;
+            g_savedScreenStampArray = LeaResolvesToModuleBaseX64(r.address + kSavedScreenBaseLeaInsnOffset)
+                ? reinterpret_cast<int32_t*>(ResolveModuleRvaOperandX64(
+                      r.address + kSavedScreenStampCmpInsnOffset, "\x39\x94\x8D", 3))
+                : nullptr;
             if (!g_savedScreenGenCounter || !g_savedScreenStampArray) {
                 LogFromController("[x64-savedscreen-fix] FATAL: RIP-relative/module-base resolution failed -- "
                     "the SAVED_SCREEN high-render-scale capture cost fix will not run this session");
@@ -12232,8 +12256,20 @@ void InstallAnalogInputHooksX64()
             LogFromController("[x64-cursor-suppress] FATAL: cursor-draw-dispatcher signature did not resolve -- "
                 "the native cursor will keep rendering alongside our own custom cursor this session");
         } else {
+            void* sharedQuadDrawAddr = nullptr;
+            __try {
+                const uint8_t* call = reinterpret_cast<const uint8_t*>(r.address + kCursorDrawCallInsnOffsetX64);
+                if (call[0] == 0xE8) {
+                    sharedQuadDrawAddr = const_cast<uint8_t*>(call) + 5 + *reinterpret_cast<const int32_t*>(call + 1);
+                }
+            } __except (EXCEPTION_EXECUTE_HANDLER) {
+                sharedQuadDrawAddr = nullptr;
+            }
             g_cursorDrawSuppressReturnAddrX64 = r.address + kCursorDrawCallReturnOffsetX64;
-            void* sharedQuadDrawAddr = reinterpret_cast<void*>(r.address + kSharedQuadDrawOffsetFromCursorDispatcherX64);
+            if (sharedQuadDrawAddr == nullptr) {
+                LogFromController("[x64-cursor-suppress] FATAL: no CALL at the expected spot in the cursor-draw "
+                    "dispatcher -- the native cursor will keep rendering alongside ours this session");
+            } else {
             void* original = nullptr;
             MH_STATUS createStatus = MH_CreateHook(sharedQuadDrawAddr, reinterpret_cast<void*>(&Hook_SharedQuadDrawX64),
                                                     reinterpret_cast<void**>(&original));
@@ -12260,6 +12296,7 @@ void InstallAnalogInputHooksX64()
                         sharedQuadDrawAddr, static_cast<unsigned long long>(g_cursorDrawSuppressReturnAddrX64));
                     LogFromController(buf);
                 }
+            }
             }
         }
     }
@@ -12559,13 +12596,16 @@ void InstallFindOrLoadAssetImageDiagHookX64()
 // count if this ever needs re-verifying.
 constexpr const char* kAssetPoolLookupSignature =
     "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B EA 8B F1 8B D9 48 8B FA 66 90 0F BE 0F "
-    "E8 48 70 2F 00 83 F8 5C 75 0F 6B DB 1F B8 2F 00 00 00 03 D8 48 FF C7 EB E4 85 C0 74 0A 6B DB 1F 03 D8 "
+    "E8 ?? ?? ?? ?? 83 F8 5C 75 0F 6B DB 1F B8 2F 00 00 00 03 D8 48 FF C7 EB E4 85 C0 74 0A 6B DB 1F 03 D8 "
     "48 FF C7 EB D6 B8 09 A4 EE 31 48 8D 3D ?? ?? ?? ?? F7 E3 C1 EA 0D 69 C2 10 A4 00 00 2B D8 48 63 C3 "
-    "0F B7 8C 47 00 CF C5 00 85 C9 74 33 48 8D 0C 49 48 8D 9F 40 57 C7 00 39 34 CB 48 8D 1C CB 75 17 "
-    "48 8B CB E8 E2 89 FE FF 48 8B C8 48 8B D5 E8 77 4D 22 00";
+    "0F B7 8C 47 ?? ?? ?? ?? 85 C9 74 33 48 8D 0C 49 48 8D 9F ?? ?? ?? ?? 39 34 CB 48 8D 1C CB 75 17 "
+    "48 8B CB E8 ?? ?? ?? ?? 48 8B C8 48 8B D5 E8 ?? ?? ?? ??";
 
-constexpr uintptr_t kAssetHashTableRvaX64 = 0xc5cf00;   // ushort[42000]
-constexpr uintptr_t kAssetSlotArrayRvaX64 = 0xc75740;   // 42000 * 0x18-byte slots
+// Offsets into the matched FUN_1400a5950. RDI holds the module base, so both tables'
+// disp32 operands are RVAs, read at runtime from the matched bytes.
+constexpr ptrdiff_t kAssetPoolBaseLeaInsnOffsetX64 = 0x4F;  // LEA RDI,[rip+disp32] -> module base
+constexpr ptrdiff_t kAssetHashTableInsnOffsetX64 = 0x66;    // MOVZX ECX,word [RDI+RAX*2+disp32] (ushort[42000])
+constexpr ptrdiff_t kAssetSlotArrayInsnOffsetX64 = 0x76;    // LEA RBX,[RDI+disp32] (42000 * 0x18-byte slots)
 constexpr int kAssetPoolSlotCountX64 = 42000;
 constexpr size_t kAssetPoolSlotStrideX64 = 0x18;
 
@@ -12592,8 +12632,20 @@ void ResolveAssetPoolGlobalsX64()
         return;
     }
     uintptr_t moduleBase = reinterpret_cast<uintptr_t>(mainModule);
-    g_assetHashTableX64 = reinterpret_cast<uint16_t*>(moduleBase + kAssetHashTableRvaX64);
-    g_assetSlotArrayX64 = reinterpret_cast<uint8_t*>(moduleBase + kAssetSlotArrayRvaX64);
+    if (!LeaResolvesToModuleBaseX64(r.address + kAssetPoolBaseLeaInsnOffsetX64)) {
+        LogFromController("[x64-asset-pool] FATAL: lookup function's base register isn't the module base -- "
+            "level asset-pool enumeration inactive this session.");
+        return;
+    }
+    g_assetHashTableX64 = reinterpret_cast<uint16_t*>(
+        ResolveModuleRvaOperandX64(r.address + kAssetHashTableInsnOffsetX64, "\x0F\xB7\x8C\x47", 4));
+    g_assetSlotArrayX64 = reinterpret_cast<uint8_t*>(
+        ResolveModuleRvaOperandX64(r.address + kAssetSlotArrayInsnOffsetX64, "\x48\x8D\x9F", 3));
+    if (g_assetHashTableX64 == nullptr || g_assetSlotArrayX64 == nullptr) {
+        LogFromController("[x64-asset-pool] FATAL: hash table / slot array operands didn't decode -- "
+            "level asset-pool enumeration inactive this session.");
+        return;
+    }
     g_assetPoolResolvedX64 = true;
     char buf[220];
     sprintf_s(buf, "[x64-asset-pool] resolved -- lookup fn @ 0x%llX, hash table @ %p, slot array @ %p "
@@ -12751,7 +12803,78 @@ bool IsMemorySafeToContinueX64()
     return true;
 }
 
-constexpr uintptr_t kPerTypeHeadAddrTableRvaX64 = 0x4c2f60; // qword[assetType] -> &freeListHead
+// ---- Per-type asset tables, resolved from sig-scanned code (2026-12-08) ----
+// The engine's generic asset allocate wrapper (FUN_1400a52b0) indexes three tables by
+// asset type: free-list head addresses (DAT_1404c2f60), allocate functions
+// (PTR_LAB_1404c2c80) and, via the slot it writes, the asset slot array. The asset
+// release path (FUN_1400a6530) indexes the destroy-callback table (PTR_1404c33b0).
+// All are `[R15/RDI + RSI/RCX*8 + disp32]` with the base register = module base, so the
+// disp32 operands are RVAs read from the matched bytes, never hardcoded.
+constexpr const char* kAssetAllocWrapperSignatureX64 =
+    "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 20 48 8B 3D ?? ?? ?? ?? "
+    "8B EA 48 63 F1 48 85 FF 75 1F F0 FF 0D ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? "
+    "48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 0F B7 47 16 4C 8D 3D ?? ?? ?? ?? 48 8D 0C 40 "
+    "49 8D 87 ?? ?? ?? ?? 48 8D 04 C8 49 8B 8C F7 ?? ?? ?? ?? 48 89 05 ?? ?? ?? ?? "
+    "49 8B 84 F7 ?? ?? ?? ?? FF D0";
+constexpr ptrdiff_t kAssetAllocBaseLeaInsnOffsetX64 = 0x4C;  // LEA R15,[rip+disp32] -> module base
+constexpr ptrdiff_t kAssetAllocSlotInsnOffsetX64 = 0x57;     // LEA RAX,[R15+disp32] (slot array)
+constexpr ptrdiff_t kAssetAllocHeadTableInsnOffsetX64 = 0x62; // MOV RCX,[R15+RSI*8+disp32]
+constexpr ptrdiff_t kAssetAllocFnTableInsnOffsetX64 = 0x71;   // MOV RAX,[R15+RSI*8+disp32]
+// Destroy-callback call site inside FUN_1400a6530; RDI = module base there.
+constexpr const char* kAssetDestroyCallSignatureX64 =
+    "48 63 0B 48 8B 94 CF ?? ?? ?? ?? 48 85 D2 74 08 48 8B 4B 08 FF D2 8B 0B 48 8B 53 08";
+constexpr ptrdiff_t kAssetDestroyTableInsnOffsetX64 = 0x3;    // MOV RDX,[RDI+RCX*8+disp32]
+
+void** g_perTypeHeadAddrTableX64 = nullptr;  // qword[assetType] -> &freeListHead
+void** g_perTypeAllocFnTableX64 = nullptr;   // qword[assetType] -> allocate (pop) function
+void** g_perTypeDestroyFnTableX64 = nullptr; // qword[assetType] -> destroy callback (thunk) or null
+bool g_perTypeTablesTriedX64 = false;
+
+// Resolves the three per-type tables once. Returns true if the head and allocate tables
+// resolved (the destroy table is optional; callers check it separately).
+bool ResolvePerTypeAssetTablesX64()
+{
+    if (g_perTypeTablesTriedX64) return g_perTypeHeadAddrTableX64 != nullptr && g_perTypeAllocFnTableX64 != nullptr;
+    g_perTypeTablesTriedX64 = true;
+
+    SigScan::Result a = SigScan::FindPatternInMainModule(kAssetAllocWrapperSignatureX64);
+    if (!a.found || !LeaResolvesToModuleBaseX64(a.address + kAssetAllocBaseLeaInsnOffsetX64)) {
+        LogFromController("[x64-asset-tables] FATAL: asset allocate wrapper signature did not resolve -- "
+            "per-type asset tables unavailable; image-pool expansion and its guards are off this session.");
+        return false;
+    }
+    g_perTypeHeadAddrTableX64 = reinterpret_cast<void**>(
+        ResolveModuleRvaOperandX64(a.address + kAssetAllocHeadTableInsnOffsetX64, "\x49\x8B\x8C\xF7", 4));
+    g_perTypeAllocFnTableX64 = reinterpret_cast<void**>(
+        ResolveModuleRvaOperandX64(a.address + kAssetAllocFnTableInsnOffsetX64, "\x49\x8B\x84\xF7", 4));
+    const uintptr_t slotFromAlloc =
+        ResolveModuleRvaOperandX64(a.address + kAssetAllocSlotInsnOffsetX64, "\x49\x8D\x87", 3);
+
+    SigScan::Result d = SigScan::FindPatternInMainModule(kAssetDestroyCallSignatureX64);
+    if (d.found) {
+        g_perTypeDestroyFnTableX64 = reinterpret_cast<void**>(
+            ResolveModuleRvaOperandX64(d.address + kAssetDestroyTableInsnOffsetX64, "\x48\x8B\x94\xCF", 4));
+    }
+
+    // Both functions reference the same slot array; a mismatch means the layout moved.
+    const bool slotAgrees = g_assetSlotArrayX64 == nullptr ||
+        reinterpret_cast<uintptr_t>(g_assetSlotArrayX64) == slotFromAlloc;
+    if (!slotAgrees) {
+        g_perTypeHeadAddrTableX64 = nullptr;
+        g_perTypeAllocFnTableX64 = nullptr;
+        g_perTypeDestroyFnTableX64 = nullptr;
+    }
+
+    char buf[360];
+    sprintf_s(buf, "[x64-asset-tables] %s -- allocate wrapper @ 0x%llX: head table %p, allocate table %p, "
+        "destroy table %p%s.",
+        (g_perTypeHeadAddrTableX64 && g_perTypeAllocFnTableX64) ? "resolved" : "FATAL: not resolved",
+        static_cast<unsigned long long>(a.address), (void*)g_perTypeHeadAddrTableX64,
+        (void*)g_perTypeAllocFnTableX64, (void*)g_perTypeDestroyFnTableX64,
+        slotAgrees ? "" : " (slot array disagrees with the lookup function's -- refusing)");
+    LogFromController(buf);
+    return g_perTypeHeadAddrTableX64 != nullptr && g_perTypeAllocFnTableX64 != nullptr;
+}
 
 // ---- Image asset-pool REAL expansion (2026-09-29) -- replaces the removed
 // ImagePoolOverflowFallback mechanism entirely after it caused a real,
@@ -12868,10 +12991,8 @@ extern volatile LONG g_zoneLoadWorkerCallCountX64;
 extern volatile LONG g_assetRegisterCallCountX64;
 extern volatile LONG g_assetRegisterSpinObservedCountX64;
 
-constexpr uintptr_t kPerTypeAllocFnTableRvaX64 = 0x4c2c80; // real per-type ALLOCATE
-    // (pop) function-pointer table -- PTR_LAB_1404c2c80 in the decompile,
-    // resolved the same non-hardcoded way as every other per-type table this
-    // feature already reads.
+// The per-type ALLOCATE (pop) table (PTR_LAB_1404c2c80) is g_perTypeAllocFnTableX64,
+// resolved by ResolvePerTypeAssetTablesX64 above.
 using ImagePoolAllocFnX64 = void*(__fastcall*)(void* headAddrPtr);
 ImagePoolAllocFnX64 g_realImagePoolAllocX64 = nullptr;
 
@@ -13539,10 +13660,11 @@ void InstallMaterialPoolDiagHookX64()
     const uintptr_t moduleBase = reinterpret_cast<uintptr_t>(GetModuleHandleA(nullptr));
     void* target = nullptr;
     void* generic = nullptr;
+    if (!ResolvePerTypeAssetTablesX64()) return;
     __try {
-        target = reinterpret_cast<void**>(moduleBase + kPerTypeAllocFnTableRvaX64)[kMaterialTypeX64];
-        generic = reinterpret_cast<void**>(moduleBase + kPerTypeAllocFnTableRvaX64)[kFindOrLoadAssetImageTypeX64];
-        g_materialFreeListHeadAddrX64 = reinterpret_cast<void**>(moduleBase + kPerTypeHeadAddrTableRvaX64)[kMaterialTypeX64];
+        target = g_perTypeAllocFnTableX64[kMaterialTypeX64];
+        generic = g_perTypeAllocFnTableX64[kFindOrLoadAssetImageTypeX64];
+        g_materialFreeListHeadAddrX64 = g_perTypeHeadAddrTableX64[kMaterialTypeX64];
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         target = nullptr;
     }
@@ -13579,11 +13701,15 @@ void InstallImagePoolExpandHookX64()
         return;
     }
     uintptr_t moduleBase = reinterpret_cast<uintptr_t>(mainModule);
-    // Real, non-hardcoded resolution: reads the SAME per-type head-address table
-    // entry (moduleBase + 0x4c2f60 + imageType*8) the native code itself indexes
-    // -- a genuine runtime memory READ, not a static guess, so it stays correct
-    // even if this table's own base address ever shifts in a future build.
-    void** headAddrTable = reinterpret_cast<void**>(moduleBase + kPerTypeHeadAddrTableRvaX64);
+    // The per-type head-address table is located from the engine's own allocate
+    // wrapper (ResolvePerTypeAssetTablesX64), never a fixed address.
+    (void)moduleBase;
+    if (!ResolvePerTypeAssetTablesX64()) {
+        LogFromController("[x64-image-pool-expand] FATAL: per-type asset tables did not resolve -- "
+            "expansion is off this session.");
+        return;
+    }
+    void** headAddrTable = g_perTypeHeadAddrTableX64;
     __try {
         g_imageTypeFreeListHeadAddrX64 = headAddrTable[kFindOrLoadAssetImageTypeX64];
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -13638,7 +13764,7 @@ void InstallImagePoolExpandHookX64()
     // it's live and logging regardless of whether real expansion itself is
     // on -- costs nothing extra for the non-expanded/off case, since the
     // hook body's own early-out covers that.
-    void** allocFnTable = reinterpret_cast<void**>(moduleBase + kPerTypeAllocFnTableRvaX64);
+    void** allocFnTable = g_perTypeAllocFnTableX64; // resolved above
     void* allocTarget = nullptr;
     __try {
         allocTarget = allocFnTable[kFindOrLoadAssetImageTypeX64];
@@ -13680,8 +13806,12 @@ void InstallImagePoolExpandHookX64()
     // to the real destroy function -- MinHook needs the real function, not
     // the thunk, so this reads through the `jmp rel32` by hand (E9 xx xx xx xx,
     // target = thunkAddr + 5 + disp32) rather than hooking the thunk itself.
-    constexpr uintptr_t kPerTypeDestroyFnTableRvaX64 = 0x4c33b0;
-    void** destroyFnTable = reinterpret_cast<void**>(moduleBase + kPerTypeDestroyFnTableRvaX64);
+    void** destroyFnTable = g_perTypeDestroyFnTableX64;
+    if (destroyFnTable == nullptr) {
+        LogFromController("[x64-image-pool-expand] destroy-callback table did not resolve -- the "
+            "destroy-side guard is not active this session.");
+        return;
+    }
     void* destroyThunk = nullptr;
     __try {
         destroyThunk = destroyFnTable[kFindOrLoadAssetImageTypeX64];
