@@ -3,7 +3,8 @@
 // legalizes the IR and emits SPIR-V, so the result can be checked with
 // spirv-val without running a game.
 //
-// Usage: tess_harness <in.cso> <out.spv> [--ir]
+// Usage: tess_harness <in.cso> <out-prefix> [--ir]
+// Writes <out-prefix>.vs.spv, .hs.spv and .ds.spv.
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -18,8 +19,44 @@
 #include <util/util_byte_stream.h>
 
 #include "../../src/d3d9/d3d9_tess_vs_pass.h"
+#include "../../src/d3d9/d3d9_tess_stages.h"
 
 using namespace dxbc_spv;
+
+static bool emitSpirv(ir::Builder builder, const std::string& path) {
+  { ir::LowerIoPass pass(builder);
+    uint32_t cbv = 0u;
+    pass.lowerLegacyBuiltInToCbv(ir::BuiltIn::eLegacyConstFloat, 0u, cbv++);
+    pass.lowerLegacyBuiltInToCbv(ir::BuiltIn::eLegacyConstInt, 0u, cbv++);
+    pass.lowerLegacyBuiltInToCbv(ir::BuiltIn::eLegacyConstBool, 0u, cbv++);
+    pass.lowerLegacyBuiltInToCbv(ir::BuiltIn::eLegacyAlphaTest, 0u, cbv++);
+    pass.lowerLegacyBuiltInToCbv(ir::BuiltIn::eLegacyFog, 0u, cbv++);
+    pass.lowerLegacyBuiltInToCbv(ir::BuiltIn::eLegacyClipPlanes, 0u, cbv++);
+    pass.lowerLegacyBuiltInToCbv(ir::BuiltIn::eLegacyPointArgs, 0u, cbv++);
+    pass.lowerLegacyBuiltInToCbv(ir::BuiltIn::eLegacySamplerState, 0u, cbv++);
+    pass.lowerLegacyBuiltInToCbv(ir::BuiltIn::eLegacyTextureStage, 0u, cbv++);
+  }
+
+  spirv::BasicResourceMapping mapping = { };
+  spirv::SpirvBuilder::Options spirvOptions = { };
+  spirvOptions.includeDebugNames = true;
+  spirvOptions.supportedRoundModesF16 = spirvOptions.supportedRoundModesF32 =
+  spirvOptions.supportedRoundModesF64 = ir::RoundMode::eNearestEven | ir::RoundMode::eZero;
+  spirvOptions.supportedDenormModesF16 = spirvOptions.supportedDenormModesF32 =
+  spirvOptions.supportedDenormModesF64 = ir::DenormMode::eFlush | ir::DenormMode::ePreserve;
+
+  spirv::SpirvBuilder spirvBuilder(builder, mapping, spirvOptions);
+  spirvBuilder.buildSpirvBinary();
+
+  size_t size = 0u;
+  spirvBuilder.getSpirvBinary(size, nullptr);
+  std::vector<char> spv(size);
+  spirvBuilder.getSpirvBinary(size, spv.data());
+
+  std::ofstream out(path, std::ios::binary | std::ios::trunc);
+  out.write(spv.data(), spv.size());
+  return bool(out);
+}
 
 int main(int argc, char** argv) {
   if (argc < 3) {
@@ -50,46 +87,43 @@ int main(int argc, char** argv) {
   bool augmented = dxvk::D3D9AugmentVertexShaderForTessellation(builder, decode);
   std::cout << "augmented: " << (augmented ? "yes" : "no") << std::endl;
 
+  bool dumpIr = argc > 3 && std::string(argv[3]) == "--ir";
+  auto outputsEarly = dxvk::D3D9CollectTessVertexOutputs(builder);
+
   ir::CompileOptions compileOptions = { };
   ir::legalizeIr(builder, compileOptions);
 
-  if (argc > 3 && std::string(argv[3]) == "--ir") {
+  if (dumpIr) {
     ir::Disassembler::Options disasmOptions = { };
     disasmOptions.useDebugNames = true;
     ir::Disassembler disassembler(builder, disasmOptions);
     disassembler.disassemble(std::cout);
   }
 
-  { ir::LowerIoPass pass(builder);
-    uint32_t cbv = 0u;
-    pass.lowerLegacyBuiltInToCbv(ir::BuiltIn::eLegacyConstFloat, 0u, cbv++);
-    pass.lowerLegacyBuiltInToCbv(ir::BuiltIn::eLegacyConstInt, 0u, cbv++);
-    pass.lowerLegacyBuiltInToCbv(ir::BuiltIn::eLegacyConstBool, 0u, cbv++);
-    pass.lowerLegacyBuiltInToCbv(ir::BuiltIn::eLegacyAlphaTest, 0u, cbv++);
-    pass.lowerLegacyBuiltInToCbv(ir::BuiltIn::eLegacyFog, 0u, cbv++);
-    pass.lowerLegacyBuiltInToCbv(ir::BuiltIn::eLegacyClipPlanes, 0u, cbv++);
-    pass.lowerLegacyBuiltInToCbv(ir::BuiltIn::eLegacyPointArgs, 0u, cbv++);
-    pass.lowerLegacyBuiltInToCbv(ir::BuiltIn::eLegacySamplerState, 0u, cbv++);
-    pass.lowerLegacyBuiltInToCbv(ir::BuiltIn::eLegacyTextureStage, 0u, cbv++);
-  }
+  auto& outputs = outputsEarly;
+  std::cout << "vertex outputs:";
+  for (const auto& var : outputs)
+    std::cout << " " << (var.isPosition ? std::string("SV_POSITION") : var.semantic + std::to_string(var.semanticIndex))
+              << "@" << var.location << "x" << var.componentCount;
+  std::cout << std::endl << "tess compatible: " << (dxvk::D3D9IsTessCompatible(outputs) ? "yes" : "no") << std::endl;
 
-  spirv::BasicResourceMapping mapping = { };
-  spirv::SpirvBuilder::Options spirvOptions = { };
-  spirvOptions.includeDebugNames = true;
-  spirvOptions.supportedRoundModesF16 = spirvOptions.supportedRoundModesF32 =
-  spirvOptions.supportedRoundModesF64 = ir::RoundMode::eNearestEven | ir::RoundMode::eZero;
-  spirvOptions.supportedDenormModesF16 = spirvOptions.supportedDenormModesF32 =
-  spirvOptions.supportedDenormModesF64 = ir::DenormMode::eFlush | ir::DenormMode::ePreserve;
+  std::string prefix = argv[2];
+  bool ok = emitSpirv(builder, prefix + ".vs.spv");
 
-  spirv::SpirvBuilder spirvBuilder(builder, mapping, spirvOptions);
-  spirvBuilder.buildSpirvBinary();
+  dxvk::D3D9TessConfig config;
 
-  size_t size = 0u;
-  spirvBuilder.getSpirvBinary(size, nullptr);
-  std::vector<char> spv(size);
-  spirvBuilder.getSpirvBinary(size, spv.data());
+  ir::Builder hs;
+  dxvk::D3D9BuildTessControlShader(hs, outputs, config, "tess_hs");
+  if (argc > 3 && std::string(argv[3]) == "--ir-raw") { ir::Disassembler d(hs, { }); d.disassemble(std::cout); }
+  ir::legalizeIr(hs, compileOptions);
+  if (dumpIr) { ir::Disassembler d(hs, { }); d.disassemble(std::cout); }
+  ok &= emitSpirv(hs, prefix + ".hs.spv");
 
-  std::ofstream out(argv[2], std::ios::binary | std::ios::trunc);
-  out.write(spv.data(), spv.size());
-  return augmented ? 0 : 3;
+  ir::Builder ds;
+  dxvk::D3D9BuildTessEvaluationShader(ds, outputs, config, "tess_ds");
+  ir::legalizeIr(ds, compileOptions);
+  if (dumpIr) { ir::Disassembler d(ds, { }); d.disassemble(std::cout); }
+  ok &= emitSpirv(ds, prefix + ".ds.spv");
+
+  return augmented && ok ? 0 : 3;
 }
