@@ -2204,6 +2204,10 @@ void LoadModConfig()
     // player had tuned, not just the migrated key.
     if (configVersion < kCurrentConfigVersion) {
         WriteDefaultConfig(path);
+        // Keys the template deliberately leaves out (opt-in developer toggles)
+        // would be lost by the rewrite; put back any the player had turned on.
+        if (g_modConfig.dxvkUseBundledFile)
+            WritePrivateProfileStringA("Video", "DxvkUseBundledFile", "1", path);
         LogFromController(migratedLegacyValue
             ? "[config] migrated mw3ncp_config.ini to the current schema -- carried "
               "legacy [Look] Sensitivity over into SensitivityHorizontal/SensitivityVertical"
