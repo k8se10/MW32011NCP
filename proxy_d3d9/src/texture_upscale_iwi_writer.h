@@ -122,14 +122,33 @@ namespace TextureUpscaleIwi
     constexpr uint32_t kIwiFlagClampV = 0x20;
     constexpr uint32_t kIwiFlagNormalMap = 0x40000;
 
+    // A no-mipmaps image that wraps (not clamped on both axes): in this game
+    // that is an effect sprite -- blood/spark/dust/ash/godray/steam atlases
+    // (flags 0x143/0x343). Their effect materials also sample with mipmapping
+    // disabled (common.ff dump, 2026-12-08: gfx_blood_burst_atlas colorMap
+    // `"mipMap": "disabled"`), so the GPU always reads the full-size level. A
+    // 4x copy drawn at the same small on-screen size can only alias: hard,
+    // jagged sprite edges that sparkle frame to frame (live report,
+    // 2026-12-08). Writing mips into the file would not help -- the sampler
+    // never reads them. HUD/UI art is also no-mipmaps but clamped on both
+    // axes (flags 0x173/0x33, ~1350 cached files), is drawn at or above its
+    // size, and keeps upscaling.
+    inline bool IsMiplessWrappingSprite(uint32_t flags)
+    {
+        return (flags & kIwiFlagNoMipMaps) &&
+               (flags & (kIwiFlagClampU | kIwiFlagClampV)) != (kIwiFlagClampU | kIwiFlagClampV);
+    }
+
     // Should Real-ESRGAN (a photo model) be run on this texture at all?
     // Normal maps hold vectors, not colour: the model would invent "detail" in
     // them and break the lighting. 48 of 1952 real staged captures carry the
     // normal-map flag (2026-12-07); the name check also catches viewport
-    // captures, whose staged header has no real flags.
+    // captures, whose staged header has no real flags. Mipless wrapping
+    // sprites are skipped too (see IsMiplessWrappingSprite).
     inline bool ShouldEsrganSource(uint32_t flags, const char* name)
     {
         if (flags & kIwiFlagNormalMap) return false;
+        if (IsMiplessWrappingSprite(flags)) return false;
         if (name) {
             for (const char* p = name; *p; ++p) {
                 if (p[0] == '_' && (p[1] == 'n' || p[1] == 'N') && (p[2] == 'm' || p[2] == 'M') &&

@@ -308,6 +308,26 @@ uint8_t* TryLoadCachedUpscaledIwi(const char* imageName, int scaleMultiplier, ui
         return nullptr;
     }
 
+    // 2026-12-08: never serve an effect sprite without mipmaps (see
+    // TextureUpscaleIwi::IsMiplessWrappingSprite). Caches built before this
+    // rule hold such files; the cached header keeps the source's flags, so
+    // they are recognised here, deleted, and the original texture is used.
+    // The capture paths refuse to queue them again (ShouldEsrganSource).
+    {
+        uint32_t cachedFlags = 0;
+        memcpy(&cachedFlags, data + 4, sizeof(cachedFlags)); // ValidateCachedIwi checked size
+        if (TextureUpscaleIwi::IsMiplessWrappingSprite(cachedFlags)) {
+            char buf[400];
+            sprintf_s(buf, "[texture-upscale-cache] '%.200s' is an effect sprite without mipmaps "
+                "(flags 0x%X), cached before 2026-12-08 -- deleted, original texture used.",
+                imageName ? imageName : "?", cachedFlags);
+            LogFromController(buf);
+            free(data);
+            DeleteFileA(path);
+            return nullptr;
+        }
+    }
+
     if (outSize) *outSize = size;
     return data;
 }

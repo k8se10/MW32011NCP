@@ -579,7 +579,8 @@ namespace
                             if (parsed && !TextureUpscaleIwi::ShouldEsrganSource(sourceFlags, assetName)) {
                                 // Normal map: not colour data, never run through the model.
                                 char buf2[300];
-                                sprintf_s(buf2, "[builder] '%.200s': normal map, skipped (original texture stays)", assetName);
+                                sprintf_s(buf2, "[builder] '%.200s': %s, skipped (original texture stays)", assetName,
+                                    TextureUpscaleIwi::IsMiplessWrappingSprite(sourceFlags) ? "effect sprite without mipmaps" : "normal map");
                                 LogFromController(buf2);
                             } else if (parsed) {
                                 const LONG upscaleFailuresBefore = g_totalUpscaleFailures;
