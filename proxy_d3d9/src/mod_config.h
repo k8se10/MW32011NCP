@@ -851,6 +851,25 @@ struct ModConfig
     float curvedSurfacesStrength = 1.0f;   // 0..2, 1 = full PN curvature
     int curvedSurfacesMaxDetail = 8;       // max tessellation factor, 1..64
 
+    // [Video] RayTracing* (2026-12-08, in development, OFF by default).
+    // Ray-traced lighting on MW32011DXVK's VkDevice (ray queries, opt-in
+    // dxvk.enableRayQueryInterop): real-time AO / sun shadows / GI /
+    // reflections, plus path-traced rebaked lightmaps. Needs
+    // GraphicsApi=Vulkan, Campaign/Survival, and a GPU with
+    // VK_KHR_ray_query. Design: re_notes/x64_migration/rt_design_dxvk.md.
+    // Quality 0-3 are presets; 4 (Custom) uses the three scaling values.
+    bool rayTracingEnabled = false;
+    bool rayTracedAO = true;
+    bool rayTracedSunShadows = true;
+    bool rayTracedGI = true;
+    bool rayTracedReflections = true;
+    bool rayTracingBakedLightmaps = false;
+    bool rayTracingDenoiser = true;
+    int rayTracingQuality = 2;             // 0 Low, 1 Medium, 2 High, 3 Ultra, 4 Custom
+    int rayTracingResolution = 50;         // Custom: % of the 3D render size, 25..100
+    int rayTracingRaysPerPixel = 1;        // Custom: 1..8
+    int rayTracingMaxDistance = 2000;      // Custom: game units, 100..20000
+
     // [Experimental] DLSSModeX64 (2026-09-26) -- the real sl::DLSSMode enum
     // value (0=eOff, 1=eMaxPerformance, 2=eBalanced, 3=eMaxQuality,
     // 4=eUltraPerformance, 5=eUltraQuality, 6=eDLAA, sl_dlss.h) passed to

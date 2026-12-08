@@ -570,13 +570,16 @@ bool TryLoadVendoredDxvk()
     // DXVK_CONFIG=dxvk.enableNvCudaInteropNative=True (this fork's first
     // patch) the same way, so both patches are active together whenever
     // Streamline is the reason Vulkan mode is being used at all.
+    // DXVK_CONFIG collects every fork option this session needs; options are
+    // separated by ';'. Set once below, after both features have had a say.
+    char dxvkConfig[256] = "";
     if (g_modConfig.streamlineEnabled) {
         char slDir[MAX_PATH];
         if (ExtractEmbeddedStreamlineX64(slDir, sizeof(slDir))) {
             char slInterposerPath[MAX_PATH];
             sprintf_s(slInterposerPath, "%ssl.interposer.dll", slDir);
             SetEnvironmentVariableA("DXVK_VULKAN_LOADER_OVERRIDE", slInterposerPath);
-            SetEnvironmentVariableA("DXVK_CONFIG", "dxvk.enableNvCudaInteropNative=True");
+            strcat_s(dxvkConfig, "dxvk.enableNvCudaInteropNative=True");
             char buf[500];
             sprintf_s(buf, "[graphics-api] StreamlineEnabled=1 -- DXVK_VULKAN_LOADER_OVERRIDE set to "
                 "'%s', DXVK_CONFIG set to enable the NVX CUDA interop extensions DLSS needs.",
@@ -588,6 +591,20 @@ bool TryLoadVendoredDxvk()
                 "(Streamline will still try its own extraction/load later from Hook_CreateDevice, "
                 "but its swapchain hooks will be unavailable this session).");
         }
+    }
+    // Ray-traced lighting (2026-12-08): ask MW32011DXVK to enable
+    // VK_KHR_acceleration_structure / ray_query / deferred_host_operations on
+    // its device (fork option dxvk.enableRayQueryInterop). DXVK only enables
+    // them when the GPU supports all three; rt_device_x64 checks the result.
+    if (g_modConfig.rayTracingEnabled) {
+        if (dxvkConfig[0]) strcat_s(dxvkConfig, ";");
+        strcat_s(dxvkConfig, "dxvk.enableRayQueryInterop=True");
+    }
+    if (dxvkConfig[0]) {
+        SetEnvironmentVariableA("DXVK_CONFIG", dxvkConfig);
+        char buf[400];
+        sprintf_s(buf, "[graphics-api] DXVK_CONFIG=%s", dxvkConfig);
+        Log(buf);
     }
 
     char dxvkPath[MAX_PATH];

@@ -15,6 +15,7 @@ namespace dxvk {
     enableNvRawAccessChains = config.getOption<bool>  ("dxvk.enableNvRawAccessChains", true);
     enableNvCudaInterop   = config.getOption<bool>    ("dxvk.enableNvCudaInterop",    true);
     enableNvCudaInteropNative = config.getOption<bool>("dxvk.enableNvCudaInteropNative", false);
+    enableRayQueryInterop = config.getOption<bool>    ("dxvk.enableRayQueryInterop",  false);
     enableNvLowLatency2   = config.getOption<Tristate>("dxvk.enableNvLowLatency2",    Tristate::Auto);
     enablePresentTiming   = config.getOption<bool>    ("dxvk.enablePresentTiming",    true);
     trackPipelineLifetime = config.getOption<Tristate>("dxvk.trackPipelineLifetime",  Tristate::Auto);

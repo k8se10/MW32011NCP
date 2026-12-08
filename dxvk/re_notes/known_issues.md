@@ -13,6 +13,7 @@ investigation rounds after, `issue #N` cross-reference form.
 - [#1](#1-motion-blur-post-process-pass-produces-no-visible-effect) — Motion blur post-process pass produces no visible effect — **Resolved (not a DXVK bug)**
 - [#2](#2-dlss-required-vk_nvx-extensions-never-enabled-on-native-windows) — DLSS-required `VK_NVX_*` extensions never enabled on native Windows — **Partially Resolved**
 - [#3](#3-curved-surface-tessellation-pn-triangles-for-d3d9-draws) — Curved-surface tessellation (PN triangles) for D3D9 draws — **Investigating** (implemented incl. crack-free mode, untested in game)
+- [#4](#4-ray-query-extensions-for-a-host-renderer) — Ray query extensions for a host renderer — **Investigating** (option built, untested in game)
 
 ---
 
@@ -314,3 +315,29 @@ No crash, no DXVK errors. 37 tessellated shader variants, none rejected. 518 dra
 - In-game test: visual result, cost, and which passes tessellate (DXVK log lines above), including the crack-free statistics line and how many world draws are skipped as dynamic.
 - Gaps on smooth edges across material boundaries, if they show up: needs neighbours from other draws (for the world, the host could supply a level-wide patch index buffer built from `GfxWorld`).
 - The mod's bundled DXVK is stock v3.1.1, which lacks the extension; testing uses this fork's build via `[Video] DxvkUseBundledFile=1` and `dxvk\d3d9.dll` beside the game. Shipping the feature means bundling this fork's build.
+
+---
+
+## #4: Ray query extensions for a host renderer
+
+**Status:** Investigating. The option is built; not yet tested in game.
+
+### Summary
+
+MW32011NCP is adding ray-traced lighting (ambient occlusion, sun shadows, global illumination, reflections, and path-traced rebaked lightmaps) under its `[Video] GraphicsApi=Vulkan` mode. It builds acceleration structures and runs ray-query compute passes on DXVK's own `VkDevice`, through `ID3D9VkInteropDevice`. Device extensions can only be enabled at `vkCreateDevice`, which DXVK owns, so the host cannot add them itself. Upstream DXVK never enables ray tracing extensions because nothing in DXVK uses them.
+
+### Patch (2026-12-08)
+
+- **`dxvk.enableRayQueryInterop`** (`dxvk_options.h/.cpp`, default `False`).
+- **`dxvk_device_info.h/.cpp`:** `VK_KHR_acceleration_structure` and `VK_KHR_ray_query` (feature structs) and `VK_KHR_deferred_host_operations` are queried with the other extensions. They are kept only when the option is set, the host is 64-bit, the device is not in safe mode, buffer device address is supported (DXVK already requires it), and all three are supported; otherwise all three are cleared. Only `accelerationStructure` and `rayQuery` are enabled; capture and replay, indirect builds, host commands and update-after-bind stay off. They appear in DXVK's own "Enabled features" log.
+- **Not game-specific.** Nothing happens unless the host opts in, so no executable detection gate applies (this project's rule for IW5-specific patches). A candidate to propose upstream.
+- **Loader:** no DXVK loader entries are needed. The host resolves the `VK_KHR_acceleration_structure` commands itself with `vkGetDeviceProcAddr`. Those resolve to NULL when the extension is not enabled, which is how the host confirms the option took effect.
+
+### Host side
+
+MW32011NCP sets `DXVK_CONFIG=dxvk.enableRayQueryInterop=True` (combined with `;` with any other option it needs) before loading DXVK when `[Video] RayTracing=1`, and `proxy_d3d9/src/rt_device_x64.cpp` checks the result after device creation.
+
+### Still to do
+
+- In-game check: DXVK's log lists the three extensions, and MW32011NCP's log shows "Ray queries enabled on DXVK's device".
+- Submission of the host's own command buffers on DXVK's queue (the Streamline evaluate path already does this) and any synchronisation DXVK needs around them.

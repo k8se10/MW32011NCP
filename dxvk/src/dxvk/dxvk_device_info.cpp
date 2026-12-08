@@ -44,7 +44,7 @@ namespace dxvk {
     HANDLE_EXT(extSwapchainMaintenance1);          \
     HANDLE_EXT(extTransformFeedback);              \
     HANDLE_EXT(extVertexAttributeDivisor);         \
-    HANDLE_EXT(khrCalibratedTimestamps);           \
+    HANDLE_EXT(khrAccelerationStructure);              HANDLE_EXT(khrCalibratedTimestamps);               HANDLE_EXT(khrDeferredHostOperations);         \
     HANDLE_EXT(khrDeviceFault);                    \
     HANDLE_EXT(khrDynamicRenderingLocalRead);      \
     HANDLE_EXT(khrExternalMemoryWin32);            \
@@ -58,7 +58,7 @@ namespace dxvk {
     HANDLE_EXT(khrMaintenance9);                   \
     HANDLE_EXT(khrMaintenance10);                  \
     HANDLE_EXT(khrMaintenance11);                  \
-    HANDLE_EXT(khrPipelineLibrary);                \
+    HANDLE_EXT(khrPipelineLibrary);                    HANDLE_EXT(khrRayQuery);                       \
     HANDLE_EXT(khrPresentId);                      \
     HANDLE_EXT(khrPresentId2);                     \
     HANDLE_EXT(khrPresentWait);                    \
@@ -583,6 +583,37 @@ namespace dxvk {
       m_featuresSupported.nvxBinaryImport = VK_FALSE;
       m_featuresSupported.nvxImageViewHandle = VK_FALSE;
     }
+
+    // MW32011DXVK divergence from upstream: ray query interop. Upstream DXVK
+    // never enables ray tracing extensions because nothing in it uses them.
+    // A host that builds acceleration structures and runs ray-query compute
+    // passes on DXVK's own VkDevice (MW32011NCP's ray-traced lighting under
+    // [Video] GraphicsApi=Vulkan) cannot add device extensions from outside,
+    // because DXVK owns vkCreateDevice. dxvk.enableRayQueryInterop lets such
+    // a host opt in. All three extensions are enabled together or not at
+    // all, and only on 64-bit, outside safe mode, with buffer device address
+    // (already required by DXVK). Default off; not game-specific, so no
+    // executable detection gate applies. See re_notes/known_issues.md
+    // issue #4.
+    bool rayQueryAllowed = instance.options().enableRayQueryInterop
+      && !env::is32BitHostPlatform() && !safeMode
+      && m_featuresSupported.vk12.bufferDeviceAddress
+      && m_featuresSupported.khrDeferredHostOperations
+      && m_featuresSupported.khrAccelerationStructure.accelerationStructure
+      && m_featuresSupported.khrRayQuery.rayQuery;
+
+    if (!rayQueryAllowed) {
+      m_featuresSupported.khrDeferredHostOperations = VK_FALSE;
+      m_featuresSupported.khrAccelerationStructure.accelerationStructure = VK_FALSE;
+      m_featuresSupported.khrRayQuery.rayQuery = VK_FALSE;
+    }
+
+    // Only the base features are ever enabled; capture/replay, indirect
+    // builds and host commands stay off.
+    m_featuresSupported.khrAccelerationStructure.accelerationStructureCaptureReplay = VK_FALSE;
+    m_featuresSupported.khrAccelerationStructure.accelerationStructureIndirectBuild = VK_FALSE;
+    m_featuresSupported.khrAccelerationStructure.accelerationStructureHostCommands = VK_FALSE;
+    m_featuresSupported.khrAccelerationStructure.descriptorBindingAccelerationStructureUpdateAfterBind = VK_FALSE;
 
     // Reflex is broken on 32-bit
     bool enableReflex = !env::is32BitHostPlatform();
@@ -1157,6 +1188,11 @@ namespace dxvk {
 
       /* Raw access chains, improves performance on NV */
       ENABLE_EXT_FEATURE(nvRawAccessChains, shaderRawAccessChains, false),
+
+      /* Ray query interop for host ray-traced passes (MW32011DXVK, opt-in) */
+      ENABLE_EXT(khrDeferredHostOperations, false),
+      ENABLE_EXT_FEATURE(khrAccelerationStructure, accelerationStructure, false),
+      ENABLE_EXT_FEATURE(khrRayQuery, rayQuery, false),
 
       /* CUDA interop extensions */
       ENABLE_EXT(nvxBinaryImport, false),

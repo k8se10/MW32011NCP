@@ -396,7 +396,7 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 53; // v52->v53: [Video] CurvedSurfacesWorld (world/static-prop tessellation).
+constexpr unsigned long kCurrentConfigVersion = 54; // v53->v54: [Video] RayTracing* settings (ray-traced lighting, in development).
                                                     // v50->v51: [General] CheckForUpdates (loader update checker).
                                                     // v49->v50: master-sequencer skip reset (see above).
                                                     // v48->v49: [Experimental] DevHotkeys (gates F9/F10).
@@ -998,6 +998,29 @@ void WriteDefaultConfig(const char* path)
         "; Most subdivisions per triangle edge, 1-64 (default 8). Higher is smoother\n"
         "; up close and costs more GPU time; distant models use fewer automatically.\n"
         "CurvedSurfacesMaxDetail=%d\n"
+        "; IN DEVELOPMENT, nothing is drawn yet: ray-traced lighting on the GPU\n"
+        "; (through MW32011DXVK). Needs GraphicsApi=Vulkan, a GPU with ray tracing\n"
+        "; (VK_KHR_ray_query), and Campaign/Survival. 0 = off (default), 1 = on.\n"
+        "RayTracing=%d\n"
+        "; With RayTracing=1, each effect: 1 = on (default), 0 = off.\n"
+        "RayTracedAO=%d\n"
+        "RayTracedSunShadows=%d\n"
+        "RayTracedGI=%d\n"
+        "RayTracedReflections=%d\n"
+        "; Use path-traced (rebaked) lightmaps when a bake for the level exists.\n"
+        "; 0 = off (default), 1 = on.\n"
+        "RayTracingBakedLightmaps=%d\n"
+        "; 0 = Low, 1 = Medium, 2 = High (default), 3 = Ultra, 4 = Custom (uses\n"
+        "; the three values below).\n"
+        "RayTracingQuality=%d\n"
+        "; Custom only. Ray resolution as %% of the 3D render size, 25-100 (default 50).\n"
+        "RayTracingResolution=%d\n"
+        "; Custom only. Rays per pixel per frame, 1-8 (default 1).\n"
+        "RayTracingRaysPerPixel=%d\n"
+        "; Custom only. Longest ray in game units, 100-20000 (default 2000).\n"
+        "RayTracingMaxDistance=%d\n"
+        "; Smooth out ray noise over space and time. 1 = on (default), 0 = off.\n"
+        "RayTracingDenoiser=%d\n"
         "; Issue #88: fixes a real engine behavior where the actual 3D scene renders\n"
         "; smaller than your real display, which looks visibly soft/dated (\"2005 bad\")\n"
         "; above 1080p. Set to 100 to render the scene at your real native resolution;\n"
@@ -1571,6 +1594,17 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.curvedSurfacesWorld ? 1 : 0,
         static_cast<double>(g_modConfig.curvedSurfacesStrength),
         g_modConfig.curvedSurfacesMaxDetail,
+        g_modConfig.rayTracingEnabled ? 1 : 0,
+        g_modConfig.rayTracedAO ? 1 : 0,
+        g_modConfig.rayTracedSunShadows ? 1 : 0,
+        g_modConfig.rayTracedGI ? 1 : 0,
+        g_modConfig.rayTracedReflections ? 1 : 0,
+        g_modConfig.rayTracingBakedLightmaps ? 1 : 0,
+        g_modConfig.rayTracingQuality,
+        g_modConfig.rayTracingResolution,
+        g_modConfig.rayTracingRaysPerPixel,
+        g_modConfig.rayTracingMaxDistance,
+        g_modConfig.rayTracingDenoiser ? 1 : 0,
         g_modConfig.internalRenderScalePercent,
         textureRenderResBuf,
         g_modConfig.customAssetOverridesEnabled ? 1 : 0,
@@ -2002,6 +2036,27 @@ void LoadModConfig()
     {
         int v = GetPrivateProfileIntA("Video", "CurvedSurfacesMaxDetail", g_modConfig.curvedSurfacesMaxDetail, path);
         g_modConfig.curvedSurfacesMaxDetail = v < 1 ? 1 : (v > 64 ? 64 : v);
+    }
+    ReadBool(path, "Video", "RayTracing", g_modConfig.rayTracingEnabled);
+    ReadBool(path, "Video", "RayTracedAO", g_modConfig.rayTracedAO);
+    ReadBool(path, "Video", "RayTracedSunShadows", g_modConfig.rayTracedSunShadows);
+    ReadBool(path, "Video", "RayTracedGI", g_modConfig.rayTracedGI);
+    ReadBool(path, "Video", "RayTracedReflections", g_modConfig.rayTracedReflections);
+    ReadBool(path, "Video", "RayTracingBakedLightmaps", g_modConfig.rayTracingBakedLightmaps);
+    ReadBool(path, "Video", "RayTracingDenoiser", g_modConfig.rayTracingDenoiser);
+    {
+        int v = GetPrivateProfileIntA("Video", "RayTracingQuality", g_modConfig.rayTracingQuality, path);
+        ClampIntSetting("Video", "RayTracingQuality", v, 0, 4, 2);
+        g_modConfig.rayTracingQuality = v;
+        v = GetPrivateProfileIntA("Video", "RayTracingResolution", g_modConfig.rayTracingResolution, path);
+        ClampIntSetting("Video", "RayTracingResolution", v, 25, 100, 50);
+        g_modConfig.rayTracingResolution = v;
+        v = GetPrivateProfileIntA("Video", "RayTracingRaysPerPixel", g_modConfig.rayTracingRaysPerPixel, path);
+        ClampIntSetting("Video", "RayTracingRaysPerPixel", v, 1, 8, 1);
+        g_modConfig.rayTracingRaysPerPixel = v;
+        v = GetPrivateProfileIntA("Video", "RayTracingMaxDistance", g_modConfig.rayTracingMaxDistance, path);
+        ClampIntSetting("Video", "RayTracingMaxDistance", v, 100, 20000, 2000);
+        g_modConfig.rayTracingMaxDistance = v;
     }
     {
         int v = GetPrivateProfileIntA("Experimental", "DLSSModeX64", g_modConfig.dlssModeX64, path);

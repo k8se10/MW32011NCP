@@ -62,6 +62,7 @@ extern bool IsDxvkActive(); // dllmain.cpp -- see g_dxvkActive's own comment the
 extern bool ResolveAndCacheDxvkVulkanHandlesX64(IUnknown* d3d9Device); // streamline_integration_x64.cpp,
     // 2026-09-26 -- real DXVK Vulkan instance/device/queue resolution, independent of Streamline.
 extern "C" void InitTessellationForDeviceX64(IUnknown* d3d9Device); // tessellation_x64.cpp (2026-12-08)
+extern "C" void InitRayTracingForDeviceX64(); // rt_device_x64.cpp (2026-12-08)
 extern bool TryInitStreamlineX64(IUnknown* d3d9Device); // streamline_integration_x64.cpp,
     // 2026-09-24 -- deliberately called from here (after CreateDevice returns), NOT from
     // DllMain -- see that file's own header comment and dllmain.cpp's TryLoadVendoredDxvk()
@@ -1156,6 +1157,7 @@ HRESULT WINAPI Hook_CreateDevice(void* This, UINT Adapter, DWORD DeviceType,
         // here whenever this is a real DXVK device is safe and never redundant work.
         if (g_modConfig.graphicsApi == GraphicsApi::Vulkan) {
             ResolveAndCacheDxvkVulkanHandlesX64(static_cast<IUnknown*>(*ppReturnedDeviceInterface));
+            InitRayTracingForDeviceX64(); // no-op unless [Video] RayTracing=1
         }
     }
     // 2026-12-08: curved surfaces -- on EVERY successful CreateDevice, not

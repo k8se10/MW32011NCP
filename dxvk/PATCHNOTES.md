@@ -93,6 +93,15 @@ Both off by default, so behavior is unchanged unless set.
    numbers so patches are rebuilt only when their vertices change. Buffers
    rewritten all the time (ring buffers) stop being copied. In MW3 this
    brings in most static props, which live in a dynamic model cache. Issue #3.
+7. **`dxvk.enableRayQueryInterop` (default `False`).** Enables
+   `VK_KHR_acceleration_structure`, `VK_KHR_ray_query` and
+   `VK_KHR_deferred_host_operations` on the device, all three or none, when
+   the GPU supports them (64-bit, outside safe mode). DXVK never uses them;
+   they are for a host that builds acceleration structures and runs its own
+   ray-query passes on DXVK's VkDevice, which it cannot do otherwise because
+   DXVK creates the device. Only the base features are enabled (no capture
+   and replay, indirect builds or host commands). Not game-specific.
+   Issue #4.
 
 ### Groundwork
 1. **Issue #1 resolved as not a DXVK bug.** A motion-blur post-process pass

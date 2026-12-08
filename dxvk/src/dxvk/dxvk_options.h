@@ -85,6 +85,13 @@ namespace dxvk {
     /// default -- see dxvk_device_info.cpp's own comment at the gate.
     bool enableNvCudaInteropNative = false;
 
+    /// MW32011DXVK: enable VK_KHR_acceleration_structure, VK_KHR_ray_query
+    /// and VK_KHR_deferred_host_operations on the device when supported, so
+    /// a host that renders its own ray-traced passes on DXVK's VkDevice can
+    /// build acceleration structures and use ray queries. DXVK itself never
+    /// uses them. Opt-in, off by default, not game-specific.
+    bool enableRayQueryInterop = false;
+
     /// Enable present timing features
     bool enablePresentTiming = true;
 
