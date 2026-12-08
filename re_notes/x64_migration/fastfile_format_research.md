@@ -4038,3 +4038,20 @@ generated files.
 
 **Going forward.** Track upstream PR #1078. Once 64-bit IW5 lands upstream, consider
 rebasing onto upstream itself.
+
+### SS5.50 (2026-12-08) — upstream sync check: held at GuilhermeLobr's branch
+
+`tools/iw5oat` is level with its direct upstream (GuilhermeLobr's
+`mw3-x64-support`, head `a85c3525`, 2026-11-29). His three x64 commits sit on
+OpenAssetTools as of upstream PR #640 (2026-01-03); upstream main has since moved
+to `ff43e23ef` (2026-12-05), 1,531 files changed. A trial port of his diff onto
+current upstream (scratch worktree, discarded) conflicted in 9 files. The main
+reason: upstream replaced the zone-code `Architecture` model with `WordSize`
+(`wordsize 32` in `IW5_Commands.txt`, `GetPointerSizeForWordSize`), while his
+code is built on `Architecture::X64` and the `architecture x64` command (about 110
+references). Upstream's own changes since January are mostly dependency bumps,
+IW4 menu fixes and parser fixes, none needed for MW3 x64 dumping.
+
+Decision: stay on his branch. Move to upstream itself once upstream PR #1078
+(multiple variants per game, the route to 64-bit IW5; open draft, last updated
+2026-12-02) merges, or once he rebases. Check both at the next sync.
