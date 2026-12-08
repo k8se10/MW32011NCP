@@ -86,18 +86,25 @@ constexpr char kRenderSleep1SignatureMP[] = "B9 01 00 00 00 E8 29 C9 0D 00";
 // RIP-relative operands wildcarded (the [event] global and the
 // WaitForSingleObject IAT slot) -- both are real addresses that could shift
 // on a relink even if this exact instruction sequence doesn't.
-constexpr char kRenderWait1Signature[] = "48 8B 0D ?? ?? ?? ?? BA 01 00 00 00 FF 15 ?? ?? ?? ??";
-constexpr char kWorkerWaitSignature[] = "48 8B 0D ?? ?? ?? ?? BA FF FF FF FF FF 15 ?? ?? ?? ??";
-// 2026-09-27, MP port: kRenderWait1Signature's own wildcarded pattern already
-// matches identically in both exes (signature_resolution_sp_mp_2026-09-27.txt),
-// no MP-specific variant needed. kWorkerWaitSignature genuinely does NOT --
-// it matches 5 times in iw5mp.exe (vs. exactly 2 in iw5sp.exe, where the SP
-// code already knows which of the two is real), a real ambiguity needing
-// call-graph disambiguation this pass didn't do -- SigScan::FindPatternInMainModule's
-// own expectedOccurrences=1 default already fails this safely under MP (found=false,
-// logged, gracefully inactive), never a wrong/dangerous match. Worker-wait
-// coalescing simply doesn't activate under MP yet; the other three real
-// components (backend/render Sleep(1), render Wait) do.
+//
+// 2026-12-08 audit (system 4): the original 18-byte patterns (the
+// "mov rcx,[evt]; mov edx,1|-1; call [WaitForSingleObject]" shape alone)
+// matched 5x and 2x in iw5sp.exe and 5x/5x in iw5mp.exe, so both resolved to
+// nothing on every launch since 2026-09-16 -- render-wait precision and the
+// worker-idle priority restore never ran. Each now carries leading context so
+// it is unique in both exes, and still ends exactly at the CALL (return
+// address = match + pattern length, unchanged). Checked against the source
+// project's own fixed RVAs: render wait returns to iw5sp+0x24AA36 (this
+// pattern is that function's own "sub rsp,28h" entry), worker wait returns to
+// iw5sp+0x24A6B7 (pattern starts on the tail of the 14-byte scan loop just
+// before it). iw5mp.exe's matches (0x14028e800 / 0x14028e45c) are the same
+// code byte for byte apart from RIP displacements.
+constexpr char kRenderWait1Signature[] = "48 83 EC 28 48 8B 0D ?? ?? ?? ?? BA 01 00 00 00 FF 15 ?? ?? ?? ??";
+constexpr char kWorkerWaitSignature[] =
+    "48 FF C0 48 83 F8 0E 7C EF 48 8B 0D ?? ?? ?? ?? BA FF FF FF FF FF 15 ?? ?? ?? ??";
+// (The 2026-09-27 MP-port note that stood here said the render-wait pattern
+// "matches identically in both exes" and only worker-wait was ambiguous under
+// MP. Both were ambiguous in both exes; see the 2026-12-08 note above.)
 
 uintptr_t g_backendSleep1ReturnAddr = 0;
 uintptr_t g_renderSleep1ReturnAddr = 0;
@@ -362,6 +369,11 @@ uintptr_t ResolveReturnAddress(const char* pattern, const char* label)
 void NotifyArchiveIoActivityX64(unsigned int bytes)
 {
     if (!g_modConfig.waitCoalescingEnabled || bytes == 0) return;
+    // The boost below is only undone at the worker's idle wait. Without that
+    // call site resolved, a boosted thread stayed ABOVE_NORMAL for the rest of
+    // the session (the restore further down re-boosts in the same call), which
+    // is what happened on every launch until the 2026-12-08 signature fix.
+    if (g_workerWaitReturnAddr == 0) return;
 
     g_tlsArchiveBurstBytes += bytes;
     ++g_tlsArchiveBurstCalls;

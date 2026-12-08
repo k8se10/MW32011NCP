@@ -341,7 +341,12 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // included, since v0.0.3-x64 wrote =1 into every existing install and the broken close-up
 // shadows are the worse outcome. A player who wants the fps gain back sets it to 1 again; the
 // rewrite below stamps ConfigVersion=48, so this never fires twice.
-constexpr unsigned long kCurrentConfigVersion = 49; // v48->v49: [Experimental] DevHotkeys (gates F9/F10).
+// v49->v50 (2026-12-08, system audit 4): SkipRedundantMasterSequencerReactivation default
+// true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
+// Every existing file has an explicit =1 from the old default, but the skip never ran
+// (ambiguous signature, now fixed), so =1 was never a tested choice.
+constexpr unsigned long kCurrentConfigVersion = 50; // v49->v50: master-sequencer skip reset (see above).
+                                                    // v48->v49: [Experimental] DevHotkeys (gates F9/F10).
                                                     // Older notes: // v44->v45: [Video] GraphicsApi (LegacyD3D9/Vulkan selector)
                                                      // v24->v25: MotionBlurEnabled/MotionBlurStrength (Phase E),
                                                      // FsrSharpenStrength default 0.5->0.3 (live feedback: "needs more softness")
@@ -1034,9 +1039,10 @@ void WriteDefaultConfig(const char* path)
         "; (~90-100ms) the engine's own \"already initialized\" state already says is\n"
         "; unnecessary. 1 = on (default), 0 = off.\n"
         "SkipRedundantConsoleFontInit=%d\n"
-        "; v0.0.3-x64 (issue #4): skips a confirmed-unconditional extra per-frame\n"
-        "; render-view reactivation x86 never had at this exact position. Live-confirmed\n"
-        "; ~10%% framerate improvement, no visual regression. 1 = on (default), 0 = off.\n"
+        "; Issue #4: skips an extra per-frame render-view reactivation that x86 never\n"
+        "; had at this position. Untested: until 2026-12-08 this skip never actually ran\n"
+        "; (its signature failed to resolve), so its real effect on fps and visuals is\n"
+        "; not known yet. 0 = off (default), 1 = on.\n"
         "SkipRedundantMasterSequencerReactivation=%d\n"
         "; v0.0.3-x64 (issue #4): skips two more confirmed-unconditional extra per-frame\n"
         "; render-view-activator calls x86 never had. Live-confirmed ~10%% more on top of\n"
@@ -1909,6 +1915,11 @@ void LoadModConfig()
     // SkipRedundantShadowActivation's own precedent.
     ReadBool(path, "Video", "SkipRedundantMasterSequencerReactivation",
              g_modConfig.skipRedundantMasterSequencerReactivationX64);
+    if (configVersion < 50 && g_modConfig.skipRedundantMasterSequencerReactivationX64) {
+        g_modConfig.skipRedundantMasterSequencerReactivationX64 = false; // v49->v50, see kCurrentConfigVersion
+        LogFromController("[config] v50 migration: SkipRedundantMasterSequencerReactivation reset 1 -> 0 "
+            "(it never ran before 2026-12-08, so its effect is untested)");
+    }
     ReadBool(path, "Video", "SkipRedundantOrchestratorExtraCalls",
              g_modConfig.skipRedundantOrchestratorExtraCallsX64);
     ReadBool(path, "Experimental", "SkipRedundantScenePostfxGuaranteedCalls",

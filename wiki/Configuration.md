@@ -61,7 +61,8 @@ Unless noted, these apply to Campaign/Survival only. Multiplayer gets render sca
 | `[Video]` | `WaitCoalescingEnabled` | `1` | Replaces coarse engine waits with high-resolution ones |
 | `[Video]` | `IwdReadAccelEnabled` | `1` | Serves `.iwd` archive reads from memory-mapped files |
 | `[Video]` | `PauseBlurStepCap` | `2` | Performance fix: caps a render-scale-dependent blur loop while paused (`0` = off) |
-| `[Video]` | `SkipRedundantConsoleFontInit` / `SkipRedundantMasterSequencerReactivation` / `SkipRedundantOrchestratorExtraCalls` | `1` | Performance fixes for x64-only redundant engine work |
+| `[Video]` | `SkipRedundantConsoleFontInit` / `SkipRedundantOrchestratorExtraCalls` | `1` | Performance fixes for x64-only redundant engine work |
+| `[Video]` | `SkipRedundantMasterSequencerReactivation` | `0` | Another redundant-work skip. Off by default: it never actually ran before 2026-12-08 (its code address failed to resolve), so its effect is untested |
 | `[Video]` | `SkipRedundantShadowActivation` | `0` | **Leave off.** It breaks close-up shadows |
 | `[Video]` | `SmaaEnabled` | `0` | SMAA anti-aliasing. Parked: currently looks worse than off |
 | `[Video]` | `TextureRenderRes` | `1x` | AI texture upscaling. **Unfinished; leave at `1x`** |

@@ -1491,7 +1491,16 @@ struct ModConfig
     // `[Experimental]`) to match; still watch for `[x64-seq-reactivation-
     // skip]` lines and any stale view/pass-1 state if further testing
     // ever surfaces one.
-    bool skipRedundantMasterSequencerReactivationX64 = true;
+    // **REVERTED TO DEFAULT OFF, 2026-12-08 (system audit 4).** The skip
+    // never actually ran: its call-site signature matched 6 times in both
+    // exes, so it failed to resolve on every launch ("[x64-seq-reactivation-
+    // skip] FATAL" in every log), including the 2026-09-26 test above -- the
+    // ~10% measured that day came from the other skips tested alongside it.
+    // The signature is fixed now, which would make this run for every player
+    // for the first time, untested, and its sibling SkipRedundantShadowActivation
+    // broke close-up shadows once it ran. Off until it has its own live test;
+    // config v49->v50 resets an existing =1 to 0 once.
+    bool skipRedundantMasterSequencerReactivationX64 = false;
 
     // [Experimental] SkipRedundantOrchestratorExtraCalls (2026-09-26, issue
     // #4's "point (a)" finding -- known_issues_x64.md). x64's per-frame

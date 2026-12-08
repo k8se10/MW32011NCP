@@ -7413,9 +7413,23 @@ void* g_perLightShadowDispatchReturnAddr = nullptr;     // resolved once at star
 // RSP-relative instructions (LEA/MOVAPS) are literal, not address-dependent
 // (same established false-positive class this file's own DumpSigBytes.java
 // comments already document).
+//
+// 2026-12-08 audit (system 4): that 27-byte call-site pattern alone matches 6
+// times in BOTH iw5sp.exe and iw5mp.exe (the same MOVUPS/MOV EDX,1/CALL shape
+// appears at 5 other activator call sites), so FindPatternInMainModule's
+// exactly-one rule rejected it on every launch since 2026-09-26 and this skip
+// never ran -- "[x64-seq-reactivation-skip] FATAL" in every log. Now resolved
+// in two steps: the function's own prologue (unique in both exes: 0x14018a240
+// SP, 0x1401b0150 MP), then the call-site pattern searched only inside the
+// first kMasterSequencerSearchWindow bytes of that function (exactly one hit
+// in each: +0x1E1 SP, +0x1E9 MP, so the offset is searched, not hardcoded).
+constexpr const char* kMasterSequencerFunctionSignature =
+    "48 89 5C 24 08 57 48 83 EC 30 48 8B D9 C7 05 ?? ?? ?? ?? 01 00 00 00 "
+    "E8 ?? ?? ?? ?? 33 FF 84 C0 75 24 89 3D ?? ?? ?? ?? E8";
 constexpr const char* kMasterSequencerReactivationSignature =
     "0F 10 05 ?? ?? ?? ?? BA 01 00 00 00 48 8D 4C 24 20 0F 29 44 24 20 E8 ?? ?? ?? ??";
 constexpr int kMasterSequencerReactivationSigLen = 27; // return addr = match + this
+constexpr size_t kMasterSequencerSearchWindow = 0x400;
 void* g_masterSequencerReactivationReturnAddr = nullptr; // resolved once at startup; nullptr = unresolved, never matches
 
 // MW32011NCP, 2026-09-26: issue #4 "point (a)" -- see
@@ -10496,7 +10510,10 @@ void InstallCrossExePerformanceHooksX64()
         // for SkipRedundantMasterSequencerReactivationX64's own gate above --
         // same non-hooking resolve-only pattern as the shadow-activation block
         // directly above. Never fatal if this doesn't resolve.
-        SigScan::Result r = SigScan::FindPatternInMainModule(kMasterSequencerReactivationSignature);
+        SigScan::Result fn = SigScan::FindPatternInMainModule(kMasterSequencerFunctionSignature);
+        SigScan::Result r = fn.found
+            ? SigScan::FindPattern(kMasterSequencerReactivationSignature, fn.address, kMasterSequencerSearchWindow)
+            : SigScan::Result{};
         if (!r.found) {
             LogFromController("[x64-seq-reactivation-skip] FATAL: FUN_14018a240 call-site signature did not "
                 "resolve -- SkipRedundantMasterSequencerReactivationX64 will have no effect this session "
