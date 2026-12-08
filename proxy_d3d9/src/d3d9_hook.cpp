@@ -955,8 +955,13 @@ void ShowStartupMessage()
     if (ShowWelcomeModalIfNewVersion()) return;
     srand(GetTickCount());
     if ((rand() % kVariantMessageOneInN) != 0) {
-        char startedMsg[128];
-        sprintf_s(startedMsg, "MW32011NCP v%s Started (early release)", kModVersionString);
+        char startedMsg[160];
+        char status[64];
+        if (GetVersionStatusLabel(status, sizeof(status))) {
+            sprintf_s(startedMsg, "MW32011NCP v%s (%s) Started (early release)", kModVersionString, status);
+        } else {
+            sprintf_s(startedMsg, "MW32011NCP v%s Started (early release)", kModVersionString);
+        }
         ShowOverlayMessage(startedMsg, 15000, OverlayAnimStyle::Plain);
         return;
     }

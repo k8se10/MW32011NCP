@@ -12,7 +12,8 @@
 //      CreateDevice from there).
 //   4. Host the plugin API (its own MinHook instance) and load plugins, including the netcode security plugin,
 //      plugins\mw32011nsp_security.dll -- an independent peer of the core: each works with or without the other.
-//   5. Check GitHub for a newer release in the background and offer it (update_checker.cpp).
+//   5. In the background, read the repo's versions.json: show this version's status (LTS, Archived...) in game and
+//      offer a newer release (update_checker.cpp).
 // The core and plugins are separate DLLs loaded from DllMain, as the monolithic DLL already loaded DXVK from its own
 // DllMain. The frozen x86 line is still a single monolithic d3d9.dll built from proxy_d3d9/.
 
@@ -110,6 +111,7 @@ void LoadCore()
     g_core.modalClose = reinterpret_cast<void (*)(int)>(GetProcAddress(h, "NcpCore_ModalClose"));
     g_core.modalTakeChoice = reinterpret_cast<int (*)(int)>(GetProcAddress(h, "NcpCore_ModalTakeChoice"));
     g_core.modalIsShownOrQueued = reinterpret_cast<int (*)(int)>(GetProcAddress(h, "NcpCore_ModalIsShownOrQueued"));
+    g_core.setVersionStatus = reinterpret_cast<void (*)(const char*)>(GetProcAddress(h, "NcpCore_SetVersionStatus"));
     RegisterEventModule(h);
 
     auto coreVersion = reinterpret_cast<const char* (*)()>(GetProcAddress(h, "NcpCore_GetVersion"));
@@ -235,6 +237,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved)
 
         FinishPendingUpdateWork();
         LoadCore();
+        PublishCachedVersionStatus();
         if (!g_realD3D9) LoadSystemD3D9();
         if (!g_realD3D9 || !ResolveRealExports()) return FALSE;
 

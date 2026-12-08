@@ -1,28 +1,29 @@
-// Update checker (2026-12-08). Replaces the old "this build may be outdated" modal, which only guessed from the build
-// date. Runs on a background thread in the loader (d3d9.dll) so it works whatever the core mod's state:
+// Update checker and version status (2026-12-08). Replaces the old "this build may be outdated" modal, which only
+// guessed from the build date. Runs on a background thread in the loader (d3d9.dll) so it works whatever the core
+// mod's state:
 //
-//   1. GET https://api.github.com/repos/k8se10/MW32011NCP/releases/latest (generic User-Agent, no account details).
-//   2. Newer than this build (vMAJ.MIN.PATCH-x64; the -x64 suffix is required, so the frozen x86 line is never offered)?
-//   3. Read the release's update flags (below). Suggested: ask (A/Enter = download, B/Esc = skip this version, stored
-//      in mw3ncp_state.ini [Updater] SkippedVersion). Required for this version: download without asking.
-//   4. Download the release zip (MW32011NCP-<tag>.zip) to ncp_update\, checking its size and SHA-256 against the
-//      digest GitHub publishes for the asset (refused if there is none), unpack it with Windows' own tar.exe, and
-//      check the package (x64 d3d9.dll plus plugins\mw32011ncp.dll).
+//   1. GET versions.json from the repo's main branch (raw.githubusercontent.com; generic User-Agent, no account
+//      details). It lists every release with its status (Latest, LTS, LTS candidate, Supported, Archived...) and the
+//      update policy. It is generated from the GitHub Releases list plus release_policy.json by the
+//      .github/workflows/versions-db.yml workflow -- edit release_policy.json, never versions.json.
+//   2. Show this version's status in game (watermark, launch toast) via NcpCore_SetVersionStatus, and cache it in
+//      mw3ncp_state.ini so the next launch shows it before the network answers. So an install of v0.0.3-x64 that
+//      later becomes LTS shows "LTS" without any update.
+//   3. If versions.json's "latest" is newer than this build (vMAJ.MIN.PATCH-x64; -x64 required, so the frozen x86
+//      line is never offered): if that version's entry has "update": "required" AND this version is inside its
+//      "requiredFor" ranges, download without asking. Otherwise ask (A/Enter = download, B/Esc = skip this version,
+//      stored in mw3ncp_state.ini [Updater] SkippedVersion). A required update with no requiredFor applies to
+//      nobody -- so an LTS line is never forced over unless a range names it.
+//      Ranges: "vA..vB" (inclusive), "vA.." (A and later), "..vB" (B and earlier) or "vA"; -x64 optional.
+//   4. Fetch that release from the GitHub API (/releases/tags/<tag>) and download its MW32011NCP-<tag>.zip to
+//      ncp_update\, checking size and SHA-256 against the digest GitHub publishes for the asset (refused if there is
+//      none), unpack it with Windows' own tar.exe, and check the package (x64 d3d9.dll plus plugins\mw32011ncp.dll).
 //   5. Install: each existing file is renamed aside (name.ncp-old -- a loaded DLL can be renamed, not overwritten)
 //      and the new one moved in. *.ini files are never touched. The running game keeps the old code; the new
 //      version is what loads next launch ("restart to finish"). Old files are deleted on the next start.
 //      An install interrupted half way (game closed, crash) is finished at the next start, before anything loads,
 //      using the ncp_update\ready marker.
-//
-// UPDATE FLAGS. A release opts in with one line anywhere in its notes, usually hidden in an HTML comment:
-//     <!-- ncp-update: -updaterequired -affects=v0.0.3-x64..v0.0.4-x64 -->
-//   -updatesuggested   the default when there is no line: the player is asked and can skip the version.
-//   -updaterequired    for critical fixes only. Applies only to versions inside -affects (when -affects is given),
-//                      so an LTS line outside the range is never forced over; it gets a normal suggested prompt.
-//   -affects=RANGES    comma-separated: vA..vB (inclusive), vA.. (A and later), ..vB (B and earlier), or vA alone.
-//                      The -x64 suffix is optional inside ranges. Without -affects, -updaterequired applies to every
-//                      older version -- always give a range.
-// Turned off entirely with [General] CheckForUpdates=0 in mw3ncp_config.ini.
+// Turned off entirely (no network access, no status refresh) with [General] CheckForUpdates=0 in mw3ncp_config.ini.
 
 #include <windows.h>
 #include <winhttp.h>
@@ -46,7 +47,8 @@
 namespace ncp_loader {
 namespace {
 
-constexpr const wchar_t* kLatestReleaseApi = L"https://api.github.com/repos/k8se10/MW32011NCP/releases/latest";
+constexpr const wchar_t* kVersionsDbUrl = L"https://raw.githubusercontent.com/k8se10/MW32011NCP/main/versions.json";
+constexpr const char* kReleaseByTagApi = "https://api.github.com/repos/k8se10/MW32011NCP/releases/tags/";
 constexpr const char* kTrustedDownloadPrefix = "https://github.com/k8se10/MW32011NCP/releases/download/";
 constexpr const char* kReleasesPage = "github.com/k8se10/MW32011NCP/releases";
 constexpr uint64_t kMaxDownloadBytes = 512ull * 1024 * 1024;
@@ -207,56 +209,18 @@ int Compare(const Version& a, const Version& b)
     return 0;
 }
 
-struct UpdateFlags { bool required = false; bool haveAffects = false; std::string affects; };
-
-UpdateFlags ParseFlags(const std::string& body)
+bool InRange(const std::string& r, const Version& cur)
 {
-    UpdateFlags flags;
-    std::string lower = body;
-    for (char& c : lower) c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
-    size_t at = lower.find("ncp-update:");
-    if (at == std::string::npos) return flags;
-    size_t end = lower.find_first_of("\r\n", at);
-    size_t comment = lower.find("-->", at);
-    if (comment != std::string::npos && (end == std::string::npos || comment < end)) end = comment;
-    std::string line = lower.substr(at + 11, end == std::string::npos ? std::string::npos : end - (at + 11));
-    size_t pos = 0;
-    while (pos < line.size()) {
-        while (pos < line.size() && isspace(static_cast<unsigned char>(line[pos]))) ++pos;
-        size_t tokEnd = pos;
-        while (tokEnd < line.size() && !isspace(static_cast<unsigned char>(line[tokEnd]))) ++tokEnd;
-        std::string tok = line.substr(pos, tokEnd - pos);
-        pos = tokEnd;
-        if (tok == "-updaterequired") flags.required = true;
-        else if (tok == "-updatesuggested") flags.required = false;
-        else if (tok.compare(0, 9, "-affects=") == 0) { flags.haveAffects = true; flags.affects = tok.substr(9); }
-    }
-    return flags;
+    size_t dots = r.find("..");
+    Version lo{}, hi{};
+    if (dots == std::string::npos) return ParseVersion(r.c_str(), lo, false) && Compare(cur, lo) == 0;
+    std::string a = r.substr(0, dots), b = r.substr(dots + 2);
+    bool haveLo = !a.empty(), haveHi = !b.empty();
+    if ((haveLo && !ParseVersion(a.c_str(), lo, false)) || (haveHi && !ParseVersion(b.c_str(), hi, false))) return false;
+    return (!haveLo || Compare(cur, lo) >= 0) && (!haveHi || Compare(cur, hi) <= 0);
 }
 
-bool InAffectedRanges(const std::string& ranges, const Version& cur)
-{
-    size_t pos = 0;
-    while (pos <= ranges.size()) {
-        size_t comma = ranges.find(',', pos);
-        std::string r = ranges.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
-        pos = comma == std::string::npos ? ranges.size() + 1 : comma + 1;
-        if (r.empty()) continue;
-        size_t dots = r.find("..");
-        Version lo{}, hi{};
-        if (dots == std::string::npos) {
-            if (ParseVersion(r.c_str(), lo, false) && Compare(cur, lo) == 0) return true;
-            continue;
-        }
-        std::string a = r.substr(0, dots), b = r.substr(dots + 2);
-        bool haveLo = !a.empty(), haveHi = !b.empty();
-        if ((haveLo && !ParseVersion(a.c_str(), lo, false)) || (haveHi && !ParseVersion(b.c_str(), hi, false))) continue;
-        if ((!haveLo || Compare(cur, lo) >= 0) && (!haveHi || Compare(cur, hi) <= 0)) return true;
-    }
-    return false;
-}
-
-// ---- Minimal JSON reader (the GitHub release object only) -------------------------------------------------------
+// ---- Minimal JSON reader (versions.json and the GitHub release object) -------------------------------------------------------
 
 struct JVal {
     enum Type { Null, Bool, Num, Str, Arr, Obj } type = Null;
@@ -465,13 +429,15 @@ void ModalShowOrUpdate(const char* text, unsigned flags)
 }
 
 // Shows the suggested-update prompt and waits for the answer. 1 = download, 0 = skip, -1 = no answer (dropped).
-int AskSuggested(const char* tag)
+int AskSuggested(const char* tag, const std::string& currentStatus)
 {
     char text[1024];
+    std::string yours = std::string("v") + NCP_UPDATER_CURRENT_VERSION;
+    if (!currentStatus.empty()) yours += " (" + currentStatus + ")";
     sprintf_s(text,
-        "MW32011NCP UPDATE AVAILABLE\n\n%s is out. You have v%s.\nWhat's new: %s\n\n"
+        "MW32011NCP UPDATE AVAILABLE\n\n%s is out. You have %s.\nWhat's new: %s\n\n"
         "A / Enter: download and install it (ready the next time you start the game)\n"
-        "B / Esc: skip this version", tag, NCP_UPDATER_CURRENT_VERSION, kReleasesPage);
+        "B / Esc: skip this version", tag, yours.c_str(), kReleasesPage);
     g_core.modalShow(kModalTag, text, kFlagCancelable);
     for (;;) {
         Sleep(200);
@@ -604,39 +570,103 @@ void WaitForGameWindow()
     Sleep(3000); // let the game's own startup modals (welcome, MP notice) queue first
 }
 
+std::string StatePath() { return Path("mw3ncp_state.ini"); }
+
+// Status label for one versions.json entry: its "label" when present, else a fixed wording for its "status".
+std::string StatusLabel(const JVal& entry)
+{
+    const JVal* label = entry.Get("label");
+    if (label && label->type == JVal::Str && !label->str.empty()) return label->str;
+    const JVal* status = entry.Get("status");
+    const std::string st = status && status->type == JVal::Str ? status->str : std::string();
+    if (st == "latest") return "Latest";
+    if (st == "lts") return "LTS";
+    if (st == "lts-candidate") return "LTS candidate";
+    if (st == "supported") return "Supported";
+    if (st == "archived") return "Archived - please update";
+    if (st == "withdrawn") return "Withdrawn - please update";
+    if (st == "legacy") return "Legacy";
+    return st;
+}
+
+void PublishStatus(const std::string& label)
+{
+    if (g_core.setVersionStatus) g_core.setVersionStatus(label.c_str());
+    WritePrivateProfileStringA("Updater", "StatusVersion", NCP_UPDATER_CURRENT_VERSION, StatePath().c_str());
+    WritePrivateProfileStringA("Updater", "StatusLabel", label.c_str(), StatePath().c_str());
+}
+
 DWORD WINAPI UpdateThreadProc(LPVOID)
 {
     Version current{};
     if (!ParseVersion(NCP_UPDATER_CURRENT_VERSION, current, true)) return 0;
 
+    std::string dbText;
+    if (!HttpGetString(kVersionsDbUrl, dbText, 1024 * 1024)) {
+        Log("[updater] could not fetch versions.json (err=%lu) -- skipped this launch", GetLastError());
+        return 0;
+    }
+    JVal db;
+    JParser dbParser{ dbText.data(), dbText.data() + dbText.size() };
+    const JVal* versions = nullptr;
+    const JVal* latestVal = nullptr;
+    if (!dbParser.Value(db) || db.type != JVal::Obj || !(versions = db.Get("versions")) || versions->type != JVal::Arr ||
+        !(latestVal = db.Get("latest")) || latestVal->type != JVal::Str) {
+        Log("[updater] versions.json is unreadable -- skipped this launch");
+        return 0;
+    }
+    auto findEntry = [&](const Version& v) -> const JVal* {
+        for (const JVal& e : versions->arr) {
+            const JVal* ver = e.Get("version");
+            Version ev{};
+            if (ver && ver->type == JVal::Str && ParseVersion(ver->str.c_str(), ev, true) && Compare(ev, v) == 0) return &e;
+        }
+        return nullptr;
+    };
+
+    const std::string tag = latestVal->str;
+    Version latest{};
+    if (!ParseVersion(tag.c_str(), latest, true)) { Log("[updater] versions.json latest '%s' is not an x64 version", tag.c_str()); return 0; }
+
+    // This version's status, shown in game.
+    std::string status;
+    if (const JVal* mine = findEntry(current)) status = StatusLabel(*mine);
+    else status = Compare(current, latest) > 0 ? "Dev build" : "Unknown version";
+    PublishStatus(status);
+    Log("[updater] this build v%s: %s; latest %s", NCP_UPDATER_CURRENT_VERSION, status.c_str(), tag.c_str());
+    if (Compare(latest, current) <= 0) return 0;
+
+    bool required = false;
+    std::string requiredFor;
+    if (const JVal* target = findEntry(latest)) {
+        const JVal* update = target->Get("update");
+        const JVal* ranges = target->Get("requiredFor");
+        if (update && update->type == JVal::Str && update->str == "required" && ranges && ranges->type == JVal::Arr) {
+            for (const JVal& r : ranges->arr) {
+                if (r.type != JVal::Str) continue;
+                if (!requiredFor.empty()) requiredFor += ",";
+                requiredFor += r.str;
+                if (InRange(r.str, current)) required = true;
+            }
+        }
+    }
+    Log("[updater] %s is %s for this version%s%s", tag.c_str(), required ? "REQUIRED" : "suggested",
+        requiredFor.empty() ? "" : " (required for ", requiredFor.empty() ? "" : (requiredFor + ")").c_str());
+
+    char skipped[64] = {};
+    GetPrivateProfileStringA("Updater", "SkippedVersion", "", skipped, sizeof(skipped), StatePath().c_str());
+    if (!required && _stricmp(skipped, tag.c_str()) == 0) { Log("[updater] %s was skipped by the player", tag.c_str()); return 0; }
+
+    // The release itself, for the download URL and the digest GitHub computed for the asset.
     std::string json;
-    if (!HttpGetString(kLatestReleaseApi, json, 4 * 1024 * 1024)) {
-        Log("[updater] could not reach GitHub (err=%lu) -- skipped this launch", GetLastError());
+    if (!HttpGetString(Widen(std::string(kReleaseByTagApi) + tag, CP_UTF8), json, 4 * 1024 * 1024)) {
+        Log("[updater] could not fetch release %s from GitHub (err=%lu)", tag.c_str(), GetLastError());
         return 0;
     }
     JVal root;
     JParser parser{ json.data(), json.data() + json.size() };
     if (!parser.Value(root) || root.type != JVal::Obj) { Log("[updater] unreadable release data"); return 0; }
-    const JVal* tagVal = root.Get("tag_name");
-    const JVal* bodyVal = root.Get("body");
     const JVal* assets = root.Get("assets");
-    if (!tagVal || tagVal->type != JVal::Str) return 0;
-    const std::string tag = tagVal->str;
-    Version latest{};
-    if (!ParseVersion(tag.c_str(), latest, true)) { Log("[updater] latest release %s is not an x64 release -- ignored", tag.c_str()); return 0; }
-    if (Compare(latest, current) <= 0) { Log("[updater] up to date (v%s, latest %s)", NCP_UPDATER_CURRENT_VERSION, tag.c_str()); return 0; }
-
-    const UpdateFlags flags = ParseFlags(bodyVal && bodyVal->type == JVal::Str ? bodyVal->str : std::string());
-    const bool required = flags.required && (!flags.haveAffects || InAffectedRanges(flags.affects, current));
-    Log("[updater] %s available (this build v%s): %s%s%s", tag.c_str(), NCP_UPDATER_CURRENT_VERSION,
-        required ? "REQUIRED for this version" : "suggested",
-        flags.haveAffects ? ", affects=" : "", flags.haveAffects ? flags.affects.c_str() : "");
-
-    char statePath[MAX_PATH];
-    sprintf_s(statePath, "%smw3ncp_state.ini", GameDir());
-    char skipped[64] = {};
-    GetPrivateProfileStringA("Updater", "SkippedVersion", "", skipped, sizeof(skipped), statePath);
-    if (!required && _stricmp(skipped, tag.c_str()) == 0) { Log("[updater] %s was skipped by the player", tag.c_str()); return 0; }
 
     const std::string wantName = "MW32011NCP-" + tag + ".zip";
     std::string url, sha;
@@ -647,10 +677,10 @@ DWORD WINAPI UpdateThreadProc(LPVOID)
             if (!name || name->type != JVal::Str || _stricmp(name->str.c_str(), wantName.c_str()) != 0) continue;
             const JVal* u = a.Get("browser_download_url");
             const JVal* d = a.Get("digest");
-            const JVal* s = a.Get("size");
+            const JVal* sz = a.Get("size");
             if (u && u->type == JVal::Str) url = u->str;
             if (d && d->type == JVal::Str && d->str.compare(0, 7, "sha256:") == 0) sha = d->str.substr(7);
-            if (s && s->type == JVal::Num && s->num > 0) size = static_cast<uint64_t>(s->num);
+            if (sz && sz->type == JVal::Num && sz->num > 0) size = static_cast<uint64_t>(sz->num);
         }
     }
     if (url.compare(0, strlen(kTrustedDownloadPrefix), kTrustedDownloadPrefix) != 0 || sha.size() != 64 || size == 0 ||
@@ -667,9 +697,9 @@ DWORD WINAPI UpdateThreadProc(LPVOID)
         sprintf_s(headline, "CRITICAL MW32011NCP UPDATE\n\n%s fixes a critical problem in your version (v%s), so it is downloading now.",
             tag.c_str(), NCP_UPDATER_CURRENT_VERSION);
     } else {
-        const int answer = AskSuggested(tag.c_str());
+        const int answer = AskSuggested(tag.c_str(), status);
         if (answer == 0) {
-            WritePrivateProfileStringA("Updater", "SkippedVersion", tag.c_str(), statePath);
+            WritePrivateProfileStringA("Updater", "SkippedVersion", tag.c_str(), StatePath().c_str());
             Log("[updater] player skipped %s", tag.c_str());
             return 0;
         }
@@ -717,6 +747,14 @@ DWORD WINAPI UpdateThreadProc(LPVOID)
 }
 
 } // namespace
+
+void PublishCachedVersionStatus()
+{
+    char ver[64] = {}, label[64] = {};
+    GetPrivateProfileStringA("Updater", "StatusVersion", "", ver, sizeof(ver), StatePath().c_str());
+    GetPrivateProfileStringA("Updater", "StatusLabel", "", label, sizeof(label), StatePath().c_str());
+    if (label[0] && _stricmp(ver, NCP_UPDATER_CURRENT_VERSION) == 0 && g_core.setVersionStatus) g_core.setVersionStatus(label);
+}
 
 void FinishPendingUpdateWork()
 {

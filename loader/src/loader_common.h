@@ -24,6 +24,7 @@ struct CoreExports {
     void (*modalClose)(int tag);
     int (*modalTakeChoice)(int tag);
     int (*modalIsShownOrQueued)(int tag);
+    void (*setVersionStatus)(const char* label);
 };
 extern CoreExports g_core;
 
@@ -45,6 +46,8 @@ void RegisterEventModule(HMODULE module);
 // Called first thing in DllMain: finishes a staged update interrupted mid-install, and deletes files a finished
 // update renamed aside. Touches only files listed in the update's own records.
 void FinishPendingUpdateWork();
+// Shows the status cached by the last check (e.g. "LTS") right away, if it was for this same version.
+void PublishCachedVersionStatus();
 // Starts the background check (no-op when [General] CheckForUpdates=0).
 void StartUpdateChecker();
 

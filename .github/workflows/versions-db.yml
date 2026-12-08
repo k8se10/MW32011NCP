@@ -1,0 +1,57 @@
+name: Versions database
+
+# Keeps versions.json (the in-game updater's version database) in step with the GitHub Releases list and
+# release_policy.json. See tools/gen_versions_db.py.
+#
+# Triggers: any release change; a push to main that edits the policy or the generator; daily (covers release events
+# on tags older than this workflow, which run the workflow file from the tagged commit and so find none); manual.
+on:
+  release:
+    types: [created, published, unpublished, edited, deleted, prereleased, released]
+  push:
+    branches: [main]
+    paths:
+      - "release_policy.json"
+      - "tools/gen_versions_db.py"
+      - ".github/workflows/versions-db.yml"
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+# Writes versions.json back to main. The token also needs to see draft releases (archived versions).
+permissions:
+  contents: write
+
+concurrency:
+  group: versions-db
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Generate versions.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/gen_versions_db.py --repo "${{ github.repository }}" --policy release_policy.json --out versions.json
+
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add versions.json
+          if git diff --cached --quiet; then
+            echo "versions.json unchanged"
+            exit 0
+          fi
+          git commit -m "chore: update versions.json"
+          for attempt in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 5
+          done
+          exit 1

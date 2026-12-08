@@ -68,6 +68,9 @@ enum class GraphicsApi { LegacyD3D9, Vulkan };
 // corner every frame -- REMOVE once 1.0 ships (see CLAUDE.md/AGENTS.md). Built from compile-time __DATE__/__TIME__,
 // so it always reflects the actual running build, not a hand-maintained string.
 const char* GetBuildWatermarkString();
+// Release status of this version from the repo's versions.json (e.g. "LTS"), set by the loader; empty until known.
+void SetVersionStatusLabel(const char* label);
+bool GetVersionStatusLabel(char* out, size_t outSize); // false while unknown
 
 enum class PhysicalInput { RT, LT, RB, LB, X, Y, A, B, LS, RS, Start, Back };
 

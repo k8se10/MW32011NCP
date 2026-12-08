@@ -8,6 +8,7 @@
 #include <windows.h>
 #include "overlay_hud.h"
 #include "mw3ncp_plugin_api.h"
+#include "mod_config.h"
 
 extern "C" HWND GetGameWindow();                                                   // d3d9_hook.cpp
 extern "C" void SetPluginTextGlyphColorOverride(MW3NCP_ColorOverrideFn callback);  // overlay_hud.cpp
@@ -47,4 +48,10 @@ extern "C" __declspec(dllexport) int NcpCore_ModalTakeChoice(int tag)
 extern "C" __declspec(dllexport) int NcpCore_ModalIsShownOrQueued(int tag)
 {
     return IsTaggedModalShownOrQueued(tag) ? 1 : 0;
+}
+
+// Release status of this version from the repo's versions.json, e.g. "LTS" -- shown in the watermark and launch toast.
+extern "C" __declspec(dllexport) void NcpCore_SetVersionStatus(const char* label)
+{
+    SetVersionStatusLabel(label);
 }
