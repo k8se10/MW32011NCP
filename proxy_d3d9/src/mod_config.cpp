@@ -24,8 +24,8 @@ ButtonMap g_buttonMap;
 // gen_git_version.bat before every build -- "unknown" if git isn't available, never a stale/wrong hash).
 // Release status of this version ("LTS", "LTS candidate", "Archived - please update", ...), set by the loader from
 // the repo's versions.json (loader/src/update_checker.cpp, via NcpCore_SetVersionStatus) -- empty until known. Shown
-// in the watermark and the launch toast. The watermark is double-buffered: the render thread may be drawing one copy
-// while the loader's thread writes the other.
+// on its own line above the watermark (DrawBuildWatermark) and in the launch toast. The watermark string is
+// double-buffered and built once.
 namespace {
 SRWLOCK g_versionStatusLock = SRWLOCK_INIT;
 char g_versionStatus[64] = "";
@@ -40,9 +40,8 @@ void RebuildWatermarkLocked() // caller holds g_versionStatusLock exclusively
     int day = atoi(__DATE__ + 4);
     int year = atoi(__DATE__ + 7);
     const LONG next = (g_watermarkIdx == 0) ? 1 : 0;
-    sprintf_s(g_watermarkBuf[next], "MW32011NCP dev build - %02d/%02d/%04d - v%s%s%s%s (%s)",
-              day, month, year, kModVersionString,
-              g_versionStatus[0] ? " [" : "", g_versionStatus, g_versionStatus[0] ? "]" : "", MW3NCP_GIT_COMMIT_HASH);
+    sprintf_s(g_watermarkBuf[next], "MW32011NCP dev build - %02d/%02d/%04d - v%s (%s)",
+              day, month, year, kModVersionString, MW3NCP_GIT_COMMIT_HASH);
     InterlockedExchange(&g_watermarkIdx, next);
 }
 } // namespace

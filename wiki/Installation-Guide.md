@@ -21,7 +21,7 @@ On first run, the project writes a fully-commented **`mw3ncp_config.ini`** next 
 
 ## Updating
 
-From the release after `v0.0.4-x64`, the game checks for updates when it starts and offers to install them: A / Enter downloads the update while you play and it loads the next time you start the game, B / Esc skips that version. A release that fixes something critical for your exact version downloads without asking. The bottom-right build line shows your version's status (Latest, LTS, Supported, Archived). `[General] CheckForUpdates=0` turns this off. To update by hand, replace `d3d9.dll` and the `plugins` folder with the versions from the latest release. Your `mw3ncp_config.ini` carries forward automatically — any setting you already tuned is kept, and renamed/restructured keys are migrated to their new equivalent, so there's nothing to redo by hand.
+From the release after `v0.0.4-x64`, the game checks for updates when it starts and offers to install them: A / Enter downloads the update while you play and it loads the next time you start the game, B / Esc skips that version. A release that fixes something critical for your exact version downloads without asking. A line above the bottom-right build text shows your version's status (Latest, LTS, Supported, Archived). `[General] CheckForUpdates=0` turns this off. To update by hand, replace `d3d9.dll` and the `plugins` folder with the versions from the latest release. Your `mw3ncp_config.ini` carries forward automatically — any setting you already tuned is kept, and renamed/restructured keys are migrated to their new equivalent, so there's nothing to redo by hand.
 
 ## Uninstalling
 

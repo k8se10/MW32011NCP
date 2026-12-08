@@ -7567,6 +7567,9 @@ Reset_t g_origReset = nullptr;
 extern void* g_buildWatermarkTexture;
 extern char g_buildWatermarkRenderedFor[128];
 extern int g_buildWatermarkLastFontHeight;
+extern void* g_buildStatusTexture;
+extern char g_buildStatusRenderedFor[96];
+extern int g_buildStatusLastFontHeight;
 extern void* g_textureCacheStatusBarTexture;
 extern char g_textureCacheStatusBarRenderedFor[256];
 extern int g_textureCacheStatusBarLastFontHeight;
@@ -7697,6 +7700,9 @@ void ReleaseAllCachedTextures()
     releaseIfSet(g_buildWatermarkTexture);
     g_buildWatermarkRenderedFor[0] = '\0';
     g_buildWatermarkLastFontHeight = 0;
+    releaseIfSet(g_buildStatusTexture);
+    g_buildStatusRenderedFor[0] = '\0';
+    g_buildStatusLastFontHeight = 0;
     releaseIfSet(g_textureCacheStatusBarTexture);
     g_textureCacheStatusBarRenderedFor[0] = '\0';
     g_textureCacheStatusBarLastFontHeight = 0;
@@ -7862,6 +7868,10 @@ void DrawJitterProbeOverlayIfEnabled(void* device)
 void* g_buildWatermarkTexture = nullptr;
 char g_buildWatermarkRenderedFor[128] = "";
 int g_buildWatermarkLastFontHeight = 0;
+// The version-status line drawn just above the watermark ("Status: LTS candidate", from versions.json).
+void* g_buildStatusTexture = nullptr;
+char g_buildStatusRenderedFor[96] = "";
+int g_buildStatusLastFontHeight = 0;
 
 void DrawBuildWatermark(void* device)
 {
@@ -7885,6 +7895,24 @@ void DrawBuildWatermark(void* device)
     // (0x50 instead of 0x80) so the hue still reads as grey rather than washing out to a whitish smudge.
     constexpr DWORD kWmColor = 0x40505050u;
     DrawGenericTexturedQuad(device, g_buildWatermarkTexture, drawX * scaleX, drawY * scaleY,
+                              static_cast<float>(kTextureWidth) * scaleX * wmScale,
+                              static_cast<float>(kTextureHeight) * scaleY * wmScale,
+                              kWmColor, 0.0f, 0.0f, 1.0f, 1.0f, /*premultipliedAlpha=*/true, /*isTextOrGlyph=*/true);
+
+    // This version's release status (versions.json, set by the loader) on its own line just above, right-aligned
+    // with the watermark. Separate line rather than appended: the watermark already nearly fills its 512px texture.
+    char status[64];
+    if (!GetVersionStatusLabel(status, sizeof(status))) return;
+    char statusLine[96];
+    sprintf_s(statusLine, "Status: %s", status);
+    if (!EnsureLeftAlignedTextTexture(device, g_buildStatusTexture, g_buildStatusRenderedFor,
+                                       sizeof(g_buildStatusRenderedFor), statusLine,
+                                       g_buildStatusLastFontHeight, kWmFontHeightPx, FontRole::Default))
+        return;
+    const int statusWidthPx = MeasureTextWidthPx(statusLine, g_modConfig.overlayFontItalic, kWmFontHeightPx, FontRole::Default);
+    const float statusX = 1920.0f - kWmRightMarginPx - static_cast<float>(statusWidthPx);
+    const float statusY = drawY - static_cast<float>(kWmFontHeightPx) - 3.0f;
+    DrawGenericTexturedQuad(device, g_buildStatusTexture, statusX * scaleX, statusY * scaleY,
                               static_cast<float>(kTextureWidth) * scaleX * wmScale,
                               static_cast<float>(kTextureHeight) * scaleY * wmScale,
                               kWmColor, 0.0f, 0.0f, 1.0f, 1.0f, /*premultipliedAlpha=*/true, /*isTextOrGlyph=*/true);
