@@ -48,6 +48,7 @@ patch history is preserved in
 3. **`tools/iw5oat` (dev tooling, never shipped) now reads every current MW3 zone.** It is rebased onto GuilhermeLobr's MW3 x64 fork of OpenAssetTools (github.com/GuilhermeLobr/OpenAssetTools-X64-IW5-IW4x, branch `mw3-x64-support`). On this install it loads 152 of the 153 zones in `zone/english` (our previous fork: 83), including `common_survival`, `common` and `hamburg`, and dumps images, models and decompiled GSC without errors. The root cause our fork never found: 64-bit zones keep 4-byte pointer alignment. See `re_notes/x64_migration/fastfile_format_research.md` §5.49.
 
 ---
+4. **Material-pool diagnostic (x64, only with the texture preloader or pool expansion on).** Logs who allocates materials and how many free slots are left, to track down an "Exceeded limit of 4704 material assets" crash. See `re_notes/known_issues_x64.md` issue #27.
 
 ## v0.0.4-x64 — Alpha (2026-12-07) — Stability release
 

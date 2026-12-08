@@ -92,6 +92,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#24](#24-github-issue-3-follow-up-report-2026-12-07----ready-up-rebinding-dog-melee-non-pausing-menus-vibration-on-mousekeyboard) — GitHub issue #3 report: ready-up rebinding, dog melee, non-pausing menus, rumble on mouse/keyboard — **Resolved, build-verified, ships in v0.0.5-x64**
 - [#25](#25-texture-upscaling-vs-the-engines-image-loading-contract-2026-12-08----two-crash-mechanisms-fixed-cross-thread-image-decodes-and-the-zone-load-image-passs-4449-slot-stack-array) — Texture upscaling vs the engine's image-loading contract: cross-thread decodes and the 4449-slot pass array — **Partially Resolved (build-verified, needs a dump/live test)**
 - [#26](#26-settings-in-repeated-video-and-experimental-ini-sections-were-silently-ignored-2026-12-08) — Settings in repeated `[Video]`/`[Experimental]` INI sections were silently ignored — **Resolved (build-verified)**
+- [#27](#27-exceeded-limit-of-4704-material-assets-with-the-texture-preloader-on-2026-12-08) — "Exceeded limit of 4704 material assets" with the texture preloader on, plus texture corruption — **Investigating (diagnostic deployed)**
 
 ---
 
@@ -12241,3 +12242,16 @@ A crash dump from the next crash. Windows keeps only 10 dumps in `%LOCALAPPDATA%
 **Cause.** `GetPrivateProfile*A` only searches the first section with a given name. `WriteDefaultConfig`'s template writes `[Video]` four times and `[Experimental]` four times, because settings were appended over time, and that has been true since at least `v0.0.4-x64`. Every key in a later block read as missing and silently fell back to its built-in default. Tested against the live INI with `GetPrivateProfileIntA`: all 9 keys in repeated blocks were unreadable (`ImagePoolRealExpansion`, `ImagePoolExtraCapacity`, `ImageScratchMB`, `TextureUpscaleWorkerThreads`, `AutoExitOnCacheComplete`, `MaxMemoryUsagePercentForProactiveFeatures`, `DlssNeuralRenderingEnabled`, `GpuCaptureEnabled`, `GpuSyncTimingLogging`), while 100 of the 102 first-block keys read fine.
 
 **Fix.** `MergeDuplicateIniSections` (`mod_config.cpp`) folds every repeated section into the first one with that name, keeping line order, comments and every value. It runs after `WriteDefaultConfig` writes the file, and once at the start of `LoadModConfig` to repair existing files (logged as `[config] merged repeated [Section] blocks`). Checked offline on a copy of the user's INI: 111 key lines before and after, 4 repeated headers removed, and all 9 keys now read their written values.
+
+## 27. "Exceeded limit of 4704 material assets" with the texture preloader on (2026-12-08)
+**Status:** Investigating (read-only diagnostics build-verified and deployed; needs one more repro)
+
+**Symptom.** First session with the pool expansion actually on (issue #26 fixed): `so_nyse_manhattan`, then `so_survival_mp_dome`, then a fatal "Exceeded limit of 4704 'material' assets". Texture corruption and textures switching were visible during gameplay before the crash.
+
+**What the log shows.** `ImagePoolRealExpansion` was on. The preloader triggered 12,665 image loads (11,002 on the first map), with names from every level in the game (`intro_*`, `dub_*`, `ap_cockpit_*`), not just the loaded one; its name-driven fetch re-queues all 17,008 bundled names on a timer. The zone-load image pass replacement (issue #25) loaded 917 images at the second map; its disassembly matches the original exactly, including leaving the second list's count alone. No preload trigger raised an exception.
+
+**Ruled out.** The mod never creates materials: the only `FindOrLoadAsset` call it makes is for images (type `0xA`). The pool expansion's allocator hook sits on `FUN_1400a52a0`, the generic allocator every asset type uses except material, and passes every non-image type straight through. Material (type 5) has its own allocator, `FUN_1400a5270`, which calls `FUN_1401c46b0` before taking from its free list. Material has no destroy callback.
+
+**Contract gap found (not yet changed).** The preloader triggers any image whose texture is null or the placeholder. The engine's own pass only triggers images whose `+0xB` byte has the pending flag `0x4`. An image a zone is still building on the database thread can have a null texture without that flag, and the decode lock (issue #25) doesn't cover zone asset construction, only decodes. That would explain the corruption, but it isn't proven.
+
+**Diagnostics added.** `[x64-material-pool]`: a read-only hook on the material allocator, resolved from the engine's per-type table and refused if it resolves to the shared allocator. It logs each new caller chain (6 return addresses as RVAs), and a summary of total allocations, free slots left and per-chain counts every 500 allocations, at each map change, and when the pool runs dry. Each `[x64-level-preload] triggered` line now also prints `pendingFlag`, to show how many preloads the engine itself had marked to load.

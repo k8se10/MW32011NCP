@@ -40,6 +40,7 @@
 #include "../third_party/minhook/include/MinHook.h"
 #include "mod_config.h"
 #include "overlay_hud.h"
+extern "C" void LogMaterialPoolSummaryOnMapChangeX64(); // analog_input_hooks_x64.cpp (x64 only)
 #include "controller_input.h"
 #include "vanilla_settings_table.h"
 #include "asset_capture.h"
@@ -8206,6 +8207,7 @@ HRESULT WINAPI Hook_EndScene(void* device)
             sprintf_s(mapBuf, "[x64-map-diag] map changed: \"%s\" -> \"%s\" at frame=%lld",
                        s_lastMapName, currentMapName, s_frameCounter);
             LogFromController(mapBuf);
+            LogMaterialPoolSummaryOnMapChangeX64(); // issue #27 material-pool diagnostic
             // 2026-09-29, level-load asset-pool enumeration groundwork (direct
             // instruction to RE the map/asset-load mechanism so upscaled textures
             // could eventually be hijacked in at level load) -- dump real table

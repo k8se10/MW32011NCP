@@ -13338,6 +13338,139 @@ void InstallZoneIndexRaceFixX64()
     LogFromController(buf);
 }
 
+// ---- Material pool diagnostic (2026-12-08, known_issues_x64.md issue #27) --------
+// Live crash: "Exceeded limit of 4704 'material' assets" with the pool expansion and
+// the preloader on. Nothing in the mod creates materials, so this records who does.
+// Read-only: material (type 5) has its own allocator in the per-type table
+// (FUN_1400a5270, every other type shares FUN_1400a52a0). Each distinct caller chain
+// is logged the first time it allocates, and a summary (total allocations, free
+// slots left, per-chain counts) every 500 allocations and on exhaustion.
+using MaterialAllocFnX64 = void*(__fastcall*)(void* headAddrPtr);
+MaterialAllocFnX64 g_realMaterialAllocX64 = nullptr;
+void* g_materialFreeListHeadAddrX64 = nullptr;
+uintptr_t g_materialDiagModuleBaseX64 = 0;
+volatile LONG g_materialAllocCountX64 = 0;
+volatile LONG g_materialAllocNullCountX64 = 0;
+SRWLOCK g_materialDiagLockX64 = SRWLOCK_INIT;
+constexpr int kMaterialDiagMaxChainsX64 = 48;
+constexpr int kMaterialDiagChainDepthX64 = 6;
+struct MaterialAllocChainX64 { uintptr_t rva[kMaterialDiagChainDepthX64]; LONG count; };
+MaterialAllocChainX64 g_materialChainsX64[kMaterialDiagMaxChainsX64];
+int g_materialChainCountX64 = 0;
+
+int CountMaterialFreeSlotsX64()
+{
+    int n = 0;
+    __try {
+        void* node = *reinterpret_cast<void* volatile*>(g_materialFreeListHeadAddrX64);
+        while (node != nullptr && n < 200000) { ++n; node = *reinterpret_cast<void* volatile*>(node); }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        n = -1; // list changed under us (another thread allocating) -- summary says so
+    }
+    return n;
+}
+
+void LogMaterialDiagSummaryX64(const char* why)
+{
+    char buf[400];
+    sprintf_s(buf, "[x64-material-pool] %s: %ld material allocation(s) this session, %ld empty-pool "
+        "return(s), free slots left now: %d. Callers (RVA chain, innermost first):",
+        why, g_materialAllocCountX64, g_materialAllocNullCountX64, CountMaterialFreeSlotsX64());
+    LogFromController(buf);
+    AcquireSRWLockShared(&g_materialDiagLockX64);
+    for (int i = 0; i < g_materialChainCountX64; ++i) {
+        const MaterialAllocChainX64& c = g_materialChainsX64[i];
+        sprintf_s(buf, "[x64-material-pool]   %6ld x  %llX < %llX < %llX < %llX < %llX < %llX", c.count,
+            (unsigned long long)c.rva[0], (unsigned long long)c.rva[1], (unsigned long long)c.rva[2],
+            (unsigned long long)c.rva[3], (unsigned long long)c.rva[4], (unsigned long long)c.rva[5]);
+        LogFromController(buf);
+    }
+    ReleaseSRWLockShared(&g_materialDiagLockX64);
+}
+
+void* __fastcall Hook_MaterialAllocX64(void* headAddrPtr)
+{
+    void* obj = g_realMaterialAllocX64(headAddrPtr);
+
+    void* frames[kMaterialDiagChainDepthX64 + 1] = {};
+    const USHORT got = RtlCaptureStackBackTrace(1, kMaterialDiagChainDepthX64, frames, nullptr);
+    uintptr_t rva[kMaterialDiagChainDepthX64] = {};
+    for (USHORT i = 0; i < got; ++i) {
+        const uintptr_t a = reinterpret_cast<uintptr_t>(frames[i]);
+        rva[i] = (a >= g_materialDiagModuleBaseX64) ? a - g_materialDiagModuleBaseX64 : a;
+    }
+
+    bool isNew = false;
+    AcquireSRWLockExclusive(&g_materialDiagLockX64);
+    int idx = -1;
+    for (int i = 0; i < g_materialChainCountX64 && idx < 0; ++i) {
+        if (memcmp(g_materialChainsX64[i].rva, rva, sizeof(rva)) == 0) idx = i;
+    }
+    if (idx < 0 && g_materialChainCountX64 < kMaterialDiagMaxChainsX64) {
+        idx = g_materialChainCountX64++;
+        memcpy(g_materialChainsX64[idx].rva, rva, sizeof(rva));
+        g_materialChainsX64[idx].count = 0;
+        isNew = true;
+    }
+    if (idx >= 0) ++g_materialChainsX64[idx].count;
+    ReleaseSRWLockExclusive(&g_materialDiagLockX64);
+
+    const LONG total = InterlockedIncrement(&g_materialAllocCountX64);
+    if (isNew) {
+        char buf[260];
+        sprintf_s(buf, "[x64-material-pool] new caller chain #%d at allocation %ld (tid %lu): %llX < %llX < "
+            "%llX < %llX < %llX < %llX", idx, total, GetCurrentThreadId(),
+            (unsigned long long)rva[0], (unsigned long long)rva[1], (unsigned long long)rva[2],
+            (unsigned long long)rva[3], (unsigned long long)rva[4], (unsigned long long)rva[5]);
+        LogFromController(buf);
+    }
+    if (obj == nullptr) {
+        if (InterlockedIncrement(&g_materialAllocNullCountX64) <= 3) LogMaterialDiagSummaryX64("POOL EMPTY");
+    } else if (total % 500 == 0) {
+        LogMaterialDiagSummaryX64("summary");
+    }
+    return obj;
+}
+
+void InstallMaterialPoolDiagHookX64()
+{
+    if (!g_modConfig.proactiveLevelTexturePreloadEnabled && !g_modConfig.imagePoolRealExpansionEnabled) return;
+    constexpr int kMaterialTypeX64 = 5;
+    const uintptr_t moduleBase = reinterpret_cast<uintptr_t>(GetModuleHandleA(nullptr));
+    void* target = nullptr;
+    void* generic = nullptr;
+    __try {
+        target = reinterpret_cast<void**>(moduleBase + kPerTypeAllocFnTableRvaX64)[kMaterialTypeX64];
+        generic = reinterpret_cast<void**>(moduleBase + kPerTypeAllocFnTableRvaX64)[kFindOrLoadAssetImageTypeX64];
+        g_materialFreeListHeadAddrX64 = reinterpret_cast<void**>(moduleBase + kPerTypeHeadAddrTableRvaX64)[kMaterialTypeX64];
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        target = nullptr;
+    }
+    // The material allocator must be its own function: hooking the shared generic
+    // one here would record every asset type, not materials.
+    if (target == nullptr || target == generic || g_materialFreeListHeadAddrX64 == nullptr) {
+        LogFromController("[x64-material-pool] not installed -- the material allocator or free-list head "
+            "did not resolve to a material-only entry.");
+        return;
+    }
+    g_materialDiagModuleBaseX64 = moduleBase;
+    if (MH_CreateHook(target, reinterpret_cast<void*>(&Hook_MaterialAllocX64),
+                      reinterpret_cast<void**>(&g_realMaterialAllocX64)) != MH_OK ||
+        MH_EnableHook(target) != MH_OK) {
+        LogFromController("[x64-material-pool] not installed -- MinHook failed on the material allocator.");
+        return;
+    }
+    char buf[220];
+    sprintf_s(buf, "[x64-material-pool] diagnostic installed -- material allocator @ %p, free-list head @ %p, "
+        "%d free slot(s) at install.", target, g_materialFreeListHeadAddrX64, CountMaterialFreeSlotsX64());
+    LogFromController(buf);
+}
+
+extern "C" void LogMaterialPoolSummaryOnMapChangeX64()
+{
+    if (g_realMaterialAllocX64 != nullptr) LogMaterialDiagSummaryX64("map change");
+}
+
 void InstallImagePoolExpandHookX64()
 {
     HMODULE mainModule = GetModuleHandleA(nullptr);
@@ -13803,6 +13936,8 @@ void __fastcall Hook_PendingImagePassX64()
 
 // Pump side: never blocks. Returns 1 if the trigger ran, 0 if the image was already
 // loaded (the database thread's pass got it first), -1 on an exception.
+uint8_t g_lastPreloadTriggerFlagsX64 = 0; // issue #27 diagnostic: +0xB byte before the trigger
+
 int TriggerPreloadUnderDecodeLockX64(void* imageStructPtr)
 {
     int outcome = 0;
@@ -13813,6 +13948,7 @@ int TriggerPreloadUnderDecodeLockX64(void* imageStructPtr)
                 (g_placeholderImageDataX64 == nullptr || firstField != g_placeholderImageDataX64);
             if (!alreadyLoaded) {
                 uint8_t* flags = static_cast<uint8_t*>(imageStructPtr) + 0xB;
+                g_lastPreloadTriggerFlagsX64 = *flags;
                 *flags = static_cast<uint8_t>(*flags & ~kImagePendingLoadFlagX64); // as the native pass does
                 g_imageLoadTriggerX64(imageStructPtr);
                 outcome = 1;
@@ -13860,8 +13996,10 @@ void PumpLevelImagePreloadX64()
         if (outcome == 1) {
             ++g_levelPreloadTriggeredCount;
             char buf[380];
-            sprintf_s(buf, "[x64-level-preload] triggered #%d: name=\"%.300s\" ptr=%p",
-                g_levelPreloadTriggeredCount, name ? name : "(null)", imageStructPtr);
+            // pendingFlag=1 means the engine itself marked this image to load (issue #27).
+            sprintf_s(buf, "[x64-level-preload] triggered #%d: name=\"%.300s\" ptr=%p pendingFlag=%d",
+                g_levelPreloadTriggeredCount, name ? name : "(null)", imageStructPtr,
+                (g_lastPreloadTriggerFlagsX64 & kImagePendingLoadFlagX64) ? 1 : 0);
             LogFromController(buf);
         } else if (outcome < 0) {
             char buf[220];
