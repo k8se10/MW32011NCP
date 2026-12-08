@@ -971,7 +971,7 @@ namespace
     }
 }
 
-int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow)
+int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR lpCmdLine, int nCmdShow)
 {
     InitializeCriticalSection(&g_logLock);
 
@@ -1001,6 +1001,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow)
 
     ShowWindow(g_mainWnd, nCmdShow);
     UpdateWindow(g_mainWnd);
+
+    // "--start" presses Start once the window is up (selected scale, default 4x), so the
+    // builder can be launched unattended, e.g. from a script (2026-12-08).
+    if (lpCmdLine && strstr(lpCmdLine, "--start")) {
+        PostMessageA(g_mainWnd, WM_COMMAND, MAKEWPARAM(101, BN_CLICKED), 0);
+    }
 
     MSG msg;
     while (GetMessageA(&msg, nullptr, 0, 0)) {
