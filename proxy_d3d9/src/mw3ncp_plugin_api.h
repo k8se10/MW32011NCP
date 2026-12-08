@@ -116,6 +116,19 @@ typedef int (*MW3NCP_PluginInitFn)(const MW3NCP_PluginAPI* api);
 // Not required -- a plugin that skips this simply gets no shutdown notification.
 typedef void (*MW3NCP_PluginShutdownFn)(void);
 
+// Optional D3D9 events (2026-12-08, added with the loader split -- no apiVersion change, since nothing in the API
+// struct changed and a plugin that doesn't export these is unaffected). The loader (d3d9.dll) raises them around the
+// game's call to Direct3DCreate9, on the core mod and on every loaded plugin that exports them:
+//
+//   __declspec(dllexport) void MW3NCP_OnBeforeDirect3DCreate9(void);
+//       Right before the real Direct3DCreate9 runs.
+//   __declspec(dllexport) void MW3NCP_OnDirect3DCreate9(void* d3d9, int isEx);
+//       Right after it returns a non-null interface; d3d9 is the real IDirect3D9*. isEx is reserved (always 0 today).
+//
+// Called on the game's thread that creates D3D9; keep them fast.
+typedef void (*MW3NCP_OnBeforeDirect3DCreate9Fn)(void);
+typedef void (*MW3NCP_OnDirect3DCreate9Fn)(void* d3d9, int isEx);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

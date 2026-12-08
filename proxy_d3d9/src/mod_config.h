@@ -62,9 +62,8 @@ enum class GraphicsApi { LegacyD3D9, Vulkan };
 // One entry per logical action; resolves to whichever physical XInput button/trigger
 // the active ButtonLayout (+ FlipTriggers) currently assigns it to. Scoreboard (Back)
 // is included for completeness even though nothing is wired to it yet (task #5).
-// Version string shown in the first-launch welcome modal (d3d9_hook.cpp). Keep in step with the release heading in
-// PATCHNOTES.md, and update the modal's feature list (kWelcomeFeatureList) on every version -- see CLAUDE.md.
-constexpr const char* kModVersionString = "0.0.4-x64";
+// kModVersionString lives in ncp_version.h (shared with the loader, loader/).
+#include "ncp_version.h"
 // Pre-1.0 dev-build watermark string (Fortnite/Rocket League style), drawn small and low-opacity in a screen
 // corner every frame -- REMOVE once 1.0 ships (see CLAUDE.md/AGENTS.md). Built from compile-time __DATE__/__TIME__,
 // so it always reflects the actual running build, not a hand-maintained string.
@@ -552,6 +551,8 @@ struct ModConfig
         // check proxy_d3d9.log for "[x64-fontid-diag]" lines and turn back off. Always
         // forwards to the real trampoline completely unmodified regardless of this
         // toggle -- read-only, never changes what's drawn.
+    bool checkForUpdates = true; // 2026-12-08: [General] CheckForUpdates. Only written to the template here; the
+        // loader (d3d9.dll, loader/src/update_checker.cpp) reads it straight from the ini.
     bool disableControllerInputX64 = false; // 2026-09-16 -- a hot-reloadable "K+M safe
         // mode" for the x64 line, added directly for keyboard/mouse players: this
         // project's own live testing has always been controller-first, and K+M's own

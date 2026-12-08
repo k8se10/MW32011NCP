@@ -1,0 +1,757 @@
+// Update checker (2026-12-08). Replaces the old "this build may be outdated" modal, which only guessed from the build
+// date. Runs on a background thread in the loader (d3d9.dll) so it works whatever the core mod's state:
+//
+//   1. GET https://api.github.com/repos/k8se10/MW32011NCP/releases/latest (generic User-Agent, no account details).
+//   2. Newer than this build (vMAJ.MIN.PATCH-x64; the -x64 suffix is required, so the frozen x86 line is never offered)?
+//   3. Read the release's update flags (below). Suggested: ask (A/Enter = download, B/Esc = skip this version, stored
+//      in mw3ncp_state.ini [Updater] SkippedVersion). Required for this version: download without asking.
+//   4. Download the release zip (MW32011NCP-<tag>.zip) to ncp_update\, checking its size and SHA-256 against the
+//      digest GitHub publishes for the asset (refused if there is none), unpack it with Windows' own tar.exe, and
+//      check the package (x64 d3d9.dll plus plugins\mw32011ncp.dll).
+//   5. Install: each existing file is renamed aside (name.ncp-old -- a loaded DLL can be renamed, not overwritten)
+//      and the new one moved in. *.ini files are never touched. The running game keeps the old code; the new
+//      version is what loads next launch ("restart to finish"). Old files are deleted on the next start.
+//      An install interrupted half way (game closed, crash) is finished at the next start, before anything loads,
+//      using the ncp_update\ready marker.
+//
+// UPDATE FLAGS. A release opts in with one line anywhere in its notes, usually hidden in an HTML comment:
+//     <!-- ncp-update: -updaterequired -affects=v0.0.3-x64..v0.0.4-x64 -->
+//   -updatesuggested   the default when there is no line: the player is asked and can skip the version.
+//   -updaterequired    for critical fixes only. Applies only to versions inside -affects (when -affects is given),
+//                      so an LTS line outside the range is never forced over; it gets a normal suggested prompt.
+//   -affects=RANGES    comma-separated: vA..vB (inclusive), vA.. (A and later), ..vB (B and earlier), or vA alone.
+//                      The -x64 suffix is optional inside ranges. Without -affects, -updaterequired applies to every
+//                      older version -- always give a range.
+// Turned off entirely with [General] CheckForUpdates=0 in mw3ncp_config.ini.
+
+#include <windows.h>
+#include <winhttp.h>
+#include <bcrypt.h>
+#include <cstdio>
+#include <cstring>
+#include <cstdint>
+#include <cctype>
+#include <string>
+#include <vector>
+#include <utility>
+
+#include "loader_common.h"
+#include "ncp_version.h"
+
+// The running build's version. Overridable only so the updater can be exercised outside the game.
+#ifndef NCP_UPDATER_CURRENT_VERSION
+#define NCP_UPDATER_CURRENT_VERSION kModVersionString
+#endif
+
+namespace ncp_loader {
+namespace {
+
+constexpr const wchar_t* kLatestReleaseApi = L"https://api.github.com/repos/k8se10/MW32011NCP/releases/latest";
+constexpr const char* kTrustedDownloadPrefix = "https://github.com/k8se10/MW32011NCP/releases/download/";
+constexpr const char* kReleasesPage = "github.com/k8se10/MW32011NCP/releases";
+constexpr uint64_t kMaxDownloadBytes = 512ull * 1024 * 1024;
+constexpr int kModalTag = 0x4E435055; // 'NCPU'
+constexpr unsigned kFlagCancelable = 1u, kFlagBusy = 2u; // overlay_hud.h kModalFlag*
+
+std::string Path(const char* rel) { return std::string(GameDir()) + rel; }
+std::string UpdateDir() { return Path("ncp_update\\"); }
+std::string StagedDir() { return Path("ncp_update\\staged\\"); }
+std::string ReadyMarker() { return Path("ncp_update\\ready"); }
+std::string OldFilesList() { return Path("ncp_update\\old_files.txt"); }
+
+bool FileExists(const std::string& p)
+{
+    DWORD a = GetFileAttributesA(p.c_str());
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+std::wstring Widen(const std::string& s, UINT cp = CP_ACP)
+{
+    if (s.empty()) return std::wstring();
+    int n = MultiByteToWideChar(cp, 0, s.c_str(), -1, nullptr, 0);
+    std::wstring w(n > 0 ? n - 1 : 0, L'\0');
+    if (n > 0) MultiByteToWideChar(cp, 0, s.c_str(), -1, &w[0], n);
+    return w;
+}
+
+void RemoveTree(const std::string& dir) // dir with trailing backslash
+{
+    WIN32_FIND_DATAA fd;
+    HANDLE f = FindFirstFileA((dir + "*").c_str(), &fd);
+    if (f != INVALID_HANDLE_VALUE) {
+        do {
+            if (!strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, "..")) continue;
+            std::string p = dir + fd.cFileName;
+            if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+                RemoveTree(p + "\\");
+            } else if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                RemoveDirectoryA(p.c_str());
+            } else {
+                SetFileAttributesA(p.c_str(), FILE_ATTRIBUTE_NORMAL);
+                DeleteFileA(p.c_str());
+            }
+        } while (FindNextFileA(f, &fd));
+        FindClose(f);
+    }
+    RemoveDirectoryA(dir.c_str());
+}
+
+// Relative paths (backslashes) of every regular file under dir. Fails on a reparse point (links have no business in
+// a release zip).
+bool ListFiles(const std::string& dir, const std::string& rel, std::vector<std::string>& out)
+{
+    WIN32_FIND_DATAA fd;
+    HANDLE f = FindFirstFileA((dir + rel + "*").c_str(), &fd);
+    if (f == INVALID_HANDLE_VALUE) return true;
+    bool ok = true;
+    do {
+        if (!strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, "..")) continue;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) { ok = false; break; }
+        std::string r = rel + fd.cFileName;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            if (!ListFiles(dir, r + "\\", out)) { ok = false; break; }
+        } else {
+            out.push_back(r);
+        }
+    } while (FindNextFileA(f, &fd));
+    FindClose(f);
+    return ok;
+}
+
+bool EndsWithI(const std::string& s, const char* suffix)
+{
+    size_t n = strlen(suffix);
+    return s.size() >= n && _stricmp(s.c_str() + s.size() - n, suffix) == 0;
+}
+
+void AppendLine(const std::string& file, const std::string& line)
+{
+    FILE* f = nullptr;
+    if (fopen_s(&f, file.c_str(), "a") == 0 && f) {
+        fprintf(f, "%s\n", line.c_str());
+        fclose(f);
+    }
+}
+
+void EnsureParentDirs(const std::string& fullPath)
+{
+    for (size_t i = strlen(GameDir()); i < fullPath.size(); ++i) {
+        if (fullPath[i] == '\\') CreateDirectoryA(fullPath.substr(0, i).c_str(), nullptr);
+    }
+}
+
+// Moves every staged file into the game folder (see the file comment). Returns true when all of them are in place.
+bool ApplyStaged()
+{
+    std::vector<std::string> files;
+    if (!ListFiles(StagedDir(), "", files) || files.empty()) {
+        Log("[updater] staged update is empty or contains a link -- discarded");
+        RemoveTree(StagedDir());
+        DeleteFileA(ReadyMarker().c_str());
+        return false;
+    }
+    bool allOk = true;
+    for (const std::string& rel : files) {
+        if (EndsWithI(rel, ".ini")) continue; // never replace a player's config/state
+        const std::string src = StagedDir() + rel;
+        const std::string dst = Path(rel.c_str());
+        EnsureParentDirs(dst);
+        bool asideOk = true;
+        if (FileExists(dst)) {
+            const std::string aside = dst + ".ncp-old";
+            if (MoveFileExA(dst.c_str(), aside.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+                AppendLine(OldFilesList(), aside);
+            } else {
+                asideOk = false;
+            }
+        }
+        if (!asideOk || !MoveFileExA(src.c_str(), dst.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) {
+            Log("[updater] could not install %s (err=%lu)", rel.c_str(), GetLastError());
+            allOk = false;
+        }
+    }
+    if (allOk) {
+        RemoveTree(StagedDir());
+        DeleteFileA(ReadyMarker().c_str());
+        Log("[updater] update installed (%zu files); it loads next launch", files.size());
+    }
+    return allOk;
+}
+
+// ---- Versions and flags ----------------------------------------------------------------------------------------
+
+struct Version { int v[3]; };
+
+// "v0.0.5-x64", "0.0.5". requireX64: the -x64 suffix must be present (release tags).
+bool ParseVersion(const char* s, Version& out, bool requireX64)
+{
+    if (!s) return false;
+    while (*s == ' ') ++s;
+    if (*s == 'v' || *s == 'V') ++s;
+    for (int i = 0; i < 3; ++i) {
+        if (*s < '0' || *s > '9') return false;
+        int n = 0;
+        while (*s >= '0' && *s <= '9') { n = n * 10 + (*s - '0'); if (n > 100000) return false; ++s; }
+        out.v[i] = n;
+        if (i < 2) { if (*s != '.') return false; ++s; }
+    }
+    if (*s == '\0') return !requireX64;
+    return _stricmp(s, "-x64") == 0;
+}
+
+int Compare(const Version& a, const Version& b)
+{
+    for (int i = 0; i < 3; ++i) {
+        if (a.v[i] != b.v[i]) return a.v[i] < b.v[i] ? -1 : 1;
+    }
+    return 0;
+}
+
+struct UpdateFlags { bool required = false; bool haveAffects = false; std::string affects; };
+
+UpdateFlags ParseFlags(const std::string& body)
+{
+    UpdateFlags flags;
+    std::string lower = body;
+    for (char& c : lower) c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+    size_t at = lower.find("ncp-update:");
+    if (at == std::string::npos) return flags;
+    size_t end = lower.find_first_of("\r\n", at);
+    size_t comment = lower.find("-->", at);
+    if (comment != std::string::npos && (end == std::string::npos || comment < end)) end = comment;
+    std::string line = lower.substr(at + 11, end == std::string::npos ? std::string::npos : end - (at + 11));
+    size_t pos = 0;
+    while (pos < line.size()) {
+        while (pos < line.size() && isspace(static_cast<unsigned char>(line[pos]))) ++pos;
+        size_t tokEnd = pos;
+        while (tokEnd < line.size() && !isspace(static_cast<unsigned char>(line[tokEnd]))) ++tokEnd;
+        std::string tok = line.substr(pos, tokEnd - pos);
+        pos = tokEnd;
+        if (tok == "-updaterequired") flags.required = true;
+        else if (tok == "-updatesuggested") flags.required = false;
+        else if (tok.compare(0, 9, "-affects=") == 0) { flags.haveAffects = true; flags.affects = tok.substr(9); }
+    }
+    return flags;
+}
+
+bool InAffectedRanges(const std::string& ranges, const Version& cur)
+{
+    size_t pos = 0;
+    while (pos <= ranges.size()) {
+        size_t comma = ranges.find(',', pos);
+        std::string r = ranges.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
+        pos = comma == std::string::npos ? ranges.size() + 1 : comma + 1;
+        if (r.empty()) continue;
+        size_t dots = r.find("..");
+        Version lo{}, hi{};
+        if (dots == std::string::npos) {
+            if (ParseVersion(r.c_str(), lo, false) && Compare(cur, lo) == 0) return true;
+            continue;
+        }
+        std::string a = r.substr(0, dots), b = r.substr(dots + 2);
+        bool haveLo = !a.empty(), haveHi = !b.empty();
+        if ((haveLo && !ParseVersion(a.c_str(), lo, false)) || (haveHi && !ParseVersion(b.c_str(), hi, false))) continue;
+        if ((!haveLo || Compare(cur, lo) >= 0) && (!haveHi || Compare(cur, hi) <= 0)) return true;
+    }
+    return false;
+}
+
+// ---- Minimal JSON reader (the GitHub release object only) -------------------------------------------------------
+
+struct JVal {
+    enum Type { Null, Bool, Num, Str, Arr, Obj } type = Null;
+    std::string str;
+    double num = 0;
+    std::vector<JVal> arr;
+    std::vector<std::pair<std::string, JVal>> obj;
+    const JVal* Get(const char* key) const
+    {
+        for (const auto& kv : obj) if (kv.first == key) return &kv.second;
+        return nullptr;
+    }
+};
+
+struct JParser {
+    const char* p;
+    const char* end;
+    int depth = 0;
+    void Ws() { while (p < end && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')) ++p; }
+    static void PutUtf8(std::string& out, unsigned cp)
+    {
+        if (cp < 0x80) out += static_cast<char>(cp);
+        else if (cp < 0x800) { out += static_cast<char>(0xC0 | (cp >> 6)); out += static_cast<char>(0x80 | (cp & 0x3F)); }
+        else if (cp < 0x10000) { out += static_cast<char>(0xE0 | (cp >> 12)); out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F)); out += static_cast<char>(0x80 | (cp & 0x3F)); }
+        else { out += static_cast<char>(0xF0 | (cp >> 18)); out += static_cast<char>(0x80 | ((cp >> 12) & 0x3F)); out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F)); out += static_cast<char>(0x80 | (cp & 0x3F)); }
+    }
+    bool Hex4(unsigned& out)
+    {
+        if (end - p < 4) return false;
+        out = 0;
+        for (int i = 0; i < 4; ++i) {
+            char c = *p++;
+            out <<= 4;
+            if (c >= '0' && c <= '9') out |= c - '0';
+            else if (c >= 'a' && c <= 'f') out |= c - 'a' + 10;
+            else if (c >= 'A' && c <= 'F') out |= c - 'A' + 10;
+            else return false;
+        }
+        return true;
+    }
+    bool String(std::string& out)
+    {
+        if (p >= end || *p != '"') return false;
+        ++p;
+        while (p < end && *p != '"') {
+            if (*p != '\\') { out += *p++; continue; }
+            if (++p >= end) return false;
+            char e = *p++;
+            switch (e) {
+            case '"': out += '"'; break;
+            case '\\': out += '\\'; break;
+            case '/': out += '/'; break;
+            case 'b': out += '\b'; break;
+            case 'f': out += '\f'; break;
+            case 'n': out += '\n'; break;
+            case 'r': out += '\r'; break;
+            case 't': out += '\t'; break;
+            case 'u': {
+                unsigned cp;
+                if (!Hex4(cp)) return false;
+                if (cp >= 0xD800 && cp < 0xDC00 && end - p >= 6 && p[0] == '\\' && p[1] == 'u') {
+                    p += 2;
+                    unsigned lo;
+                    if (!Hex4(lo)) return false;
+                    if (lo >= 0xDC00 && lo < 0xE000) cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+                }
+                PutUtf8(out, cp);
+                break;
+            }
+            default: return false;
+            }
+        }
+        if (p >= end) return false;
+        ++p;
+        return true;
+    }
+    bool Value(JVal& v)
+    {
+        if (++depth > 32) return false;
+        Ws();
+        if (p >= end) return false;
+        bool ok = true;
+        if (*p == '{') {
+            v.type = JVal::Obj;
+            ++p; Ws();
+            if (p < end && *p == '}') { ++p; }
+            else for (;;) {
+                Ws();
+                std::pair<std::string, JVal> kv;
+                if (!String(kv.first)) { ok = false; break; }
+                Ws();
+                if (p >= end || *p != ':') { ok = false; break; }
+                ++p;
+                if (!Value(kv.second)) { ok = false; break; }
+                v.obj.push_back(std::move(kv));
+                Ws();
+                if (p < end && *p == ',') { ++p; continue; }
+                if (p < end && *p == '}') { ++p; break; }
+                ok = false; break;
+            }
+        } else if (*p == '[') {
+            v.type = JVal::Arr;
+            ++p; Ws();
+            if (p < end && *p == ']') { ++p; }
+            else for (;;) {
+                JVal item;
+                if (!Value(item)) { ok = false; break; }
+                v.arr.push_back(std::move(item));
+                Ws();
+                if (p < end && *p == ',') { ++p; continue; }
+                if (p < end && *p == ']') { ++p; break; }
+                ok = false; break;
+            }
+        } else if (*p == '"') {
+            v.type = JVal::Str;
+            ok = String(v.str);
+        } else if (end - p >= 4 && !strncmp(p, "true", 4)) { v.type = JVal::Bool; v.num = 1; p += 4; }
+        else if (end - p >= 5 && !strncmp(p, "false", 5)) { v.type = JVal::Bool; p += 5; }
+        else if (end - p >= 4 && !strncmp(p, "null", 4)) { p += 4; }
+        else {
+            char* numEnd = nullptr;
+            std::string tmp(p, static_cast<size_t>(end - p < 64 ? end - p : 64));
+            v.num = strtod(tmp.c_str(), &numEnd);
+            if (numEnd == tmp.c_str()) ok = false;
+            else { v.type = JVal::Num; p += numEnd - tmp.c_str(); }
+        }
+        --depth;
+        return ok;
+    }
+};
+
+// ---- HTTPS ---------------------------------------------------------------------------------------------------------
+
+struct HttpHandles {
+    HINTERNET session = nullptr, connect = nullptr, request = nullptr;
+    ~HttpHandles()
+    {
+        if (request) WinHttpCloseHandle(request);
+        if (connect) WinHttpCloseHandle(connect);
+        if (session) WinHttpCloseHandle(session);
+    }
+};
+
+// Opens an HTTPS GET, follows redirects (WinHTTP's default never downgrades HTTPS to HTTP), requires status 200.
+bool HttpOpen(const std::wstring& url, HttpHandles& h, uint64_t& contentLength)
+{
+    URL_COMPONENTS uc = { sizeof(uc) };
+    wchar_t host[256] = {}, path[2048] = {};
+    uc.lpszHostName = host; uc.dwHostNameLength = ARRAYSIZE(host);
+    uc.lpszUrlPath = path; uc.dwUrlPathLength = ARRAYSIZE(path);
+    wchar_t extra[1024] = {};
+    uc.lpszExtraInfo = extra; uc.dwExtraInfoLength = ARRAYSIZE(extra);
+    if (!WinHttpCrackUrl(url.c_str(), 0, 0, &uc) || uc.nScheme != INTERNET_SCHEME_HTTPS) return false;
+    std::wstring object = std::wstring(path) + extra;
+
+    std::wstring agent = L"MW32011NCP-Updater/" + Widen(kModVersionString);
+    h.session = WinHttpOpen(agent.c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!h.session) h.session = WinHttpOpen(agent.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!h.session) return false;
+    WinHttpSetTimeouts(h.session, 15000, 15000, 30000, 60000);
+    h.connect = WinHttpConnect(h.session, host, uc.nPort, 0);
+    if (!h.connect) return false;
+    h.request = WinHttpOpenRequest(h.connect, L"GET", object.c_str(), nullptr, WINHTTP_NO_REFERER,
+        WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
+    if (!h.request) return false;
+    const wchar_t* headers = L"Accept: application/vnd.github+json, application/octet-stream\r\n";
+    if (!WinHttpSendRequest(h.request, headers, static_cast<DWORD>(-1L), WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) return false;
+    if (!WinHttpReceiveResponse(h.request, nullptr)) return false;
+    DWORD status = 0, size = sizeof(status);
+    WinHttpQueryHeaders(h.request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX);
+    if (status != 200) {
+        Log("[updater] HTTP status %lu", status);
+        return false;
+    }
+    wchar_t lenBuf[32] = {};
+    DWORD lenSize = sizeof(lenBuf);
+    contentLength = 0;
+    if (WinHttpQueryHeaders(h.request, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX, lenBuf, &lenSize, WINHTTP_NO_HEADER_INDEX)) {
+        contentLength = _wcstoui64(lenBuf, nullptr, 10);
+    }
+    return true;
+}
+
+bool HttpGetString(const std::wstring& url, std::string& out, size_t maxBytes)
+{
+    HttpHandles h;
+    uint64_t len = 0;
+    if (!HttpOpen(url, h, len)) return false;
+    char buf[16384];
+    for (;;) {
+        DWORD got = 0;
+        if (!WinHttpReadData(h.request, buf, sizeof(buf), &got)) return false;
+        if (got == 0) break;
+        out.append(buf, got);
+        if (out.size() > maxBytes) return false;
+    }
+    return true;
+}
+
+// ---- Modal (drawn by the core mod) ---------------------------------------------------------------------------------
+
+void ModalShowOrUpdate(const char* text, unsigned flags)
+{
+    if (!g_core.modalShow) return;
+    if (!g_core.modalUpdate || !g_core.modalUpdate(kModalTag, text, flags)) g_core.modalShow(kModalTag, text, flags);
+}
+
+// Shows the suggested-update prompt and waits for the answer. 1 = download, 0 = skip, -1 = no answer (dropped).
+int AskSuggested(const char* tag)
+{
+    char text[1024];
+    sprintf_s(text,
+        "MW32011NCP UPDATE AVAILABLE\n\n%s is out. You have v%s.\nWhat's new: %s\n\n"
+        "A / Enter: download and install it (ready the next time you start the game)\n"
+        "B / Esc: skip this version", tag, NCP_UPDATER_CURRENT_VERSION, kReleasesPage);
+    g_core.modalShow(kModalTag, text, kFlagCancelable);
+    for (;;) {
+        Sleep(200);
+        const int choice = g_core.modalTakeChoice ? g_core.modalTakeChoice(kModalTag) : 0;
+        if (choice == 1) return 1;
+        if (choice == 2) return 0;
+        if (g_core.modalIsShownOrQueued && !g_core.modalIsShownOrQueued(kModalTag)) return -1;
+    }
+}
+
+// ---- Download, verify, unpack --------------------------------------------------------------------------------------
+
+std::string ToHex(const unsigned char* bytes, size_t n)
+{
+    static const char* digits = "0123456789abcdef";
+    std::string s;
+    for (size_t i = 0; i < n; ++i) { s += digits[bytes[i] >> 4]; s += digits[bytes[i] & 15]; }
+    return s;
+}
+
+bool Download(const std::string& url, uint64_t expectedSize, const std::string& expectedSha256, const std::string& dest,
+              const char* headline)
+{
+    HttpHandles h;
+    uint64_t len = 0;
+    if (!HttpOpen(Widen(url, CP_UTF8), h, len)) return false;
+    if (len != 0 && len != expectedSize) {
+        Log("[updater] download size %llu does not match the release asset (%llu)", len, expectedSize);
+        return false;
+    }
+    BCRYPT_ALG_HANDLE alg = nullptr;
+    BCRYPT_HASH_HANDLE hash = nullptr;
+    if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0) return false;
+    if (BCryptCreateHash(alg, &hash, nullptr, 0, nullptr, 0, 0) != 0) { BCryptCloseAlgorithmProvider(alg, 0); return false; }
+
+    FILE* f = nullptr;
+    bool ok = fopen_s(&f, dest.c_str(), "wb") == 0 && f;
+    uint64_t total = 0;
+    DWORD lastUiMs = 0;
+    int lastPercent = -1;
+    static char buf[65536];
+    while (ok) {
+        DWORD got = 0;
+        if (!WinHttpReadData(h.request, buf, sizeof(buf), &got)) { ok = false; break; }
+        if (got == 0) break;
+        total += got;
+        if (total > expectedSize || total > kMaxDownloadBytes) { ok = false; break; }
+        if (fwrite(buf, 1, got, f) != got) { ok = false; break; }
+        BCryptHashData(hash, reinterpret_cast<PUCHAR>(buf), got, 0);
+        const int percent = static_cast<int>(total * 100 / expectedSize);
+        const DWORD now = GetTickCount();
+        if (percent != lastPercent && now - lastUiMs >= 500) {
+            lastPercent = percent;
+            lastUiMs = now;
+            char text[512];
+            sprintf_s(text, "%s\n\nDownloading: %d%% (%llu / %llu MB)\n\nYou can keep playing.", headline, percent,
+                total / (1024 * 1024), expectedSize / (1024 * 1024));
+            ModalShowOrUpdate(text, kFlagBusy);
+        }
+    }
+    if (f) fclose(f);
+    unsigned char digest[32] = {};
+    BCryptFinishHash(hash, digest, sizeof(digest), 0);
+    BCryptDestroyHash(hash);
+    BCryptCloseAlgorithmProvider(alg, 0);
+    if (!ok || total != expectedSize) {
+        Log("[updater] download failed after %llu of %llu bytes", total, expectedSize);
+        return false;
+    }
+    const std::string actual = ToHex(digest, sizeof(digest));
+    if (_stricmp(actual.c_str(), expectedSha256.c_str()) != 0) {
+        Log("[updater] SHA-256 mismatch: got %s, release says %s -- discarded", actual.c_str(), expectedSha256.c_str());
+        return false;
+    }
+    Log("[updater] downloaded %llu bytes, SHA-256 verified", total);
+    return true;
+}
+
+bool RunHidden(std::wstring cmd, DWORD timeoutMs)
+{
+    STARTUPINFOW si = { sizeof(si) };
+    PROCESS_INFORMATION pi = {};
+    if (!CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) return false;
+    DWORD wait = WaitForSingleObject(pi.hProcess, timeoutMs);
+    DWORD code = 1;
+    if (wait == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &code);
+    else TerminateProcess(pi.hProcess, 1);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return code == 0;
+}
+
+bool Unpack(const std::string& zip, const std::string& dir)
+{
+    wchar_t sys[MAX_PATH];
+    UINT n = GetSystemDirectoryW(sys, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH - 32) return false;
+    std::wstring wzip = Widen(zip), wdir = Widen(dir.substr(0, dir.size() - 1));
+    std::wstring tar = std::wstring(sys) + L"\\tar.exe";
+    if (GetFileAttributesW(tar.c_str()) != INVALID_FILE_ATTRIBUTES &&
+        RunHidden(L"\"" + tar + L"\" -xf \"" + wzip + L"\" -C \"" + wdir + L"\"", 5 * 60 * 1000)) {
+        return true;
+    }
+    // Windows without tar.exe (before 10 1803): PowerShell's Expand-Archive.
+    auto quote = [](std::wstring s) { size_t i = 0; while ((i = s.find(L'\'', i)) != std::wstring::npos) { s.insert(i, 1, L'\''); i += 2; } return s; };
+    std::wstring ps = std::wstring(sys) + L"\\WindowsPowerShell\\v1.0\\powershell.exe";
+    return RunHidden(L"\"" + ps + L"\" -NoProfile -NonInteractive -Command \"Expand-Archive -LiteralPath '" + quote(wzip) +
+        L"' -DestinationPath '" + quote(wdir) + L"' -Force\"", 5 * 60 * 1000);
+}
+
+bool IsX64Dll(const std::string& path)
+{
+    FILE* f = nullptr;
+    if (fopen_s(&f, path.c_str(), "rb") != 0 || !f) return false;
+    IMAGE_DOS_HEADER dos = {};
+    IMAGE_NT_HEADERS64 nt = {};
+    bool ok = fread(&dos, sizeof(dos), 1, f) == 1 && dos.e_magic == IMAGE_DOS_SIGNATURE && dos.e_lfanew > 0 &&
+        fseek(f, dos.e_lfanew, SEEK_SET) == 0 && fread(&nt, sizeof(nt), 1, f) == 1 &&
+        nt.Signature == IMAGE_NT_SIGNATURE && nt.FileHeader.Machine == IMAGE_FILE_MACHINE_AMD64 &&
+        (nt.FileHeader.Characteristics & IMAGE_FILE_DLL);
+    fclose(f);
+    return ok;
+}
+
+// ---- The check --------------------------------------------------------------------------------------------------
+
+void WaitForGameWindow()
+{
+    for (int i = 0; i < 360 && !FindGameWindow(); ++i) Sleep(500);
+    Sleep(3000); // let the game's own startup modals (welcome, MP notice) queue first
+}
+
+DWORD WINAPI UpdateThreadProc(LPVOID)
+{
+    Version current{};
+    if (!ParseVersion(NCP_UPDATER_CURRENT_VERSION, current, true)) return 0;
+
+    std::string json;
+    if (!HttpGetString(kLatestReleaseApi, json, 4 * 1024 * 1024)) {
+        Log("[updater] could not reach GitHub (err=%lu) -- skipped this launch", GetLastError());
+        return 0;
+    }
+    JVal root;
+    JParser parser{ json.data(), json.data() + json.size() };
+    if (!parser.Value(root) || root.type != JVal::Obj) { Log("[updater] unreadable release data"); return 0; }
+    const JVal* tagVal = root.Get("tag_name");
+    const JVal* bodyVal = root.Get("body");
+    const JVal* assets = root.Get("assets");
+    if (!tagVal || tagVal->type != JVal::Str) return 0;
+    const std::string tag = tagVal->str;
+    Version latest{};
+    if (!ParseVersion(tag.c_str(), latest, true)) { Log("[updater] latest release %s is not an x64 release -- ignored", tag.c_str()); return 0; }
+    if (Compare(latest, current) <= 0) { Log("[updater] up to date (v%s, latest %s)", NCP_UPDATER_CURRENT_VERSION, tag.c_str()); return 0; }
+
+    const UpdateFlags flags = ParseFlags(bodyVal && bodyVal->type == JVal::Str ? bodyVal->str : std::string());
+    const bool required = flags.required && (!flags.haveAffects || InAffectedRanges(flags.affects, current));
+    Log("[updater] %s available (this build v%s): %s%s%s", tag.c_str(), NCP_UPDATER_CURRENT_VERSION,
+        required ? "REQUIRED for this version" : "suggested",
+        flags.haveAffects ? ", affects=" : "", flags.haveAffects ? flags.affects.c_str() : "");
+
+    char statePath[MAX_PATH];
+    sprintf_s(statePath, "%smw3ncp_state.ini", GameDir());
+    char skipped[64] = {};
+    GetPrivateProfileStringA("Updater", "SkippedVersion", "", skipped, sizeof(skipped), statePath);
+    if (!required && _stricmp(skipped, tag.c_str()) == 0) { Log("[updater] %s was skipped by the player", tag.c_str()); return 0; }
+
+    const std::string wantName = "MW32011NCP-" + tag + ".zip";
+    std::string url, sha;
+    uint64_t size = 0;
+    if (assets && assets->type == JVal::Arr) {
+        for (const JVal& a : assets->arr) {
+            const JVal* name = a.Get("name");
+            if (!name || name->type != JVal::Str || _stricmp(name->str.c_str(), wantName.c_str()) != 0) continue;
+            const JVal* u = a.Get("browser_download_url");
+            const JVal* d = a.Get("digest");
+            const JVal* s = a.Get("size");
+            if (u && u->type == JVal::Str) url = u->str;
+            if (d && d->type == JVal::Str && d->str.compare(0, 7, "sha256:") == 0) sha = d->str.substr(7);
+            if (s && s->type == JVal::Num && s->num > 0) size = static_cast<uint64_t>(s->num);
+        }
+    }
+    if (url.compare(0, strlen(kTrustedDownloadPrefix), kTrustedDownloadPrefix) != 0 || sha.size() != 64 || size == 0 ||
+        size > kMaxDownloadBytes) {
+        Log("[updater] %s has no usable %s asset (needs a GitHub download URL, size and sha256 digest) -- not offered",
+            tag.c_str(), wantName.c_str());
+        return 0;
+    }
+    if (!g_core.modalShow) { Log("[updater] core mod not loaded, no way to show the update prompt -- not offered"); return 0; }
+
+    WaitForGameWindow();
+    char headline[256];
+    if (required) {
+        sprintf_s(headline, "CRITICAL MW32011NCP UPDATE\n\n%s fixes a critical problem in your version (v%s), so it is downloading now.",
+            tag.c_str(), NCP_UPDATER_CURRENT_VERSION);
+    } else {
+        const int answer = AskSuggested(tag.c_str());
+        if (answer == 0) {
+            WritePrivateProfileStringA("Updater", "SkippedVersion", tag.c_str(), statePath);
+            Log("[updater] player skipped %s", tag.c_str());
+            return 0;
+        }
+        if (answer < 0) return 0;
+        sprintf_s(headline, "MW32011NCP %s", tag.c_str());
+    }
+
+    char text[512];
+    sprintf_s(text, "%s\n\nDownloading: 0%%\n\nYou can keep playing.", headline);
+    ModalShowOrUpdate(text, kFlagBusy);
+
+    // Fresh staging area. old_files.txt stays: it may still list locked files from an earlier update.
+    RemoveTree(StagedDir());
+    DeleteFileA(ReadyMarker().c_str());
+    CreateDirectoryA(UpdateDir().c_str(), nullptr);
+    CreateDirectoryA(StagedDir().c_str(), nullptr);
+    const std::string zip = UpdateDir() + "download.zip";
+    bool ok = Download(url, size, sha, zip, headline);
+    if (ok) {
+        sprintf_s(text, "%s\n\nInstalling...", headline);
+        ModalShowOrUpdate(text, kFlagBusy);
+        ok = Unpack(zip, StagedDir());
+        if (!ok) Log("[updater] could not unpack the release zip");
+    }
+    DeleteFileA(zip.c_str());
+    if (ok && !(IsX64Dll(StagedDir() + "d3d9.dll") && IsX64Dll(StagedDir() + "plugins\\mw32011ncp.dll"))) {
+        Log("[updater] the release zip does not contain the expected x64 d3d9.dll and plugins\\mw32011ncp.dll -- discarded");
+        ok = false;
+    }
+    if (ok) {
+        AppendLine(ReadyMarker(), tag);
+        ok = ApplyStaged(); // on failure the ready marker stays, and the next start finishes the install
+    } else {
+        RemoveTree(StagedDir());
+    }
+
+    if (ok) {
+        sprintf_s(text, "MW32011NCP %s is installed.\n\nRestart the game to start using it.\n\nA / Enter to continue:", tag.c_str());
+    } else {
+        sprintf_s(text, "MW32011NCP %s could not be installed.\n\nThe game is unchanged. It will try again next time, or get it from\n%s\n\nA / Enter to continue:",
+            tag.c_str(), kReleasesPage);
+    }
+    ModalShowOrUpdate(text, 0);
+    return 0;
+}
+
+} // namespace
+
+void FinishPendingUpdateWork()
+{
+    if (FileExists(ReadyMarker())) {
+        Log("[updater] finishing an interrupted update install");
+        ApplyStaged();
+    }
+    // Delete what a finished update renamed aside. Anything still locked stays listed for the next start.
+    FILE* f = nullptr;
+    if (fopen_s(&f, OldFilesList().c_str(), "r") != 0 || !f) return;
+    std::vector<std::string> remaining;
+    char line[MAX_PATH * 2];
+    while (fgets(line, sizeof(line), f)) {
+        std::string p(line);
+        while (!p.empty() && (p.back() == '\n' || p.back() == '\r')) p.pop_back();
+        // Only ever files this updater created: inside the game folder, ending .ncp-old.
+        if (p.empty() || !EndsWithI(p, ".ncp-old") || _strnicmp(p.c_str(), GameDir(), strlen(GameDir())) != 0) continue;
+        if (FileExists(p) && !DeleteFileA(p.c_str())) remaining.push_back(p);
+    }
+    fclose(f);
+    DeleteFileA(OldFilesList().c_str());
+    for (const std::string& p : remaining) AppendLine(OldFilesList(), p);
+    if (remaining.empty() && !FileExists(ReadyMarker())) RemoveDirectoryA(UpdateDir().c_str());
+}
+
+void StartUpdateChecker()
+{
+    char configPath[MAX_PATH];
+    sprintf_s(configPath, "%smw3ncp_config.ini", GameDir());
+    if (GetPrivateProfileIntA("General", "CheckForUpdates", 1, configPath) == 0) {
+        Log("[updater] off ([General] CheckForUpdates=0)");
+        return;
+    }
+    HANDLE t = CreateThread(nullptr, 0, &UpdateThreadProc, nullptr, 0, nullptr);
+    if (t) CloseHandle(t);
+}
+
+} // namespace ncp_loader

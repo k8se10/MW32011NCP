@@ -573,7 +573,15 @@ constexpr int kModalQueueCapacity = 8;
 struct QueuedModal {
     char text[sizeof(g_overlayText)];
     OverlayAnimStyle style;
+    int tag;          // 0 = ordinary modal (deduplicated by text); nonzero = tagged (ShowTaggedModal)
+    unsigned flags;   // kModalFlag* (overlay_hud.h)
 };
+// Tagged-modal state (2026-12-08, update checker -- loader/src/update_checker.cpp). The active modal's tag/flags, and
+// the last choice a tagged modal was closed with, for TakeTaggedModalChoice. All guarded by g_overlayLock.
+int g_overlayModalTag = 0;
+unsigned g_overlayModalFlags = 0;
+int g_modalChoiceTag = 0;
+int g_modalChoice = 0; // ModalChoice
 SRWLOCK g_overlayLock = SRWLOCK_INIT;
 QueuedModal g_modalQueue[kModalQueueCapacity] = {};
 int g_modalQueueHead = 0;  // index of the oldest queued modal
@@ -583,8 +591,10 @@ int g_modalQueueCount = 0;
 bool g_modalDismissArmed = false;
 
 // Caller holds g_overlayLock. Makes `text` the active dismiss-required modal.
-void ActivateModalLocked(const char* text, OverlayAnimStyle style)
+void ActivateModalLocked(const char* text, OverlayAnimStyle style, int tag = 0, unsigned flags = 0)
 {
+    g_overlayModalTag = tag;
+    g_overlayModalFlags = flags;
     strncpy_s(g_overlayText, text, _TRUNCATE);
     g_overlayStartMs = GetTickCount();
     g_overlayDurationMs = 0; // unused while g_overlayRequiresDismiss is true
@@ -598,11 +608,31 @@ void ActivateModalLocked(const char* text, OverlayAnimStyle style)
 // re-detected on every device creation/reset (e.g. a DLSS error) must not stack up duplicate copies.
 bool IsModalShownOrQueuedLocked(const char* text)
 {
-    if (g_overlayActive && g_overlayRequiresDismiss && strcmp(g_overlayText, text) == 0) return true;
+    if (g_overlayActive && g_overlayRequiresDismiss && g_overlayModalTag == 0 && strcmp(g_overlayText, text) == 0) return true;
     for (int i = 0; i < g_modalQueueCount; ++i) {
-        if (strcmp(g_modalQueue[(g_modalQueueHead + i) % kModalQueueCapacity].text, text) == 0) return true;
+        const QueuedModal& q = g_modalQueue[(g_modalQueueHead + i) % kModalQueueCapacity];
+        if (q.tag == 0 && strcmp(q.text, text) == 0) return true;
     }
     return false;
+}
+
+// Caller holds g_overlayLock. Queue index (0 = oldest) of the queued modal with this tag, or -1.
+int FindQueuedTagLocked(int tag)
+{
+    for (int i = 0; i < g_modalQueueCount; ++i) {
+        if (g_modalQueue[(g_modalQueueHead + i) % kModalQueueCapacity].tag == tag) return i;
+    }
+    return -1;
+}
+
+// Caller holds g_overlayLock. Removes queue entry `index` (0 = oldest), keeping the rest in order.
+void RemoveQueuedAtLocked(int index)
+{
+    for (int i = index; i + 1 < g_modalQueueCount; ++i) {
+        g_modalQueue[(g_modalQueueHead + i) % kModalQueueCapacity] =
+            g_modalQueue[(g_modalQueueHead + i + 1) % kModalQueueCapacity];
+    }
+    --g_modalQueueCount;
 }
 
 // Caller holds g_overlayLock. Promotes the oldest queued modal to active; false if the queue was empty.
@@ -610,7 +640,7 @@ bool PopNextQueuedModalLocked()
 {
     if (g_modalQueueCount == 0) return false;
     const QueuedModal& next = g_modalQueue[g_modalQueueHead];
-    ActivateModalLocked(next.text, next.style);
+    ActivateModalLocked(next.text, next.style, next.tag, next.flags);
     g_modalQueueHead = (g_modalQueueHead + 1) % kModalQueueCapacity;
     --g_modalQueueCount;
     return true;
@@ -1435,6 +1465,7 @@ void DrawOverlayMessage(void* device)
     // Dismiss input is polled BEFORE taking g_overlayLock (see the lock's comment: nothing but plain memory work runs
     // under it), and only while a dismiss-required modal is up, matching the original per-frame cost.
     bool dismissPressed = false;
+    bool cancelPressed = false;
     if (g_overlayRequiresDismiss) {
         // Real dismiss input, checked every frame this message is up. This is a
         // CONTROLLER project first -- the original pass here only checked keyboard/
@@ -1457,6 +1488,10 @@ void DrawOverlayMessage(void* device)
             || (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0
             || IsLeftMouseButtonHeld()
             || (xiButtons & kXInputGamepadA) != 0;
+        // Cancel input (Esc / controller B), only acted on for a modal raised with kModalFlagCancelable, but always
+        // read so holding it through a dismissal can't skip the next modal (see g_modalDismissArmed).
+        constexpr unsigned short kXInputGamepadB = 0x2000;
+        cancelPressed = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0 || (xiButtons & kXInputGamepadB) != 0;
     }
 
     // Render-thread-only snapshot of the active modal's text, so drawing never reads g_overlayText while another
@@ -1471,12 +1506,21 @@ void DrawOverlayMessage(void* device)
     }
     elapsed = GetTickCount() - g_overlayStartMs;
     if (g_overlayRequiresDismiss) {
-        if (!dismissPressed) {
+        const bool busy = (g_overlayModalFlags & kModalFlagBusy) != 0;
+        const bool cancelable = (g_overlayModalFlags & kModalFlagCancelable) != 0;
+        if (!dismissPressed && !cancelPressed) {
             g_modalDismissArmed = true;
-        } else if (g_modalDismissArmed && elapsed > 200) {
+        } else if (!busy && g_modalDismissArmed && elapsed > 200 && (dismissPressed || (cancelable && cancelPressed))) {
             // Armed (every dismiss input released at least once since this modal appeared) plus the original 200ms
             // guard, so the SAME press that raised the warning (e.g. clicking Apply) can't also instantly dismiss it.
-            // The next queued modal, if any, takes over; otherwise the overlay closes.
+            // The next queued modal, if any, takes over; otherwise the overlay closes. A busy modal (kModalFlagBusy)
+            // ignores input; its owner closes or updates it. A tagged modal records which way it was closed.
+            if (g_overlayModalTag != 0) {
+                g_modalChoiceTag = g_overlayModalTag;
+                g_modalChoice = dismissPressed ? static_cast<int>(ModalChoice::Confirm) : static_cast<int>(ModalChoice::Cancel);
+            }
+            g_overlayModalTag = 0;
+            g_overlayModalFlags = 0;
             if (!PopNextQueuedModalLocked()) {
                 g_overlayActive = false;
                 g_overlayRequiresDismiss = false;
@@ -8996,19 +9040,25 @@ void ShowOverlayMessage(const char* text, unsigned long durationMs, OverlayAnimS
 // g_modalQueue). An identical message already showing or waiting is not added twice. If the queue is ever full the
 // NEW message is dropped (and logged): the ones already queued were raised first and may be the more important.
 // A timed toast on screen is simply replaced, as before.
-void ShowOverlayMessageUntilDismissed(const char* text, OverlayAnimStyle style)
+namespace {
+void ShowModalImpl(const char* text, OverlayAnimStyle style, int tag, unsigned flags)
 {
     if (!text || !text[0]) return;
     bool dropped = false;
     AcquireSRWLockExclusive(&g_overlayLock);
-    if (IsModalShownOrQueuedLocked(text)) {
-        // already visible or waiting -- nothing to do
+    const bool alreadyThere = tag != 0
+        ? ((g_overlayActive && g_overlayRequiresDismiss && g_overlayModalTag == tag) || FindQueuedTagLocked(tag) >= 0)
+        : IsModalShownOrQueuedLocked(text);
+    if (alreadyThere) {
+        // already visible or waiting -- nothing to do (a tagged modal's owner uses UpdateTaggedModal to change it)
     } else if (!(g_overlayActive && g_overlayRequiresDismiss)) {
-        ActivateModalLocked(text, style);
+        ActivateModalLocked(text, style, tag, flags);
     } else if (g_modalQueueCount < kModalQueueCapacity) {
         QueuedModal& slot = g_modalQueue[(g_modalQueueHead + g_modalQueueCount) % kModalQueueCapacity];
         strncpy_s(slot.text, text, _TRUNCATE);
         slot.style = style;
+        slot.tag = tag;
+        slot.flags = flags;
         ++g_modalQueueCount;
     } else {
         dropped = true;
@@ -9020,6 +9070,87 @@ void ShowOverlayMessageUntilDismissed(const char* text, OverlayAnimStyle style)
         LogFromController("[overlay] modal queue full -- dropped this dismiss-required message:");
         LogFromController(text);
     }
+}
+} // namespace
+
+void ShowOverlayMessageUntilDismissed(const char* text, OverlayAnimStyle style)
+{
+    ShowModalImpl(text, style, 0, 0);
+}
+
+void ShowTaggedModal(int tag, const char* text, unsigned flags)
+{
+    if (tag == 0) return;
+    ShowModalImpl(text, OverlayAnimStyle::Plain, tag, flags);
+}
+
+bool UpdateTaggedModal(int tag, const char* text, unsigned flags)
+{
+    if (tag == 0 || !text || !text[0]) return false;
+    bool found = false;
+    AcquireSRWLockExclusive(&g_overlayLock);
+    if (g_overlayActive && g_overlayRequiresDismiss && g_overlayModalTag == tag) {
+        const bool wasBusy = (g_overlayModalFlags & kModalFlagBusy) != 0;
+        strncpy_s(g_overlayText, text, _TRUNCATE);
+        g_overlayModalFlags = flags;
+        if (wasBusy && !(flags & kModalFlagBusy)) {
+            // Becoming dismissable: require a fresh release + the 200ms guard, so an input held during the busy phase
+            // can't instantly dismiss the result.
+            g_overlayStartMs = GetTickCount();
+            g_modalDismissArmed = false;
+        }
+        found = true;
+    } else {
+        const int i = FindQueuedTagLocked(tag);
+        if (i >= 0) {
+            QueuedModal& q = g_modalQueue[(g_modalQueueHead + i) % kModalQueueCapacity];
+            strncpy_s(q.text, text, _TRUNCATE);
+            q.flags = flags;
+            found = true;
+        }
+    }
+    ReleaseSRWLockExclusive(&g_overlayLock);
+    return found;
+}
+
+void CloseTaggedModal(int tag)
+{
+    if (tag == 0) return;
+    AcquireSRWLockExclusive(&g_overlayLock);
+    if (g_overlayActive && g_overlayRequiresDismiss && g_overlayModalTag == tag) {
+        g_overlayModalTag = 0;
+        g_overlayModalFlags = 0;
+        if (!PopNextQueuedModalLocked()) {
+            g_overlayActive = false;
+            g_overlayRequiresDismiss = false;
+        }
+    } else {
+        const int i = FindQueuedTagLocked(tag);
+        if (i >= 0) RemoveQueuedAtLocked(i);
+    }
+    ReleaseSRWLockExclusive(&g_overlayLock);
+}
+
+ModalChoice TakeTaggedModalChoice(int tag)
+{
+    ModalChoice result = ModalChoice::None;
+    AcquireSRWLockExclusive(&g_overlayLock);
+    if (tag != 0 && g_modalChoiceTag == tag) {
+        result = static_cast<ModalChoice>(g_modalChoice);
+        g_modalChoiceTag = 0;
+        g_modalChoice = 0;
+    }
+    ReleaseSRWLockExclusive(&g_overlayLock);
+    return result;
+}
+
+bool IsTaggedModalShownOrQueued(int tag)
+{
+    if (tag == 0) return false;
+    AcquireSRWLockExclusive(&g_overlayLock);
+    const bool there = (g_overlayActive && g_overlayRequiresDismiss && g_overlayModalTag == tag) || FindQueuedTagLocked(tag) >= 0;
+    ReleaseSRWLockExclusive(&g_overlayLock);
+    return there;
 }
 
 void RequestGlyphIconOverlay(float x, float y, float w, float h, const char* assetName)

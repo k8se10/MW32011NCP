@@ -907,78 +907,9 @@ bool ShowWelcomeModalIfNewVersion()
     return true;
 }
 
-// ---- Possibly-outdated modal (2026-09-22) ------------------------------------------------------------------------
-// Early releases change quickly. Every version below 0.4.0 (the beta milestone) nags, at most once per day, when the DLL
-// was built more than 4 weeks ago. The build date is the compile-time __DATE__, so it is the date of THIS build.
-int MonthFromName(const char* m)
-{
-    static const char* const kNames[12] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
-    for (int i = 0; i < 12; ++i) if (strncmp(m, kNames[i], 3) == 0) return i + 1;
-    return 1;
-}
-
-// Factored out (v0.0.3-x64) so ShowOutdatedModalIfStale's real call site and the
-// QueueAllTestModalsIfRequested testing aid below build byte-identical text.
-void BuildOutdatedModalText(char* msg, size_t msgSize, long long ageDays)
-{
-    sprintf_s(msg, msgSize,
-              "\x03" "This version of MW32011NCP may be out of date.\n\n"
-              "\x01" "\xE2\x9A\xA0 This build (v%s) is %lld days old. Early releases change quickly and fix real bugs -- please check GitHub or"
-              " Nexus for a newer version before reporting problems.\n\n"
-              MW3NCP_VAC_RISK_NOTICE
-              "Enter / Space / Click to continue:",
-              kModVersionString, ageDays);
-}
-
-bool ShowOutdatedModalIfStale()
-{
-    int major = 0, minor = 0, patch = 0;
-    sscanf_s(kModVersionString, "%d.%d.%d", &major, &minor, &patch);
-    if (major > 0 || minor >= 4) return false; // 0.4.0-x64 (beta) and later never nag
-
-    // Build date -> days since the FILETIME epoch.
-    SYSTEMTIME built = {};
-    built.wMonth = static_cast<WORD>(MonthFromName(__DATE__));
-    built.wDay = static_cast<WORD>(atoi(__DATE__ + 4));
-    built.wYear = static_cast<WORD>(atoi(__DATE__ + 7));
-    FILETIME builtFt = {};
-    if (!SystemTimeToFileTime(&built, &builtFt)) return false;
-    SYSTEMTIME nowSt = {};
-    GetSystemTime(&nowSt);
-    FILETIME nowFt = {};
-    SystemTimeToFileTime(&nowSt, &nowFt);
-    ULARGE_INTEGER b, n;
-    b.LowPart = builtFt.dwLowDateTime; b.HighPart = builtFt.dwHighDateTime;
-    n.LowPart = nowFt.dwLowDateTime; n.HighPart = nowFt.dwHighDateTime;
-    if (n.QuadPart <= b.QuadPart) return false;
-    long long ageDays = static_cast<long long>((n.QuadPart - b.QuadPart) / (10000000ULL * 86400ULL));
-    // Test hook: `[State] TestOutdated=1` in mw3ncp_state.ini pretends the build is 30 days old and ignores the once-a-day limit.
-    char testPath[MAX_PATH] = {};
-    GetModuleFileNameA(nullptr, testPath, MAX_PATH);
-    char* testSlash = strrchr(testPath, 92); // 92 = backslash
-    if (testSlash) *(testSlash + 1) = 0;
-    strcat_s(testPath, "mw3ncp_state.ini");
-    const bool testOutdated = GetPrivateProfileIntA("State", "TestOutdated", 0, testPath) != 0;
-    if (testOutdated) ageDays = 30;
-    if (ageDays < 28) return false;
-
-    // At most once per calendar day.
-    char path[MAX_PATH] = {};
-    GetModuleFileNameA(nullptr, path, MAX_PATH);
-    char* slash = strrchr(path, '\\');
-    if (slash) *(slash + 1) = '\0';
-    strcat_s(path, "mw3ncp_state.ini");
-    const int today = nowSt.wYear * 10000 + nowSt.wMonth * 100 + nowSt.wDay;
-    if (!testOutdated && static_cast<int>(GetPrivateProfileIntA("State", "OutdatedShownDay", 0, path)) == today) return false;
-
-    char msg[2048]; // == g_overlayText's size (overlay_hud.cpp)
-    BuildOutdatedModalText(msg, sizeof(msg), ageDays);
-    ShowOverlayMessageUntilDismissed(msg, OverlayAnimStyle::Plain);
-    char todayStr[16];
-    sprintf_s(todayStr, "%d", today);
-    WritePrivateProfileStringA("State", "OutdatedShownDay", todayStr, path);
-    return true;
-}
+// ---- Possibly-outdated modal: REMOVED 2026-12-08 ------------------------------------------------------------------
+// Replaced by the loader's update checker (loader/src/update_checker.cpp), which asks GitHub for the latest release and
+// offers to download and install it, instead of guessing from the build date. See git history for the old modal.
 
 // x64-only real previews, declared here (not in a shared header) since these two files only build
 // for x64 -- see each definition's own comment (streamline_evaluate_x64.cpp, streamline_integration_x64.cpp).
@@ -994,7 +925,7 @@ extern "C" void QueueMultiplayerModalPreview();
 // off). Queues every real dismiss-required modal this mod can show, in one sitting, via the modal
 // queue (overlay_hud.cpp) -- dismissing one shows the next, exercising the queue itself along with
 // every individual modal's own formatting. Each preview reuses the real modal-building code/text
-// (BuildWelcomeModalText/BuildOutdatedModalText above, or a shared constant/helper in the owning
+// (BuildWelcomeModalText above, or a shared constant/helper in the owning
 // file for the cross-TU modals) rather than a separate copy, so there is nothing here that can
 // drift out of sync with what a player actually sees. Called once from ShowStartupMessage, which
 // returns immediately after so this never races the real startup modal logic. Never enable the
@@ -1007,10 +938,6 @@ void QueueAllTestModalsIfRequested()
     BuildWelcomeModalText(welcomeMsg, sizeof(welcomeMsg));
     ShowOverlayMessageUntilDismissed(welcomeMsg, OverlayAnimStyle::Plain);
 
-    char outdatedMsg[2048];
-    BuildOutdatedModalText(outdatedMsg, sizeof(outdatedMsg), 30); // sample age, matches the real [State] TestOutdated=1 value
-    ShowOverlayMessageUntilDismissed(outdatedMsg, OverlayAnimStyle::Plain);
-
     QueueMultiplayerModalPreview();
     QueueSampleConfigIssuesModalPreview();
 #if defined(_M_X64) || defined(_WIN64)
@@ -1021,12 +948,11 @@ void QueueAllTestModalsIfRequested()
 
 void ShowStartupMessage()
 {
-    // 1) once per version: welcome + feature list; 2) possibly-outdated (below 0.4.0, build older than 4 weeks, once a
-    // day); 3) every normal launch: the short toast below, which carries the version and the early-release reminder.
+    // 1) once per version: welcome + feature list; 2) every normal launch: the short toast below, which carries the
+    // version and the early-release reminder. (Update offers come from the loader's update checker, as tagged modals.)
     QueueAllTestModalsIfRequested();
     if (g_modConfig.overlayTestShowAllModals) return; // let the queued test modals show uncontested this launch
     if (ShowWelcomeModalIfNewVersion()) return;
-    if (ShowOutdatedModalIfStale()) return;
     srand(GetTickCount());
     if ((rand() % kVariantMessageOneInN) != 0) {
         char startedMsg[128];

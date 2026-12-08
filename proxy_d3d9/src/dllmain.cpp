@@ -1,6 +1,13 @@
 // proxy_d3d9 — MW3 (iw5sp.exe / iw5mp.exe) native controller mod injection point.
 //
-// This DLL ships as "d3d9.dll" next to iw5sp.exe/iw5mp.exe. The game's normal DLL
+// ARCHITECTURE (2026-12-08): on x64 this project now builds the CORE MOD, plugins\mw32011ncp.dll, loaded by a
+// separate thin loader that ships as d3d9.dll (loader/ -- export forwarding, plugin API host, update checker). The
+// loader asks this DLL which real d3d9 to forward to (NcpCore_LoadRealD3D9: DXVK for GraphicsApi=Vulkan, otherwise
+// the system one) and raises the Direct3DCreate9 events this DLL hooks CreateDevice from (MW3NCP_OnDirect3DCreate9).
+// The export forwarding, Direct3DCreate9 export and plugin loading below are compiled for the frozen Win32 build only,
+// which is still a single monolithic d3d9.dll. See loader/src/loader_main.cpp.
+//
+// (Original Win32 description:) This DLL ships as "d3d9.dll" next to iw5sp.exe/iw5mp.exe. The game's normal DLL
 // search order loads it before the real system d3d9.dll, giving us code execution
 // at process start with zero external injector.
 //
@@ -706,6 +713,8 @@ bool LoadRealD3D9()
 typedef IDirect3D9* (WINAPI* Direct3DCreate9_t)(UINT);
 Direct3DCreate9_t g_real_Direct3DCreate9 = nullptr;
 
+#if !defined(_M_X64) && !defined(_WIN64) // x64: the loader (loader/) resolves and forwards the real exports
+
 // Fallbacks for a forwarded export the loaded d3d9.dll doesn't have
 // (2026-12-07). Without these the forwarder jumps to address 0 on first call.
 // Possible with DxvkUseBundledFile=1 and a third-party DXVK build; the vendored
@@ -760,6 +769,7 @@ bool ResolveRealExports()
     }
     return ok;
 }
+#endif // !_M_X64 && !_WIN64
 
 } // namespace
 
@@ -841,11 +851,41 @@ extern void InitRenderDocX64(); // renderdoc_capture_x64.cpp -- must run before 
                                  // comment for the full timing rationale.
 #endif
 
-extern "C" __declspec(dllexport) IDirect3D9* WINAPI Direct3DCreate9(UINT SDKVersion)
+#if defined(_M_X64) || defined(_WIN64)
+// ---- Loader interface (2026-12-08) -------------------------------------------------------------------------------
+// Called by the loader (d3d9.dll, loader/src/loader_main.cpp). MW3NCP_On* are generic plugin events the loader raises
+// on every plugin that exports them; NcpCore_* are specific to this core mod. Bump kNcpCoreInterfaceVersion when a
+// signature here changes -- the loader refuses a core whose version it doesn't know, since an updated core can run
+// one launch under the previous loader (see the loader's staged-update comment).
+constexpr int kNcpCoreInterfaceVersion = 1;
+
+extern "C" __declspec(dllexport) int NcpCore_InterfaceVersion()
+{
+    return kNcpCoreInterfaceVersion;
+}
+
+// The real d3d9 module the loader should forward every export to: DXVK when GraphicsApi=Vulkan is allowed (SP), else
+// the system d3d9.dll. Called once, from the loader's DllMain, right after this DLL loads. nullptr = failed.
+extern "C" __declspec(dllexport) HMODULE NcpCore_LoadRealD3D9()
+{
+    if (!g_realD3D9 && !LoadRealD3D9()) return nullptr;
+    return g_realD3D9;
+}
+
+extern "C" __declspec(dllexport) const char* NcpCore_GetVersion()
+{
+    return kModVersionString;
+}
+
+extern "C" __declspec(dllexport) void NcpCore_Log(const char* msg)
+{
+    if (msg) Log(msg);
+}
+
+// Before the real Direct3DCreate9 runs (RenderDoc must attach before DXVK creates its VkInstance).
+extern "C" __declspec(dllexport) void MW3NCP_OnBeforeDirect3DCreate9()
 {
     Log("Direct3DCreate9 called");
-
-#if defined(_M_X64) || defined(_WIN64)
     // 2026-09-26 REAL GAP FIX: this used to run unconditionally, meaning RenderDoc's own
     // Vulkan capture layer attached in-process for the WHOLE session the instant a player
     // had RenderDoc installed for any reason, whether F11 was ever pressed or not -- see
@@ -853,8 +893,18 @@ extern "C" __declspec(dllexport) IDirect3D9* WINAPI Direct3DCreate9(UINT SDKVers
     if (g_modConfig.gpuCaptureEnabled) {
         InitRenderDocX64();
     }
-#endif
+}
 
+// After the real Direct3DCreate9 returned a non-null IDirect3D9 (also raised for Direct3DCreate9Ex with isEx=1).
+extern "C" __declspec(dllexport) void MW3NCP_OnDirect3DCreate9(void* d3d9, int isEx)
+{
+    if (!d3d9 || isEx) return; // MW3 only ever uses plain Direct3DCreate9; the Ex interface has a different vtable
+    HookD3D9CreateDevice(d3d9);
+}
+#else
+extern "C" __declspec(dllexport) IDirect3D9* WINAPI Direct3DCreate9(UINT SDKVersion)
+{
+    Log("Direct3DCreate9 called");
     if (!g_real_Direct3DCreate9) return nullptr;
     IDirect3D9* real = g_real_Direct3DCreate9(SDKVersion);
     if (real) {
@@ -862,6 +912,7 @@ extern "C" __declspec(dllexport) IDirect3D9* WINAPI Direct3DCreate9(UINT SDKVers
     }
     return real;
 }
+#endif
 
 // ---- Pure tail-jump forwards for every other real d3d9.dll export ----------------
 // __declspec(naked) is valid for x86 (this project always targets Win32 — see
@@ -996,8 +1047,10 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved)
             Log(buf);
         }
 
+#if !defined(_M_X64) && !defined(_WIN64)
         if (!LoadRealD3D9()) return FALSE;
         if (!ResolveRealExports()) return FALSE;
+#endif // x64: the loader calls NcpCore_LoadRealD3D9 right after this DllMain returns
 
         // 2026-09-15, live-caught regression: MH_Initialize() was previously only
         // ever called from inside InstallAnalogInputHooksX64()/InstallAnalogInputHooks()
@@ -1235,9 +1288,11 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved)
                 "game_exe_detect.h). If this is a genuine iw5sp.exe/iw5mp.exe install, "
                 "please report this with the exact file name proxy_d3d9.log shows.");
         }
+#if !defined(_M_X64) && !defined(_WIN64)
         LoadPlugins(); // 2026-08-25 -- see plugin_loader.h; no-op unless
             // g_modConfig.pluginsEnabled, and must run AFTER InstallAnalogInputHooks
             // so the host's own MinHook instance is already initialized
+#endif // x64: the loader hosts the plugin API and loads plugins (loader/src/plugin_host.cpp)
         break;
     }
     case DLL_PROCESS_DETACH:
@@ -1251,7 +1306,9 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved)
             if (g_log) fflush(g_log);
             break;
         }
+#if !defined(_M_X64) && !defined(_WIN64)
         UnloadPlugins();
+#endif
         UnloadOverlayFonts(); // release the private font resource before this DLL's
             // own memory (where the embedded font data lives) goes away
         // issue #96 diagnostic, 2026-08-26: lpReserved distinguishes real process

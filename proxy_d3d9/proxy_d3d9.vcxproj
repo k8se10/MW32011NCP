@@ -54,14 +54,22 @@
   </ImportGroup>
 
   <PropertyGroup>
-    <TargetName>d3d9</TargetName>
+    <!-- 2026-12-08 architecture split: x64 builds the CORE MOD as plugins\mw32011ncp.dll, loaded by the thin
+         d3d9.dll loader (loader/ncp_loader.vcxproj: export forwarding, plugin API host, update checker).
+         The frozen Win32 line still builds the old monolithic d3d9.dll. GameDir is the install root;
+         OutDir is where the DLL lands; the Deploy* targets below copy data folders to GameDir (they used
+         OutDir back when OutDir was the install root). -->
+    <GameDir>D:\SteamLibrary\steamapps\common\Call of Duty Modern Warfare 3\</GameDir>
+    <TargetName Condition="'$(Platform)'=='x64'">mw32011ncp</TargetName>
+    <TargetName Condition="'$(Platform)'!='x64'">d3d9</TargetName>
     <!-- Deploy straight into the game install root, next to iw5sp.exe/iw5mp.exe.
          Absolute path (2026-08-05): the project no longer lives inside the game
          folder (moved out per re_notes/known_issues.md's "any file change in there
          risks the whole project" concern), so there is no relative path between
          this .vcxproj and the game install to rely on anymore. If the game is ever
          reinstalled to a different drive/path, this needs updating too. -->
-    <OutDir>D:\SteamLibrary\steamapps\common\Call of Duty Modern Warfare 3\</OutDir>
+    <OutDir Condition="'$(Platform)'=='x64'">$(GameDir)plugins\</OutDir>
+    <OutDir Condition="'$(Platform)'!='x64'">$(GameDir)</OutDir>
     <!-- $(Platform) added 2026-09-03 alongside the x64 configs above; without it,
          Win32 and x64 builds would share the same obj\Debug|Release\ intermediate
          folder and silently step on each other's .obj files. -->
@@ -113,7 +121,8 @@
     </ResourceCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <ModuleDefinitionFile>def\proxy_d3d9.def</ModuleDefinitionFile>
+      <!-- Win32 only: on x64 the loader (loader/) is d3d9.dll and owns these exports. -->
+      <ModuleDefinitionFile Condition="'$(Platform)'!='x64'">def\proxy_d3d9.def</ModuleDefinitionFile>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <!-- hid.lib/setupapi.lib: 2026-08-11, issue #76. dualsense_input.cpp's raw-HID
            DualSense backend needs SetupDiGetClassDevs/HidD_GetAttributes/
@@ -288,17 +297,11 @@
     <ClCompile Include="src\texture_cache_builder_extract_x64.cpp" />
     <ClCompile Include="src\vram_diag.cpp" />
     <ClCompile Include="src\frame_benchmark.cpp" />
-    <ClCompile Include="src\plugin_loader.cpp" />
+    <!-- Win32 only since 2026-12-08: on x64 the loader hosts plugins (loader/src/plugin_host.cpp). -->
+    <ClCompile Include="src\plugin_loader.cpp" Condition="'$(Platform)'!='x64'" />
+    <ClCompile Include="src\core_loader_exports_x64.cpp" Condition="'$(Platform)'=='x64'" />
   </ItemGroup>
-  <ItemGroup>
-    <!-- x64-only real MASM replacement for dllmain.cpp's x86 __asm/naked forward
-         stubs, see forward_stubs_x64.asm's own header comment. Excluded from
-         Win32 builds entirely (ml.exe/ml64.exe are different assemblers; this file
-         is written for ml64.exe specifically). -->
-    <MASM Include="src\forward_stubs_x64.asm" Condition="'$(Platform)'=='x64'">
-      <ExcludedFromBuild Condition="'$(Platform)'!='x64'">true</ExcludedFromBuild>
-    </MASM>
-  </ItemGroup>
+  <!-- forward_stubs_x64.asm moved to loader/src/ (2026-12-08): x64 export forwarding is the loader's job now. -->
   <ItemGroup>
     <!-- MinHook (BSD-style license, see third_party\minhook\LICENSE.txt;
          attribution required if this mod is ever shipped, see CLAUDE.md paragraph 6).
@@ -383,7 +386,7 @@
     <Exec Command="call &quot;$(ProjectDir)gen_git_version.bat&quot;" WorkingDirectory="$(ProjectDir)" ContinueOnError="true" />
   </Target>
 
-  <!-- Deploys the vendored DXVK x64 build to $(OutDir)dxvk\d3d9.dll after every
+  <!-- Deploys the vendored DXVK x64 build to $(GameDir)dxvk\d3d9.dll after every
        x64 build; the exact path TryLoadVendoredDxvk() (dllmain.cpp) looks for,
        next to this mod's own deployed d3d9.dll. x64-only (see the None item's own
        condition above); a no-op for Win32 configs. GraphicsApi stays default
@@ -391,8 +394,8 @@
        explicitly opts into GraphicsApi=Vulkan under iw5sp.exe; see
        TryLoadVendoredDxvk()'s own comment for the full SP-only gate. -->
   <Target Name="DeployDxvk" AfterTargets="Build" Condition="'$(Platform)'=='x64'">
-    <MakeDir Directories="$(OutDir)dxvk" Condition="!Exists('$(OutDir)dxvk')" />
-    <Copy SourceFiles="third_party\dxvk\x64\d3d9.dll" DestinationFolder="$(OutDir)dxvk\" SkipUnchangedFiles="true" />
+    <MakeDir Directories="$(GameDir)dxvk" Condition="!Exists('$(GameDir)dxvk')" />
+    <Copy SourceFiles="third_party\dxvk\x64\d3d9.dll" DestinationFolder="$(GameDir)dxvk\" SkipUnchangedFiles="true" />
   </Target>
 
   <!-- Texture-upscale-cache feature deployment (2026-09-28), mirrors DeployDxvk's
@@ -410,10 +413,10 @@
       <RealesrganModelFiles Include="third_party\realesrgan_models\*.bin;third_party\realesrgan_models\*.param" />
       <CustomAssetFiles Include="custom_assets\*.iwi" />
     </ItemGroup>
-    <MakeDir Directories="$(OutDir)realesrgan_models" Condition="!Exists('$(OutDir)realesrgan_models')" />
-    <Copy SourceFiles="@(RealesrganModelFiles)" DestinationFolder="$(OutDir)realesrgan_models\" SkipUnchangedFiles="true" Condition="'@(RealesrganModelFiles)' != ''" />
-    <MakeDir Directories="$(OutDir)custom_assets" Condition="!Exists('$(OutDir)custom_assets')" />
-    <Copy SourceFiles="@(CustomAssetFiles)" DestinationFolder="$(OutDir)custom_assets\" SkipUnchangedFiles="true" Condition="'@(CustomAssetFiles)' != ''" />
+    <MakeDir Directories="$(GameDir)realesrgan_models" Condition="!Exists('$(GameDir)realesrgan_models')" />
+    <Copy SourceFiles="@(RealesrganModelFiles)" DestinationFolder="$(GameDir)realesrgan_models\" SkipUnchangedFiles="true" Condition="'@(RealesrganModelFiles)' != ''" />
+    <MakeDir Directories="$(GameDir)custom_assets" Condition="!Exists('$(GameDir)custom_assets')" />
+    <Copy SourceFiles="@(CustomAssetFiles)" DestinationFolder="$(GameDir)custom_assets\" SkipUnchangedFiles="true" Condition="'@(CustomAssetFiles)' != ''" />
     <!-- Session-continuity basemap (2026-09-29): a real, comprehensive list of
          texture names accumulated across extensive Campaign+Survival play,
          bundled so a FRESH install starts with this coverage already known
@@ -433,7 +436,7 @@
          binary): removes this entire class of silent loose file deletion
          risk outright, the same reasoning that already justified embedding
          those other assets. -->
-    <MakeDir Directories="$(OutDir)texture_upscale_cache" Condition="!Exists('$(OutDir)texture_upscale_cache')" />
+    <MakeDir Directories="$(GameDir)texture_upscale_cache" Condition="!Exists('$(GameDir)texture_upscale_cache')" />
   </Target>
 
   <!-- 2026-09-28: ships a real, already-built Unlinker.exe (tools/iw5oat's own
@@ -446,7 +449,7 @@
        hasn't built iw5oat at all (no Unlinker.exe yet), degrading to a
        missing precache tool, logged, not a build failure. -->
   <Target Name="DeployPrecacheTool" AfterTargets="Build" Condition="'$(Platform)'=='x64' And Exists('..\tools\iw5oat\build\bin\Release_x64\Unlinker.exe')">
-    <MakeDir Directories="$(OutDir)precache_tools" Condition="!Exists('$(OutDir)precache_tools')" />
-    <Copy SourceFiles="..\tools\iw5oat\build\bin\Release_x64\Unlinker.exe" DestinationFolder="$(OutDir)precache_tools\" SkipUnchangedFiles="true" />
+    <MakeDir Directories="$(GameDir)precache_tools" Condition="!Exists('$(GameDir)precache_tools')" />
+    <Copy SourceFiles="..\tools\iw5oat\build\bin\Release_x64\Unlinker.exe" DestinationFolder="$(GameDir)precache_tools\" SkipUnchangedFiles="true" />
   </Target>
 </Project>

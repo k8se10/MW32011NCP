@@ -209,6 +209,22 @@ void ShowOverlayMessage(const char* text, unsigned long durationMs, OverlayAnimS
 // queued is not added again. Safe to call from DllMain.
 void ShowOverlayMessageUntilDismissed(const char* text, OverlayAnimStyle style = OverlayAnimStyle::Plain);
 
+// Tagged modals (2026-12-08, for the loader's update checker -- loader/src/update_checker.cpp). Same queue and
+// panel as ShowOverlayMessageUntilDismissed, but identified by a caller-chosen nonzero tag instead of by text, so the
+// owner can change the text while it is up (live status), and learn how it was closed. Thread-safe.
+//   kModalFlagCancelable: Esc / controller B also closes it, reported as ModalChoice::Cancel (Enter / Space / click /
+//                         controller A report ModalChoice::Confirm).
+//   kModalFlagBusy:       no input closes it; the owner updates or closes it.
+// Esc and B still reach the game too, as Enter/A already do for every modal.
+constexpr unsigned kModalFlagCancelable = 1u;
+constexpr unsigned kModalFlagBusy = 2u;
+enum class ModalChoice { None = 0, Confirm = 1, Cancel = 2 };
+void ShowTaggedModal(int tag, const char* text, unsigned flags);
+bool UpdateTaggedModal(int tag, const char* text, unsigned flags); // false if no modal with this tag is up or queued
+void CloseTaggedModal(int tag);
+ModalChoice TakeTaggedModalChoice(int tag); // the choice it was closed with, once; None until then
+bool IsTaggedModalShownOrQueued(int tag);
+
 // Real one-time "texture cache is building, expect hitching" notice
 // (2026-09-29, direct instruction) -- shown by texture_upscale_worker.cpp's
 // own QueueUpscaleJob the first time the real session-wide queued count

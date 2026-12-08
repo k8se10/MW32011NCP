@@ -346,7 +346,8 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 50; // v49->v50: master-sequencer skip reset (see above).
+constexpr unsigned long kCurrentConfigVersion = 51; // v50->v51: [General] CheckForUpdates (loader update checker).
+                                                    // v49->v50: master-sequencer skip reset (see above).
                                                     // v48->v49: [Experimental] DevHotkeys (gates F9/F10).
                                                     // Older notes: // v44->v45: [Video] GraphicsApi (LegacyD3D9/Vulkan selector)
                                                      // v24->v25: MotionBlurEnabled/MotionBlurStrength (Phase E),
@@ -710,6 +711,14 @@ void WriteDefaultConfig(const char* path)
         "; keyboard/mouse input always keeps working regardless of this setting.\n"
         "; 1 = disable all controller/mod-side input, 0 = normal (default).\n"
         "DisableControllerInput=%d\n"
+        "; Check GitHub for a newer MW32011NCP release when the game starts\n"
+        "; (read by the loader, d3d9.dll). A normal update is only offered: A /\n"
+        "; Enter downloads it and it installs the next time you start the game,\n"
+        "; B / Esc skips that version. An update the release marks as critical\n"
+        "; for your version downloads by itself and installs on the next start.\n"
+        "; Your config files are never replaced. 1 = on (default), 0 = never\n"
+        "; check (no network access at all).\n"
+        "CheckForUpdates=%d\n"
         "\n"
         "[Look]\n"
         "; Look-stick turn rate in degrees/second at full stick deflection, split into\n"
@@ -1398,6 +1407,7 @@ void WriteDefaultConfig(const char* path)
         "OnlyWhileAds=%d\n",
         kCurrentConfigVersion,
         g_modConfig.disableControllerInputX64 ? 1 : 0,
+        g_modConfig.checkForUpdates ? 1 : 0,
         g_modConfig.lookDegreesPerSecondHorizontal,
         g_modConfig.lookDegreesPerSecondVertical,
         g_modConfig.adsSlowdownStrength,
@@ -1736,6 +1746,7 @@ void LoadModConfig()
     // this is a genuinely mod-wide toggle, not scoped to any single existing
     // section (Movement/Look/Bindings/etc).
     ReadBool(path, "General", "DisableControllerInput", g_modConfig.disableControllerInputX64);
+    ReadBool(path, "General", "CheckForUpdates", g_modConfig.checkForUpdates);
     ReadBool(path, "Movement", "AutoMantleEnabled", g_modConfig.autoMantleEnabled);
     ReadFloat(path, "Movement", "AutoMantleForwardConeDegrees", g_modConfig.autoMantleForwardConeDegrees);
     ClampFloatSetting("Movement", "AutoMantleForwardConeDegrees", g_modConfig.autoMantleForwardConeDegrees, 1.0f, 180.0f);

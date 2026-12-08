@@ -1,3 +1,7 @@
+; Moved 2026-12-08 from proxy_d3d9/src/ to the loader (loader/), which now owns d3d9.dll export forwarding;
+; the g_real_* globals live in loader_main.cpp and the export list in def/ncp_loader.def. Older notes below say
+; dllmain.cpp / proxy_d3d9.def -- read those as loader_main.cpp / ncp_loader.def.
+;
 ; forward_stubs_x64.asm -- x64 replacement for dllmain.cpp's x86-only FORWARD_STUB
 ; macro (__declspec(naked) + inline __asm { jmp dword ptr [...] }), neither of which
 ; MSVC's x64 compiler supports at all (hard compiler limitations, not project bugs --

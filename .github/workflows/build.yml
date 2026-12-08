@@ -22,6 +22,7 @@ on:
     branches: [main]
     paths:
       - "proxy_d3d9/**"
+      - "loader/**"
       - "security/proxy_d3d9/**"
       - "security/tools/ncp_plugin_netcode_fixes/**"
       - ".github/workflows/build.yml"
@@ -29,6 +30,7 @@ on:
     branches: [main]
     paths:
       - "proxy_d3d9/**"
+      - "loader/**"
       - "security/proxy_d3d9/**"
       - "security/tools/ncp_plugin_netcode_fixes/**"
       - ".github/workflows/build.yml"
@@ -46,7 +48,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: proxy_d3d9 (main mod)
+          - name: loader (d3d9.dll -- export forwarding, plugin host, updater)
+            project: loader/ncp_loader.vcxproj
+          - name: core mod (plugins/mw32011ncp.dll)
             project: proxy_d3d9/proxy_d3d9.vcxproj
           - name: security proxy_d3d9 (standalone)
             project: security/proxy_d3d9/proxy_d3d9.vcxproj
