@@ -8964,6 +8964,37 @@ HRESULT WINAPI Hook_EndScene(void* device)
 
 } // namespace
 
+// Size of the swap-chain back buffer when the current render target IS the back buffer (the visible presentation
+// pass), else false. Cached per millisecond: this is reached from every hint and every mouse event.
+static bool GetVisibleBackBufferSize(void* device, int& outW, int& outH)
+{
+    static DWORD s_tick = 0;
+    static void* s_device = nullptr;
+    static bool s_ok = false;
+    static int s_w = 0, s_h = 0;
+    const DWORD now = GetTickCount();
+    if (device == s_device && now == s_tick) { outW = s_w; outH = s_h; return s_ok; }
+    s_device = device; s_tick = now; s_ok = false; s_w = s_h = 0;
+    typedef HRESULT(WINAPI* GetBackBuffer_t)(void* This, UINT iSwapChain, UINT iBackBuffer, DWORD Type, void** ppBackBuffer);
+    void** deviceVtbl = *reinterpret_cast<void***>(device);
+    auto getRenderTarget = reinterpret_cast<GetRenderTarget_t>(deviceVtbl[kGetRenderTargetVtableIndex]);
+    auto getBackBuffer = reinterpret_cast<GetBackBuffer_t>(deviceVtbl[18]);
+    void* rt = nullptr;
+    void* bb = nullptr;
+    if (SUCCEEDED(getRenderTarget(device, 0, &rt)) && rt && SUCCEEDED(getBackBuffer(device, 0, 0, 0, &bb)) && bb) {
+        SurfaceDesc rd{}, bd{};
+        if (SUCCEEDED(reinterpret_cast<SurfaceGetDesc_t>((*reinterpret_cast<void***>(rt))[kSurfaceGetDescVtableIndex])(rt, &rd)) &&
+            SUCCEEDED(reinterpret_cast<SurfaceGetDesc_t>((*reinterpret_cast<void***>(bb))[kSurfaceGetDescVtableIndex])(bb, &bd)) &&
+            rd.Width == bd.Width && rd.Height == bd.Height && rd.Width > 0 && rd.Height > 0) {
+            s_w = static_cast<int>(rd.Width); s_h = static_cast<int>(rd.Height); s_ok = true;
+        }
+    }
+    if (rt) reinterpret_cast<Release_t>((*reinterpret_cast<void***>(rt))[kSurfaceReleaseVtableIndex])(rt);
+    if (bb) reinterpret_cast<Release_t>((*reinterpret_cast<void***>(bb))[kSurfaceReleaseVtableIndex])(bb);
+    outW = s_w; outH = s_h;
+    return s_ok;
+}
+
 void GetRealScreenSize(void* deviceIn, int& outWidth, int& outHeight)
 {
     outWidth = 1920;
@@ -8999,6 +9030,16 @@ void GetRealScreenSize(void* deviceIn, int& outWidth, int& outHeight)
         } __except (EXCEPTION_EXECUTE_HANDLER) {
             gotViewport = false;
         }
+    }
+    // With the engine's own internal resolution (InternalRenderScalePercent=0 renders at 720p), the viewport the
+    // engine last set can be smaller than the back buffer the overlay actually draws into, while its 2D draw
+    // positions are in back buffer pixels. Everything here (hint scale, centring, mouse mapping) then used the
+    // small viewport and landed in the top-left. On the visible pass the back buffer is the real screen.
+    if (gotViewport && vpX == 0 && vpY == 0 && deviceIn) {
+        int bw = 0, bh = 0;
+        bool ok = false;
+        __try { ok = GetVisibleBackBufferSize(deviceIn, bw, bh); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; }
+        if (ok && (bw > outWidth || bh > outHeight)) { outWidth = bw; outHeight = bh; }
     }
     if (!gotViewport) {
         HWND hwnd = GetGameWindow();
