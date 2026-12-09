@@ -249,7 +249,7 @@ extern "C" bool IsMenuActiveX64_Exported();
 extern "C" bool TryGetClcStateX64(int* outValue);
 extern "C" bool TryGetInLevelFlagX64(int* outValue);
 extern "C" void GetMotionBlurDeltasX64(float* outYawDeg, float* outPitchDeg);
-extern "C" void* RtGetDustExposureTextureX64(void* d3d9Device, float* origin3, float* invExtent3); // rt_scene_x64.cpp
+extern "C" void* RtGetDustExposureTextureX64(void* d3d9Device, float* origin3, float* invExtent3, float windX, float windY); // rt_scene_x64.cpp
 extern "C" void InstallRtDiagX64(void* realDevice);          // rt_diag_x64.cpp (dev-only, needs dump_shaders.txt)
 extern "C" void RtDiagOnFrameEndX64();                       // rt_diag_x64.cpp
 extern "C" bool GetDustSceneCameraX64(RtCameraX64* out);   // rt_ao_x64.cpp: main scene camera from this frame's SSAO pass
@@ -4834,7 +4834,9 @@ bool RunDustPassIfWanted(void* device)
     if (!s_logged) { s_logged = true; LogFromController("[dust] first dust pass drawn this session (camera, depth and shader all ready)."); }
     g_fsTex1 = depthTex;
     g_fsFilter1 = kD3DTEXF_POINT;
-    void* shelter = RtGetDustExposureTextureX64(device, g_dustGridOrg, g_dustGridInv);
+    float shelterWind[2] = { g_dustTune.wind[0], g_dustTune.wind[1] };
+    if (!g_dustTune.windSet && g_dustActiveProfile && g_dustActiveProfile->hasWind) { shelterWind[0] = g_dustActiveProfile->wind[0]; shelterWind[1] = g_dustActiveProfile->wind[1]; }
+    void* shelter = RtGetDustExposureTextureX64(device, g_dustGridOrg, g_dustGridInv, shelterWind[0], shelterWind[1]);
     g_dustGridOrg[3] = shelter ? 1.0f : 0.0f;
     if (shelter) { g_fsTex2 = shelter; g_fsFilter2 = kD3DTEXF_LINEAR; }
     g_fullScreenPassLinear = false;

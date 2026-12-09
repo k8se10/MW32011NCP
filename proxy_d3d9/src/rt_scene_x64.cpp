@@ -193,6 +193,8 @@ void DestroyAccel(AccelX64& a)
 struct ExposureGrid
 {
     std::vector<uint8_t> v;
+    std::vector<uint8_t> solid;
+    float windX = 0, windY = 0;
     int n[3] = { 0, 0, 0 };
     float org[3] = { 0, 0, 0 };
     float cell = 64.0f;
@@ -206,6 +208,7 @@ ExposureGrid g_exposure;
 void TeardownScene(const char* reason)
 {
     g_exposure.valid = false;
+    g_exposure.solid.clear();
     if (!g_scene.built && !g_scene.blasStorage.buffer && !g_scene.tlasStorage.buffer) return;
     if (g_scene.device == GetRtVulkanX64().device) {
         DestroyAccel(g_scene.tlas);
@@ -788,10 +791,117 @@ bool BuildGiData(uintptr_t world, const GeomX64& g, RtBufferX64& outBuf, char* r
     return true;
 }
 
+// Works out how exposed to the wind each voxel is, for a wind blowing toward (wx, wy). Uses the solid map
+// stored by BuildExposureGrid; rerun whenever the wind direction changes.
+void ComputeExposure(float wx, float wy)
+{
+    g_exposure.valid = false;
+    if (g_exposure.solid.empty()) return;
+    LARGE_INTEGER freq, t0, t1;
+    QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&t0);
+    const int n[3] = { g_exposure.n[0], g_exposure.n[1], g_exposure.n[2] };
+    const float cell = g_exposure.cell;
+    const size_t N = g_exposure.solid.size();
+    const std::vector<uint8_t>& solid = g_exposure.solid;
+    auto at = [&](int x, int y, int z) { return (static_cast<size_t>(z) * n[1] + y) * n[0] + x; };
+    // Exposure: open sky straight up, and open along the line up and into the wind (the default wind, +x +0.25y;
+    // the wind points where the dust goes, so the line runs the other way).
+    std::vector<uint8_t> e(N, 0);
+    for (int z = 0; z < n[2]; ++z)
+        for (int y = 0; y < n[1]; ++y)
+            for (int x = 0; x < n[0]; ++x) {
+                if (solid[at(x, y, z)]) continue;
+                bool open = true;
+                for (int k = 1; z + k < n[2] && open; ++k) if (solid[at(x, y, z + k)]) open = false;
+                for (int k = 1; z + k < n[2] && open; ++k) {
+                    const int xx = static_cast<int>(std::lround(x - wx * 0.5f * k)), yy = static_cast<int>(std::lround(y - wy * 0.5f * k));
+                    if (xx < 0 || yy < 0 || xx >= n[0] || yy >= n[1]) break;
+                    if (solid[at(xx, yy, z + k)]) open = false;
+                }
+                // Wind shadow: the nearest obstacle upwind (along a line rising one voxel per four) blocks the wind
+                // right behind it; the calm pocket fills back in over about twelve voxels downwind.
+                float lee = 1.0f;
+                if (open) {
+                    const int leeSteps = static_cast<int>(std::ceil(600.0f / cell)) + 1;
+                    for (int k = 1; k <= leeSteps; ++k) {
+                        const int xx = static_cast<int>(std::lround(x - wx * k)), yy = static_cast<int>(std::lround(y - wy * k));
+                        const int zz = z + k / 4;
+                        if (xx < 0 || yy < 0 || xx >= n[0] || yy >= n[1] || zz >= n[2]) break;
+                        if (solid[at(xx, yy, zz)]) {
+                            const float t = (std::min)(1.0f, (std::max)(0.0f, (static_cast<float>(k) - 1.0f) * cell / 500.0f));
+                            lee = t * t * (3.0f - 2.0f * t);
+                            break;
+                        }
+                    }
+                }
+                e[at(x, y, z)] = open ? static_cast<uint8_t>(255.0f * lee) : 0;
+            }
+    // Solid voxels take the best neighbouring value, so air hugging a wall isn't pulled toward zero by the wall.
+    std::vector<uint8_t> filled(e);
+    for (int z = 0; z < n[2]; ++z)
+        for (int y = 0; y < n[1]; ++y)
+            for (int x = 0; x < n[0]; ++x) {
+                if (!solid[at(x, y, z)]) continue;
+                uint8_t best = 0;
+                const int d[6][3] = { {1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1} };
+                for (auto& o : d) {
+                    const int xx = x + o[0], yy = y + o[1], zz = z + o[2];
+                    if (xx >= 0 && yy >= 0 && zz >= 0 && xx < n[0] && yy < n[1] && zz < n[2] && !solid[at(xx, yy, zz)]) best = (std::max)(best, e[at(xx, yy, zz)]);
+                }
+                filled[at(x, y, z)] = best;
+            }
+    // Air right beside a wall is calmer whichever way the wind blows (boundary layer, eddies at corners).
+    for (int z = 0; z < n[2]; ++z)
+        for (int y = 0; y < n[1]; ++y)
+            for (int x = 0; x < n[0]; ++x) {
+                if (solid[at(x, y, z)]) continue;
+                const int d6[6][3] = { {1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1} };
+                for (auto& o : d6) {
+                    const int xx = x + o[0], yy = y + o[1], zz = z + o[2];
+                    if (xx >= 0 && yy >= 0 && zz >= 0 && xx < n[0] && yy < n[1] && zz < n[2] && solid[at(xx, yy, zz)]) {
+                        filled[at(x, y, z)] = static_cast<uint8_t>(filled[at(x, y, z)] * 0.55f);
+                        break;
+                    }
+                }
+            }
+    // Soften the edges: three 3-tap passes along each axis.
+    std::vector<uint8_t> b2(N);
+    for (int pass = 0; pass < 3; ++pass)
+        for (int axis = 0; axis < 3; ++axis) {
+            const int step[3] = { axis == 0, axis == 1, axis == 2 };
+            for (int z = 0; z < n[2]; ++z)
+                for (int y = 0; y < n[1]; ++y)
+                    for (int x = 0; x < n[0]; ++x) {
+                        int sum = filled[at(x, y, z)], cnt = 1;
+                        const int xa = x - step[0], ya = y - step[1], za = z - step[2], xb = x + step[0], yb = y + step[1], zb = z + step[2];
+                        if (xa >= 0 && ya >= 0 && za >= 0) { sum += filled[at(xa, ya, za)]; ++cnt; }
+                        if (xb < n[0] && yb < n[1] && zb < n[2]) { sum += filled[at(xb, yb, zb)]; ++cnt; }
+                        b2[at(x, y, z)] = static_cast<uint8_t>(sum / cnt);
+                    }
+            filled.swap(b2);
+        }
+
+    size_t air = 0, exposed = 0;
+    for (size_t i = 0; i < N; ++i) if (!solid[i]) { ++air; if (filled[i] > 128) ++exposed; }
+    QueryPerformanceCounter(&t1);
+    char buf[300];
+    const double frac = air ? static_cast<double>(exposed) / static_cast<double>(air) : 0.0;
+    sprintf_s(buf, "Dust shelter map: %dx%dx%d voxels of %.0f units, %.1f%% of open air exposed to the wind, built in %.0f ms.",
+        n[0], n[1], n[2], static_cast<double>(cell), frac * 100.0,
+        static_cast<double>(t1.QuadPart - t0.QuadPart) * 1000.0 / static_cast<double>(freq.QuadPart));
+    LogScene(buf);
+    if (frac < 0.02) { LogScene("Dust shelter map ignored: almost nothing is exposed (the level probably has a sky ceiling)."); return; }
+    g_exposure.v.swap(filled);
+    ++g_exposure.version;
+    g_exposure.valid = true;
+}
+
 // Marks every voxel a triangle touches, by sampling it at under half a voxel spacing.
 void BuildExposureGrid(const GeomX64& world, const std::vector<GeomX64>& models, const std::vector<SmodelInst>& insts)
 {
     g_exposure.valid = false;
+    g_exposure.solid.clear();
     if (world.positions.size() < 9) return;
     LARGE_INTEGER freq, t0, t1;
     QueryPerformanceFrequency(&freq);
@@ -857,86 +967,12 @@ void BuildExposureGrid(const GeomX64& world, const std::vector<GeomX64>& models,
             tri(&tmp[g.indices[t] * 3], &tmp[g.indices[t + 1] * 3], &tmp[g.indices[t + 2] * 3]);
     }
 
-    // Exposure: open sky straight up, and open along the line up and into the wind (the default wind, +x +0.25y;
-    // the wind points where the dust goes, so the line runs the other way).
-    const float wx = 0.970f, wy = 0.243f;
-    std::vector<uint8_t> e(N, 0);
-    for (int z = 0; z < n[2]; ++z)
-        for (int y = 0; y < n[1]; ++y)
-            for (int x = 0; x < n[0]; ++x) {
-                if (solid[at(x, y, z)]) continue;
-                bool open = true;
-                for (int k = 1; z + k < n[2] && open; ++k) if (solid[at(x, y, z + k)]) open = false;
-                for (int k = 1; z + k < n[2] && open; ++k) {
-                    const int xx = static_cast<int>(std::lround(x - wx * 0.5f * k)), yy = static_cast<int>(std::lround(y - wy * 0.5f * k));
-                    if (xx < 0 || yy < 0 || xx >= n[0] || yy >= n[1]) break;
-                    if (solid[at(xx, yy, z + k)]) open = false;
-                }
-                // Wind shadow: the nearest obstacle upwind (along a line rising one voxel per four) blocks the wind
-                // right behind it; the calm pocket fills back in over about twelve voxels downwind.
-                float lee = 1.0f;
-                if (open) {
-                    const int leeSteps = static_cast<int>(std::ceil(600.0f / cell)) + 1;
-                    for (int k = 1; k <= leeSteps; ++k) {
-                        const int xx = static_cast<int>(std::lround(x - wx * k)), yy = static_cast<int>(std::lround(y - wy * k));
-                        const int zz = z + k / 4;
-                        if (xx < 0 || yy < 0 || xx >= n[0] || yy >= n[1] || zz >= n[2]) break;
-                        if (solid[at(xx, yy, zz)]) {
-                            const float t = (std::min)(1.0f, (std::max)(0.0f, (static_cast<float>(k) - 1.0f) * cell / 500.0f));
-                            lee = t * t * (3.0f - 2.0f * t);
-                            break;
-                        }
-                    }
-                }
-                e[at(x, y, z)] = open ? static_cast<uint8_t>(255.0f * lee) : 0;
-            }
-    // Solid voxels take the best neighbouring value, so air hugging a wall isn't pulled toward zero by the wall.
-    std::vector<uint8_t> filled(e);
-    for (int z = 0; z < n[2]; ++z)
-        for (int y = 0; y < n[1]; ++y)
-            for (int x = 0; x < n[0]; ++x) {
-                if (!solid[at(x, y, z)]) continue;
-                uint8_t best = 0;
-                const int d[6][3] = { {1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1} };
-                for (auto& o : d) {
-                    const int xx = x + o[0], yy = y + o[1], zz = z + o[2];
-                    if (xx >= 0 && yy >= 0 && zz >= 0 && xx < n[0] && yy < n[1] && zz < n[2] && !solid[at(xx, yy, zz)]) best = (std::max)(best, e[at(xx, yy, zz)]);
-                }
-                filled[at(x, y, z)] = best;
-            }
-    // Soften the edges: three 3-tap passes along each axis.
-    std::vector<uint8_t> b2(N);
-    for (int pass = 0; pass < 3; ++pass)
-        for (int axis = 0; axis < 3; ++axis) {
-            const int step[3] = { axis == 0, axis == 1, axis == 2 };
-            for (int z = 0; z < n[2]; ++z)
-                for (int y = 0; y < n[1]; ++y)
-                    for (int x = 0; x < n[0]; ++x) {
-                        int sum = filled[at(x, y, z)], cnt = 1;
-                        const int xa = x - step[0], ya = y - step[1], za = z - step[2], xb = x + step[0], yb = y + step[1], zb = z + step[2];
-                        if (xa >= 0 && ya >= 0 && za >= 0) { sum += filled[at(xa, ya, za)]; ++cnt; }
-                        if (xb < n[0] && yb < n[1] && zb < n[2]) { sum += filled[at(xb, yb, zb)]; ++cnt; }
-                        b2[at(x, y, z)] = static_cast<uint8_t>(sum / cnt);
-                    }
-            filled.swap(b2);
-        }
-
-    size_t air = 0, exposed = 0;
-    for (size_t i = 0; i < N; ++i) if (!solid[i]) { ++air; if (filled[i] > 128) ++exposed; }
-    QueryPerformanceCounter(&t1);
-    char buf[300];
-    const double frac = air ? static_cast<double>(exposed) / static_cast<double>(air) : 0.0;
-    sprintf_s(buf, "Dust shelter map: %dx%dx%d voxels of %.0f units, %.1f%% of open air exposed to the wind, built in %.0f ms.",
-        n[0], n[1], n[2], static_cast<double>(cell), frac * 100.0,
-        static_cast<double>(t1.QuadPart - t0.QuadPart) * 1000.0 / static_cast<double>(freq.QuadPart));
-    LogScene(buf);
-    if (frac < 0.02) { LogScene("Dust shelter map ignored: almost nothing is exposed (the level probably has a sky ceiling)."); return; }
-    g_exposure.v.swap(filled);
+    g_exposure.solid.swap(solid);
     memcpy(g_exposure.n, n, sizeof(n));
     memcpy(g_exposure.org, mn, sizeof(mn));
     g_exposure.cell = cell;
-    ++g_exposure.version;
-    g_exposure.valid = true;
+    g_exposure.windX = 0.970f; g_exposure.windY = 0.243f;
+    ComputeExposure(g_exposure.windX, g_exposure.windY);
 }
 
 bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
@@ -1237,9 +1273,18 @@ bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
 
 // Dust pass: the shelter map as a volume texture (null if there is none for this level), plus the constants
 // the shader needs: grid origin and 1 / (extent) per axis.
-extern "C" void* RtGetDustExposureTextureX64(void* d3d9Device, float* origin3, float* invExtent3)
+extern "C" void* RtGetDustExposureTextureX64(void* d3d9Device, float* origin3, float* invExtent3, float windX, float windY)
 {
-    if (!g_exposure.valid || !d3d9Device) return nullptr;
+    if (g_exposure.solid.empty() || !d3d9Device) return nullptr;
+    const float wl = std::sqrt(windX * windX + windY * windY);
+    if (wl > 1e-3f) {
+        windX /= wl; windY /= wl;
+        if (!g_exposure.valid || std::fabs(windX - g_exposure.windX) > 0.03f || std::fabs(windY - g_exposure.windY) > 0.03f) {
+            g_exposure.windX = windX; g_exposure.windY = windY;
+            ComputeExposure(windX, windY);
+        }
+    }
+    if (!g_exposure.valid) return nullptr;
     if (!g_exposure.tex || g_exposure.texVersion != g_exposure.version) {
         if (g_exposure.tex) { g_exposure.tex->Release(); g_exposure.tex = nullptr; }
         IDirect3DDevice9* dev = static_cast<IDirect3DDevice9*>(d3d9Device);
