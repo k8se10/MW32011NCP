@@ -1,10 +1,19 @@
 #version 460
 #extension GL_EXT_ray_query : require
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
 
 // Ray-traced lighting, step 3 (2026-12-09): debug view. Traces one primary ray
 // per output pixel through the level's TLAS and writes a colour that is
 // drawn over the game frame, so the acceleration structures can be checked
 // against the rasterised world by eye. Not part of the final lighting.
+//
+// Modes (pc.dims.z):
+//   1  distance heat map with a dark contour every 100 units
+//   2  geometry ids: world blue, each static model its own colour
+//   3  geometric normals as colours (checks the triangle data and transforms)
+//   4  ambient occlusion preview: this pass traces and stores; rt_ao_filter.comp
+//      filters and writes the picture
 //
 // Compile: rt_shaders/compile_shaders.py (glslangValidator, Vulkan 1.2).
 
@@ -12,14 +21,21 @@ layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(set = 0, binding = 0) uniform accelerationStructureEXT tlas;
 layout(set = 0, binding = 1, std430) buffer OutPixels { uint pixels[]; };
+// Per pixel, two vec4: [2i] = (world normal xyz, hit distance or -1), [2i+1] = (ao, 0, 0, 0)
+layout(set = 0, binding = 2, std430) buffer GBuf { vec4 g[]; };
+
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer GeomTable { uvec4 e[]; };
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer FloatBuf { float f[]; };
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer UintBuf { uint u[]; };
 
 layout(push_constant) uniform PC
 {
     vec4 origin;  // xyz = camera position (game units), w = longest ray
     vec4 right;   // xyz = camera right axis in world space, w = tan(fovX / 2)
     vec4 up;      // xyz = camera up axis in world space,    w = tan(fovY / 2)
-    vec4 fwd;     // xyz = camera forward axis in world space
-    uvec4 dims;   // x = width, y = height, z = mode, w = unused
+    vec4 fwd;     // xyz = camera forward axis in world space, w = AO radius
+    uvec4 dims;   // x = width, y = height, z = mode, w = frame number
+    uvec4 params; // x = AO rays per pixel, yz = geometry table address, w = unused
 } pc;
 
 uint pack(vec3 c, float a)
@@ -45,10 +61,47 @@ vec3 idColour(uint id)
     return vec3(float((h >> 8) & 255u), float((h >> 16) & 255u), float((h >> 24) & 255u)) / 255.0 * 0.7 + 0.3;
 }
 
+uint pcgHash(uint v)
+{
+    uint state = v * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+float rand01(inout uint seed)
+{
+    seed = pcgHash(seed);
+    return float(seed & 0xFFFFFFu) / 16777216.0;
+}
+
+// Geometric normal of the committed triangle, in world space. Falls back to the
+// direction back along the ray if the triangle is degenerate.
+vec3 hitNormal(rayQueryEXT rq, vec3 rayDir)
+{
+    uint cidx = uint(rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true));
+    uint prim = uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, true));
+    GeomTable tab = GeomTable(pc.params.yz);
+    uvec4 e = tab.e[cidx];
+    FloatBuf vb = FloatBuf(e.xy);
+    UintBuf ib = UintBuf(e.zw);
+    uint i0 = ib.u[prim * 3u], i1 = ib.u[prim * 3u + 1u], i2 = ib.u[prim * 3u + 2u];
+    vec3 p0 = vec3(vb.f[i0 * 3u], vb.f[i0 * 3u + 1u], vb.f[i0 * 3u + 2u]);
+    vec3 p1 = vec3(vb.f[i1 * 3u], vb.f[i1 * 3u + 1u], vb.f[i1 * 3u + 2u]);
+    vec3 p2 = vec3(vb.f[i2 * 3u], vb.f[i2 * 3u + 1u], vb.f[i2 * 3u + 2u]);
+    vec3 nl = cross(p1 - p0, p2 - p0);
+    mat4x3 o2w = rayQueryGetIntersectionObjectToWorldEXT(rq, true);
+    vec3 nw = mat3(o2w) * nl;
+    float len = length(nw);
+    vec3 n = len > 1.0e-12 ? nw / len : -rayDir;
+    return dot(n, rayDir) > 0.0 ? -n : n; // face the viewer
+}
+
 void main()
 {
     uvec2 p = gl_GlobalInvocationID.xy;
     if (p.x >= pc.dims.x || p.y >= pc.dims.y) return;
+    uint pixelIndex = p.y * pc.dims.x + p.x;
+    uint mode = pc.dims.z;
 
     vec2 ndc = vec2((float(p.x) + 0.5) / float(pc.dims.x) * 2.0 - 1.0,
                     1.0 - (float(p.y) + 0.5) / float(pc.dims.y) * 2.0);
@@ -58,18 +111,55 @@ void main()
     rayQueryInitializeEXT(rq, tlas, gl_RayFlagsOpaqueEXT, 0xFF, pc.origin.xyz, 0.05, dir, pc.origin.w);
     while (rayQueryProceedEXT(rq)) { }
 
-    uint outPx = 0u; // transparent: nothing hit
-    if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionNoneEXT) {
+    bool hit = rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionNoneEXT;
+
+    if (mode == 4u) {
+        if (!hit) {
+            g[2u * pixelIndex] = vec4(0.0, 0.0, 0.0, -1.0);
+            g[2u * pixelIndex + 1u] = vec4(1.0, 0.0, 0.0, 0.0);
+            return;
+        }
         float t = rayQueryGetIntersectionTEXT(rq, true);
-        float shade;
+        vec3 n = hitNormal(rq, dir);
+        vec3 pos = pc.origin.xyz + dir * t + n * 0.5; // lift off the surface
+
+        // Orthonormal basis around n (Duff et al.).
+        float sgn = n.z >= 0.0 ? 1.0 : -1.0;
+        float a = -1.0 / (sgn + n.z);
+        float b = n.x * n.y * a;
+        vec3 tx = vec3(1.0 + sgn * n.x * n.x * a, sgn * b, -sgn * n.x);
+        vec3 ty = vec3(b, sgn + n.y * n.y * a, -n.y);
+
+        uint seed = pcgHash(pixelIndex ^ (pc.dims.w * 9781u));
+        uint rays = max(pc.params.x, 1u);
+        uint open = 0u;
+        for (uint i = 0u; i < rays; ++i) {
+            float u1 = rand01(seed), u2 = rand01(seed);
+            float r = sqrt(u1), phi = 6.28318530718 * u2;
+            vec3 d = tx * (r * cos(phi)) + ty * (r * sin(phi)) + n * sqrt(max(1.0 - u1, 0.0));
+            rayQueryEXT aq;
+            rayQueryInitializeEXT(aq, tlas, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, pos, 0.02,
+                                  d, pc.fwd.w);
+            while (rayQueryProceedEXT(aq)) { }
+            if (rayQueryGetIntersectionTypeEXT(aq, true) == gl_RayQueryCommittedIntersectionNoneEXT) ++open;
+        }
+        g[2u * pixelIndex] = vec4(n, t);
+        g[2u * pixelIndex + 1u] = vec4(float(open) / float(rays), 0.0, 0.0, 0.0);
+        return;
+    }
+
+    uint outPx = 0u; // transparent: nothing hit
+    if (hit) {
+        float t = rayQueryGetIntersectionTEXT(rq, true);
         vec3 col;
-        if (pc.dims.z == 2u) {
+        if (mode == 2u) {
             // Which geometry was hit: the world is one instance (custom index 0), each
             // static model another.
             uint id = uint(rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true));
             col = id == 0u ? vec3(0.35, 0.55, 1.0) : idColour(id);
-            shade = 1.0 - 0.6 * clamp(t / pc.origin.w, 0.0, 1.0);
-            col *= shade;
+            col *= 1.0 - 0.6 * clamp(t / pc.origin.w, 0.0, 1.0);
+        } else if (mode == 3u) {
+            col = hitNormal(rq, dir) * 0.5 + 0.5;
         } else {
             // Distance heat map with a dark contour every 100 units: when the
             // acceleration structures match the rasterised world, the contours
@@ -79,5 +169,5 @@ void main()
         }
         outPx = pack(col, 0.6);
     }
-    pixels[p.y * pc.dims.x + p.x] = outPx;
+    pixels[pixelIndex] = outPx;
 }

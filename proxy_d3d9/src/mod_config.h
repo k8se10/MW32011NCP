@@ -869,7 +869,7 @@ struct ModConfig
     int rayTracingResolution = 50;         // Custom: % of the 3D render size, 25..100
     int rayTracingRaysPerPixel = 1;        // Custom: 1..8
     int rayTracingMaxDistance = 2000;      // Custom: game units, 100..20000
-    int rayTracingDebugView = 0;           // 0 off, 1 distance heat map, 2 geometry ids (developer tool, needs RayTracing=1)
+    int rayTracingDebugView = 0;           // 0 off, 1 distance heat map, 2 geometry ids, 3 normals, 4 AO preview (developer tool, needs RayTracing=1)
 
     // [Experimental] DLSSModeX64 (2026-09-26) -- the real sl::DLSSMode enum
     // value (0=eOff, 1=eMaxPerformance, 2=eBalanced, 3=eMaxQuality,

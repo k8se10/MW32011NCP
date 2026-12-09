@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "mod_config.h"
+#include "rt_ao_filter_cs.h"
 #include "rt_debug_cs.h"
 #include "rt_device_x64.h"
 #include "rt_scene_x64.h"
@@ -43,12 +44,15 @@ constexpr ULONGLONG kCameraMaxAgeMs = 250; // a frame or two; older means we're 
 struct Gpu
 {
     VkShaderModule module = VK_NULL_HANDLE;
+    VkShaderModule module2 = VK_NULL_HANDLE;   // AO filter
     VkDescriptorSetLayout setLayout = VK_NULL_HANDLE;
     VkPipelineLayout pipeLayout = VK_NULL_HANDLE;
     VkPipeline pipeline = VK_NULL_HANDLE;
+    VkPipeline pipeline2 = VK_NULL_HANDLE;     // AO filter
     VkDescriptorPool pool = VK_NULL_HANDLE;
     VkDescriptorSet set = VK_NULL_HANDLE;
     RtBufferX64 out;
+    RtBufferX64 gbuf; // per pixel: normal+distance, then occlusion (mode 4)
     int width = 0, height = 0;
     bool ready = false;
 };
@@ -66,6 +70,7 @@ struct PushConstants
     float up[4];
     float fwd[4];
     uint32_t dims[4];
+    uint32_t params[4]; // x = AO rays, yz = geometry table address (lo, hi)
 };
 
 bool CreatePipeline()
@@ -80,7 +85,15 @@ bool CreatePipeline()
         return false;
     }
 
-    VkDescriptorSetLayoutBinding binds[2] = {};
+    VkShaderModuleCreateInfo smi2 = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
+    smi2.codeSize = sizeof(kRtAoFilterCsSpirv);
+    smi2.pCode = kRtAoFilterCsSpirv;
+    if (rt.createShaderModule(rt.device, &smi2, nullptr, &g_gpu.module2) != VK_SUCCESS) {
+        LogDbg("vkCreateShaderModule failed for the AO filter.");
+        return false;
+    }
+
+    VkDescriptorSetLayoutBinding binds[3] = {};
     binds[0].binding = 0;
     binds[0].descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
     binds[0].descriptorCount = 1;
@@ -89,8 +102,12 @@ bool CreatePipeline()
     binds[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     binds[1].descriptorCount = 1;
     binds[1].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    binds[2].binding = 2;
+    binds[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    binds[2].descriptorCount = 1;
+    binds[2].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
     VkDescriptorSetLayoutCreateInfo dsl = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
-    dsl.bindingCount = 2;
+    dsl.bindingCount = 3;
     dsl.pBindings = binds;
     if (rt.createDescriptorSetLayout(rt.device, &dsl, nullptr, &g_gpu.setLayout) != VK_SUCCESS) {
         LogDbg("vkCreateDescriptorSetLayout failed.");
@@ -124,12 +141,20 @@ bool CreatePipeline()
         LogDbg(buf);
         return false;
     }
+    cpi.stage.module = g_gpu.module2;
+    vr = rt.createComputePipelines(rt.device, VK_NULL_HANDLE, 1, &cpi, nullptr, &g_gpu.pipeline2);
+    if (vr != VK_SUCCESS) {
+        char buf[120];
+        sprintf_s(buf, "vkCreateComputePipelines failed for the AO filter (VkResult=%d).", static_cast<int>(vr));
+        LogDbg(buf);
+        return false;
+    }
 
     VkDescriptorPoolSize sizes[2] = {};
     sizes[0].type = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
     sizes[0].descriptorCount = 1;
     sizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    sizes[1].descriptorCount = 1;
+    sizes[1].descriptorCount = 2;
     VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
     dpi.maxSets = 1;
     dpi.poolSizeCount = 2;
@@ -156,9 +181,12 @@ void DestroyGpu()
     if (IsRayTracingAvailableX64()) {
         if (g_gpu.pool) rt.destroyDescriptorPool(rt.device, g_gpu.pool, nullptr);
         if (g_gpu.pipeline) rt.destroyPipeline(rt.device, g_gpu.pipeline, nullptr);
+        if (g_gpu.pipeline2) rt.destroyPipeline(rt.device, g_gpu.pipeline2, nullptr);
         if (g_gpu.pipeLayout) rt.destroyPipelineLayout(rt.device, g_gpu.pipeLayout, nullptr);
         if (g_gpu.setLayout) rt.destroyDescriptorSetLayout(rt.device, g_gpu.setLayout, nullptr);
         if (g_gpu.module) rt.destroyShaderModule(rt.device, g_gpu.module, nullptr);
+        if (g_gpu.module2) rt.destroyShaderModule(rt.device, g_gpu.module2, nullptr);
+        RtDestroyBufferX64(g_gpu.gbuf);
         RtDestroyBufferX64(g_gpu.out);
     }
     g_gpu = Gpu{};
@@ -172,9 +200,13 @@ bool EnsureGpu(int width, int height)
         g_gpu.ready = true;
     }
     if (g_gpu.width != width || g_gpu.height != height || !g_gpu.out.buffer) {
+        RtDestroyBufferX64(g_gpu.gbuf);
         RtDestroyBufferX64(g_gpu.out);
         const VkDeviceSize bytes = static_cast<VkDeviceSize>(width) * height * 4;
         if (!RtCreateBufferX64(bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true, g_gpu.out, "debug view image"))
+            return false;
+        if (!RtCreateBufferX64(static_cast<VkDeviceSize>(width) * height * 32, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                false, g_gpu.gbuf, "debug view g-buffer"))
             return false;
         g_gpu.width = width;
         g_gpu.height = height;
@@ -196,6 +228,16 @@ void Record(VkCommandBuffer cmd, void* ctxPtr)
     rt.cmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_gpu.pipeLayout, 0, 1, &g_gpu.set, 0, nullptr);
     rt.cmdPushConstants(cmd, g_gpu.pipeLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(PushConstants), &ctx->pc);
     rt.cmdDispatch(cmd, (ctx->pc.dims[0] + 7) / 8, (ctx->pc.dims[1] + 7) / 8, 1);
+    if (ctx->pc.dims[2] == 4) {
+        // Occlusion preview: filter the traced result in a second pass.
+        VkMemoryBarrier pass = { VK_STRUCTURE_TYPE_MEMORY_BARRIER };
+        pass.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+        pass.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+        rt.cmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0,
+            1, &pass, 0, nullptr, 0, nullptr);
+        rt.cmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_gpu.pipeline2);
+        rt.cmdDispatch(cmd, (ctx->pc.dims[0] + 7) / 8, (ctx->pc.dims[1] + 7) / 8, 1);
+    }
     VkMemoryBarrier mb = { VK_STRUCTURE_TYPE_MEMORY_BARRIER };
     mb.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
     mb.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
@@ -213,7 +255,11 @@ void UpdateDescriptors(VkAccelerationStructureKHR tlas)
     bi.buffer = g_gpu.out.buffer;
     bi.offset = 0;
     bi.range = VK_WHOLE_SIZE;
-    VkWriteDescriptorSet w[2] = {};
+    VkDescriptorBufferInfo gi = {};
+    gi.buffer = g_gpu.gbuf.buffer;
+    gi.offset = 0;
+    gi.range = VK_WHOLE_SIZE;
+    VkWriteDescriptorSet w[3] = {};
     w[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
     w[0].pNext = &asw;
     w[0].dstSet = g_gpu.set;
@@ -226,7 +272,13 @@ void UpdateDescriptors(VkAccelerationStructureKHR tlas)
     w[1].descriptorCount = 1;
     w[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     w[1].pBufferInfo = &bi;
-    rt.updateDescriptorSets(rt.device, 2, w, 0, nullptr);
+    w[2].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    w[2].dstSet = g_gpu.set;
+    w[2].dstBinding = 2;
+    w[2].descriptorCount = 1;
+    w[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    w[2].pBufferInfo = &gi;
+    rt.updateDescriptorSets(rt.device, 3, w, 0, nullptr);
 }
 
 } // namespace
@@ -281,6 +333,8 @@ extern "C" void RtDebugFrameTickX64(void* d3d9Device)
     if (!RtGetSceneTlasX64(&tlas, nullptr) || !tlas) return;
     const RtVulkanX64& rt = GetRtVulkanX64();
     if (RtQueryVkDeviceOfD3D9X64(d3d9Device) != rt.device) return;
+    VkDeviceAddress table = 0;
+    if (!RtGetSceneGeometryTableX64(&table)) return;
 
     const int height = 360;
     int width = static_cast<int>(height * g_cam.aspect + 0.5f);
@@ -298,11 +352,14 @@ extern "C" void RtDebugFrameTickX64(void* d3d9Device)
     memcpy(ctx.pc.up, g_cam.up, sizeof(float) * 3);
     ctx.pc.up[3] = g_cam.tanY;
     memcpy(ctx.pc.fwd, g_cam.fwd, sizeof(float) * 3);
-    ctx.pc.fwd[3] = 0.0f;
+    ctx.pc.fwd[3] = 150.0f; // AO radius, game units
     ctx.pc.dims[0] = static_cast<uint32_t>(width);
     ctx.pc.dims[1] = static_cast<uint32_t>(height);
     ctx.pc.dims[2] = static_cast<uint32_t>(mode);
-    ctx.pc.dims[3] = 0;
+    ctx.pc.dims[3] = static_cast<uint32_t>(g_tickCount);
+    ctx.pc.params[0] = static_cast<uint32_t>(g_modConfig.rayTracingRaysPerPixel);
+    ctx.pc.params[1] = static_cast<uint32_t>(table);
+    ctx.pc.params[2] = static_cast<uint32_t>(table >> 32);
 
     LARGE_INTEGER f, t0, t1;
     QueryPerformanceFrequency(&f);
@@ -325,7 +382,7 @@ extern "C" void RtDebugFrameTickX64(void* d3d9Device)
     ++g_tickCount;
     if (g_tickCount <= 3 || (g_tickCount % 1800) == 0) {
         size_t hits = 0;
-        for (uint32_t px : g_image) if (px >> 24) ++hits;
+        for (uint32_t px : g_image) if (px >> 24) ++hits; // in mode 4 this counts shaded (occluded) pixels
         const double ms = static_cast<double>(t1.QuadPart - t0.QuadPart) * 1000.0 / static_cast<double>(f.QuadPart);
         char buf[300];
         sprintf_s(buf, "frame %lld: %dx%d, mode %d, %.1f%% of rays hit geometry, trace+readback %.2f ms.",

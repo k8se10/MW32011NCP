@@ -139,6 +139,8 @@ struct SceneX64
     RtBufferX64 blasStorage;   // all BLASes, sub-allocated
     RtBufferX64 tlasStorage;
     RtBufferX64 instances;     // host-visible, kept for later per-frame updates
+    RtBufferX64 geometry;      // the BLAS input (positions + u32 indices), kept so shaders can fetch triangles
+    RtBufferX64 geomTable;     // per instance custom index: {vertex address, index address} (4 x u32)
     AccelX64 worldBlas;
     std::vector<AccelX64> modelBlas;
     AccelX64 tlas;
@@ -170,9 +172,9 @@ void DestroyAccel(AccelX64& a)
     a = AccelX64{};
 }
 
-// Nothing reads the scene on the GPU yet (no RT passes), and every build waits
-// for its own fence, so freeing immediately is safe. Once passes exist they
-// must be idle before this runs.
+// Every GPU use of the scene (builds, the debug view) waits for its own fence
+// before returning, so freeing immediately is safe. Passes that keep work in
+// flight across frames must be idle before this runs.
 void TeardownScene(const char* reason)
 {
     if (!g_scene.built && !g_scene.blasStorage.buffer && !g_scene.tlasStorage.buffer) return;
@@ -180,6 +182,8 @@ void TeardownScene(const char* reason)
         DestroyAccel(g_scene.tlas);
         for (AccelX64& a : g_scene.modelBlas) DestroyAccel(a);
         DestroyAccel(g_scene.worldBlas);
+        RtDestroyBufferX64(g_scene.geomTable);
+        RtDestroyBufferX64(g_scene.geometry);
         RtDestroyBufferX64(g_scene.instances);
         RtDestroyBufferX64(g_scene.tlasStorage);
         RtDestroyBufferX64(g_scene.blasStorage);
@@ -642,8 +646,8 @@ bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
         return false;
     }
     RtDestroyBufferX64(scratch);
-    RtDestroyBufferX64(input);
     if (result != RtSubmitResultX64::Ok) {
+        RtDestroyBufferX64(input);
         g_scene = std::move(scene);
         g_scene.built = false;
         TeardownScene("build failed");
@@ -652,6 +656,31 @@ bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
         return false;
     }
 
+    // Keep the geometry and describe where each instance's triangles live, so shaders can
+    // fetch triangle vertices for normals. Instance i's custom index is its table slot; the
+    // world is slot 0 and the geometry order is world, then unique models.
+    scene.geometry = input;
+    if (!RtCreateBufferX64(static_cast<VkDeviceSize>(instanceCount) * 16,
+            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true,
+            scene.geomTable, "RT geometry table")) {
+        g_scene = std::move(scene);
+        g_scene.built = false;
+        TeardownScene("geometry table failed");
+        return false;
+    }
+    {
+        auto* tab = static_cast<uint32_t*>(scene.geomTable.mapped);
+        auto put = [&](uint32_t slot, size_t geomIndex) {
+            const uint64_t vtx = input.address + vtxOff[geomIndex];
+            const uint64_t idx = input.address + idxOff[geomIndex];
+            tab[slot * 4 + 0] = static_cast<uint32_t>(vtx);
+            tab[slot * 4 + 1] = static_cast<uint32_t>(vtx >> 32);
+            tab[slot * 4 + 2] = static_cast<uint32_t>(idx);
+            tab[slot * 4 + 3] = static_cast<uint32_t>(idx >> 32);
+        };
+        put(0, 0);
+        for (size_t i = 0; i < insts.size(); ++i) put(static_cast<uint32_t>(i + 1), insts[i].modelSlot + 1);
+    }
     scene.built = true;
     scene.instanceCount = instanceCount;
     g_scene = std::move(scene);
@@ -663,7 +692,7 @@ bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
     uint64_t modelTris = 0;
     for (const GeomX64& g : modelGeoms) modelTris += g.TriCount();
     sprintf_s(buf, "Level '%s' scene built. World: %s. Static models: %u placements (%u skipped), %zu unique "
-        "models, %llu triangles. BLAS storage %.1f MB, TLAS %.1f MB, input %.1f MB (freed). Gather %.1f ms, "
+        "models, %llu triangles. BLAS storage %.1f MB, TLAS %.1f MB, geometry kept for shaders %.1f MB. Gather %.1f ms, "
         "GPU build %.1f ms.", levelName, report, static_cast<unsigned>(insts.size()), smodelSkipped,
         modelGeoms.size(), static_cast<unsigned long long>(modelTris),
         static_cast<double>(storageSize) / 1048576.0, static_cast<double>(tlasSz.accelerationStructureSize) / 1048576.0,
@@ -711,6 +740,13 @@ extern "C" void RtSceneFrameTickX64(void* d3d9Device)
     }
 
     if (!BuildScene(d3d9Device, world, id)) g_failedFor = id;
+}
+
+bool RtGetSceneGeometryTableX64(VkDeviceAddress* outAddress)
+{
+    if (!g_scene.built || !g_scene.geomTable.address) return false;
+    if (outAddress) *outAddress = g_scene.geomTable.address;
+    return true;
 }
 
 bool RtGetSceneTlasX64(VkAccelerationStructureKHR* outTlas, VkDeviceAddress* outAddress)

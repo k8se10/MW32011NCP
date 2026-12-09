@@ -1025,7 +1025,8 @@ void WriteDefaultConfig(const char* path)
         "; Developer tool, needs RayTracing=1. Draws what the ray tracer sees over the game so\n"
         "; it can be checked against the real scene: 0 = off (default), 1 = distance heat map\n"
         "; with a dark contour every 100 units, 2 = geometry map (world blue, each prop its own\n"
-        "; colour). Restart the game after turning it on.\n"
+        "; colour), 3 = surface normals as colours, 4 = ambient occlusion preview (uses\n"
+        "; RayTracingRaysPerPixel). Restart the game after turning it on.\n"
         "RayTracingDebugView=%d\n"
         "; Issue #88: fixes a real engine behavior where the actual 3D scene renders\n"
         "; smaller than your real display, which looks visibly soft/dated (\"2005 bad\")\n"
@@ -2065,7 +2066,7 @@ void LoadModConfig()
         ClampIntSetting("Video", "RayTracingMaxDistance", v, 100, 20000, 2000);
         g_modConfig.rayTracingMaxDistance = v;
         v = GetPrivateProfileIntA("Video", "RayTracingDebugView", g_modConfig.rayTracingDebugView, path);
-        ClampIntSetting("Video", "RayTracingDebugView", v, 0, 2, 0);
+        ClampIntSetting("Video", "RayTracingDebugView", v, 0, 4, 0);
         g_modConfig.rayTracingDebugView = v;
     }
     {

@@ -23,6 +23,11 @@ extern "C" void RtSceneFrameTickX64(void* d3d9Device);
 // The level's TLAS, once built. False before/after a level or on failure.
 bool RtGetSceneTlasX64(VkAccelerationStructureKHR* outTlas, VkDeviceAddress* outAddress);
 
+// Device address of the per-instance geometry table (16 bytes per instance custom index:
+// vertex-array address, then index-array address, each as two u32). The vertex array is
+// tightly packed float3 positions, the index array u32 triangle indices.
+bool RtGetSceneGeometryTableX64(VkDeviceAddress* outAddress);
+
 // Instance masks used in the TLAS (ray queries filter with these).
 constexpr uint32_t kRtMaskWorld = 0x01;
 constexpr uint32_t kRtMaskStaticModel = 0x02;
