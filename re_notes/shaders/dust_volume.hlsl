@@ -14,7 +14,10 @@ float4 camUp     : register(c2);     // xyz up * tanY,    w max march distance
 float4 camFwd    : register(c3);     // xyz forward,      w noise scale (1/unit)
 float4 wind      : register(c4);     // xy unit wind direction, z speed (units/s), w streak stretch
 float4 dustCol   : register(c5);     // rgb dust colour, w max opacity
-float4 misc      : register(c6);     // x ambient floor, y depth is distance (1) or view z (0), z debug, w unused
+float4 surgeP    : register(c7);     // x surge strength, y surge length (units), z front speed as a fraction of wind speed
+float4 coatA     : register(c8);     // x build-up ramp 0..1, y max coating opacity, z pattern scale (1/unit), w ground height (world z)
+float4 coatB     : register(c9);     // x coating height at full build-up (units), y diagonal slant of the drift lines
+float4 misc      : register(c6);     // x ambient floor, y depth is distance (1) or view z (0), z debug, w invalid-depth cutoff
 
 float hash(float2 p)
 {
@@ -42,7 +45,11 @@ float density(float3 p, float time)
     float n = vnoise(c) * 0.6 + vnoise(c * 2.3 + 7.7) * 0.4;
     float layer = vnoise(float2(p.z * camFwd.w * 2.0, dot(q, along) * camFwd.w * 0.2));
     n = n * (0.6 + 0.8 * layer);
-    return saturate((n - 0.30) * 1.6);                            // gaps between gusts
+    float gust = saturate((n - 0.30) * 1.6);                      // gaps between gusts
+    // Surge fronts: bands of much denser dust that sweep along with the wind, with calmer stretches between them.
+    float front = vnoise(float2((dot(p.xy, along) - wind.z * surgeP.z * time) / surgeP.y, 17.0));
+    float surge = pow(saturate((front - 0.42) * 2.4), 2.0);
+    return gust * (0.35 + surgeP.x * 3.0 * surge);
 }
 
 float4 main(float2 uv : TEXCOORD0) : COLOR0
@@ -51,8 +58,21 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0
     float raw = tex2Dlod(depthTex, float4(uv, 0.0, 0.0)).r;
     float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     float3 dir = camFwd.xyz + camRight.xyz * ndc.x + camUp.xyz * ndc.y;
-    float t = (misc.y > 0.5) ? raw / length(dir) : raw;
-    if (!(t > 0.0) || t > camUp.w) t = camUp.w;                   // sky / invalid depth: march to the limit
+    float tScene = (misc.y > 0.5) ? raw / length(dir) : raw;
+    float validDepth = (raw > 0.0 && raw < misc.w && tScene < camUp.w) ? 1.0 : 0.0;
+    float t = (tScene > 0.0 && tScene < camUp.w) ? tScene : camUp.w;   // sky / invalid depth: march to the limit
+
+    // Surface orientation from the depth buffer: world position and its screen-space derivatives (kept
+    // outside any branch, gradient instructions need uniform flow).
+    float3 P = camOrigin.xyz + dir * t;
+    float3 dPx = ddx(P);
+    float3 dPy = ddy(P);
+    float3 nrm = cross(dPx, dPy);
+    float3 n = nrm / max(length(nrm), 1e-5);
+    n = (dot(n, dir) > 0.0) ? -n : n;
+    float edgeOk = (length(dPx) < t * 0.03 && length(dPy) < t * 0.03) ? 1.0 : 0.0;   // reject depth discontinuities
+
+    if (raw <= 0.0 || raw >= misc.w) return float4(col, 1.0);        // not a real distance (viewmodel, cleared depth): no dust
     if (misc.z > 0.5 && misc.z < 1.5) return float4(frac(t / 200.0).xxx, 1.0);   // debug 1: distance bands
 
     float jitter = hash(uv * 977.0 + frac(camOrigin.w));
@@ -71,5 +91,23 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0
     float luma = dot(col, float3(0.299, 0.587, 0.114));
     float lit = misc.x + (1.0 - misc.x) * saturate(luma * 1.5);   // dust is darker in dark rooms
     col = lerp(col, dustCol.rgb * lit, opacity);
+
+    // Sand drifts against wind-facing walls: thin diagonal streaks, thickest near the base, building up
+    // over time to a cap (coatA.x ramps 0..1, coatA.y is the cap).
+    float2 along = wind.xy;
+    float2 perp = float2(-along.y, along.x);
+    float windward = saturate(-dot(n.xy, along) * 1.5) * saturate((1.0 - abs(n.z)) * 2.0);
+    float h = P.z - coatA.w;
+    float reach = coatB.x * (0.25 + 0.75 * coatA.x);
+    float lowFade = pow(saturate(1.0 - h / reach), 1.5) * step(-30.0, h);
+    float pc = dot(P.xy, perp);
+    float across = pc - P.z * coatB.y;                  // slanted drift lines
+    float lineAxis = P.z + pc * coatB.y;
+    float streak = vnoise(float2(across * coatA.z, lineAxis * coatA.z * 0.12)) * 0.75
+                 + vnoise(float2(across * coatA.z * 4.0, lineAxis * coatA.z * 0.5)) * 0.25;
+    float cover = saturate((coatA.x * 1.3 - streak * 0.8) * 3.0);
+    float coat = cover * lowFade * windward * edgeOk * validDepth * coatA.y;
+    float grain = 0.85 + 0.3 * hash(floor(P.xy * 0.5) + P.z * 0.37);
+    col = lerp(col, dustCol.rgb * lit * grain, saturate(coat));
     return float4(col, 1.0);
 }

@@ -4590,12 +4590,14 @@ void MotionBlurShaderSetupCallback(void* device, float /*texelW*/, float /*texel
 // volumetric, wind-driven dust field drawn as one full-screen pass over the finished scene, stopping
 // at the engine's depth buffer. Defaults below; dust_tune.txt next to the game exe overrides any of
 // them and is re-read when saved, so it can be tuned live. Keys: density, strength, color=r,g,b,
-// speed, scale, stretch, wind=x,y, maxdist, ambient, depthdist=0/1, debug=0/1/2, off=1.
+// coat (max wall-drift opacity, 0 = off), coattime (seconds to build up), coatscale/coatheight (units), coatdiag (slant), eye (eye height above ground),
+// speed, scale, stretch, surge (strength of the dust surges), surgelen (units between them), surgespeed (front speed / wind speed), wind=x,y, maxdist, ambient, invalid (depths at or above this get no dust), depthdist=0/1, debug=0/1/2, off=1.
 void* g_dustPixelShader = nullptr;
 struct DustTune {
-    float density = 0.0009f, strength = 0.85f, color[3] = { 0.80f, 0.66f, 0.46f };
-    float speed = 700.0f, scale = 1.0f / 380.0f, stretch = 3.0f, wind[2] = { 1.0f, 0.25f };
-    float maxDist = 3500.0f, ambient = 0.55f; int depthIsDist = 0, debug = 0, off = 0;
+    float density = 0.0013f, strength = 0.9f, color[3] = { 0.80f, 0.66f, 0.46f };
+    float speed = 2600.0f, scale = 1.0f / 300.0f, stretch = 7.0f, wind[2] = { 1.0f, 0.25f };
+    float maxDist = 3500.0f, ambient = 0.55f, invalid = 12000.0f, surge = 1.0f, surgeLen = 2500.0f, surgeSpeed = 0.7f,
+        coat = 0.45f, coatTime = 240.0f, coatScale = 1.0f / 110.0f, coatHeight = 110.0f, coatDiag = 0.6f, eye = 60.0f; int depthIsDist = 0, debug = 0, off = 0;
 };
 DustTune g_dustTune;
 ULONGLONG g_dustTuneStamp = ~0ULL;
@@ -4621,6 +4623,16 @@ void ReloadDustTune()
             else if (!strcmp(k, "wind")) sscanf_s(v, "%f,%f", &t.wind[0], &t.wind[1]);
             else if (!strcmp(k, "maxdist")) t.maxDist = static_cast<float>(atof(v));
             else if (!strcmp(k, "ambient")) t.ambient = static_cast<float>(atof(v));
+            else if (!strcmp(k, "invalid")) t.invalid = static_cast<float>(atof(v));
+            else if (!strcmp(k, "coat")) t.coat = static_cast<float>(atof(v));
+            else if (!strcmp(k, "coattime")) t.coatTime = static_cast<float>(atof(v));
+            else if (!strcmp(k, "coatscale")) { float q = static_cast<float>(atof(v)); if (q > 1.0f) t.coatScale = 1.0f / q; }
+            else if (!strcmp(k, "coatheight")) t.coatHeight = static_cast<float>(atof(v));
+            else if (!strcmp(k, "coatdiag")) t.coatDiag = static_cast<float>(atof(v));
+            else if (!strcmp(k, "eye")) t.eye = static_cast<float>(atof(v));
+            else if (!strcmp(k, "surge")) t.surge = static_cast<float>(atof(v));
+            else if (!strcmp(k, "surgelen")) t.surgeLen = static_cast<float>(atof(v));
+            else if (!strcmp(k, "surgespeed")) t.surgeSpeed = static_cast<float>(atof(v));
             else if (!strcmp(k, "depthdist")) t.depthIsDist = atoi(v);
             else if (!strcmp(k, "debug")) t.debug = atoi(v);
             else if (!strcmp(k, "off")) t.off = atoi(v);
@@ -4694,9 +4706,21 @@ void DustShaderSetupCallback(void* device, float, float)
     const float c3[4] = { c.fwd[0], c.fwd[1], c.fwd[2], t.scale };
     const float c4[4] = { t.wind[0] / wl, t.wind[1] / wl, t.speed, t.stretch > 0.1f ? t.stretch : 0.1f };
     const float c5[4] = { t.color[0], t.color[1], t.color[2], t.strength };
-    const float c6[4] = { t.ambient, static_cast<float>(t.depthIsDist), static_cast<float>(t.debug), 0.0f };
+    const float c6[4] = { t.ambient, static_cast<float>(t.depthIsDist), static_cast<float>(t.debug), t.invalid };
     setC(device, 0, c0, 1); setC(device, 1, c1, 1); setC(device, 2, c2, 1); setC(device, 3, c3, 1);
-    setC(device, 4, c4, 1); setC(device, 5, c5, 1); setC(device, 6, c6, 1);
+    const float c7[4] = { t.surge, t.surgeLen > 100.0f ? t.surgeLen : 100.0f, t.surgeSpeed, 0.0f };
+    // Wall drift build-up: ramps from 0 to 1 over coattime seconds of continuous dust-pass time; a gap of more
+    // than 5 s (level load, leaving the map) starts it again from nothing.
+    static ULONGLONG s_coatStart = 0, s_coatLast = 0;
+    const ULONGLONG nowMs = GetTickCount64();
+    if (nowMs - s_coatLast > 5000) s_coatStart = nowMs;
+    s_coatLast = nowMs;
+    float ramp = static_cast<float>(nowMs - s_coatStart) / (1000.0f * (t.coatTime > 1.0f ? t.coatTime : 1.0f));
+    if (ramp > 1.0f) ramp = 1.0f;
+    const float c8[4] = { ramp, t.coat, t.coatScale, c.origin[2] - t.eye };
+    const float c9[4] = { t.coatHeight > 10.0f ? t.coatHeight : 10.0f, t.coatDiag, 0.0f, 0.0f };
+    setC(device, 4, c4, 1); setC(device, 5, c5, 1); setC(device, 6, c6, 1); setC(device, 7, c7, 1);
+    setC(device, 8, c8, 1); setC(device, 9, c9, 1);
 }
 
 // True if the pass ran. Gated: option on, Dome, fresh scene camera, fresh engine depth, shader ok.
