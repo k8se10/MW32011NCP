@@ -69,6 +69,13 @@ struct RtVulkanX64
     PFN_vkCmdPushConstants cmdPushConstants = nullptr;
     PFN_vkCmdCopyImageToBuffer cmdCopyImageToBuffer = nullptr;  // step 5 diagnostic: read the engine's AO image
     PFN_vkCmdCopyBufferToImage cmdCopyBufferToImage = nullptr; // step 5: RTAO result into the engine's SSAO image
+    // GPU timing (optional; null if unavailable): lets the log separate the RT passes' own GPU time from the CPU wait.
+    PFN_vkCreateQueryPool createQueryPool = nullptr;
+    PFN_vkDestroyQueryPool destroyQueryPool = nullptr;
+    PFN_vkCmdResetQueryPool cmdResetQueryPool = nullptr;
+    PFN_vkCmdWriteTimestamp cmdWriteTimestamp = nullptr;
+    PFN_vkGetQueryPoolResults getQueryPoolResults = nullptr;
+    float timestampPeriodNs = 0.0f; // nanoseconds per timestamp tick
     VkPhysicalDeviceMemoryProperties memoryProperties = {};
 
     // Limits the scene builder needs.

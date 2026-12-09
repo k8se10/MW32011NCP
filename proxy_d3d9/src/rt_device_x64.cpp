@@ -128,6 +128,15 @@ extern "C" void InitRayTracingForDeviceX64()
     coreOk &= LoadDeviceFn(g_rt.cmdPushConstants, "vkCmdPushConstants");
     coreOk &= LoadDeviceFn(g_rt.cmdCopyBufferToImage, "vkCmdCopyBufferToImage");
     coreOk &= LoadDeviceFn(g_rt.cmdCopyImageToBuffer, "vkCmdCopyImageToBuffer");
+    {
+        bool timing = true;
+        timing &= LoadDeviceFn(g_rt.createQueryPool, "vkCreateQueryPool");
+        timing &= LoadDeviceFn(g_rt.destroyQueryPool, "vkDestroyQueryPool");
+        timing &= LoadDeviceFn(g_rt.cmdResetQueryPool, "vkCmdResetQueryPool");
+        timing &= LoadDeviceFn(g_rt.cmdWriteTimestamp, "vkCmdWriteTimestamp");
+        timing &= LoadDeviceFn(g_rt.getQueryPoolResults, "vkGetQueryPoolResults");
+        g_rt.timestampPeriodNs = timing ? props.properties.limits.timestampPeriod : 0.0f;
+    }
     auto getMemProps = reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties>(
         getInstanceProcAddr(instance, "vkGetPhysicalDeviceMemoryProperties"));
     if (getMemProps) getMemProps(phys, &g_rt.memoryProperties);

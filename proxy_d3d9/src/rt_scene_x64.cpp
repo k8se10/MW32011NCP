@@ -589,6 +589,52 @@ bool DescribeTexture(void* tex, UINT& w, UINT& h, DWORD& fmt)
     }
 }
 
+// Developer diagnostics (2026-12-09): with dump_shaders.txt beside the exe, lightmaps are saved as TGA images
+// under shader_dump\\ so the encoding (and what the secondary map holds) can be checked by eye.
+bool DevDumpEnabled()
+{
+    static int s_state = -1;
+    if (s_state < 0) s_state = GetFileAttributesA("dump_shaders.txt") != INVALID_FILE_ATTRIBUTES ? 1 : 0;
+    return s_state == 1;
+}
+
+void DumpLightmapImage(const char* tag, int index, UINT w, UINT h, DWORD fmt, const uint8_t* bytes)
+{
+    CreateDirectoryA("shader_dump", nullptr);
+    char path[120];
+    uint8_t* rgba = nullptr;
+    bool freeRgba = false;
+    if (fmt == D3DFMT_DXT1 || fmt == D3DFMT_DXT3 || fmt == D3DFMT_DXT5) {
+        const TextureUpscaleDxt::BlockFormat bf = fmt == D3DFMT_DXT1 ? TextureUpscaleDxt::BlockFormat::BC1
+            : fmt == D3DFMT_DXT3 ? TextureUpscaleDxt::BlockFormat::BC2 : TextureUpscaleDxt::BlockFormat::BC3;
+        rgba = TextureUpscaleDxt::DecodeToRGBA(bytes, w, h, bf);
+        freeRgba = rgba != nullptr;
+    } else if (fmt == D3DFMT_A8R8G8B8 || fmt == D3DFMT_X8R8G8B8 || fmt == D3DFMT_L8 || fmt == D3DFMT_A8) {
+        rgba = static_cast<uint8_t*>(malloc(static_cast<size_t>(w) * h * 4));
+        freeRgba = rgba != nullptr;
+        for (size_t i = 0; rgba && i < static_cast<size_t>(w) * h; ++i) {
+            if (fmt == D3DFMT_L8 || fmt == D3DFMT_A8) { rgba[i*4] = rgba[i*4+1] = rgba[i*4+2] = bytes[i]; rgba[i*4+3] = 255; }
+            else { rgba[i*4] = bytes[i*4+2]; rgba[i*4+1] = bytes[i*4+1]; rgba[i*4+2] = bytes[i*4]; rgba[i*4+3] = bytes[i*4+3]; }
+        }
+    }
+    FILE* f = nullptr;
+    if (!rgba) { // unknown layout: keep the raw bytes
+        sprintf_s(path, "shader_dump\\lightmap_%s_%d_%ux%u_fmt%lu.bin", tag, index, w, h, static_cast<unsigned long>(fmt));
+        const size_t n = LightmapRowBytes(fmt, w) * h;
+        if (fopen_s(&f, path, "wb") == 0 && f) { fwrite(bytes, 1, n, f); fclose(f); }
+        return;
+    }
+    sprintf_s(path, "shader_dump\\lightmap_%s_%d.tga", tag, index);
+    if (fopen_s(&f, path, "wb") == 0 && f) {
+        uint8_t hdr[18] = { 0, 0, 2, 0,0,0,0,0, 0,0, 0,0, static_cast<uint8_t>(w & 255), static_cast<uint8_t>(w >> 8),
+                            static_cast<uint8_t>(h & 255), static_cast<uint8_t>(h >> 8), 24, 0x20 };
+        fwrite(hdr, 1, 18, f);
+        for (size_t i = 0; i < static_cast<size_t>(w) * h; ++i) { const uint8_t px[3] = { rgba[i*4+2], rgba[i*4+1], rgba[i*4] }; fwrite(px, 1, 3, f); }
+        fclose(f);
+    }
+    if (freeRgba) free(rgba);
+}
+
 bool BuildGiData(uintptr_t world, const GeomX64& g, RtBufferX64& outBuf, char* report, size_t reportSize)
 {
     if (g.lmUV.empty() || g.triLm.size() != g.TriCount()) {
@@ -619,7 +665,24 @@ bool BuildGiData(uintptr_t world, const GeomX64& g, RtBufferX64& outBuf, char* r
                     sprintf_s(sb, "Lightmap %d secondary: not readable.", i);
                 LogScene(sb);
             }
+            if (DevDumpEnabled()) {
+                for (int i = 0; i < count && i < 8; ++i) {
+                    uintptr_t st = 0;
+                    UINT sw = 0, sh = 0; DWORD sf = 0; uint8_t* sbytes = nullptr; HRESULT shr = S_OK;
+                    if (SafeRead(secArray + static_cast<uintptr_t>(i) * sizeof(uintptr_t), st) && st &&
+                        LockCopyTexture(reinterpret_cast<void*>(st), sw, sh, sf, sbytes, shr) == 0 && sbytes)
+                        DumpLightmapImage("secondary", i, sw, sh, sf, sbytes);
+                    free(sbytes);
+                }
+            }
         }
+    }
+    {   // Triangles per lightmap index: which maps actually carry the level's surfaces.
+        std::vector<uint32_t> perMap(static_cast<size_t>(count) + 1, 0);
+        for (uint8_t v : g.triLm) ++perMap[v < count ? v : static_cast<size_t>(count)];
+        char tb[400]; int n = sprintf_s(tb, "Triangles per lightmap index:");
+        for (int i = 0; i <= count && i < 24; ++i) n += sprintf_s(tb + n, sizeof(tb) - n, " %d=%u", i, perMap[static_cast<size_t>(i)]);
+        LogScene(tb);
     }
 
     std::vector<LightmapPixels> maps(static_cast<size_t>(count));
@@ -644,6 +707,7 @@ bool BuildGiData(uintptr_t world, const GeomX64& g, RtBufferX64& outBuf, char* r
             continue;
         }
         if (totalBytes + static_cast<size_t>(w) * h * 4 > kMaxLightmapBytes) { free(bytes); break; }
+        if (DevDumpEnabled() && i < 8) DumpLightmapImage("primary", i, w, h, fmt, bytes);
         if (DecodeLightmap(fmt, w, h, bytes, maps[static_cast<size_t>(i)])) {
             totalBytes += static_cast<size_t>(w) * h * 4;
             ++valid;

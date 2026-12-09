@@ -92,6 +92,7 @@ struct Gpu
     RtBufferX64 fc;       // FrameConstsGpu, host-visible (the shaders add to its counters)
     RtBufferX64 hist[2];  // temporal history, vec2 (filtered occlusion, view z) per pixel; ping-pong
     RtBufferX64 depth;    // copy of the engine's linear depth image (float per pixel)
+    VkQueryPool timing = VK_NULL_HANDLE; // 4 GPU timestamps around the passes, diagnostic (null if unsupported)
     int depthW = 0, depthH = 0;
     int width = 0, height = 0;
     bool ready = false;
@@ -298,6 +299,7 @@ struct RecordCtx
     VkImage image;
     VkImageLayout layout; // the layout the engine expects the image in before and after
     bool readBack;        // copy the engine's image out before overwriting it (diagnostic)
+    bool timed = false;   // write GPU timestamps this frame
     VkImage depthImage = VK_NULL_HANDLE; // the engine's linear depth image, copied into g_gpu.depth first
     VkImageLayout depthLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     uint32_t depthW = 0, depthH = 0;
@@ -328,6 +330,10 @@ void Record(VkCommandBuffer cmd, void* ctxPtr)
     const RtVulkanX64& rt = GetRtVulkanX64();
     RecordCtx* ctx = static_cast<RecordCtx*>(ctxPtr);
     const uint32_t gx = (ctx->pc.dims[0] + 7) / 8, gy = (ctx->pc.dims[1] + 7) / 8;
+    if (ctx->timed) {
+        rt.cmdResetQueryPool(cmd, g_gpu.timing, 0, 4);
+        rt.cmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, g_gpu.timing, 0);
+    }
 
     if (ctx->readBack) {
         ImageBarrier(rt, cmd, ctx->image, ctx->layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_MEMORY_WRITE_BIT,
@@ -371,8 +377,10 @@ void Record(VkCommandBuffer cmd, void* ctxPtr)
     rt.cmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1,
         &pass, 0, nullptr, 0, nullptr);
 
+    if (ctx->timed) rt.cmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, g_gpu.timing, 1);
     rt.cmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_gpu.filterPipeline);
     rt.cmdDispatch(cmd, gx, gy, 1);
+    if (ctx->timed) rt.cmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, g_gpu.timing, 2);
 
     // The engine's image goes to TRANSFER_DST for the copy and back to the layout it expects,
     // which DXVK's own tracking requires.
@@ -398,6 +406,7 @@ void Record(VkCommandBuffer cmd, void* ctxPtr)
     ImageBarrier(rt, cmd, ctx->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, ctx->layout, VK_ACCESS_TRANSFER_WRITE_BIT,
         VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
         VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+    if (ctx->timed) rt.cmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, g_gpu.timing, 3);
 }
 
 bool IsFourByteUnorm(VkFormat f)
@@ -559,6 +568,15 @@ void RunRtAo()
         ctx.pc.fc[1] = static_cast<uint32_t>(g_gpu.fc.address >> 32);
     }
     ctx.readBack = g_tickCount < 6 || (g_tickCount % 1800) == 0;
+    // GPU timestamps on the frames that get logged (and a few in between so a spike shows up).
+    if (!g_gpu.timing && rt.createQueryPool && rt.timestampPeriodNs > 0.0f) {
+        VkQueryPoolCreateInfo qi = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO };
+        qi.queryType = VK_QUERY_TYPE_TIMESTAMP;
+        qi.queryCount = 4;
+        if (rt.createQueryPool(rt.device, &qi, nullptr, &g_gpu.timing) != VK_SUCCESS) g_gpu.timing = VK_NULL_HANDLE;
+    }
+    { const long long logged = g_tickCount + 1; // the log below runs after the counter is incremented
+      ctx.timed = g_gpu.timing != VK_NULL_HANDLE && (logged <= 3 || logged == 60 || logged == 240 || (logged % 1800) == 0); }
     memcpy(ctx.pc.origin, cam.origin, sizeof(float) * 3);
     ctx.pc.origin[3] = static_cast<float>(scaling.maxDistance);
     memcpy(ctx.pc.right, cam.right, sizeof(float) * 3);
@@ -650,9 +668,21 @@ void RunRtAo()
     if (g_tickCount <= 3 || g_tickCount == 60 || g_tickCount == 240 || (g_tickCount % 1800) == 0) {
         const double ms = static_cast<double>(t1.QuadPart - t0.QuadPart) * 1000.0 / static_cast<double>(f.QuadPart);
         char buf[300];
-        sprintf_s(buf, "frame %lld: %dx%d, %d ray(s)/pixel, %s, trace+filter+copy+wait %.2f ms.", g_tickCount, width,
-            height, scaling.raysPerPixel, g_modConfig.rayTracingDenoiser ? "filtered" : "unfiltered", ms);
+        sprintf_s(buf, "frame %lld: %dx%d, %d ray(s)/pixel, %s, trace+filter+copy+wait %.2f ms. (The %d%% resolution preset is not applied yet: the trace always covers the engine's AO image.)", g_tickCount, width,
+            height, scaling.raysPerPixel, g_modConfig.rayTracingDenoiser ? "filtered" : "unfiltered", ms, scaling.resolutionPercent);
         LogAo(buf);
+        if (ctx.timed) {
+            uint64_t ts[4] = {};
+            if (rt.getQueryPoolResults(rt.device, g_gpu.timing, 0, 4, sizeof(ts), ts, sizeof(uint64_t),
+                    VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+                const double ns = static_cast<double>(rt.timestampPeriodNs);
+                sprintf_s(buf, "GPU time of the RT passes: trace %.3f ms, filter %.3f ms, copy+barriers %.3f ms, total %.3f ms "
+                    "(the wait above also covers the game's earlier GPU work in the same queue).",
+                    (ts[1] - ts[0]) * ns * 1e-6, (ts[2] - ts[1]) * ns * 1e-6, (ts[3] - ts[2]) * ns * 1e-6,
+                    (ts[3] - ts[0]) * ns * 1e-6);
+                LogAo(buf);
+            }
+        }
         sprintf_s(buf, "depth test: %s, engine/traced depth scale %.4f (peak share %.2f), %.1f%% of sampled pixels "
             "belong to moving objects; temporal history %lld frame(s).", haveDepth ? "depth image ok" : "NO depth image",
             static_cast<double>(g_depthScale), static_cast<double>(g_calibConfidence),

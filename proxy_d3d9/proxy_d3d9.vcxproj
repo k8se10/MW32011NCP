@@ -238,6 +238,11 @@
          and logs the real Vulkan image behind the game's depth-stencil
          surface via DXVK's own interop interface. See that file's own
          header comment. -->
+    <!-- x64-only, 2026-12-09: developer-only shader/draw diagnostics for the RT work, inert unless
+         dump_shaders.txt exists beside the exe. See that file's own header comment. -->
+    <ClCompile Include="src\rt_diag_x64.cpp" Condition="'$(Platform)'=='x64'">
+      <ExcludedFromBuild Condition="'$(Platform)'!='x64'">true</ExcludedFromBuild>
+    </ClCompile>
     <ClCompile Include="src\streamline_resources_x64.cpp" Condition="'$(Platform)'=='x64'">
       <ExcludedFromBuild Condition="'$(Platform)'!='x64'">true</ExcludedFromBuild>
     </ClCompile>

@@ -249,6 +249,8 @@ extern "C" bool IsMenuActiveX64_Exported();
 extern "C" bool TryGetClcStateX64(int* outValue);
 extern "C" bool TryGetInLevelFlagX64(int* outValue);
 extern "C" void GetMotionBlurDeltasX64(float* outYawDeg, float* outPitchDeg);
+extern "C" void InstallRtDiagX64(void* realDevice);          // rt_diag_x64.cpp (dev-only, needs dump_shaders.txt)
+extern "C" void RtDiagOnFrameEndX64();                       // rt_diag_x64.cpp
 extern "C" bool GetDustSceneCameraX64(RtCameraX64* out);   // rt_ao_x64.cpp: main scene camera from this frame's SSAO pass
 extern "C" void* AcquireEngineFloatZTextureX64();           // rt_ao_x64.cpp: engine linear depth as a texture (AddRef'd)
 // Custom mouse cursor overlay (2026-09-13 port), defined in analog_input_hooks_x64.cpp
@@ -8290,6 +8292,7 @@ void DrawTextureCacheStatusBar(void* device)
 
 HRESULT WINAPI Hook_EndScene(void* device)
 {
+    RtDiagOnFrameEndX64(); // developer-only counters, inert unless dump_shaders.txt exists
     // Set inside the map-change-detection block below, consumed AFTER the
     // real g_origEndScene call further down this same function -- declared
     // here at function scope (not nested) so both sites can see it. See the
@@ -9108,6 +9111,7 @@ void InstallEndSceneHook(void* realDevice)
     EnsureDebugMarkerTexture(realDevice);
 
 #if defined(_M_X64) || defined(_WIN64)
+    InstallRtDiagX64(realDevice);
     InstallDepthStencilHookX64(realDevice); // real resource-tagging groundwork,
         // 2026-09-24 -- guarded internally (g_origSetDepthStencilSurface), safe
         // to call every time this function runs.
