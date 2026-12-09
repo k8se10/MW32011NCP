@@ -397,6 +397,40 @@ times at level load; per-frame GPU timings through the existing
    shadow pass when active.
 8. Spot shadows, alpha testing and quality tiers.
 
+### 8.1 Step 9 plan: bounce light from the baked lightmaps (scoped 2026-12-09)
+
+Why: the baked lightmaps already hold the level's lighting, including its occlusion, so
+RTAO on top double-darkens (hence `RayTracingAOStrength`). Real indirect light would use
+that same data as the radiance a ray picks up when it hits a surface.
+
+What the zone data gives us (iw5oat `IW5_Assets.h`):
+- `GfxWorldDraw.lightmaps[i].primary/secondary` (`GfxImage*`) and `lightmapPrimaryTextures` /
+  `lightmapSecondaryTextures` (the D3D9 textures, one per lightmap index).
+- `GfxWorldVertex.lmapCoord[2]` per world vertex (44-byte vertices, the same array the world
+  BLAS already reads positions from).
+- `GfxSurface` carries the lightmap index per surface; the scene already walks
+  `dpvs.surfaces` to build the world BLAS, so a per-triangle lightmap index is cheap.
+- `GfxLightGrid` (`entries`, `colors`) for light on dynamic objects; not needed for world GI.
+
+Missing, in order of work:
+1. **Lightmap encoding.** Unknown. The pixel shaders' lightmap sampling (scale, RGBM/RGBE or
+   plain DXT) has to be read from the engine's lit techniques; the Unlinker does not dump
+   shader bytecode, so use a RenderDoc capture (`renderdoc_capture_x64.cpp`) of one lit surface
+   or compare a sampled texel with the on-screen colour.
+2. **GPU access.** Copy each lightmap's `VkImage` (through `ID3D9VkInteropTexture`, as the DLSS
+   path does) into one decoded RGBA16F 2D-array image at level start. That avoids needing
+   descriptor indexing and does the decode once.
+3. **Hit data.** The geometry table holds positions only. Add a second per-instance buffer with
+   lightmap UVs and a per-triangle lightmap index (world instance only; static models carry
+   their own lightmap data via `GfxStaticModelLmap`/vertex colour and can start with a constant).
+4. **Shading.** On a bounce hit, radiance = decoded lightmap texel (interpolated UV) times an
+   albedo estimate (start with a constant 0.5; later each material's average colour).
+5. **Composite.** AO is multiplicative into the SSAO target. Indirect light is additive, so it
+   needs its own full-screen pass blended into the scene target, from the same insertion
+   point as AO (after the lit lists, before post-FX), or folded into the apply pass.
+Acceptance: indirect light visibly colours shadowed areas from nearby lit surfaces (a red wall
+tints the floor beside it), without brightening direct-lit areas twice.
+
 ## 9. Risks and constraints
 
 - **Ray-query-capable GPUs only** (RTX 20+, RX 6000+, Arc). Everything
