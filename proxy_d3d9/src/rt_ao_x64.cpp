@@ -366,7 +366,7 @@ void RunRtAo()
     memcpy(ctx.pc.up, cam.up, sizeof(float) * 3);
     ctx.pc.up[3] = cam.tanY;
     memcpy(ctx.pc.fwd, cam.fwd, sizeof(float) * 3);
-    ctx.pc.fwd[3] = 50.0f; // AO radius, game units (150 darkened open areas far too much)
+    ctx.pc.fwd[3] = static_cast<float>(g_modConfig.rayTracingAORadius); // game units
     ctx.pc.dims[0] = static_cast<uint32_t>(width);
     ctx.pc.dims[1] = static_cast<uint32_t>(height);
     ctx.pc.dims[2] = 5;
@@ -374,7 +374,7 @@ void RunRtAo()
     ctx.pc.params[0] = static_cast<uint32_t>(scaling.raysPerPixel);
     ctx.pc.params[1] = static_cast<uint32_t>(table);
     ctx.pc.params[2] = static_cast<uint32_t>(table >> 32);
-    ctx.pc.params[3] = g_modConfig.rayTracingDenoiser ? 1u : 0u;
+    ctx.pc.params[3] = (g_modConfig.rayTracingDenoiser ? 1u : 0u) | (static_cast<uint32_t>(g_modConfig.rayTracingAOStrength) << 8);
 
     LARGE_INTEGER f, t0, t1;
     QueryPerformanceFrequency(&f);

@@ -8680,6 +8680,17 @@ void Hook_DrawTextX64(
                             constexpr float kMantleHintYNudgeX64 = -30.0f;
                             startX += kMantleHintXNudgeX64;
                             startY += kMantleHintYNudgeX64;
+                        }                        else {
+                            // 2026-12-09, live report "weapon pickup text is way low down". The
+                            // [x64-hint-pos] log showed the converted Y for every pickup is 957 in
+                            // design space (720 high), below the screen, and 957 * 0.75 = 718, the
+                            // very row x86 starts from before its own -18 nudge (see
+                            // kInteractHintRowY / kHintVerticalNudge in analog_input_hooks.cpp,
+                            // 718 - 18 = 700). So the converted Y carries a stray 4/3 factor. Rather
+                            // than keep scaling a value of unknown origin, the centred hints sit on
+                            // x86's own final row, the same one the Reload hint already uses.
+                            constexpr float kCenteredHintRowYX64 = 700.0f;
+                            startY = kCenteredHintRowYX64;
                         }
 
                         GameplayHintSlotId slotId = isMantleHint ? GameplayHintSlotId::Mantle
@@ -8804,6 +8815,8 @@ void Hook_DrawTextX64(
                     float startX = 0.0f, startY = 0.0f;
                     ComputeRealDrawPositionX64(dcHandle, fontArg, scale, color1, color2, x, y, startX, startY);
                     ConvertRealScreenPosToDesignSpaceX64(startX, startY, startX, startY);
+                    // Same stray 4/3 factor as the pickup hints above; x86's Reload row is a fixed 700.
+                    startY = 700.0f;
 
                     RequestCustomHintOverlay(startX, startY, "Press ", suffixText, assetName,
                                                /*centerOnScreen=*/true, /*flashIcon=*/true,

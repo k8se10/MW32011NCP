@@ -450,7 +450,7 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 56; // v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
+constexpr unsigned long kCurrentConfigVersion = 57; // v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
                                                     // v53->v54: [Video] RayTracing* settings (ray-traced lighting, in development).
                                                     // v50->v51: [General] CheckForUpdates (loader update checker).
                                                     // v49->v50: master-sequencer skip reset (see above).
@@ -1154,6 +1154,12 @@ void WriteDefaultConfig(const char* path)
         "RayTracingMaxDistance=%d\n"
         "; Smooth out ray noise over space and time. 1 = on (default), 0 = off.\n"
         "RayTracingDenoiser=%d\n"
+        "; How much of the ray-traced occlusion darkens the picture, 0-100 (default 30). The\n"
+        "; level's baked lightmaps already contain most occlusion, so full strength double-darkens.\n"
+        "RayTracingAOStrength=%d\n"
+        "; How far an occlusion ray looks, in game units, 8-200 (default 24). Small values give\n"
+        "; contact shadows in creases; large values darken whole rooms.\n"
+        "RayTracingAORadius=%d\n"
         "\n"
         "[Developer]\n"
         "; Diagnostics, logging and test switches. None are needed for normal play, and some\n"
@@ -1325,6 +1331,8 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.rayTracingRaysPerPixel,
         g_modConfig.rayTracingMaxDistance,
         g_modConfig.rayTracingDenoiser ? 1 : 0,
+        g_modConfig.rayTracingAOStrength,
+        g_modConfig.rayTracingAORadius,
         g_modConfig.unboundedDevLog ? 1 : 0,
         g_modConfig.devHotkeys ? 1 : 0,
         g_modConfig.frametimeBenchmarkLogging ? 1 : 0,
@@ -1733,6 +1741,12 @@ void LoadModConfig()
         v = GetPrivateProfileIntA("Video", "RayTracingMaxDistance", g_modConfig.rayTracingMaxDistance, path);
         ClampIntSetting("Video", "RayTracingMaxDistance", v, 100, 20000, 2000);
         g_modConfig.rayTracingMaxDistance = v;
+        v = GetPrivateProfileIntA("Video", "RayTracingAOStrength", g_modConfig.rayTracingAOStrength, path);
+        ClampIntSetting("Video", "RayTracingAOStrength", v, 0, 100, 30);
+        g_modConfig.rayTracingAOStrength = v;
+        v = GetPrivateProfileIntA("Video", "RayTracingAORadius", g_modConfig.rayTracingAORadius, path);
+        ClampIntSetting("Video", "RayTracingAORadius", v, 8, 200, 24);
+        g_modConfig.rayTracingAORadius = v;
         v = GetPrivateProfileIntA("Developer", "RayTracingDebugView", g_modConfig.rayTracingDebugView, path);
         ClampIntSetting("Developer", "RayTracingDebugView", v, 0, 4, 0);
         g_modConfig.rayTracingDebugView = v;

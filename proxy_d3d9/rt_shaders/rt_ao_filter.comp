@@ -33,7 +33,7 @@ void main()
 
     // Mode 5 (rt_ao_x64.cpp): the output is the engine's SSAO target, grey
     // visibility with 1 = unoccluded (the apply pass multiplies the scene by it).
-    // pc.params.w = 1 filters, 0 passes the traced value through.
+    // pc.params.w: bit 0 = filter on (else the traced value passes through), bits 8+ = strength in percent.
     const bool forTarget = pc.dims.z == 5u;
 
     vec4 c = g[2u * idx];
@@ -57,11 +57,11 @@ void main()
     }
     float ao = wsum > 1.0e-4 ? sum / wsum : g[2u * idx + 1u].x;
     if (forTarget) {
-        if (pc.params.w == 0u) ao = g[2u * idx + 1u].x;
+        if ((pc.params.w & 1u) == 0u) ao = g[2u * idx + 1u].x;
         // Visibility 1 = open. The apply pass multiplies the scene by this, so a full-strength
         // hemisphere test (open fraction is often 0.5-0.7 on ordinary surfaces) darkens everything.
         // Only a fraction of the occlusion is applied.
-        const float kStrength = 0.6;
+        const float kStrength = float(pc.params.w >> 8) / 100.0;
         ao = 1.0 - kStrength * (1.0 - clamp(ao, 0.0, 1.0));
         uint v = uint(clamp(ao, 0.0, 1.0) * 255.0 + 0.5);
         pixels[idx] = 0xFF000000u | (v << 16) | (v << 8) | v;
