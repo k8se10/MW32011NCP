@@ -6705,6 +6705,7 @@ RenderResComputeFn g_origRenderResCompute = nullptr;
 // fires of a session, then every 500th -- enough to see the real call
 // shape (frequency and context diversity) directly from a live capture.
 long long g_renderResComputeFireCount = 0;
+volatile int g_appliedRenderScaleW = 0, g_appliedRenderScaleH = 0; // what the render scale hook last applied (see GetAppliedInternalRenderResolutionX64)
 
 void __fastcall Hook_RenderResCompute(void* self)
 {
@@ -6746,6 +6747,7 @@ void __fastcall Hook_RenderResCompute(void* self)
                 static int s_lastScaleW = 0, s_lastScaleH = 0;
                 const bool scaleChanged = (targetW != s_lastScaleW || targetH != s_lastScaleH);
                 s_lastScaleW = targetW; s_lastScaleH = targetH;
+                g_appliedRenderScaleW = targetW; g_appliedRenderScaleH = targetH;
                 char buf[320];
                 if (scaleChanged) sprintf_s(buf, "[x64-video-scale] InternalRenderScalePercent -> native=%dx%d target=%dx%d -- "
                     "overriding requested scene render resolution before FUN_1401bd1d0 runs (feeds the real "
@@ -15703,4 +15705,17 @@ void InstallLooseFileOpenDiagHookX64()
     }
     LogFromController("[x64-loosefileopen-diag] Loose-file-open hook installed and enabled (read-only, "
         "texture-upscale-cache groundwork) -- FUN_1403ac410.");
+}
+
+// The scene resolution the render scale hook actually applied (display size x percent), or false before it has
+// applied anything. DLSS uses this to know which render target is the scene colour; it must not be re-derived
+// from the device viewport, which is a render target's size at the moment of the call (see
+// streamline_resources_x64.cpp ComputeExpectedInternalResolutionX64).
+extern "C" bool GetAppliedInternalRenderResolutionX64(unsigned int* outW, unsigned int* outH)
+{
+    const int w = g_appliedRenderScaleW, h = g_appliedRenderScaleH;
+    if (w <= 0 || h <= 0) return false;
+    *outW = static_cast<unsigned int>(w);
+    *outH = static_cast<unsigned int>(h);
+    return true;
 }

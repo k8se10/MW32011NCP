@@ -61,6 +61,7 @@ extern "C" bool IsStreamlineInitializedX64(); // streamline_integration_x64.cpp,
     // shipped.
 extern VkInstance GetDxvkVkInstanceX64(); // streamline_integration_x64.cpp
 extern VkDevice GetDxvkVkDeviceX64();     // streamline_integration_x64.cpp
+extern "C" bool GetAppliedInternalRenderResolutionX64(unsigned int* outW, unsigned int* outH); // analog_input_hooks_x64.cpp
 extern "C" bool TryGetEngineRenderTargetSelectX64(int* outId); // analog_input_hooks_x64.cpp, 2026-09-27 (ROUND 22)
 extern bool StreamlineSetTagForFrameX64(const sl::ResourceTag* tags, uint32_t numTags); // streamline_integration_x64.cpp
 extern bool GetDlssEffectiveOutputResolutionX64(uint32_t& outWidth, uint32_t& outHeight); // streamline_evaluate_x64.cpp,
@@ -159,6 +160,14 @@ long long g_resolveColorAttemptCount = 0;
 // already-confirmed formula.
 bool ComputeExpectedInternalResolutionX64(uint32_t& outWidth, uint32_t& outHeight)
 {
+    // The render scale hook knows exactly what it applied. The viewport-derived path below reads whichever
+    // render target's viewport is current when called, so while the scene target (already scaled) is current it
+    // compounded the percentage (3840x2160 became "5760x3240") and the real scene colour was rejected: DLSS
+    // then skipped every frame.
+    if (g_modConfig.internalRenderScalePercent > 0) {
+        unsigned int aw = 0, ah = 0;
+        if (GetAppliedInternalRenderResolutionX64(&aw, &ah)) { outWidth = aw; outHeight = ah; return true; }
+    }
     int nativeW = 1920, nativeH = 1080;
     GetRealScreenSize(GetLastKnownRenderDevice(), nativeW, nativeH);
     if (nativeW <= 0 || nativeH <= 0) return false;
