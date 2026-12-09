@@ -158,6 +158,31 @@ the DLSS output path does.
   run RTAO into target 12/14 instead of calling the calc, then let the
   engine's blur/apply continue (or skip the blur, since RTAO has its own
   denoiser, by writing straight to `SSAO_BLURRED` (13)).
+- **Decompiled 2026-12-09** (`decomp_ssao_path_x64.txt`, step 5 groundwork). The
+  SSAO block in `RB_DrawView` is smaller than the sketch above assumed:
+  - `FUN_140197670(view)` is exactly: `view+0x9dc == 0 && view+0x9fc != 0 &&
+    DAT_1418854b9 != 0`. Returning false skips SSAO entirely for that view.
+  - `FUN_140196f50(view)` is the **calc + blur**: bind target 12 (`SSAO`), draw
+    the calc material (`DAT_141887cf8`, or `DAT_141887d00` when `view+0x9fd`
+    is set) with `FUN_140189c10`, then, if `view+0xa0c > 0.0` and
+    `view+0xa00 != 2`, blur 12 -> 13 with `FUN_14018f190(state, 12, 13, view)`.
+    That blur is the only writer of target 13 (`SSAO_BLURRED`).
+  - `FUN_140196df0` (labelled "SSAO Calc/Apply Downsampled" by its own
+    string) = bind target 14 (`SSAO_FLOAT_Z`) and draw a z-downsample material
+    (`DAT_141887d38`), then `FUN_140196f50` (the calc + blur above), then
+    `FUN_140196ce0` (apply).
+  - `FUN_140196e80` (labelled "SSAO Calc/Apply Fullres") = for `view+0xa00 ==
+    1` defers to `FUN_140197010`; otherwise draws the calc material and then
+    the apply material chosen by `view+0xa00` (2: `DAT_141887d18`; 3 or 4:
+    `DAT_141887d10`; else `DAT_141887d08`).
+  - The two string labels are the reverse of the names used earlier in
+    this file and in `renderer_end_to_end.md`; trust the strings.
+  - **Hook plan:** detour `FUN_140196f50`. Call the original (the blur chain
+    stays intact), then overwrite the final AO target with the ray-traced
+    result: target 13 when the blur ran, otherwise 12. Once that works, skip
+    the original's calc draw. Still to establish in game: the target image
+    sizes (the downsampled mode makes 12/13 smaller than the frame) and the
+    value convention (the apply shader's expected range).
 - **Per-frame TLAS build:** frontend end-of-frame (`FUN_1401d3360`, the
   end-of-frame issue [§8.6]) snapshots entity instance transforms, so the
   backend frame and the TLAS always describe the same frame. Double-buffered,

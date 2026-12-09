@@ -1,0 +1,133 @@
+================================================================
+Function: FUN_140197670 @ 140197670
+----------------------------------------------------------------
+
+undefined1 FUN_140197670(longlong param_1)
+
+{
+  if (((*(char *)(param_1 + 0x9dc) == '\0') && (*(char *)(param_1 + 0x9fc) != '\0')) &&
+     (DAT_1418854b9 != '\0')) {
+    return 1;
+  }
+  return 0;
+}
+
+
+
+================================================================
+Function: FUN_140196df0 @ 140196df0
+----------------------------------------------------------------
+
+void FUN_140196df0(undefined8 param_1)
+
+{
+  undefined4 local_18;
+  undefined4 uStack_14;
+  undefined4 uStack_10;
+  undefined4 uStack_c;
+  
+  FUN_1401970f0(param_1,"SSAO Calc/Apply Downsampled");
+  local_18 = PTR_DAT_14040ec18._0_4_;
+  uStack_14 = PTR_DAT_14040ec18._4_4_;
+  uStack_10 = PTR_DAT_14040ec20._0_4_;
+  uStack_c = PTR_DAT_14040ec20._4_4_;
+  FUN_14018dc20(&local_18,DAT_141bb6e80);
+  FUN_1401dff30(&DAT_1415e7c70,0xe);
+  local_18 = PTR_DAT_14040ec18._0_4_;
+  uStack_14 = PTR_DAT_14040ec18._4_4_;
+  uStack_10 = PTR_DAT_14040ec20._0_4_;
+  uStack_c = PTR_DAT_14040ec20._4_4_;
+  FUN_1401dfd80(&local_18,0xe);
+  FUN_1401e13e0(&DAT_1415e7c70);
+  FUN_140189c10(DAT_141887d38);
+  FUN_140196f50(param_1);
+  FUN_140196ce0(param_1);
+  return;
+}
+
+
+
+================================================================
+Function: FUN_140196f50 @ 140196f50
+----------------------------------------------------------------
+
+void FUN_140196f50(longlong param_1)
+
+{
+  longlong lVar1;
+  undefined8 uVar2;
+  undefined4 local_18;
+  undefined4 uStack_14;
+  undefined4 uStack_10;
+  undefined4 uStack_c;
+  
+  FUN_1401dff30(&DAT_1415e7c70,0xc);
+  local_18 = PTR_DAT_14040ec18._0_4_;
+  uStack_14 = PTR_DAT_14040ec18._4_4_;
+  uStack_10 = PTR_DAT_14040ec20._0_4_;
+  uStack_c = PTR_DAT_14040ec20._4_4_;
+  FUN_1401dfd80(&local_18,0xc);
+  FUN_1401e13e0(&DAT_1415e7c70);
+  *(undefined8 *)(CONCAT44(PTR_DAT_14040ec18._4_4_,PTR_DAT_14040ec18._0_4_) + 0x13c0) =
+       DAT_141bb6fc0;
+  uVar2 = DAT_141887d00;
+  if (*(char *)(param_1 + 0x9fd) == '\0') {
+    uVar2 = DAT_141887cf8;
+  }
+  FUN_140189c10(uVar2);
+  lVar1 = CONCAT44(PTR_DAT_14040ec18._4_4_,PTR_DAT_14040ec18._0_4_);
+  *(undefined8 *)(lVar1 + 0x13c0) = DAT_141bb6ea0;
+  if ((0.0 < *(float *)(param_1 + 0xa0c)) && (*(int *)(param_1 + 0xa00) != 2)) {
+    FUN_14018f190(lVar1,0xc,0xd,param_1);
+    return;
+  }
+  return;
+}
+
+
+
+================================================================
+Function: FUN_140196e80 @ 140196e80
+----------------------------------------------------------------
+
+void FUN_140196e80(longlong param_1)
+
+{
+  undefined8 uVar1;
+  undefined4 local_18;
+  undefined4 uStack_14;
+  undefined4 uStack_10;
+  undefined4 uStack_c;
+  
+  FUN_1401970f0(param_1,"SSAO Calc/Apply Fullres");
+  if (*(int *)(param_1 + 0xa00) == 1) {
+    FUN_140197010(param_1);
+    return;
+  }
+  uVar1 = DAT_141887d00;
+  if (*(char *)(param_1 + 0x9fd) == '\0') {
+    uVar1 = DAT_141887cf8;
+  }
+  FUN_140189c10(uVar1);
+  local_18 = PTR_DAT_14040ec18._0_4_;
+  uStack_14 = PTR_DAT_14040ec18._4_4_;
+  uStack_10 = PTR_DAT_14040ec20._0_4_;
+  uStack_c = PTR_DAT_14040ec20._4_4_;
+  FUN_14018dc20(&local_18,DAT_141bb6e80);
+  *(undefined8 *)(CONCAT44(PTR_DAT_14040ec18._4_4_,PTR_DAT_14040ec18._0_4_) + 0x1390) =
+       DAT_141bb6e80;
+  FUN_1401dfd20(&DAT_1415e7c70,&DAT_141bb6e80);
+  if (*(int *)(param_1 + 0xa00) == 2) {
+    FUN_140189c10(DAT_141887d18);
+    return;
+  }
+  uVar1 = DAT_141887d08;
+  if (*(int *)(param_1 + 0xa00) - 3U < 2) {
+    uVar1 = DAT_141887d10;
+  }
+  FUN_140189c10(uVar1);
+  return;
+}
+
+
+
