@@ -357,14 +357,17 @@ std::string BrowseForIni()
     return GetOpenFileNameA(&ofn) ? file : "";
 }
 
-// ---- Look: Frutiger Aero (glossy glass, sky and aqua gradients, bubbles) -----------------------------
-// All drawing is GDI+ for shapes and GDI for text. Every non-interactive piece (cards, labels, help,
-// links, tags) is painted by the page itself; only the real inputs are child windows.
+// ---- Look: Windows 7 Aero (see-through glass frame, flat white panels, soft blue accents) ------------
+// The frame (header, thin side and bottom borders) is real DWM glass: it is painted with per-pixel
+// alpha and left clear, so the backdrop shows through. Everything inside is an opaque panel. Shapes
+// are GDI+, text is GDI; every non-interactive piece of the page is painted by the page itself.
 
 namespace G = Gdiplus;
 
 G::Color A(int a, int r, int g, int b) { return G::Color(static_cast<BYTE>(a), static_cast<BYTE>(r), static_cast<BYTE>(g), static_cast<BYTE>(b)); }
 COLORREF Rgb(int r, int g, int b) { return RGB(r, g, b); }
+
+const COLORREF kBarRgb = RGB(240, 243, 249); // toolbar and bottom command bar
 
 std::wstring W(const std::string& s)
 {
@@ -386,40 +389,43 @@ void RoundPath(G::GraphicsPath& p, float x, float y, float w, float h, float r)
     p.CloseFigure();
 }
 
-// A glass pane: vertical gradient, a white gloss over the top half, a thin rim.
-void Glass(G::Graphics& g, float x, float y, float w, float h, float r, G::Color top, G::Color bot, G::Color rim, int gloss = 110)
+// A Windows 7 style box: a two-tone vertical fill (hard split at the middle, like Aero buttons), a
+// 1px outline and a faint white inner highlight. c0/c1 are the upper half, c2/c3 the lower half.
+void FlatBox(G::Graphics& g, float x, float y, float w, float h, float r, G::Color c0, G::Color c1, G::Color c2, G::Color c3, G::Color rim, bool inner = true)
 {
-    if (w < 2 || h < 2) return;
+    if (w < 3 || h < 3) return;
     G::GraphicsPath p;
-    RoundPath(p, x, y, w, h, r);
-    G::LinearGradientBrush br(G::PointF(x, y), G::PointF(x, y + h + 0.01f), top, bot);
+    RoundPath(p, x + 0.5f, y + 0.5f, w - 1, h - 1, r);
+    G::LinearGradientBrush br(G::PointF(x, y), G::PointF(x, y + h + 0.01f), c0, c3);
+    G::Color cols[4] = { c0, c1, c2, c3 };
+    G::REAL pos[4] = { 0.0f, 0.499f, 0.5f, 1.0f };
+    br.SetInterpolationColors(cols, pos, 4);
     g.FillPath(&br, &p);
-    if (gloss > 0) {
-        G::GraphicsPath gp;
-        RoundPath(gp, x + 1, y + 1, w - 2, h * 0.5f, std::max(1.0f, r - 1));
-        G::LinearGradientBrush gb(G::PointF(x, y), G::PointF(x, y + h * 0.55f), A(gloss, 255, 255, 255), A(gloss / 5, 255, 255, 255));
-        g.FillPath(&gb, &gp);
+    if (inner) {
+        G::GraphicsPath ip;
+        RoundPath(ip, x + 1.5f, y + 1.5f, w - 3, h - 3, std::max(1.0f, r - 1));
+        G::Pen hp(A(140, 255, 255, 255), 1.0f);
+        g.DrawPath(&hp, &ip);
     }
     G::Pen pen(rim, 1.0f);
     g.DrawPath(&pen, &p);
 }
 
+// Single-tone convenience form.
+void FlatBox(G::Graphics& g, float x, float y, float w, float h, float r, G::Color top, G::Color bot, G::Color rim, bool inner = true)
+{
+    FlatBox(g, x, y, w, h, r, top, top, bot, bot, rim, inner);
+}
+
+// Small flat blue disc, used only for the window icon.
 void Orb(G::Graphics& g, float x, float y, float s)
 {
     G::GraphicsPath p;
     p.AddEllipse(x, y, s, s);
-    G::LinearGradientBrush br(G::PointF(x, y), G::PointF(x, y + s), A(255, 120, 224, 246), A(255, 52, 176, 74));
+    G::LinearGradientBrush br(G::PointF(x, y), G::PointF(x, y + s), A(255, 120, 190, 244), A(255, 30, 100, 190));
     g.FillPath(&br, &p);
-    G::GraphicsPath glow;
-    glow.AddEllipse(x + s * 0.14f, y + s * 0.52f, s * 0.72f, s * 0.42f);
-    G::LinearGradientBrush gl(G::PointF(x, y + s * 0.5f), G::PointF(x, y + s), A(0, 255, 255, 255), A(120, 220, 255, 190));
-    g.FillPath(&gl, &glow);
-    G::GraphicsPath gloss;
-    gloss.AddEllipse(x + s * 0.12f, y + s * 0.04f, s * 0.76f, s * 0.5f);
-    G::LinearGradientBrush gb(G::PointF(x, y), G::PointF(x, y + s * 0.55f), A(235, 255, 255, 255), A(40, 255, 255, 255));
-    g.FillPath(&gb, &gloss);
-    G::Pen rim(A(210, 20, 110, 150), std::max(1.0f, s / 28.0f));
-    g.DrawEllipse(&rim, x, y, s, s);
+    G::Pen rim(A(230, 255, 255, 255), std::max(1.0f, s / 16.0f));
+    g.DrawEllipse(&rim, x + s * 0.06f, y + s * 0.06f, s * 0.88f, s * 0.88f);
 }
 
 struct MemDC
@@ -440,46 +446,6 @@ struct MemDC
         DeleteDC(dc);
     }
 };
-
-// Sky to aqua to grass, with a few soap bubbles. Drawn in main-window client coordinates; children
-// that need a see-through background call this with the viewport shifted.
-void PaintBackdrop(HDC dc, int W, int H, int ox = 0, int oy = 0)
-{
-    G::Graphics g(dc);
-    g.SetSmoothingMode(G::SmoothingModeAntiAlias);
-    g.TranslateTransform(-static_cast<float>(ox), -static_cast<float>(oy));
-    G::LinearGradientBrush sky(G::PointF(0, 0), G::PointF(0, static_cast<float>(H) + 0.01f), A(255, 150, 210, 244), A(255, 214, 240, 200));
-    G::Color cols[4] = { A(255, 142, 206, 244), A(255, 214, 238, 252), A(255, 232, 246, 240), A(255, 205, 236, 190) };
-    G::REAL pos[4] = { 0.0f, 0.30f, 0.62f, 1.0f };
-    sky.SetInterpolationColors(cols, pos, 4);
-    g.FillRectangle(&sky, -1, -1, W + 2, H + 2);
-
-    struct Bubble { float fx, fy, fr; };
-    static const Bubble bubbles[] = {
-        { 0.05f, 0.90f, 0.085f }, { 0.12f, 0.97f, 0.045f }, { 0.94f, 0.16f, 0.060f }, { 0.97f, 0.80f, 0.100f },
-        { 0.52f, 0.995f, 0.040f }, { 0.84f, 0.95f, 0.050f }, { 0.03f, 0.30f, 0.032f }, { 0.60f, 0.04f, 0.030f },
-        { 0.30f, 0.02f, 0.045f }, { 0.78f, 0.03f, 0.028f },
-    };
-    const float base = static_cast<float>(std::min(W, H));
-    for (const Bubble& b : bubbles) {
-        const float r = b.fr * base, cx = b.fx * W, cy = b.fy * H;
-        G::GraphicsPath p;
-        p.AddEllipse(cx - r, cy - r, r * 2, r * 2);
-        G::PathGradientBrush pg(&p);
-        pg.SetCenterPoint(G::PointF(cx - r * 0.25f, cy - r * 0.3f));
-        pg.SetCenterColor(A(120, 255, 255, 255));
-        G::Color sur = A(36, 120, 200, 240);
-        int n = 1;
-        pg.SetSurroundColors(&sur, &n);
-        g.FillPath(&pg, &p);
-        G::Pen rim(A(130, 255, 255, 255), 1.2f);
-        g.DrawEllipse(&rim, cx - r, cy - r, r * 2, r * 2);
-        G::GraphicsPath hl;
-        hl.AddEllipse(cx - r * 0.62f, cy - r * 0.78f, r * 0.8f, r * 0.42f);
-        G::LinearGradientBrush hb(G::PointF(cx, cy - r), G::PointF(cx, cy - r * 0.3f), A(190, 255, 255, 255), A(0, 255, 255, 255));
-        g.FillPath(&hb, &hl);
-    }
-}
 
 // ---- Text helpers -----------------------------------------------------------------------------------
 
@@ -716,6 +682,7 @@ bool SectionDirty(const std::string& s)
 // Layout state (main-window client coordinates) and look.
 std::string g_statusText;
 RECT g_statusRc, g_searchRc, g_navRc, g_pageRc;
+RECT g_centerRc, g_toolRc, g_barRc;
 int g_hdrH = 0, g_navHot = -1;
 HBRUSH g_brPanel, g_brWhite, g_brBad, g_brWarn;
 HICON g_icon;
@@ -850,6 +817,19 @@ void BuildLines(const Row& r, const RECT& help, std::vector<LineDraw>& out)
     }
 }
 
+// A closed drop-down must not react to the mouse wheel: scrolling the page with the pointer over a
+// combo box would otherwise change its value without the user meaning to. The wheel scrolls the page
+// instead; only an open list scrolls itself.
+LRESULT CALLBACK ComboSub(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR)
+{
+    if (m == WM_MOUSEWHEEL && !SendMessageA(h, CB_GETDROPPEDSTATE, 0, 0)) {
+        SendMessageA(g_page, WM_MOUSEWHEEL, w, l);
+        return 0;
+    }
+    if (m == WM_NCDESTROY) RemoveWindowSubclass(h, ComboSub, 2);
+    return DefSubclassProc(h, m, w, l);
+}
+
 void BuildPage()
 {
     SyncFromControls();
@@ -921,6 +901,7 @@ void BuildPage()
             if (r.kind == Kind::Combo) {
                 r.ctl = Make("COMBOBOX", "", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ctlX, top + S(1), ctlW, S(220), id);
                 SetWindowTheme(r.ctl, L"CFD", nullptr);
+                SetWindowSubclass(r.ctl, ComboSub, 2, 0);
                 int sel = -1;
                 for (size_t k = 0; k < r.opts.size(); ++k) {
                     const std::string lab = r.opts[k].second;
@@ -1004,22 +985,26 @@ void SmoothAA(G::Graphics& g) { g.SetSmoothingMode(G::SmoothingModeAntiAlias); }
 
 void DrawTagPill(G::Graphics& g, HDC dc, float x, float y, const std::string& text)
 {
-    G::Color top = A(255, 255, 196, 98), bot = A(255, 232, 124, 18), rim = A(255, 196, 96, 10);
-    if (text == "Campaign/Survival only") { top = A(255, 120, 214, 234); bot = A(255, 28, 146, 190); rim = A(255, 20, 118, 160); }
-    else if (text == "RTX GPU") { top = A(255, 158, 226, 108); bot = A(255, 64, 160, 36); rim = A(255, 44, 124, 24); }
-    const int w = TextW(g_fontSmall, text) + S(20);
-    Glass(g, x, y, static_cast<float>(w), static_cast<float>(S(20)), static_cast<float>(S(10)), top, bot, rim, 120);
+    G::Color top = A(255, 255, 246, 220), bot = A(255, 255, 234, 188), rim = A(255, 224, 172, 78);
+    COLORREF ink = RGB(138, 78, 0);
+    if (text == "Campaign/Survival only") { top = A(255, 232, 244, 253); bot = A(255, 206, 230, 248); rim = A(255, 118, 174, 214); ink = RGB(18, 78, 130); }
+    else if (text == "RTX GPU") { top = A(255, 238, 248, 228); bot = A(255, 212, 238, 192); rim = A(255, 128, 184, 90); ink = RGB(36, 98, 18); }
+    const int w = TextW(g_fontSmall, text) + S(16);
+    FlatBox(g, x, y, static_cast<float>(w), static_cast<float>(S(20)), static_cast<float>(S(3)), top, bot, rim);
     g.Flush(G::FlushIntentionSync);
-    RECT tr = { static_cast<int>(x) + 1, static_cast<int>(y) + 1, static_cast<int>(x) + w + 1, static_cast<int>(y) + S(20) + 1 };
-    DrawTxt(dc, g_fontSmall, RGB(0, 0, 0), text, tr, DT_SINGLELINE | DT_VCENTER | DT_CENTER); // faint shadow
-    tr = { static_cast<int>(x), static_cast<int>(y), static_cast<int>(x) + w, static_cast<int>(y) + S(20) };
-    DrawTxt(dc, g_fontSmall, RGB(255, 255, 255), text, tr, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+    RECT tr = { static_cast<int>(x), static_cast<int>(y), static_cast<int>(x) + w, static_cast<int>(y) + S(20) };
+    DrawTxt(dc, g_fontSmall, ink, text, tr, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
 }
 
 void DrawStatusIcon(G::Graphics& g, int kind, float x, float y, float s)
 {
     if (kind == 1) { // green round tick
-        Orb(g, x, y, s);
+        G::GraphicsPath p;
+        p.AddEllipse(x, y, s, s);
+        G::LinearGradientBrush br(G::PointF(x, y), G::PointF(x, y + s), A(255, 120, 208, 96), A(255, 48, 150, 38));
+        g.FillPath(&br, &p);
+        G::Pen rim(A(255, 36, 116, 28), 1.0f);
+        g.DrawEllipse(&rim, x, y, s, s);
         G::Pen pen(A(255, 255, 255, 255), std::max(1.5f, s / 6.0f));
         pen.SetStartCap(G::LineCapRound);
         pen.SetEndCap(G::LineCapRound);
@@ -1047,7 +1032,7 @@ void PaintPage(HDC dc, const RECT& clip)
     G::Graphics g(m.dc);
     SmoothAA(g);
     g.SetTextRenderingHint(G::TextRenderingHintClearTypeGridFit);
-    G::LinearGradientBrush bg(G::PointF(0, 0), G::PointF(0, static_cast<float>(cr.bottom) + 0.01f), A(255, 252, 254, 255), A(255, 232, 243, 251));
+    G::SolidBrush bg(A(255, 243, 246, 251));
     g.FillRectangle(&bg, 0, 0, cr.right, cr.bottom);
     g.Flush(G::FlushIntentionSync);
 
@@ -1060,15 +1045,11 @@ void PaintPage(HDC dc, const RECT& clip)
         const float w = static_cast<float>(card.right - card.left), h = static_cast<float>(card.bottom - card.top);
 
         if (it.type == 0) {
-            Glass(g, x, y, w, h, h / 2, A(255, 112, 214, 242), A(255, 24, 150, 206), A(255, 18, 120, 172), 130);
-            G::Pen line(A(120, 120, 180, 214), 1.0f);
-            G::LinearGradientBrush fade(G::PointF(x + w, y + h / 2), G::PointF(x + w + S(600), y + h / 2), A(150, 130, 190, 222), A(0, 130, 190, 222));
-            G::Pen fadePen(&fade, 1.5f);
-            g.DrawLine(&fadePen, x + w + S(8), y + h / 2, x + w + S(600), y + h / 2);
+            G::LinearGradientBrush fade(G::PointF(x + w, y + h / 2), G::PointF(x + w + S(900), y + h / 2), A(255, 190, 204, 222), A(0, 190, 204, 222));
+            G::Pen fadePen(&fade, 1.0f);
+            g.DrawLine(&fadePen, x + w + S(6), y + h / 2, x + w + S(900), y + h / 2);
             g.Flush(G::FlushIntentionSync);
-            RECT sh = { card.left + 1, card.top + 1, card.right + 1, card.bottom + 1 };
-            DrawTxt(m.dc, g_fontBold, RGB(10, 70, 110), it.text, sh, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
-            DrawTxt(m.dc, g_fontBold, RGB(255, 255, 255), it.text, card, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+            DrawTxt(m.dc, g_fontBold, RGB(22, 62, 120), it.text, card, DT_SINGLELINE | DT_VCENTER | DT_LEFT);
             continue;
         }
         if (it.type == 2) {
@@ -1079,22 +1060,16 @@ void PaintPage(HDC dc, const RECT& clip)
 
         const Row& r = g_rows[static_cast<size_t>(it.row)];
         const bool dirty = r.Dirty();
-        {   // soft shadow, card, rim, accent
-            G::GraphicsPath sp;
-            RoundPath(sp, x + 1, y + 2, w, h, static_cast<float>(S(10)));
-            G::SolidBrush shb(A(26, 30, 80, 130));
-            g.FillPath(&shb, &sp);
+        {   // flat white card, thin outline, amber accent when changed
             G::GraphicsPath cp;
-            RoundPath(cp, x, y, w, h, static_cast<float>(S(10)));
-            G::LinearGradientBrush cb(G::PointF(x, y), G::PointF(x, y + h + 0.01f), A(255, 255, 255, 255), A(255, 247, 251, 254));
+            RoundPath(cp, x + 0.5f, y + 0.5f, w - 1, h - 1, static_cast<float>(S(3)));
+            G::SolidBrush cb(A(255, 255, 255, 255));
             g.FillPath(&cb, &cp);
-            G::Pen rim(dirty ? A(255, 240, 170, 70) : A(255, 198, 220, 236), 1.0f);
+            G::Pen rim(dirty ? A(255, 236, 168, 80) : A(255, 207, 215, 228), 1.0f);
             g.DrawPath(&rim, &cp);
             if (dirty) {
-                G::GraphicsPath ap;
-                RoundPath(ap, x + 1, y + h * 0.18f, 4, h * 0.64f, 2);
                 G::SolidBrush ab(A(255, 244, 160, 40));
-                g.FillPath(&ab, &ap);
+                g.FillRectangle(&ab, x + 1, y + 1, 3.0f, h - 2);
             }
         }
         if (r.kind != Kind::Check) {
@@ -1108,12 +1083,10 @@ void PaintPage(HDC dc, const RECT& clip)
                 const bool bad = Invalid(r), warn = OutOfRange(r);
                 G::GraphicsPath fp;
                 RoundPath(fp, static_cast<float>(cb.left), static_cast<float>(cb.top), static_cast<float>(cb.right - cb.left),
-                    static_cast<float>(cb.bottom - cb.top), static_cast<float>(S(9)));
+                    static_cast<float>(cb.bottom - cb.top), static_cast<float>(S(3)));
                 G::SolidBrush fb(bad ? A(255, 255, 232, 232) : warn ? A(255, 255, 246, 220) : A(255, 255, 255, 255));
                 g.FillPath(&fb, &fp);
-                G::Pen inner(A(40, 40, 90, 140), 1.0f); // faint inset shadow along the top
-                g.DrawLine(&inner, static_cast<float>(cb.left + S(8)), static_cast<float>(cb.top + 1), static_cast<float>(cb.right - S(8)), static_cast<float>(cb.top + 1));
-                G::Pen rim(bad ? A(255, 214, 80, 80) : warn ? A(255, 232, 160, 40) : A(255, 150, 190, 220), 1.2f);
+                G::Pen rim(bad ? A(255, 214, 80, 80) : warn ? A(255, 232, 160, 40) : A(255, 171, 173, 179), 1.0f);
                 g.DrawPath(&rim, &fp);
             }
         }
@@ -1165,83 +1138,129 @@ void PaintMain(HDC dc)
     RECT cr;
     GetClientRect(g_main, &cr);
     const int W = cr.right, H = cr.bottom;
-    MemDC m(dc, W, H);
-    PaintBackdrop(m.dc, W, H);
-    G::Graphics g(m.dc);
-    SmoothAA(g);
-    g.SetTextRenderingHint(G::TextRenderingHintClearTypeGridFit);
+    if (W < 2 || H < 2) return;
 
-    // header band
-    {
-        G::LinearGradientBrush hb(G::PointF(0, 0), G::PointF(0, static_cast<float>(g_hdrH) + 0.01f), A(255, 96, 188, 240), A(255, 22, 120, 198));
-        g.FillRectangle(&hb, 0, 0, W, g_hdrH);
-        G::LinearGradientBrush gl(G::PointF(0, 0), G::PointF(0, g_hdrH * 0.55f), A(140, 255, 255, 255), A(20, 255, 255, 255));
-        g.FillRectangle(&gl, 0, 0, W, static_cast<int>(g_hdrH * 0.5f));
-        G::Pen edge(A(255, 12, 86, 146), 1.0f);
-        g.DrawLine(&edge, 0, g_hdrH - 1, W, g_hdrH - 1);
-        G::Pen hi(A(150, 255, 255, 255), 1.0f);
-        g.DrawLine(&hi, 0, g_hdrH, W, g_hdrH);
-        Orb(g, static_cast<float>(S(18)), static_cast<float>((g_hdrH - S(46)) / 2), static_cast<float>(S(46)));
-        G::FontFamily ff(L"Segoe UI");
-        G::Font tf(&ff, static_cast<float>(S(24)), G::FontStyleBold, G::UnitPixel);
-        G::Font sf(&ff, static_cast<float>(S(13)), G::FontStyleRegular, G::UnitPixel);
-        G::SolidBrush shadow(A(110, 6, 50, 90)), white(A(255, 255, 255, 255)), soft(A(225, 255, 255, 255));
-        g.DrawString(L"MW32011NCP", -1, &tf, G::PointF(static_cast<float>(S(76)) + 1, static_cast<float>(S(9)) + 1), &shadow);
-        g.DrawString(L"MW32011NCP", -1, &tf, G::PointF(static_cast<float>(S(76)), static_cast<float>(S(9))), &white);
-        g.DrawString(L"Configurator  \u2022  Native Community Patches for Call of Duty: Modern Warfare 3", -1, &sf,
-            G::PointF(static_cast<float>(S(78)), static_cast<float>(S(41))), &soft);
-        const int d = DirtyCount();
-        const std::string pill = d ? std::to_string(d) + " unsaved change" + (d == 1 ? "" : "s") : "All changes saved";
-        const int pw = TextW(g_fontKey, pill) + S(34), ph = S(28);
-        const float px = static_cast<float>(W - S(20) - pw), py = static_cast<float>((g_hdrH - ph) / 2);
-        if (d) Glass(g, px, py, static_cast<float>(pw), static_cast<float>(ph), ph / 2.0f, A(255, 255, 202, 110), A(255, 236, 128, 20), A(255, 190, 92, 8), 130);
-        else Glass(g, px, py, static_cast<float>(pw), static_cast<float>(ph), ph / 2.0f, A(255, 164, 230, 116), A(255, 64, 164, 40), A(255, 40, 120, 24), 130);
-        g.Flush(G::FlushIntentionSync);
-        RECT pr = { static_cast<int>(px), static_cast<int>(py), static_cast<int>(px) + pw, static_cast<int>(py) + ph };
-        RECT ps = pr;
-        OffsetRect(&ps, 1, 1);
-        DrawTxt(m.dc, g_fontKey, d ? RGB(120, 60, 0) : RGB(20, 80, 10), pill, ps, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
-        DrawTxt(m.dc, g_fontKey, RGB(255, 255, 255), pill, pr, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
-    }
+    // 32-bit premultiplied-alpha surface: untouched (alpha 0) pixels let the DWM glass show through.
+    BITMAPINFO bi = {};
+    bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+    bi.bmiHeader.biWidth = W;
+    bi.bmiHeader.biHeight = -H;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    void* bits = nullptr;
+    HDC mem = CreateCompatibleDC(dc);
+    HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (!bmp || !bits) { if (bmp) DeleteObject(bmp); DeleteDC(mem); return; }
+    HGDIOBJ old = SelectObject(mem, bmp);
+    memset(bits, 0, static_cast<size_t>(W) * H * 4);
 
-    // search pill with a magnifier
+    const RECT& c = g_centerRc;
     {
-        const float x = static_cast<float>(g_searchRc.left), y = static_cast<float>(g_searchRc.top);
-        const float w = static_cast<float>(g_searchRc.right - g_searchRc.left), h = static_cast<float>(g_searchRc.bottom - g_searchRc.top);
-        G::GraphicsPath p;
-        RoundPath(p, x, y, w, h, h / 2);
-        G::SolidBrush fb(A(255, 252, 254, 255));
-        g.FillPath(&fb, &p);
-        G::Pen inner(A(40, 40, 90, 140), 1.0f);
-        g.DrawLine(&inner, x + h / 2, y + 1, x + w - h / 2, y + 1);
-        G::Pen rim(A(255, 126, 176, 212), 1.2f);
-        g.DrawPath(&rim, &p);
-        G::Pen mag(A(255, 66, 128, 176), 1.8f);
-        mag.SetEndCap(G::LineCapRound);
-        const float cx = x + h * 0.52f, cy = y + h * 0.46f, r = h * 0.17f;
-        g.DrawEllipse(&mag, cx - r, cy - r, r * 2, r * 2);
-        g.DrawLine(&mag, cx + r * 0.72f, cy + r * 0.72f, cx + r * 1.7f, cy + r * 1.7f);
+        G::Bitmap gb(W, H, W * 4, PixelFormat32bppPARGB, static_cast<BYTE*>(bits));
+        G::Graphics g(&gb);
+        SmoothAA(g);
+        g.SetTextRenderingHint(G::TextRenderingHintAntiAliasGridFit);
+
+        // glass tint and the soft diagonal sheen Aero put across the frame
+        G::SolidBrush tint(A(112, 255, 255, 255));
+        g.FillRectangle(&tint, 0, 0, W, H);
+        {
+            G::PointF a[4] = { G::PointF(0, 0), G::PointF(W * 0.46f, 0), G::PointF(W * 0.20f, static_cast<float>(g_hdrH)), G::PointF(0, static_cast<float>(g_hdrH)) };
+            G::SolidBrush sh1(A(46, 255, 255, 255));
+            g.FillPolygon(&sh1, a, 4);
+            G::PointF b[4] = { G::PointF(W * 0.62f, 0), G::PointF(W * 0.80f, 0), G::PointF(W * 0.54f, static_cast<float>(g_hdrH)), G::PointF(W * 0.40f, static_cast<float>(g_hdrH)) };
+            G::SolidBrush sh2(A(30, 255, 255, 255));
+            g.FillPolygon(&sh2, b, 4);
+        }
+
+        // header text with the white glow Aero put behind caption text
+        {
+            G::FontFamily ff(L"Segoe UI");
+            G::Font tf(&ff, static_cast<float>(S(21)), G::FontStyleBold, G::UnitPixel);
+            G::Font sf(&ff, static_cast<float>(S(12)), G::FontStyleRegular, G::UnitPixel);
+            const G::PointF tp(static_cast<float>(S(16)), static_cast<float>(S(6)));
+            const G::PointF sp(static_cast<float>(S(17)), static_cast<float>(S(34)));
+            G::SolidBrush glow(A(70, 255, 255, 255)), ink(A(255, 16, 36, 64)), ink2(A(255, 52, 72, 100));
+            for (int dy = -2; dy <= 2; ++dy)
+                for (int dx = -2; dx <= 2; ++dx) {
+                    if (!dx && !dy) continue;
+                    g.DrawString(L"MW32011NCP", -1, &tf, G::PointF(tp.X + dx, tp.Y + dy), &glow);
+                    g.DrawString(L"Configurator  -  Native Community Patches for Call of Duty: Modern Warfare 3", -1, &sf, G::PointF(sp.X + dx * 0.6f, sp.Y + dy * 0.6f), &glow);
+                }
+            g.DrawString(L"MW32011NCP", -1, &tf, tp, &ink);
+            g.DrawString(L"Configurator  -  Native Community Patches for Call of Duty: Modern Warfare 3", -1, &sf, sp, &ink2);
+
+            const int d = DirtyCount();
+            const std::wstring state = d ? ::W(std::to_string(d) + " unsaved change" + (d == 1 ? "" : "s")) : L"All changes saved";
+            G::Font stf(&ff, static_cast<float>(S(13)), G::FontStyleBold, G::UnitPixel);
+            G::RectF bound;
+            g.MeasureString(state.c_str(), -1, &stf, G::PointF(0, 0), &bound);
+            const float tx = static_cast<float>(W - S(22)) - bound.Width, ty = static_cast<float>(S(22));
+            for (int dy = -1; dy <= 1; ++dy)
+                for (int dx = -1; dx <= 1; ++dx)
+                    if (dx || dy) g.DrawString(state.c_str(), -1, &stf, G::PointF(tx + dx, ty + dy), &glow);
+            g.DrawString(state.c_str(), -1, &stf, G::PointF(tx, ty), &ink);
+            const float ds = static_cast<float>(S(12));
+            G::GraphicsPath dp;
+            dp.AddEllipse(tx - ds - S(8), ty + S(2), ds, ds);
+            G::LinearGradientBrush db(G::PointF(0, ty), G::PointF(0, ty + ds + S(2)), d ? A(255, 255, 206, 110) : A(255, 130, 214, 104),
+                d ? A(255, 232, 130, 20) : A(255, 44, 150, 36));
+            g.FillPath(&db, &dp);
+            G::Pen dr(d ? A(255, 190, 96, 10) : A(255, 36, 116, 28), 1.0f);
+            g.DrawPath(&dr, &dp);
+        }
+
+        // opaque content area: toolbar, body, bottom command bar
+        const int cL = c.left, cT = c.top, cR = c.right, cB = c.bottom;
+        const int tL = g_toolRc.left, tT = g_toolRc.top, tR = g_toolRc.right, tB = g_toolRc.bottom;
+        const int bL = g_barRc.left, bT = g_barRc.top, bR = g_barRc.right, bB = g_barRc.bottom;
+        const int nR = g_navRc.right, nT = g_navRc.top, nB = g_navRc.bottom;
+        G::SolidBrush white(A(255, 255, 255, 255)), bar(A(255, GetRValue(kBarRgb), GetGValue(kBarRgb), GetBValue(kBarRgb)));
+        g.FillRectangle(&white, cL, cT, cR - cL, cB - cT);
+        g.FillRectangle(&bar, tL, tT, tR - tL, tB - tT);
+        g.FillRectangle(&bar, bL, bT, bR - bL, bB - bT);
+        G::Pen sep(A(255, 205, 213, 227), 1.0f), hi(A(255, 255, 255, 255), 1.0f), edge(A(255, 168, 180, 200), 1.0f);
+        g.DrawLine(&sep, cL, tB - 1, cR, tB - 1);
+        g.DrawLine(&sep, cL, bT, cR, bT);
+        g.DrawLine(&hi, cL, bT + 1, cR, bT + 1);
+        g.DrawLine(&edge, nR, nT, nR, nB);
+
+        // search box with a magnifier
+        {
+            const float x = static_cast<float>(g_searchRc.left), y = static_cast<float>(g_searchRc.top);
+            const float w = static_cast<float>(g_searchRc.right - g_searchRc.left), h = static_cast<float>(g_searchRc.bottom - g_searchRc.top);
+            G::GraphicsPath p;
+            RoundPath(p, x + 0.5f, y + 0.5f, w - 1, h - 1, static_cast<float>(S(3)));
+            g.FillPath(&white, &p);
+            G::Pen rim(A(255, 171, 173, 179), 1.0f);
+            g.DrawPath(&rim, &p);
+            G::Pen mag(A(255, 96, 128, 168), 1.6f);
+            mag.SetEndCap(G::LineCapRound);
+            const float cx = x + h * 0.48f, cy = y + h * 0.44f, r = h * 0.17f;
+            g.DrawEllipse(&mag, cx - r, cy - r, r * 2, r * 2);
+            g.DrawLine(&mag, cx + r * 0.72f, cy + r * 0.72f, cx + r * 1.7f, cy + r * 1.7f);
+        }
+
+        // outline around the content area, on the glass just outside it
+        G::Pen outer(A(190, 20, 38, 66), 1.0f), inner(A(170, 255, 255, 255), 1.0f);
+        g.DrawRectangle(&outer, cL - 1, cT - 1, cR - cL + 1, cB - cT + 1);
+        g.DrawRectangle(&inner, cL - 2, cT - 2, cR - cL + 3, cB - cT + 3);
     }
-    // panel frames around the navigation and the settings page
-    for (const RECT* pr : { &g_navRc, &g_pageRc }) {
-        const float x = static_cast<float>(pr->left), y = static_cast<float>(pr->top);
-        const float w = static_cast<float>(pr->right - pr->left), h = static_cast<float>(pr->bottom - pr->top);
-        G::GraphicsPath sp;
-        RoundPath(sp, x - 1, y + 1, w + 2, h + 4, static_cast<float>(S(12)));
-        G::SolidBrush sb(A(34, 20, 70, 120));
-        g.FillPath(&sb, &sp);
-        G::GraphicsPath op;
-        RoundPath(op, x - 2, y - 2, w + 4, h + 4, static_cast<float>(S(12)));
-        G::Pen white(A(190, 255, 255, 255), 1.5f);
-        g.DrawPath(&white, &op);
-        G::GraphicsPath ip;
-        RoundPath(ip, x - 1, y - 1, w + 2, h + 2, static_cast<float>(S(11)));
-        G::Pen rim(A(255, 112, 168, 208), 1.2f);
-        g.DrawPath(&rim, &ip);
+    DrawTxt(mem, g_font, RGB(40, 56, 80), g_statusText, g_statusRc, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+
+    // GDI text left alpha 0 inside the opaque content area: make that area fully opaque.
+    {
+        BYTE* px = static_cast<BYTE*>(bits);
+        for (int y = std::max<LONG>(0, c.top); y < std::min<LONG>(H, c.bottom); ++y) {
+            DWORD* row = reinterpret_cast<DWORD*>(px + static_cast<size_t>(y) * W * 4);
+            for (int x = std::max<LONG>(0, c.left); x < std::min<LONG>(W, c.right); ++x) row[x] |= 0xFF000000u;
+        }
     }
-    g.Flush(G::FlushIntentionSync);
-    DrawTxt(m.dc, g_font, RGB(31, 59, 87), g_statusText, g_statusRc, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-    BitBlt(dc, 0, 0, W, H, m.dc, 0, 0, SRCCOPY);
+    BitBlt(dc, 0, 0, W, H, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, old);
+    DeleteObject(bmp);
+    DeleteDC(mem);
 }
 
 // Push buttons and check boxes are drawn here (NM_CUSTOMDRAW): the controls still behave normally.
@@ -1254,17 +1273,10 @@ LRESULT DrawButtonCD(NMCUSTOMDRAW* nm, bool inPage)
     const int w = rc.right - rc.left, h = rc.bottom - rc.top;
     MemDC m(nm->hdc, w, h);
     {
-        G::Graphics g(m.dc);
-        if (inPage) {
-            G::SolidBrush wb(A(255, 255, 255, 255));
-            g.FillRectangle(&wb, 0, 0, w, h);
-        } else {
-            POINT p = { rc.left, rc.top };
-            MapWindowPoints(b, g_main, &p, 1);
-            RECT mc;
-            GetClientRect(g_main, &mc);
-            PaintBackdrop(m.dc, mc.right, mc.bottom, p.x, p.y);
-        }
+        HBRUSH bk = CreateSolidBrush(inPage ? RGB(255, 255, 255) : kBarRgb);
+        RECT all = { 0, 0, w, h };
+        FillRect(m.dc, &all, bk);
+        DeleteObject(bk);
     }
     const bool hot = (nm->uItemState & CDIS_HOT) != 0, down = (nm->uItemState & CDIS_SELECTED) != 0;
     const bool dis = (nm->uItemState & CDIS_DISABLED) != 0, focus = (nm->uItemState & CDIS_FOCUS) != 0;
@@ -1275,62 +1287,49 @@ LRESULT DrawButtonCD(NMCUSTOMDRAW* nm, bool inPage)
     SmoothAA(g);
     if (style == BS_AUTOCHECKBOX) {
         const bool checked = SendMessageA(b, BM_GETCHECK, 0, 0) == BST_CHECKED;
-        const float s = static_cast<float>(S(20)), x = 2.0f, y = (h - s) / 2.0f;
-        if (focus) {
-            G::GraphicsPath ring;
-            RoundPath(ring, x - 2, y - 2, s + 4, s + 4, static_cast<float>(S(7)));
-            G::Pen rp(A(150, 60, 160, 235), 2.0f);
-            g.DrawPath(&rp, &ring);
-        }
-        if (checked) Glass(g, x, y, s, s, static_cast<float>(S(6)), A(255, down ? 120 : 164, 230, 116), A(255, 56, 158, 36), A(255, 34, 118, 22), 140);
-        else Glass(g, x, y, s, s, static_cast<float>(S(6)), A(255, 255, 255, 255), A(255, hot ? 196 : 214, hot ? 224 : 232, 246),
-                   hot ? A(255, 60, 140, 206) : A(255, 120, 170, 206), 100);
+        const float s = static_cast<float>(S(14)), x = 2.0f, y = std::floor((h - s) / 2.0f);
+        if (down) FlatBox(g, x, y, s, s, 2, A(255, 196, 229, 246), A(255, 226, 244, 252), A(255, 44, 98, 139), false);
+        else if (hot) FlatBox(g, x, y, s, s, 2, A(255, 214, 238, 252), A(255, 240, 250, 255), A(255, 60, 127, 177), false);
+        else FlatBox(g, x, y, s, s, 2, A(255, 228, 232, 238), A(255, 255, 255, 255), dis ? A(255, 188, 192, 200) : A(255, 141, 142, 143), false);
         if (checked) {
-            G::Pen sh(A(90, 10, 70, 10), std::max(2.0f, s / 6.0f));
-            G::Pen pen(A(255, 255, 255, 255), std::max(2.0f, s / 6.5f));
-            for (G::Pen* p : { &sh, &pen }) {
-                p->SetStartCap(G::LineCapRound);
-                p->SetEndCap(G::LineCapRound);
-                p->SetLineJoin(G::LineJoinRound);
-            }
-            G::PointF pts[3] = { G::PointF(x + s * 0.24f, y + s * 0.54f), G::PointF(x + s * 0.43f, y + s * 0.73f), G::PointF(x + s * 0.78f, y + s * 0.28f) };
-            G::PointF pts2[3] = { G::PointF(pts[0].X, pts[0].Y + 1), G::PointF(pts[1].X, pts[1].Y + 1), G::PointF(pts[2].X, pts[2].Y + 1) };
-            g.DrawLines(&sh, pts2, 3);
+            G::Pen pen(dis ? A(255, 150, 156, 168) : A(255, 36, 62, 112), std::max(1.8f, s / 6.0f));
+            pen.SetStartCap(G::LineCapRound);
+            pen.SetEndCap(G::LineCapRound);
+            pen.SetLineJoin(G::LineJoinRound);
+            G::PointF pts[3] = { G::PointF(x + s * 0.22f, y + s * 0.54f), G::PointF(x + s * 0.43f, y + s * 0.74f), G::PointF(x + s * 0.80f, y + s * 0.24f) };
             g.DrawLines(&pen, pts, 3);
         }
-        g.Flush(G::FlushIntentionSync);
-        RECT tr = { static_cast<int>(x + s) + S(10), 0, w, h };
-        const bool inPageKey = inPage && id >= ID_CTL_BASE && id < ID_HELP_BASE;
-        DrawTxt(m.dc, inPageKey ? g_fontKey : g_font, dis ? RGB(130, 150, 168) : RGB(31, 59, 87), text, tr, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-    } else {
-        const bool green = id == ID_SAVE;
-        G::Color top, bot, rim;
-        if (dis) { top = A(255, 226, 236, 244); bot = A(255, 196, 210, 224); rim = A(255, 168, 186, 204); }
-        else if (green) {
-            top = A(255, down ? 110 : hot ? 188 : 160, down ? 196 : hot ? 240 : 228, down ? 70 : hot ? 130 : 108);
-            bot = A(255, down ? 36 : 56, down ? 128 : hot ? 184 : 164, down ? 20 : 34);
-            rim = A(255, 34, 120, 22);
-        } else {
-            top = A(255, down ? 86 : hot ? 150 : 120, down ? 170 : hot ? 220 : 204, down ? 226 : 248);
-            bot = A(255, down ? 20 : 34, down ? 100 : hot ? 156 : 140, down ? 168 : hot ? 226 : 214);
-            rim = A(255, 24, 104, 170);
-        }
-        Glass(g, 1, 1, static_cast<float>(w - 2), static_cast<float>(h - 3), static_cast<float>(h) / 2.2f, top, bot, rim, dis ? 80 : (down ? 60 : 140));
         if (focus && !dis) {
-            G::GraphicsPath ring;
-            RoundPath(ring, 3, 3, static_cast<float>(w - 6), static_cast<float>(h - 7), static_cast<float>(h) / 2.4f);
-            G::Pen rp(A(170, 255, 255, 255), 1.2f);
-            rp.SetDashStyle(G::DashStyleDot);
-            g.DrawPath(&rp, &ring);
+            G::Pen fp(A(255, 60, 127, 177), 1.0f);
+            fp.SetDashStyle(G::DashStyleDot);
+            g.DrawRectangle(&fp, x - 2, y - 2, s + 3, s + 3);
         }
         g.Flush(G::FlushIntentionSync);
-        RECT tr = { 0, down ? 1 : 0, w, h - 2 + (down ? 1 : 0) };
-        if (!dis) {
-            RECT sr = tr;
-            OffsetRect(&sr, 0, 1);
-            DrawTxt(m.dc, g_fontKey, green ? RGB(20, 80, 10) : RGB(8, 60, 110), text, sr, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+        RECT tr = { static_cast<int>(x + s) + S(8), 0, w, h };
+        const bool inPageKey = inPage && id >= ID_CTL_BASE && id < ID_HELP_BASE;
+        DrawTxt(m.dc, inPageKey ? g_fontKey : g_font, dis ? RGB(131, 131, 131) : RGB(30, 40, 56), text, tr, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    } else {
+        const bool primary = id == ID_SAVE && !dis;
+        G::Color c0, c1, c2, c3, rim;
+        if (dis) { c0 = c1 = c2 = c3 = A(255, 244, 244, 244); rim = A(255, 173, 178, 189); }
+        else if (down) { c0 = A(255, 229, 244, 252); c1 = A(255, 196, 229, 246); c2 = A(255, 166, 213, 240); c3 = A(255, 146, 200, 230); rim = A(255, 44, 98, 139); }
+        else if (hot) { c0 = A(255, 235, 246, 253); c1 = A(255, 220, 240, 252); c2 = A(255, 190, 230, 253); c3 = A(255, 167, 217, 245); rim = A(255, 60, 127, 177); }
+        else { c0 = A(255, 242, 242, 242); c1 = A(255, 235, 235, 235); c2 = A(255, 221, 221, 221); c3 = A(255, 207, 207, 207); rim = primary ? A(255, 60, 127, 177) : A(255, 112, 112, 112); }
+        FlatBox(g, 0, 0, static_cast<float>(w), static_cast<float>(h), static_cast<float>(S(3)), c0, c1, c2, c3, rim);
+        if (primary && !hot && !down) { // the default button glows blue, as in Windows 7
+            G::GraphicsPath gp;
+            RoundPath(gp, 1.5f, 1.5f, static_cast<float>(w - 3), static_cast<float>(h - 3), static_cast<float>(S(3)));
+            G::Pen gl(A(190, 112, 210, 248), 1.5f);
+            g.DrawPath(&gl, &gp);
         }
-        DrawTxt(m.dc, g_fontKey, dis ? RGB(132, 152, 170) : RGB(255, 255, 255), text, tr, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+        if (focus && !dis) {
+            G::Pen fp(A(150, 0, 0, 0), 1.0f);
+            fp.SetDashStyle(G::DashStyleDot);
+            g.DrawRectangle(&fp, 3, 3, w - 7, h - 7);
+        }
+        g.Flush(G::FlushIntentionSync);
+        RECT tr = { 0, down ? 1 : 0, w, h + (down ? 1 : 0) };
+        DrawTxt(m.dc, g_font, dis ? RGB(131, 131, 131) : RGB(0, 0, 0), text, tr, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
     }
     BitBlt(nm->hdc, rc.left, rc.top, w, h, m.dc, 0, 0, SRCCOPY);
     return CDRF_SKIPDEFAULT;
@@ -1515,44 +1514,42 @@ LRESULT CALLBACK PageProc(HWND h, UINT m, WPARAM w, LPARAM l)
     return DefWindowProcA(h, m, w, l);
 }
 
-void RoundRegion(HWND h, int radius)
-{
-    RECT rc;
-    GetWindowRect(h, &rc);
-    SetWindowRgn(h, CreateRoundRectRgn(0, 0, rc.right - rc.left + 1, rc.bottom - rc.top + 1, radius * 2, radius * 2), TRUE);
-}
-
 void Layout()
 {
     RECT rc;
     GetClientRect(g_main, &rc);
-    const int pad = S(16), navW = S(184), bottomBar = S(60);
-    g_hdrH = S(70);
-    const int toolY = g_hdrH + S(14), toolH = S(34);
-    const int top = toolY + toolH + S(14);
-    const int panelH = rc.bottom - top - bottomBar;
+    const int edge = S(8), pad = S(12);
+    g_hdrH = S(62);
+    g_centerRc = { edge, g_hdrH, rc.right - edge, rc.bottom - edge };
+    const int toolH = S(46), barH = S(54), navW = S(188);
+    g_toolRc = { g_centerRc.left, g_centerRc.top, g_centerRc.right, g_centerRc.top + toolH };
+    g_barRc = { g_centerRc.left, g_centerRc.bottom - barH, g_centerRc.right, g_centerRc.bottom };
+    const int bodyTop = g_toolRc.bottom, bodyH = std::max(10, static_cast<int>(g_barRc.top) - bodyTop);
 
-    g_searchRc = { pad, toolY, pad + navW + S(170), toolY + toolH };
+    const int sh = S(28), sy = g_toolRc.top + (toolH - sh) / 2;
+    g_searchRc = { g_centerRc.left + pad, sy, g_centerRc.left + pad + S(340), sy + sh };
     const int editH = FontH(g_font);
-    MoveWindow(g_search, g_searchRc.left + S(40), toolY + (toolH - editH) / 2, g_searchRc.right - g_searchRc.left - S(40) - S(16), editH, TRUE);
-    MoveWindow(g_chkDev, g_searchRc.right + S(18), toolY + S(4), S(240), S(26), TRUE);
+    MoveWindow(g_search, g_searchRc.left + S(32), sy + (sh - editH) / 2, g_searchRc.right - g_searchRc.left - S(32) - S(10), editH, TRUE);
+    MoveWindow(g_chkDev, g_searchRc.right + S(18), g_toolRc.top + (toolH - S(24)) / 2, S(240), S(24), TRUE);
 
-    g_navRc = { pad, top, pad + navW, top + panelH };
-    g_pageRc = { pad + navW + S(16), top, rc.right - pad, top + panelH };
-    MoveWindow(g_nav, g_navRc.left, g_navRc.top, navW, panelH, TRUE);
-    MoveWindow(g_page, g_pageRc.left, g_pageRc.top, g_pageRc.right - g_pageRc.left, panelH, TRUE);
-    RoundRegion(g_nav, S(11));
-    RoundRegion(g_page, S(11));
+    g_navRc = { g_centerRc.left, bodyTop, g_centerRc.left + navW, bodyTop + bodyH };
+    g_pageRc = { g_navRc.right + 1, bodyTop, g_centerRc.right, bodyTop + bodyH };
+    MoveWindow(g_nav, g_navRc.left, g_navRc.top, navW, bodyH, TRUE);
+    MoveWindow(g_page, g_pageRc.left, g_pageRc.top, g_pageRc.right - g_pageRc.left, bodyH, TRUE);
 
-    const int bh = S(34), by = rc.bottom - bottomBar + (bottomBar - bh) / 2;
-    MoveWindow(g_btnSave, pad, by, S(110), bh, TRUE);
-    MoveWindow(g_btnRevert, pad + S(120), by, S(110), bh, TRUE);
-    MoveWindow(g_chkLive, pad + S(246), by + S(4), S(210), S(26), TRUE);
-    const int right1 = rc.right - pad - S(136), right2 = right1 - S(10) - S(150);
-    MoveWindow(g_btnLog, right1, by, S(136), bh, TRUE);
-    MoveWindow(g_btnFolder, right2, by, S(150), bh, TRUE);
-    g_statusRc = { pad + S(470), by, right2 - S(14), by + bh };
+    const int bh = S(28), by = g_barRc.top + (barH - bh) / 2;
+    MoveWindow(g_btnSave, g_centerRc.left + pad, by, S(96), bh, TRUE);
+    MoveWindow(g_btnRevert, g_centerRc.left + pad + S(104), by, S(96), bh, TRUE);
+    MoveWindow(g_chkLive, g_centerRc.left + pad + S(216), by + S(2), S(200), S(24), TRUE);
+    const int right1 = g_centerRc.right - pad - S(124), right2 = right1 - S(8) - S(140);
+    MoveWindow(g_btnLog, right1, by, S(124), bh, TRUE);
+    MoveWindow(g_btnFolder, right2, by, S(140), bh, TRUE);
+    g_statusRc = { g_centerRc.left + pad + S(430), by, right2 - S(14), by + bh };
     if (g_statusRc.right < g_statusRc.left + S(60)) g_statusRc.right = g_statusRc.left + S(60);
+
+    // the glass frame: header on top, thin borders on the other sides
+    const MARGINS mg = { edge, edge, g_hdrH, edge };
+    DwmExtendFrameIntoClientArea(g_main, &mg);
     if (!g_rows.empty()) BuildPage();
     InvalidateRect(g_main, nullptr, FALSE);
 }
@@ -1594,27 +1591,23 @@ void DrawNavItem(const DRAWITEMSTRUCT* d)
     SendMessageA(g_nav, LB_GETTEXT, d->itemID, reinterpret_cast<LPARAM>(t));
     const int w = d->rcItem.right - d->rcItem.left, h = d->rcItem.bottom - d->rcItem.top;
     MemDC m(d->hDC, w, h);
+    {
+        RECT all = { 0, 0, w, h };
+        FillRect(m.dc, &all, static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));
+    }
     G::Graphics g(m.dc);
     SmoothAA(g);
-    G::SolidBrush bg(A(255, 244, 250, 254));
-    g.FillRectangle(&bg, 0, 0, w, h);
     const bool sel = (d->itemState & ODS_SELECTED) != 0, hot = static_cast<int>(d->itemID) == g_navHot;
-    if (sel) Glass(g, static_cast<float>(S(7)), static_cast<float>(S(3)), static_cast<float>(w - S(14)), static_cast<float>(h - S(6)), static_cast<float>(S(10)),
-                   A(255, 128, 210, 248), A(255, 36, 140, 214), A(255, 26, 108, 176), 130);
-    else if (hot) Glass(g, static_cast<float>(S(7)), static_cast<float>(S(3)), static_cast<float>(w - S(14)), static_cast<float>(h - S(6)), static_cast<float>(S(10)),
-                        A(255, 232, 245, 254), A(255, 204, 232, 250), A(255, 150, 200, 232), 70);
+    const float bx = static_cast<float>(S(4)), by = static_cast<float>(S(2)), bw = static_cast<float>(w - S(8)), bh = static_cast<float>(h - S(4));
+    if (sel) FlatBox(g, bx, by, bw, bh, static_cast<float>(S(3)), A(255, 224, 238, 253), A(255, 193, 219, 252), A(255, 125, 162, 206));
+    else if (hot) FlatBox(g, bx, by, bw, bh, static_cast<float>(S(3)), A(255, 251, 252, 254), A(255, 235, 243, 253), A(255, 184, 214, 251));
     if (SectionDirty(t)) {
         G::SolidBrush dot(A(255, 242, 150, 30));
-        g.FillEllipse(&dot, static_cast<float>(w - S(26)), static_cast<float>(h / 2 - S(4)), static_cast<float>(S(8)), static_cast<float>(S(8)));
+        g.FillEllipse(&dot, static_cast<float>(w - S(24)), static_cast<float>(h / 2 - S(4)), static_cast<float>(S(8)), static_cast<float>(S(8)));
     }
     g.Flush(G::FlushIntentionSync);
-    RECT tr = { S(22), 0, w - S(30), h };
-    if (sel) {
-        RECT sr = tr;
-        OffsetRect(&sr, 1, 1);
-        DrawTxt(m.dc, g_fontKey, RGB(8, 60, 110), t, sr, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-    }
-    DrawTxt(m.dc, sel ? g_fontKey : g_font, sel ? RGB(255, 255, 255) : RGB(31, 59, 87), t, tr, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    RECT tr = { S(16), 0, w - S(30), h };
+    DrawTxt(m.dc, g_font, RGB(0, 0, 0), t, tr, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
     BitBlt(d->hDC, d->rcItem.left, d->rcItem.top, w, h, m.dc, 0, 0, SRCCOPY);
 }
 
@@ -1656,7 +1649,7 @@ LRESULT CALLBACK MainProc(HWND h, UINT m, WPARAM w, LPARAM l)
         lf.lfWeight = FW_NORMAL;
         lf.lfUnderline = TRUE;
         g_fontLink = CreateFontIndirectA(&lf);
-        g_brPanel = CreateSolidBrush(RGB(244, 250, 254));
+        g_brPanel = CreateSolidBrush(RGB(255, 255, 255));
         g_brWhite = CreateSolidBrush(RGB(255, 255, 255));
         g_brBad = CreateSolidBrush(RGB(255, 232, 232));
         g_brWarn = CreateSolidBrush(RGB(255, 246, 220));
@@ -1680,10 +1673,10 @@ LRESULT CALLBACK MainProc(HWND h, UINT m, WPARAM w, LPARAM l)
         g_icon = MakeOrbIcon(32);
         SendMessageA(h, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(g_icon));
         SendMessageA(h, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(MakeOrbIcon(16)));
-        const COLORREF cap = RGB(150, 208, 244), txt = RGB(18, 52, 86), brd = RGB(110, 165, 205);
-        DwmSetWindowAttribute(h, 35 /*DWMWA_CAPTION_COLOR*/, &cap, sizeof(cap));
-        DwmSetWindowAttribute(h, 36 /*DWMWA_TEXT_COLOR*/, &txt, sizeof(txt));
-        DwmSetWindowAttribute(h, 34 /*DWMWA_BORDER_COLOR*/, &brd, sizeof(brd));
+        const int backdrop = 3; // DWMSBT_TRANSIENTWINDOW: the see-through glass behind the frame
+        DwmSetWindowAttribute(h, 38 /*DWMWA_SYSTEMBACKDROP_TYPE*/, &backdrop, sizeof(backdrop));
+        const BOOL dark = FALSE;
+        DwmSetWindowAttribute(h, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &dark, sizeof(dark));
         return 0;
     }
     case WM_ERASEBKGND:
@@ -1727,9 +1720,9 @@ LRESULT CALLBACK MainProc(HWND h, UINT m, WPARAM w, LPARAM l)
         break;
     case WM_CTLCOLOREDIT: {
         HDC dc = reinterpret_cast<HDC>(w);
-        SetBkColor(dc, RGB(252, 254, 255));
-        SetTextColor(dc, RGB(31, 59, 87));
-        static HBRUSH br = CreateSolidBrush(RGB(252, 254, 255));
+        SetBkColor(dc, RGB(255, 255, 255));
+        SetTextColor(dc, RGB(20, 30, 46));
+        static HBRUSH br = CreateSolidBrush(RGB(255, 255, 255));
         return reinterpret_cast<LRESULT>(br);
     }
     case WM_MOUSEWHEEL:
