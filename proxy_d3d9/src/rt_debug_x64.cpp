@@ -283,12 +283,12 @@ void UpdateDescriptors(VkAccelerationStructureKHR tlas)
 
 } // namespace
 
-extern "C" void RtDebugCaptureCameraX64()
+// The engine's current perspective view as a camera. See the notes inside on why the origin
+// comes from beside the matrices rather than from the view matrix.
+static bool BuildEngineCamera(Camera& out, float* rawOrigin, float* rawProj)
 {
-    if (g_modConfig.rayTracingDebugView <= 0 || g_disabled || !IsRayTracingAvailableX64()) return;
-
     float v[16] = {}, p[16] = {}, origin[3] = {};
-    if (!GetEngineViewMatricesX64(v, p, origin)) return;
+    if (!GetEngineViewMatricesX64(v, p, origin)) return false;
 
     // Row-vector convention: view = world * V, so the camera's right/up/forward
     // axes in world space are the COLUMNS of V's 3x3, and the camera position is
@@ -317,6 +317,33 @@ extern "C" void RtDebugCaptureCameraX64()
     c.aspect = p[5] / p[0];
     c.stampMs = GetTickCount64();
     c.valid = true;
+    out = c;
+    if (rawOrigin) memcpy(rawOrigin, origin, sizeof(float) * 3);
+    if (rawProj) { rawProj[0] = p[8]; rawProj[1] = p[9]; }
+    return true;
+}
+
+bool RtGetEngineCameraX64(RtCameraX64& out)
+{
+    Camera c;
+    if (!BuildEngineCamera(c, nullptr, nullptr)) return false;
+    memcpy(out.origin, c.origin, sizeof(out.origin));
+    memcpy(out.right, c.right, sizeof(out.right));
+    memcpy(out.up, c.up, sizeof(out.up));
+    memcpy(out.fwd, c.fwd, sizeof(out.fwd));
+    out.tanX = c.tanX;
+    out.tanY = c.tanY;
+    out.aspect = c.aspect;
+    return true;
+}
+
+extern "C" void RtDebugCaptureCameraX64()
+{
+    if (g_modConfig.rayTracingDebugView <= 0 || g_disabled || !IsRayTracingAvailableX64()) return;
+
+    float origin[3] = {}, projOff[2] = {};
+    Camera c;
+    if (!BuildEngineCamera(c, origin, projOff)) return;
     g_cam = c;
 
     static int s_logged = 0;
@@ -326,7 +353,7 @@ extern "C" void RtDebugCaptureCameraX64()
         sprintf_s(buf, "camera: pos=(%.1f, %.1f, %.1f) engine origin=(%.1f, %.1f, %.1f) tanX=%.3f tanY=%.3f "
             "aspect=%.3f proj offsets p8=%.4f p9=%.4f. pos and engine origin should match.",
             c.origin[0], c.origin[1], c.origin[2], origin[0], origin[1], origin[2], c.tanX, c.tanY, c.aspect,
-            p[8], p[9]);
+            projOff[0], projOff[1]);
         LogDbg(buf);
     }
 }

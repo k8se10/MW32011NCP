@@ -387,6 +387,7 @@ times at level load; per-frame GPU timings through the existing
    in-game alignment check.*
 4. **Static model and entity instances** added to the TLAS. Same debug-view
    acceptance, with props present and correctly placed.
+*Status 2026-12-09: first version implemented (`rt_ao_x64.cpp`), build-verified, awaiting the in-game check. The detour sits on `FUN_140196f50`: after the original calc+blur it reads the render target bound at that moment (`GetRenderTarget(0)`), traces at that image's size from the live `GfxViewParms` camera, filters, and copies into the image with `vkCmdCopyBufferToImage`. Open: confirm the bound target is the one the apply pass samples (13, or 12 without blur), the apply shader's value convention (grey 1 = unoccluded is assumed), a depth test so moving objects aren't darkened by the wall behind them, and a temporal denoiser.*
 5. **RTAO → SSAO target** plus the denoiser. **Acceptance:** stable,
    noise-free AO in motion; SSAO off/on/RTAO comparison screenshots; GPU
    cost within budget (≤ 2 ms at 1440p internal on the reference RTX 2080 Ti).

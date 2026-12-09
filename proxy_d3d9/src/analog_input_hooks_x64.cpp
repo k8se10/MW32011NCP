@@ -82,6 +82,7 @@
                  // mirrors x86's own InjectControllerButtons math exactly
 #include "../third_party/minhook/include/MinHook.h"
 #include "signature_scan.h"
+#include "rt_ao_x64.h"
 #include "controller_input.h"
 #include "mod_config.h"
 #include "vram_diag.h" // TryGetRealVramInfo -- real DXGI VRAM budget/usage query,
@@ -11894,6 +11895,10 @@ void InstallAnalogInputHooksX64()
             "installed this session (2026-09-22 isolation test: installation itself is now conditional, "
             "not just internal behavior -- see this install site's own comment).");
     }
+
+    // Ray-traced AO (step 5, 2026-12-09): detours the engine's SSAO calc+blur. Installs nothing
+    // unless RayTracing and RayTracedAO are on at startup (a restart applies a change).
+    InstallRtAoHookX64();
 
     // PURE DIAGNOSTIC hooks -- FUN_14018fb70 (hurt-text draw) + FUN_140395608
     // (sqrt domain-error handler). See these hooks' own comment (above

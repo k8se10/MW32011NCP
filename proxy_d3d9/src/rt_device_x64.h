@@ -67,6 +67,7 @@ struct RtVulkanX64
     PFN_vkCmdBindDescriptorSets cmdBindDescriptorSets = nullptr;
     PFN_vkCmdDispatch cmdDispatch = nullptr;
     PFN_vkCmdPushConstants cmdPushConstants = nullptr;
+    PFN_vkCmdCopyBufferToImage cmdCopyBufferToImage = nullptr; // step 5: RTAO result into the engine's SSAO image
     VkPhysicalDeviceMemoryProperties memoryProperties = {};
 
     // Limits the scene builder needs.

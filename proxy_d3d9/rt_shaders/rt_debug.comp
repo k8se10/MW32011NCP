@@ -14,6 +14,8 @@
 //   3  geometric normals as colours (checks the triangle data and transforms)
 //   4  ambient occlusion preview: this pass traces and stores; rt_ao_filter.comp
 //      filters and writes the picture
+//   5  ambient occlusion for the engine's SSAO target (rt_ao_x64.cpp): same
+//      trace as 4; the filter pass writes grey visibility instead of a picture
 //
 // Compile: rt_shaders/compile_shaders.py (glslangValidator, Vulkan 1.2).
 
@@ -113,7 +115,7 @@ void main()
 
     bool hit = rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionNoneEXT;
 
-    if (mode == 4u) {
+    if (mode == 4u || mode == 5u) {
         if (!hit) {
             g[2u * pixelIndex] = vec4(0.0, 0.0, 0.0, -1.0);
             g[2u * pixelIndex + 1u] = vec4(1.0, 0.0, 0.0, 0.0);

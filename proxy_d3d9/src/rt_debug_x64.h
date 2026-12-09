@@ -23,3 +23,13 @@ extern "C" void RtDebugFrameTickX64(void* d3d9Device);
 // The latest traced image: A8R8G8B8 pixels, transparent where no ray hit.
 // False when there is no fresh image this frame.
 bool RtDebugGetImageX64(const uint32_t** pixels, int* width, int* height);
+
+// The engine's current perspective view, for the other ray tracing passes (rt_ao_x64.cpp).
+// Read live from the engine's GfxViewParms, so it is correct inside RB_DrawView.
+struct RtCameraX64
+{
+    float origin[3];
+    float right[3], up[3], fwd[3];
+    float tanX, tanY, aspect;
+};
+bool RtGetEngineCameraX64(RtCameraX64& out);
