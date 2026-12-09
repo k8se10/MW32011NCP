@@ -7,6 +7,7 @@
 // Compile: fxc /T ps_3_0 /E main /Fh dust_volume_ps.h /Vn g_dustVolumePixelShaderBytecode dust_volume.hlsl
 sampler2D scene    : register(s0);
 sampler2D depthTex : register(s1);   // engine FLOAT_Z (R32F linear depth), point sampled
+sampler3D shelterTex : register(s2); // wind shelter map (0 = calm: under a roof or behind a wall), trilinear
 
 float4 camOrigin : register(c0);     // xyz camera origin (game units), w time (seconds)
 float4 camRight  : register(c1);     // xyz right * tanX, w density (optical depth per unit)
@@ -17,6 +18,8 @@ float4 dustCol   : register(c5);     // rgb dust colour, w max opacity
 float4 surgeP    : register(c7);     // x surge strength, y surge length (units), z front speed as a fraction of wind speed
 float4 coatA     : register(c8);     // x build-up ramp 0..1, y max coating opacity, z pattern scale (1/unit), w ground height (world z)
 float4 grain     : register(c10);    // x flying-grain strength, y grain size, z grain presence threshold (higher = fewer), w wisp edge softness
+float4 gridOrg   : register(c11);    // xyz shelter map origin, w 1 when a map is bound
+float4 gridInv   : register(c12);    // xyz 1 / shelter map extent, w how much dust leaks into sheltered air (0..1)
 float4 coatB     : register(c9);     // x coating height at full build-up (units), y diagonal slant of the drift lines
 float4 misc      : register(c6);     // x ambient floor, y depth is distance (1) or view z (0), z debug, w invalid-depth cutoff
 
@@ -37,6 +40,15 @@ float vnoise(float2 p)
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 
+float exposureAt(float3 p)
+{
+    float3 u = (p - gridOrg.xyz) * gridInv.xyz;
+    float inside = (u.x >= 0.0 && u.y >= 0.0 && u.z >= 0.0 && u.x <= 1.0 && u.y <= 1.0 && u.z <= 1.0) ? 1.0 : 0.0;
+    float e = tex3Dlod(shelterTex, float4(saturate(u), 0.0)).r;
+    e = lerp(gridInv.w, 1.0, e);
+    return lerp(1.0, e, gridOrg.w * inside);
+}
+
 float density(float3 p, float time)
 {
     float2 along = wind.xy;
@@ -50,7 +62,7 @@ float density(float3 p, float time)
     // Surge fronts: bands of much denser dust that sweep along with the wind, with calmer stretches between them.
     float front = vnoise(float2((dot(p.xy, along) - wind.z * surgeP.z * time) / surgeP.y, 17.0));
     float surge = pow(saturate((front - 0.42) * 2.4), 2.0);
-    return gust * (0.35 + surgeP.x * 3.0 * surge);
+    return gust * (0.35 + surgeP.x * 3.0 * surge) * exposureAt(p);
 }
 
 // Flying grains: layers of sparse, hard-edged streaks, each a fixed fraction of the screen (about a pixel
@@ -76,6 +88,7 @@ float particles(float3 dir, float t, float time)
         float3 center = float3(hash(cell.xy + 3.3 + cell.z), hash(cell.xy + 7.9), hash(cell.yx + 1.1 + cell.z)) - 0.5;
         float3 dd = (fr - center * 0.7) * float3(1.0 / 0.30, 1.0 / 0.10, 1.0 / 0.30);
         float speck = (h > grain.z) ? saturate(1.6 - length(dd) * 1.6) : 0.0;   // hard edge, one to two pixels wide
+        speck *= exposureAt(p);
         float seen = saturate((t - dL) / (dL * 0.05));
         acc += speck * seen * (1.0 - L * 0.15);
     }
@@ -138,7 +151,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0
     float streak = vnoise(float2(across * coatA.z, lineAxis * coatA.z * 0.12)) * 0.75
                  + vnoise(float2(across * coatA.z * 4.0, lineAxis * coatA.z * 0.5)) * 0.25;
     float cover = saturate((coatA.x * 1.3 - streak * 0.8) * 3.0);
-    float coat = cover * lowFade * windward * edgeOk * validDepth * coatA.y;
+    float coat = cover * lowFade * windward * edgeOk * validDepth * coatA.y * exposureAt(P + n * 32.0);
     float grain = 0.85 + 0.3 * hash(floor(P.xy * 0.5) + P.z * 0.37);
     col = lerp(col, dustCol.rgb * lit * grain, saturate(coat));
     return float4(col, 1.0);

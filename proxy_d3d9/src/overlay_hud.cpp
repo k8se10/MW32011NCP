@@ -249,6 +249,7 @@ extern "C" bool IsMenuActiveX64_Exported();
 extern "C" bool TryGetClcStateX64(int* outValue);
 extern "C" bool TryGetInLevelFlagX64(int* outValue);
 extern "C" void GetMotionBlurDeltasX64(float* outYawDeg, float* outPitchDeg);
+extern "C" void* RtGetDustExposureTextureX64(void* d3d9Device, float* origin3, float* invExtent3); // rt_scene_x64.cpp
 extern "C" void InstallRtDiagX64(void* realDevice);          // rt_diag_x64.cpp (dev-only, needs dump_shaders.txt)
 extern "C" void RtDiagOnFrameEndX64();                       // rt_diag_x64.cpp
 extern "C" bool GetDustSceneCameraX64(RtCameraX64* out);   // rt_ao_x64.cpp: main scene camera from this frame's SSAO pass
@@ -4594,14 +4595,14 @@ void MotionBlurShaderSetupCallback(void* device, float /*texelW*/, float /*texel
 // them and is re-read when saved, so it can be tuned live. Keys: density, strength, color=r,g,b,
 // coat (max wall-drift opacity, 0 = off), coattime (seconds to build up), coatscale/coatheight (units), coatdiag (slant), eye (eye height above ground),
 // grain (flying specks, 0 = off), grainsize, graindensity (0..1), sharp (wisp edge softness, smaller = harder edges),
-// speed, scale, stretch, surge (strength of the dust surges), surgelen (units between them), surgespeed (front speed / wind speed), wind=x,y, maxdist, ambient, invalid (depths at or above this get no dust), depthdist=0/1, debug=0/1/2, off=1.
+// shelter (0..1, dust that leaks into sheltered air, 0 = none), speed, scale, stretch, surge (strength of the dust surges), surgelen (units between them), surgespeed (front speed / wind speed), wind=x,y, maxdist, ambient, invalid (depths at or above this get no dust), depthdist=0/1, debug=0/1/2, off=1.
 void* g_dustPixelShader = nullptr;
 struct DustTune {
     float density = 0.0013f, strength = 0.65f, color[3] = { 0.80f, 0.66f, 0.46f };
     float speed = 2600.0f, scale = 1.0f / 300.0f, stretch = 7.0f, wind[2] = { 1.0f, 0.25f };
     float maxDist = 3500.0f, ambient = 0.55f, invalid = 12000.0f, surge = 1.0f, surgeLen = 2500.0f, surgeSpeed = 0.7f,
         grain = 1.0f, grainSize = 1.0f, grainThreshold = 0.88f, sharp = 0.07f,
-        coat = 0.45f, coatTime = 240.0f, coatScale = 1.0f / 110.0f, coatHeight = 110.0f, coatDiag = 0.6f, eye = 60.0f; int depthIsDist = 0, debug = 0, off = 0;
+        shelterLeak = 0.0f, coat = 0.45f, coatTime = 240.0f, coatScale = 1.0f / 110.0f, coatHeight = 110.0f, coatDiag = 0.6f, eye = 60.0f; int depthIsDist = 0, debug = 0, off = 0;
 };
 DustTune g_dustTune;
 ULONGLONG g_dustTuneStamp = ~0ULL;
@@ -4632,6 +4633,7 @@ void ReloadDustTune()
             else if (!strcmp(k, "grainsize")) t.grainSize = static_cast<float>(atof(v));
             else if (!strcmp(k, "graindensity")) { float d = static_cast<float>(atof(v)); t.grainThreshold = 1.0f - (d < 0.0f ? 0.0f : d > 1.0f ? 1.0f : d); }
             else if (!strcmp(k, "sharp")) t.sharp = static_cast<float>(atof(v));
+            else if (!strcmp(k, "shelter")) t.shelterLeak = static_cast<float>(atof(v));
             else if (!strcmp(k, "coat")) t.coat = static_cast<float>(atof(v));
             else if (!strcmp(k, "coattime")) t.coatTime = static_cast<float>(atof(v));
             else if (!strcmp(k, "coatscale")) { float q = static_cast<float>(atof(v)); if (q > 1.0f) t.coatScale = 1.0f / q; }
@@ -4699,6 +4701,7 @@ bool EnsureDustShader(void* device)
 }
 
 RtCameraX64 g_dustPassCam = {};
+float g_dustGridOrg[4] = { 0, 0, 0, 0 }, g_dustGridInv[4] = { 0, 0, 0, 0 };
 
 void DustShaderSetupCallback(void* device, float, float)
 {
@@ -4731,6 +4734,8 @@ void DustShaderSetupCallback(void* device, float, float)
     setC(device, 4, c4, 1); setC(device, 5, c5, 1); setC(device, 6, c6, 1); setC(device, 7, c7, 1);
     const float c10[4] = { t.grain, t.grainSize > 0.1f ? t.grainSize : 0.1f, t.grainThreshold, t.sharp > 0.005f ? t.sharp : 0.005f };
     setC(device, 8, c8, 1); setC(device, 9, c9, 1); setC(device, 10, c10, 1);
+    g_dustGridInv[3] = t.shelterLeak;
+    setC(device, 11, g_dustGridOrg, 1); setC(device, 12, g_dustGridInv, 1);
 }
 
 // True if the pass ran. Gated: option on, Dome, fresh scene camera, fresh engine depth, shader ok.
@@ -4747,9 +4752,13 @@ bool RunDustPassIfWanted(void* device)
     if (!s_logged) { s_logged = true; LogFromController("[dust] first dust pass drawn this session (camera, depth and shader all ready)."); }
     g_fsTex1 = depthTex;
     g_fsFilter1 = kD3DTEXF_POINT;
+    void* shelter = RtGetDustExposureTextureX64(device, g_dustGridOrg, g_dustGridInv);
+    g_dustGridOrg[3] = shelter ? 1.0f : 0.0f;
+    if (shelter) { g_fsTex2 = shelter; g_fsFilter2 = kD3DTEXF_LINEAR; }
     g_fullScreenPassLinear = false;
     DrawFullScreenPass(device, g_dustPixelShader, DustShaderSetupCallback);
     g_fsTex1 = nullptr;
+    if (shelter) { g_fsTex2 = nullptr; g_fsFilter2 = kD3DTEXF_POINT; }
     reinterpret_cast<Release_t>((*reinterpret_cast<void***>(depthTex))[kSurfaceReleaseVtableIndex])(depthTex);
     return true;
 }
