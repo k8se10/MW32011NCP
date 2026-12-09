@@ -298,11 +298,19 @@ extern "C" void RtDebugCaptureCameraX64()
     const float col1[3] = { v[1], v[5], v[9] };
     const float col2[3] = { v[2], v[6], v[10] };
     const float t0 = v[12], t1 = v[13], t2 = v[14];
+    // The engine's view matrix is camera-relative (its translation row is ~0), so
+    // the position cannot be recovered from it. The origin the engine keeps next
+    // to the matrices (GfxViewParms +0x100) is the real camera position; fall back
+    // to the matrix-derived one only if that read failed or the matrix does carry
+    // a translation.
+    const bool cameraRelative = (t0 * t0 + t1 * t1 + t2 * t2) < 1.0f;
+    const bool haveOrigin = (origin[0] != 0.0f || origin[1] != 0.0f || origin[2] != 0.0f);
     for (int k = 0; k < 3; ++k) {
         c.right[k] = col0[k];
         c.up[k] = col1[k];
         c.fwd[k] = col2[k];
-        c.origin[k] = -(t0 * col0[k] + t1 * col1[k] + t2 * col2[k]);
+        c.origin[k] = (cameraRelative && haveOrigin) ? origin[k]
+                                                     : -(t0 * col0[k] + t1 * col1[k] + t2 * col2[k]);
     }
     c.tanX = 1.0f / p[0];
     c.tanY = 1.0f / p[5];
