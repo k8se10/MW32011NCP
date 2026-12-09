@@ -208,9 +208,18 @@ the DLSS output path does.
   blur). So the target sizes can be read at run time instead of guessed.
   Per the x64 rule these addresses are for orientation only: resolve the table
   from a signature-scanned instruction displacement, never a constant.
-  Still open: the value convention the apply shader expects, which needs the
-  apply material's pixel shader (extractable from the techset now that
-  `tools/iw5oat` loads the zones) or one RenderDoc capture.
+  **Apply material, read from the zone** (`Unlinker.exe --include-assets
+  pixelshader,material,techniqueset` on `code_post_gfx.ff`; the material JSON
+  dumps, the shader bytecode does not): `ssao_apply_fullres` blends with
+  `srcBlendRgb = zero`, `dstBlendRgb = srccolor`, op add, no depth test or
+  write. The result is `scene * shaderOutput`, a plain multiply, so the apply
+  pass darkens the frame by whatever it outputs and an output of 1.0 leaves it
+  unchanged. That settles the direction (1 = unoccluded). What stays open is
+  the shader's own transform of the target value (strength and power): the
+  Unlinker does not dump pixel shader bytecode, so that needs one RenderDoc
+  capture (`renderdoc_capture_x64.cpp`) or reading the target before and after
+  with `r_ssaoDebug` set. `ssao_calc_fast` uses a different state (src zero,
+  dst one) and cannot be read the same way.
 - **Per-frame TLAS build:** frontend end-of-frame (`FUN_1401d3360`, the
   end-of-frame issue [§8.6]) snapshots entity instance transforms, so the
   backend frame and the TLAS always describe the same frame. Double-buffered,
