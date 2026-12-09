@@ -330,6 +330,7 @@ constexpr int kGetSamplerStateVtableIndex = 68;   // IDirect3DDevice9::GetSample
 constexpr int kSetSamplerStateVtableIndex = 69;   // IDirect3DDevice9::SetSamplerState
 constexpr int kCreatePixelShaderVtableIndex = 106;      // IDirect3DDevice9::CreatePixelShader
 constexpr int kSetPixelShaderConstantFVtableIndex = 109; // IDirect3DDevice9::SetPixelShaderConstantF
+constexpr int kGetPixelShaderConstantFVtableIndex = 110; // IDirect3DDevice9::GetPixelShaderConstantF
 constexpr int kGetDeviceCapsVtableIndex = 7;      // IDirect3DDevice9::GetDeviceCaps (after
     // TestCooperativeLevel=3/GetAvailableTextureMem=4/EvictManagedResources=5/
     // GetDirect3D=6, standard vtable ordering)
@@ -525,6 +526,7 @@ typedef HRESULT(WINAPI* SetRenderTarget_t)(void* This, DWORD RenderTargetIndex, 
 typedef HRESULT(WINAPI* Clear_t)(void* This, DWORD Count, const void* pRects, DWORD Flags, DWORD Color, float Z, DWORD Stencil);
 typedef HRESULT(WINAPI* CreatePixelShader_t)(void* This, const DWORD* pFunction, void** ppShader);
 typedef HRESULT(WINAPI* SetPixelShaderConstantF_t)(void* This, UINT StartRegister, const float* pConstantData, UINT Vector4fCount);
+typedef HRESULT(WINAPI* GetPixelShaderConstantF_t)(void* This, UINT StartRegister, float* pConstantData, UINT Vector4fCount);
 
 struct ScreenVertex { float x, y, z, rhw; DWORD color; float u, v; };
 
@@ -3985,6 +3987,14 @@ void DrawFullScreenPass(void* device, void* pixelShader, FullScreenShaderSetupFn
     UINT oldStreamOffset = 0, oldStreamStride = 0;
     getStreamSource(device, 0, &oldStreamBuffer, &oldStreamOffset, &oldStreamStride);
 
+    // Issue #29 (2026-12-09): this pass (and its shader-bound callback) overwrites pixel shader constants c0..c12
+    // and used to leave them that way. The engine tracks which constants it has already uploaded and skips
+    // re-uploading unchanged ones, so a draw that relied on the old values rendered with ours until the engine
+    // next changed them: a momentary wrong-looking frame, on whichever surface happened to be hit. Save the first
+    // 16 constant registers here and put them back after the draw.
+    float savedPsConsts[16 * 4] = {};
+    const bool haveSavedPsConsts = SUCCEEDED(reinterpret_cast<GetPixelShaderConstantF_t>(deviceVtbl[kGetPixelShaderConstantFVtableIndex])(device, 0, savedPsConsts, 16));
+
     void* oldPixelShader = nullptr;
     getPixelShader(device, &oldPixelShader);
     setPixelShader(device, pixelShader);
@@ -4156,6 +4166,8 @@ void DrawFullScreenPass(void* device, void* pixelShader, FullScreenShaderSetupFn
         void** vtbl = *reinterpret_cast<void***>(oldPixelShader);
         reinterpret_cast<Release_t>(vtbl[kSurfaceReleaseVtableIndex])(oldPixelShader);
     }
+    if (haveSavedPsConsts)
+        reinterpret_cast<SetPixelShaderConstantF_t>(deviceVtbl[kSetPixelShaderConstantFVtableIndex])(device, 0, savedPsConsts, 16);
 
     setSamplerState(device, 0, kD3DSAMP_MAGFILTER, oldMagFilter);
     setSamplerState(device, 0, kD3DSAMP_MINFILTER, oldMinFilter);

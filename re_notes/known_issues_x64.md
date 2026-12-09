@@ -12354,8 +12354,11 @@ A crash dump from the next crash. Windows keeps only 10 dumps in `%LOCALAPPDATA%
 
 ## 29. Textures briefly flash dark, seen on the flapping tarps on Dome's fences (2026-12-09)
 
-**Status:** Open. Reported by the developer; very rare and random, long-standing (older than the dust pass). Not yet reproduced on demand and not yet checked against vanilla.
+**Status:** Investigating. Reported by the developer; very rare, random and only ever momentary (a frame or a few), long-standing (older than the dust pass). Not reproduced on demand and not yet checked against vanilla. A candidate cause is fixed (below) but unconfirmed.
 
 What is known: it shows on the cloth tarps that flap on fences, a dark frame or two and then back to normal. Unknown so far: whether it also happens with `d3d9.dll` removed (vanilla), under `GraphicsApi=LegacyD3D9`, with `TextureRenderRes=1`, and whether the tarps are cloth-simulated models or animated textures.
 
 Next steps when it next shows: note the map, whether a pause or level change came just before, and the active `GraphicsApi`; then bisect with `TextureRenderRes=1`, `GraphicsApi=LegacyD3D9`, `InternalRenderScalePercent=100` and the dust pass off (each alone). Suspects to rule in or out: the image pool expansion, the texture cache substitution, and the shadow activation skip.
+
+### Round 1 (2026-12-09): pixel shader constants were left overwritten
+`DrawFullScreenPass` (motion blur, FSR, SMAA, dust) restored shader, textures, viewport, stream and several render states, but never the pixel shader constants it overwrote (c0-c1 for the older passes, c0-c12 for the dust pass). The engine tracks which constants it has uploaded and skips unchanged ones, so a surface drawn right after could use our values until the engine next changed them. That fits "momentary, random, hits whatever surface comes next" and flapping cloth, which has changing per-draw constants and is easy to notice. Fix: save c0-c15 before the pass and restore them after (`overlay_hud.cpp`). Built and deployed, not yet confirmed. If the flash still happens, the other overlay draws that set pixel shader state (the glyph and text passes) are the next suspects, then the texture cache.
