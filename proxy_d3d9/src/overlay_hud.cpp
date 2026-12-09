@@ -4600,7 +4600,7 @@ struct DustTune {
     float density = 0.0013f, strength = 0.65f, color[3] = { 0.80f, 0.66f, 0.46f };
     float speed = 2600.0f, scale = 1.0f / 300.0f, stretch = 7.0f, wind[2] = { 1.0f, 0.25f };
     float maxDist = 3500.0f, ambient = 0.55f, invalid = 12000.0f, surge = 1.0f, surgeLen = 2500.0f, surgeSpeed = 0.7f,
-        grain = 1.0f, grainSize = 1.0f, grainThreshold = 0.62f, sharp = 0.07f,
+        grain = 1.0f, grainSize = 1.0f, grainThreshold = 0.88f, sharp = 0.07f,
         coat = 0.45f, coatTime = 240.0f, coatScale = 1.0f / 110.0f, coatHeight = 110.0f, coatDiag = 0.6f, eye = 60.0f; int depthIsDist = 0, debug = 0, off = 0;
 };
 DustTune g_dustTune;
@@ -4647,8 +4647,9 @@ void ReloadDustTune()
         }
         fclose(f);
     }
-    char b[300];
-    sprintf_s(b, "[dust] settings: density %.5f strength %.2f color %.2f,%.2f,%.2f speed %.0f scale 1/%.0f stretch %.1f wind %.2f,%.2f maxdist %.0f ambient %.2f depthdist %d debug %d off %d.",
+    char b[480];
+    sprintf_s(b, "[dust] settings: grain %.2f size %.2f presence %.2f sharp %.3f, density %.5f strength %.2f color %.2f,%.2f,%.2f speed %.0f scale 1/%.0f stretch %.1f wind %.2f,%.2f maxdist %.0f ambient %.2f depthdist %d debug %d off %d.",
+        g_dustTune.grain, g_dustTune.grainSize, 1.0f - g_dustTune.grainThreshold, g_dustTune.sharp,
         g_dustTune.density, g_dustTune.strength, g_dustTune.color[0], g_dustTune.color[1], g_dustTune.color[2], g_dustTune.speed,
         1.0f / g_dustTune.scale, g_dustTune.stretch, g_dustTune.wind[0], g_dustTune.wind[1], g_dustTune.maxDist,
         g_dustTune.ambient, g_dustTune.depthIsDist, g_dustTune.debug, g_dustTune.off);

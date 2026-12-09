@@ -53,29 +53,31 @@ float density(float3 p, float time)
     return gust * (0.35 + surgeP.x * 3.0 * surge);
 }
 
-// Flying grains: four layers of sparse specks at growing distances, stretched along the wind and sweeping
-// past; a speck is hidden when a surface is nearer than its layer, so nothing shows through walls.
+// Flying grains: layers of sparse, hard-edged streaks, each a fixed fraction of the screen (about a pixel
+// wide, a few pixels long) whatever the layer's distance, stretched along the wind and carried by it. A
+// grain is hidden when a surface is nearer than its layer, so nothing shows through walls.
 float particles(float3 dir, float t, float time)
 {
     float2 along = wind.xy;
     float2 perp = float2(-along.y, along.x);
+    float tanY = length(camUp.xyz);
     float acc = 0.0;
     [unroll]
     for (int L = 0; L < 4; L++)
     {
-        float dL = 90.0 * pow(2.2, L);
-        float sL = dL * 0.12 * grain.y;
+        float dL = 80.0 * pow(2.3, L);                       // 80, 184, 423, 973 units from the camera
+        float sL = dL * 2.0 * tanY / (150.0 / grain.y);      // one cell is 1/150 of the screen height
         float3 p = camOrigin.xyz + dir * dL;
-        float2 q = p.xy - along * (wind.z * time * (0.8 + 0.2 * L));
-        float3 f = float3(dot(q, along) / (sL * wind.w * 0.5), dot(q, perp) / sL, p.z / sL);
+        float2 q = p.xy - along * (wind.z * time * (0.85 + 0.1 * L));
+        float3 f = float3(dot(q, along) / (sL * 3.0), dot(q, perp) / sL, p.z / sL);   // 3 cells of length per cell of width
         float3 cell = floor(f);
         float3 fr = frac(f) - 0.5;
-        float h = hash(cell.xy + cell.z * 37.1 + L * 11.0);
+        float h = hash(cell.xy * 1.37 + cell.z * 37.1 + L * 11.0);
         float3 center = float3(hash(cell.xy + 3.3 + cell.z), hash(cell.xy + 7.9), hash(cell.yx + 1.1 + cell.z)) - 0.5;
-        float r = length((fr - center * 0.6) * float3(1.0, 2.2, 2.2));
-        float speck = (h > grain.z) ? saturate(1.0 - r / 0.35) : 0.0;
-        float seen = saturate((t - dL) / (dL * 0.2));
-        acc += speck * speck * seen * (1.0 - L * 0.18);
+        float3 dd = (fr - center * 0.7) * float3(1.0 / 0.30, 1.0 / 0.10, 1.0 / 0.30);
+        float speck = (h > grain.z) ? saturate(1.6 - length(dd) * 1.6) : 0.0;   // hard edge, one to two pixels wide
+        float seen = saturate((t - dL) / (dL * 0.05));
+        acc += speck * seen * (1.0 - L * 0.15);
     }
     return acc;
 }

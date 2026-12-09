@@ -46,23 +46,24 @@
     def c14, 0.0714285746, 0.460000008, 3, 17
     def c15, 0.550000012, 0.150000006, 0.200000003, -0.419999987
     def c16, 2.29999995, 6.0999999, 7.69999981, 3.0999999
-    def c17, 0.159154937, 0.5, 6.28318548, -3.14159274
-    def c18, 0.800000012, 0.600000024, -2, 3
-    def c19, 2.4000001, 0.349999994, -9.99999975e-006, 100000
-    def c20, 0.298999995, 0.587000012, 0.114, 90
-    def c21, -0.599999964, 1.29999995, 0.800000012, 0.550000012
-    def c22, 0.800000012, 1.20000005, 1.4000001, 37.0999985
-    def c23, 3.29999995, 1.10000002, 7.9000001, 198
-    def c24, 1, 2.20000005, 2.85714293, 11
-    def c25, -90, -198, -435.600006, -958.320068
-    def c26, 0.055555556, 0.0252525229, 0.0114784203, 0.00521746324
-    def c27, 0.819999993, 22, 0.639999986, 33
-    def c28, 0.459999979, 0.75, 0.25, 30
-    def c29, 0.119999997, 0.5, 4, 0.370000005
-    def c30, 0.300000012, 0.850000024, 0, 0
-    def c31, 0, 2, 3, 0.300000012
-    def c32, 10.8000002, 23.7600002, 52.2719994, 114.998405
+    def c17, 0.800000012, 0.600000024, -2, 3
+    def c18, 2.4000001, 0.349999994, -9.99999975e-006, 100000
+    def c19, 0.298999995, 0.587000012, 0.114, 160
+    def c20, -0.599999964, 1.29999995, 0.800000012, 0.550000012
+    def c21, 150, 80, 1.37, 37.0999985
+    def c22, 3.29999995, 1.10000002, 7.9000001, 0.699999988
+    def c23, 3.33333325, 10, 184, 11
+    def c24, -80, -184, -423.200012, -973.359985
+    def c25, 0.25, 0.108695656, 0.0472589768, 0.0205473825
+    def c26, 368, 1104, 846.400024, 2539.2002
+    def c27, 0.850000024, 0.950000048, 1.05000007, 1.1500001
+    def c28, 22, 1946.71997, 5840.16016, 33
+    def c29, 0.159154937, 0.5, 6.28318548, -3.14159274
+    def c30, 0.549999952, 0.75, 0.25, 30
+    def c31, 0.119999997, 0.5, 4, 0.370000005
+    def c32, 0, 2, 3, 0.300000012
     def c33, 1, 0, 2, -1
+    def c34, 0.300000012, 0.850000024, 0, 0
     defi i0, 14, 0, 0, 0
     dcl_texcoord v0.xy
     dcl_2d s0
@@ -107,9 +108,9 @@
         frc r2.x, c0.w
         mad r7.xy, v0, c12.w, r2.x
         dp2add r2.x, r7, c13, c13.z
-        mad r2.x, r2.x, c17.x, c17.y
+        mad r2.x, r2.x, c29.x, c29.y
         frc r2.x, r2.x
-        mad r2.x, r2.x, c17.z, c17.w
+        mad r2.x, r2.x, c29.z, c29.w
         sincos r7.y, r2.x
         mul r2.x, r7.y, c13.w
         frc r2.x, r2.x
@@ -117,209 +118,210 @@
         mov r7.xyz, c4
         mul r5.w, r7.z, c0.w
         rcp r6.w, c4.w
-        mov r8.yw, c10
-        add r7.w, -r8.w, c14.y
-        add r8.x, r8.w, c14.y
+        mov r8.yz, c14
+        add r7.w, r8.y, -c10.w
+        add r8.x, r8.y, c10.w
         add r8.x, -r7.w, r8.x
         rcp r8.x, r8.x
         mul r7.z, r7.z, c7.z
         mul r7.z, r7.z, c0.w
-        rcp r8.z, c7.y
-        mov r9.z, c14.z
-        mul r8.w, r9.z, c7.x
+        rcp r8.y, c7.y
+        mul r8.z, r8.z, c7.x
         mul r9.xy, r7.yxzw, c33.wxzw
         mov r10.yw, c14.w
         mov r9.zw, c33.y
         rep i0
-          add r11.x, r2.x, r9.w
-          mul r11.x, r3.w, r11.x
-          mad r11.xyz, r1.yzww, r11.x, c0
+          add r8.w, r2.x, r9.w
+          mul r8.w, r3.w, r8.w
+          mad r11.xyz, r1.yzww, r8.w, c0
           mad r12.xy, c4, -r5.w, r11
-          dp2add r11.w, r12, r7, c33.y
-          mul r13.x, r6.w, r11.w
+          dp2add r8.w, r12, r7, c33.y
+          mul r13.x, r6.w, r8.w
           dp2add r13.y, r12, r9, c33.y
           dp2add r12.x, r11.z, r2.w, c33.y
-          mul r11.z, r11.w, c3.w
-          mul r12.y, r11.z, c15.z
+          mul r8.w, r8.w, c3.w
+          mul r12.y, r8.w, c15.z
           frc r11.zw, r12.xyxy
           add r12.xy, -r11.zwzw, r12
           mul r12.zw, r11, r11
-          mad r11.zw, r11, -c31.y, c31.z
+          mad r11.zw, r11, -c32.y, c32.z
           mul r11.zw, r11, r12
-          dp2add r12.z, r12, c13, c13.z
-          mad r12.z, r12.z, c17.x, c17.y
+          dp2add r8.w, r12, c13, c13.z
+          mad r8.w, r8.w, c29.x, c29.y
+          frc r8.w, r8.w
+          mad r8.w, r8.w, c29.z, c29.w
+          sincos r14.y, r8.w
+          mul r8.w, r14.y, c13.w
+          frc r8.w, r8.w
+          add r12.zw, r12.xyxy, c33.x
+          dp2add r12.z, r12.zwzw, c13, c13.z
+          mad r12.z, r12.z, c29.x, c29.y
           frc r12.z, r12.z
-          mad r12.z, r12.z, c17.z, c17.w
+          mad r12.z, r12.z, c29.z, c29.w
           sincos r14.y, r12.z
           mul r12.z, r14.y, c13.w
-          add r13.zw, r12.xyxy, c33.x
-          dp2add r12.w, r13.zwzw, c13, c13.z
-          mad r12.w, r12.w, c17.x, c17.y
-          frc r12.zw, r12
-          mad r12.w, r12.w, c17.z, c17.w
-          sincos r14.y, r12.w
-          mul r12.w, r14.y, c13.w
           dp2add r11.x, r11, c4, -r7.z
           add r14, r12.xyxy, c33.xyyx
           dp2add r11.y, r14, c13, c13.z
-          mad r11.y, r11.y, c17.x, c17.y
+          mad r11.y, r11.y, c29.x, c29.y
           frc r11.y, r11.y
-          mad r11.y, r11.y, c17.z, c17.w
+          mad r11.y, r11.y, c29.z, c29.w
           sincos r15.y, r11.y
           mul r11.y, r15.y, c13.w
           frc r11.y, r11.y
           dp2add r12.x, r14.zwzw, c13, c13.z
-          mad r12.x, r12.x, c17.x, c17.y
-          frc r12.xw, r12
-          mad r12.x, r12.x, c17.z, c17.w
+          mad r12.x, r12.x, c29.x, c29.y
+          frc r12.xz, r12
+          mad r12.x, r12.x, c29.z, c29.w
           sincos r14.y, r12.x
           mul r12.x, r14.y, c13.w
           frc r12.x, r12.x
-          lrp r13.z, r11.z, r11.y, r12.z
-          lrp r13.w, r11.z, r12.w, r12.x
-          lrp r12.x, r11.w, r13.w, r13.z
-          mul r13, r13.xyxy, c3.w
-          frc r11.yz, r13.xzww
-          add r12.yz, -r11, r13.xzww
+          lrp r12.y, r11.z, r11.y, r8.w
+          lrp r8.w, r11.z, r12.z, r12.x
+          lrp r13.z, r11.w, r8.w, r12.y
+          mul r12, r13.xyxy, c3.w
+          frc r11.yz, r12.xzww
+          add r13.xy, -r11.yzzw, r12.zwzw
           mul r14.xy, r11.yzzw, r11.yzzw
-          mad r11.yz, r11, -c31.y, c31.z
+          mad r11.yz, r11, -c32.y, c32.z
           mul r11.yz, r11, r14.xxyw
-          dp2add r11.w, r12.yzzw, c13, c13.z
-          mad r11.w, r11.w, c17.x, c17.y
+          dp2add r8.w, r13, c13, c13.z
+          mad r8.w, r8.w, c29.x, c29.y
+          frc r8.w, r8.w
+          mad r8.w, r8.w, c29.z, c29.w
+          sincos r14.y, r8.w
+          mul r8.w, r14.y, c13.w
+          frc r8.w, r8.w
+          mul r11.x, r8.y, r11.x
+          frc r11.w, r11.x
+          add r10.x, -r11.w, r11.x
+          mul r11.x, r11.w, r11.w
+          mad r11.w, r11.w, -c32.y, c32.z
+          mul r11.x, r11.w, r11.x
+          dp2add r11.w, r10, c13, c13.z
+          mad r11.w, r11.w, c29.x, c29.y
           frc r11.w, r11.w
-          mad r11.w, r11.w, c17.z, c17.w
+          mad r11.w, r11.w, c29.z, c29.w
           sincos r14.y, r11.w
           mul r11.w, r14.y, c13.w
-          mul r11.x, r8.z, r11.x
-          frc r12.w, r11.x
-          add r10.x, r11.x, -r12.w
-          mul r11.x, r12.w, r12.w
-          mad r12.w, r12.w, -c31.y, c31.z
-          mul r11.x, r11.x, r12.w
-          dp2add r12.w, r10, c13, c13.z
-          mad r12.w, r12.w, c17.x, c17.y
-          frc r12.w, r12.w
-          mad r12.w, r12.w, c17.z, c17.w
-          sincos r14.y, r12.w
-          mul r12.w, r14.y, c13.w
-          frc r12.w, r12.w
+          frc r11.w, r11.w
           add r10.z, r10.x, c33.x
           dp2add r10.x, r10.zwzw, c13, c13.z
-          mad r10.x, r10.x, c17.x, c17.y
+          mad r10.x, r10.x, c29.x, c29.y
           frc r10.x, r10.x
-          mad r10.x, r10.x, c17.z, c17.w
+          mad r10.x, r10.x, c29.z, c29.w
           sincos r14.y, r10.x
           mul r10.x, r14.y, c13.w
           frc r10.x, r10.x
-          lrp r14.x, r11.x, r10.x, r12.w
-          add r15, r12.yzyz, c33.xyyx
-          dp2add r10.x, r15, c13, c13.z
-          mad r10.x, r10.x, c17.x, c17.y
+          lrp r13.w, r11.x, r10.x, r11.w
+          add r14, r13.xyxy, c33.xyyx
+          dp2add r10.x, r14, c13, c13.z
+          mad r10.x, r10.x, c29.x, c29.y
           frc r10.x, r10.x
-          mad r10.x, r10.x, c17.z, c17.w
-          sincos r16.y, r10.x
-          mul r10.x, r16.y, c13.w
-          dp2add r10.z, r15.zwzw, c13, c13.z
-          mad r10.z, r10.z, c17.x, c17.y
+          mad r10.x, r10.x, c29.z, c29.w
+          sincos r15.y, r10.x
+          mul r10.x, r15.y, c13.w
+          dp2add r10.z, r14.zwzw, c13, c13.z
+          mad r10.z, r10.z, c29.x, c29.y
           frc r10.xz, r10
-          mad r10.z, r10.z, c17.z, c17.w
+          mad r10.z, r10.z, c29.z, c29.w
+          sincos r14.y, r10.z
+          mul r10.z, r14.y, c13.w
+          frc r10.z, r10.z
+          add r11.xw, r13.xyzy, c33.x
+          dp2add r11.x, r11.xwzw, c13, c13.z
+          mad r11.x, r11.x, c29.x, c29.y
+          frc r11.x, r11.x
+          mad r11.x, r11.x, c29.z, c29.w
+          sincos r14.y, r11.x
+          mul r11.x, r14.y, c13.w
+          frc r11.x, r11.x
+          lrp r13.x, r11.y, r10.x, r8.w
+          lrp r8.w, r11.y, r11.x, r10.z
+          lrp r10.x, r11.z, r8.w, r13.x
+          mad r11, r12, c16.xxyy, c16.zzww
+          frc r12, r11
+          add r11, r11, -r12
+          mul r14, r12, r12
+          mad r12, r12, -c32.y, c32.z
+          mul r12, r12, r14
+          add r14, r11, c33.xxxy
+          dp2add r8.w, r11.zwzw, c13, c13.z
+          mad r8.w, r8.w, c29.x, c29.y
+          frc r8.w, r8.w
+          mad r8.w, r8.w, c29.z, c29.w
+          sincos r15.y, r8.w
+          mul r8.w, r15.y, c13.w
+          frc r8.w, r8.w
+          dp2add r10.z, r14.zwzw, c13, c13.z
+          mad r10.z, r10.z, c29.x, c29.y
+          frc r10.z, r10.z
+          mad r10.z, r10.z, c29.z, c29.w
           sincos r15.y, r10.z
           mul r10.z, r15.y, c13.w
           frc r10.z, r10.z
-          add r12.yz, r12, c33.x
-          dp2add r11.x, r12.yzzw, c13, c13.z
-          mad r11.x, r11.x, c17.x, c17.y
-          frc r11.xw, r11
-          mad r11.x, r11.x, c17.z, c17.w
-          sincos r15.y, r11.x
-          mul r11.x, r15.y, c13.w
-          frc r11.x, r11.x
-          lrp r12.y, r11.y, r10.x, r11.w
-          lrp r12.z, r11.y, r11.x, r10.z
-          lrp r10.x, r11.z, r12.z, r12.y
-          mad r11, r13, c16.xxyy, c16.zzww
-          frc r13, r11
-          add r11, r11, -r13
-          mul r15, r13, r13
-          mad r13, r13, -c31.y, c31.z
-          mul r13, r13, r15
-          add r15, r11, c33.xxxy
-          dp2add r10.z, r11.zwzw, c13, c13.z
-          mad r10.z, r10.z, c17.x, c17.y
-          frc r10.z, r10.z
-          mad r10.z, r10.z, c17.z, c17.w
-          sincos r16.y, r10.z
-          mul r10.z, r16.y, c13.w
-          frc r10.z, r10.z
-          dp2add r12.y, r15.zwzw, c13, c13.z
-          mad r12.y, r12.y, c17.x, c17.y
-          frc r12.y, r12.y
-          mad r12.y, r12.y, c17.z, c17.w
-          sincos r16.y, r12.y
-          mul r12.y, r16.y, c13.w
-          frc r12.y, r12.y
-          add r16, r11.zwzw, c33.yxxx
-          dp2add r11.z, r16, c13, c13.z
-          mad r11.z, r11.z, c17.x, c17.y
+          add r15, r11.zwzw, c33.yxxx
+          dp2add r11.z, r15, c13, c13.z
+          mad r11.z, r11.z, c29.x, c29.y
           frc r11.z, r11.z
-          mad r11.z, r11.z, c17.z, c17.w
-          sincos r17.y, r11.z
-          mul r11.z, r17.y, c13.w
-          dp2add r11.w, r16.zwzw, c13, c13.z
-          mad r11.w, r11.w, c17.x, c17.y
+          mad r11.z, r11.z, c29.z, c29.w
+          sincos r16.y, r11.z
+          mul r11.z, r16.y, c13.w
+          dp2add r11.w, r15.zwzw, c13, c13.z
+          mad r11.w, r11.w, c29.x, c29.y
           frc r11.zw, r11
-          mad r11.w, r11.w, c17.z, c17.w
-          sincos r16.y, r11.w
-          mul r11.w, r16.y, c13.w
-          frc r11.w, r11.w
-          lrp r14.y, r13.z, r12.y, r10.z
-          lrp r10.z, r13.z, r11.w, r11.z
-          lrp r11.z, r13.w, r10.z, r14.y
-          dp2add r10.z, r11, c13, c13.z
-          mad r10.z, r10.z, c17.x, c17.y
-          frc r10.z, r10.z
-          mad r10.z, r10.z, c17.z, c17.w
-          sincos r16.y, r10.z
-          mul r10.z, r16.y, c13.w
-          frc r10.z, r10.z
-          add r16, r11.xyxy, c33.xyyx
-          dp2add r11.x, r16, c13, c13.z
-          mad r11.x, r11.x, c17.x, c17.y
-          frc r11.x, r11.x
-          mad r11.x, r11.x, c17.z, c17.w
-          sincos r17.y, r11.x
-          mul r11.x, r17.y, c13.w
-          dp2add r11.y, r16.zwzw, c13, c13.z
-          mad r11.y, r11.y, c17.x, c17.y
-          frc r11.xy, r11
-          mad r11.y, r11.y, c17.z, c17.w
-          sincos r16.y, r11.y
-          mul r11.y, r16.y, c13.w
-          dp2add r11.w, r15, c13, c13.z
-          mad r11.w, r11.w, c17.x, c17.y
-          frc r11.yw, r11
-          mad r11.w, r11.w, c17.z, c17.w
+          mad r11.w, r11.w, c29.z, c29.w
           sincos r15.y, r11.w
           mul r11.w, r15.y, c13.w
           frc r11.w, r11.w
-          lrp r12.y, r13.x, r11.x, r10.z
-          lrp r10.z, r13.x, r11.w, r11.y
-          lrp r11.x, r13.y, r10.z, r12.y
-          mul r10.z, r11.x, c31.w
-          mad r10.x, r10.x, c15.x, r10.z
-          mad r10.x, r11.z, c15.y, r10.x
-          mad r10.z, r12.x, c18.x, c18.y
-          mad r10.x, r10.x, r10.z, -r7.w
-          mul_sat r10.x, r8.x, r10.x
-          mad r10.z, r10.x, c18.z, c18.w
+          lrp r13.x, r12.z, r10.z, r8.w
+          lrp r8.w, r12.z, r11.w, r11.z
+          lrp r10.z, r12.w, r8.w, r13.x
+          dp2add r8.w, r11, c13, c13.z
+          mad r8.w, r8.w, c29.x, c29.y
+          frc r8.w, r8.w
+          mad r8.w, r8.w, c29.z, c29.w
+          sincos r15.y, r8.w
+          mul r8.w, r15.y, c13.w
+          frc r8.w, r8.w
+          add r11, r11.xyxy, c33.xyyx
+          dp2add r11.x, r11, c13, c13.z
+          mad r11.x, r11.x, c29.x, c29.y
+          frc r11.x, r11.x
+          mad r11.x, r11.x, c29.z, c29.w
+          sincos r15.y, r11.x
+          mul r11.x, r15.y, c13.w
+          dp2add r11.y, r11.zwzw, c13, c13.z
+          mad r11.y, r11.y, c29.x, c29.y
+          frc r11.xy, r11
+          mad r11.y, r11.y, c29.z, c29.w
+          sincos r15.y, r11.y
+          mul r11.y, r15.y, c13.w
+          dp2add r11.z, r14, c13, c13.z
+          mad r11.z, r11.z, c29.x, c29.y
+          frc r11.yz, r11
+          mad r11.z, r11.z, c29.z, c29.w
+          sincos r14.y, r11.z
+          mul r11.z, r14.y, c13.w
+          frc r11.z, r11.z
+          lrp r13.x, r12.x, r11.x, r8.w
+          lrp r8.w, r12.x, r11.z, r11.y
+          lrp r11.x, r12.y, r8.w, r13.x
+          mul r8.w, r11.x, c32.w
+          mad r8.w, r10.x, c15.x, r8.w
+          mad r8.w, r10.z, c15.y, r8.w
+          mad r10.x, r13.z, c17.x, c17.y
+          mad r8.w, r8.w, r10.x, -r7.w
+          mul_sat r8.w, r8.x, r8.w
+          mad r10.x, r8.w, c17.z, c17.w
+          mul r8.w, r8.w, r8.w
+          mul r8.w, r8.w, r10.x
+          add r10.x, r13.w, c15.w
+          mul_sat r10.x, r10.x, c18.x
           mul r10.x, r10.x, r10.x
-          mul r10.x, r10.x, r10.z
-          add r10.z, r14.x, c15.w
-          mul_sat r10.z, r10.z, c19.x
-          mul r10.z, r10.z, r10.z
-          mad r10.z, r8.w, r10.z, c19.y
-          mul r10.x, r10.z, r10.x
-          mad r9.z, r10.x, r3.w, r9.z
+          mad r10.x, r8.z, r10.x, c18.y
+          mul r8.w, r8.w, r10.x
+          mad r9.z, r8.w, r3.w, r9.z
           add r9.w, r9.w, c33.x
         endrep
         mul r2.x, r9.z, c1.w
@@ -336,8 +338,8 @@
           dp3 r3.w, r2.yzww, r2.yzww
           rsq r3.w, r3.w
           rcp r4.w, r3.w
-          add r4.w, r4.w, c19.z
-          cmp r3.w, r4.w, r3.w, c19.w
+          add r4.w, r4.w, c18.z
+          cmp r3.w, r4.w, r3.w, c18.w
           mul r2.yzw, r2, r3.w
           dp3 r3.w, r2.yzww, r1.yzww
           cmp r2.yzw, -r3.w, r2, -r2
@@ -355,254 +357,262 @@
           exp r2.x, r4.y
           add r2.x, -r2.x, c33.x
           mul r2.x, r2.x, c5.w
-          dp3 r4.y, r0, c20
+          dp3 r4.y, r0, c19
           mov r5.x, c33.x
           mul_sat r4.y, r4.y, -c12.y
           lrp r6.w, r4.y, r5.x, c6.x
           mov_sat r4.x, r4.x
-          mad r4.x, r4.x, c21.x, c21.y
+          mad r4.x, r4.x, c20.x, c20.y
           mul r4.yzw, r6.w, c5.xxyz
           mad r5.xyz, r4.yzww, r4.x, -r0
           mad r0.xyz, r2.x, r5, r0
-          mad r2.x, r6.w, c21.z, c21.w
-          mov r5.xyz, c5
-          mad r5.xyz, r5, r2.x, c11.w
-          mul r8, r8.y, c32
-          mov r10.xyz, c0
-          mad r11.xyz, r1.yzww, c20.w, r10
-          mul r12.xyz, r5.w, c22
-          mad r7.zw, c4.xyxy, -r12.x, r11.xyxy
-          dp2add r2.x, r7.zwzw, r7, c33.y
-          mul r13, r8, c4.w
-          mul r13, r13, c12.x
-          rcp r4.x, r13.x
-          mul r14.x, r2.x, r4.x
-          dp2add r2.x, r7.zwzw, r9, c33.y
-          rcp r4.x, r8.x
-          mul r14.y, r2.x, r4.x
-          mul r14.z, r4.x, r11.z
-          frc r11.xyz, r14
-          add r14.xyz, -r11, r14
-          add r11.xyz, r11, -c12.x
-          mad r7.zw, r14.z, c22.w, r14.xyxy
-          dp2add r2.x, r7.zwzw, c13, c13.z
-          mad r2.x, r2.x, c17.x, c17.y
-          frc r2.x, r2.x
-          mad r2.x, r2.x, c17.z, c17.w
-          sincos r15.y, r2.x
-          mul r2.x, r15.y, c13.w
-          frc r2.x, r2.x
+          mad r2.x, r6.w, c20.z, c20.w
+          mov r6.w, c11.w
+          mad r5.xyz, c5, r2.x, r6.w
+          dp3 r2.x, c2, c2
+          rsq r2.x, r2.x
+          rcp r2.x, r2.x
+          mul r4.x, r2.x, c19.w
+          rcp r6.w, c10.y
+          mul r6.w, r6.w, c21.x
+          rcp r6.w, r6.w
+          mul r4.x, r4.x, r6.w
+          mov r8.xyz, c0
+          mad r10.xyz, r1.yzww, c21.y, r8
+          mul r11, r5.w, c27
+          mad r7.zw, c4.xyxy, -r11.x, r10.xyxy
+          dp2add r5.w, r7.zwzw, r7, c33.y
+          mul r8.w, r4.x, c14.z
+          rcp r8.w, r8.w
+          mul r12.x, r5.w, r8.w
+          dp2add r5.w, r7.zwzw, r9, c33.y
+          rcp r4.x, r4.x
+          mul r12.y, r4.x, r5.w
+          mul r12.z, r4.x, r10.z
+          frc r10.xyz, r12
+          add r12.xyz, -r10, r12
+          add r10.xyz, r10, -c12.x
+          mul r13.xyz, r12, c21.zzww
+          add r7.zw, r13.z, r13.xyxy
+          dp2add r4.x, r7.zwzw, c13, c13.z
+          mad r4.x, r4.x, c29.x, c29.y
+          frc r4.x, r4.x
+          mad r4.x, r4.x, c29.z, c29.w
+          sincos r13.y, r4.x
+          mul r4.x, r13.y, c13.w
+          frc r4.x, r4.x
+          add r13, r12.z, r12.xyyx
+          add r13, r13, c22.xxyy
+          dp2add r5.w, r13, c13, c13.z
+          mad r5.w, r5.w, c29.x, c29.y
+          frc r5.w, r5.w
+          mad r5.w, r5.w, c29.z, c29.w
+          sincos r14.y, r5.w
+          mul r5.w, r14.y, c13.w
+          frc r14.x, r5.w
+          add r7.zw, r12.xyxy, c22.z
+          dp2add r5.w, r7.zwzw, c13, c13.z
+          mad r5.w, r5.w, c29.x, c29.y
+          frc r5.w, r5.w
+          mad r5.w, r5.w, c29.z, c29.w
+          sincos r12.y, r5.w
+          mul r5.w, r12.y, c13.w
+          frc r14.y, r5.w
+          dp2add r5.w, r13.zwzw, c13, c13.z
+          mad r5.w, r5.w, c29.x, c29.y
+          frc r5.w, r5.w
+          mad r5.w, r5.w, c29.z, c29.w
+          sincos r12.y, r5.w
+          mul r5.w, r12.y, c13.w
+          frc r14.z, r5.w
+          add r12.xyz, r14, -c12.x
+          mad r10.xyz, r12, -c22.w, r10
+          mul r10.xyz, r10, c23.xyxw
+          add r4.x, -r4.x, c10.z
+          dp3 r5.w, r10, r10
+          rsq r5.w, r5.w
+          rcp r5.w, r5.w
+          mad_sat r5.w, r5.w, -c11.z, c11.z
+          add r10, r0.w, c24
+          mul_sat r10, r10, c25
+          mul r0.w, r5.w, r10.x
+          cmp r0.w, r4.x, c33.y, r0.w
+          mul r2.x, r2.x, r6.w
+          mad r12.xyz, r1.yzww, c23.z, r8
+          mad r7.zw, c4.xyxy, -r11.y, r12.xyxy
+          dp2add r4.x, r7.zwzw, r7, c33.y
+          mul r13, r2.x, c26
+          rcp r5.w, r13.y
+          mul r14.x, r4.x, r5.w
+          dp2add r4.x, r7.zwzw, r9, c33.y
+          rcp r5.w, r13.x
+          mul r14.y, r4.x, r5.w
+          mul r14.z, r5.w, r12.z
+          frc r12.xyz, r14
+          add r14.xyz, -r12, r14
+          add r12.xyz, r12, -c12.x
+          mul r15.xyz, r14, c21.zzww
+          add r7.zw, r15.z, r15.xyxy
+          add r7.zw, r7, c23.w
+          dp2add r4.x, r7.zwzw, c13, c13.z
+          mad r4.x, r4.x, c29.x, c29.y
+          frc r4.x, r4.x
+          mad r4.x, r4.x, c29.z, c29.w
+          sincos r15.y, r4.x
+          mul r4.x, r15.y, c13.w
+          frc r4.x, r4.x
           add r15, r14.z, r14.xyyx
-          add r15, r15, c23.xxyy
-          dp2add r4.x, r15, c13, c13.z
-          mad r4.x, r4.x, c17.x, c17.y
-          frc r4.x, r4.x
-          mad r4.x, r4.x, c17.z, c17.w
-          sincos r16.y, r4.x
-          mul r4.x, r16.y, c13.w
-          frc r16.x, r4.x
-          add r7.zw, r14.xyxy, c23.z
-          dp2add r4.x, r7.zwzw, c13, c13.z
-          mad r4.x, r4.x, c17.x, c17.y
-          frc r4.x, r4.x
-          mad r4.x, r4.x, c17.z, c17.w
-          sincos r14.y, r4.x
-          mul r4.x, r14.y, c13.w
-          frc r16.y, r4.x
-          dp2add r4.x, r15.zwzw, c13, c13.z
-          mad r4.x, r4.x, c17.x, c17.y
-          frc r4.x, r4.x
-          mad r4.x, r4.x, c17.z, c17.w
-          sincos r14.y, r4.x
-          mul r4.x, r14.y, c13.w
-          frc r16.z, r4.x
+          add r15, r15, c22.xxyy
+          dp2add r5.w, r15, c13, c13.z
+          mad r5.w, r5.w, c29.x, c29.y
+          frc r5.w, r5.w
+          mad r5.w, r5.w, c29.z, c29.w
+          sincos r16.y, r5.w
+          mul r5.w, r16.y, c13.w
+          frc r16.x, r5.w
+          add r7.zw, r14.xyxy, c22.z
+          dp2add r5.w, r7.zwzw, c13, c13.z
+          mad r5.w, r5.w, c29.x, c29.y
+          frc r5.w, r5.w
+          mad r5.w, r5.w, c29.z, c29.w
+          sincos r14.y, r5.w
+          mul r5.w, r14.y, c13.w
+          frc r16.y, r5.w
+          dp2add r5.w, r15.zwzw, c13, c13.z
+          mad r5.w, r5.w, c29.x, c29.y
+          frc r5.w, r5.w
+          mad r5.w, r5.w, c29.z, c29.w
+          sincos r14.y, r5.w
+          mul r5.w, r14.y, c13.w
+          frc r16.z, r5.w
           add r14.xyz, r16, -c12.x
-          mad r11.xyz, r14, -c18.y, r11
-          mul r11.xyz, r11, c24.xyyw
-          dp3 r4.x, r11, r11
-          rsq r4.x, r4.x
-          rcp r4.x, r4.x
-          add r2.x, -r2.x, c10.z
-          mad r4.x, r4.x, -c24.z, c24.x
-          max r6.w, r4.x, c33.y
-          cmp r2.x, r2.x, c33.y, r6.w
-          add r11, r0.w, c25
-          mul_sat r11, r11, c26
-          mul r0.w, r2.x, r2.x
-          mad r14.xyz, r1.yzww, c23.w, r10
-          mad r7.zw, c4.xyxy, -r5.w, r14.xyxy
-          dp2add r2.x, r7.zwzw, r7, c33.y
-          rcp r4.x, r13.y
-          mul r15.x, r2.x, r4.x
-          dp2add r2.x, r7.zwzw, r9, c33.y
-          rcp r4.x, r8.y
-          mul r15.y, r2.x, r4.x
-          mul r15.z, r4.x, r14.z
-          frc r14.xyz, r15
-          add r15.xyz, -r14, r15
-          add r14.xyz, r14, -c12.x
-          mad r7.zw, r15.z, c22.w, r15.xyxy
-          add r7.zw, r7, c24.w
-          dp2add r2.x, r7.zwzw, c13, c13.z
-          mad r2.x, r2.x, c17.x, c17.y
-          frc r2.x, r2.x
-          mad r2.x, r2.x, c17.z, c17.w
-          sincos r16.y, r2.x
-          mul r2.x, r16.y, c13.w
-          frc r2.x, r2.x
-          add r16, r15.z, r15.xyyx
-          add r16, r16, c23.xxyy
-          dp2add r4.x, r16, c13, c13.z
-          mad r4.x, r4.x, c17.x, c17.y
-          frc r4.x, r4.x
-          mad r4.x, r4.x, c17.z, c17.w
-          sincos r17.y, r4.x
-          mul r4.x, r17.y, c13.w
-          frc r17.x, r4.x
-          add r7.zw, r15.xyxy, c23.z
+          mad r12.xyz, r14, -c22.w, r12
+          mul r12.xyz, r12, c23.xyxw
+          add r4.x, -r4.x, c10.z
+          dp3 r5.w, r12, r12
+          rsq r5.w, r5.w
+          rcp r5.w, r5.w
+          mad_sat r5.w, r5.w, -c11.z, c11.z
+          mul r5.w, r10.y, r5.w
+          mul r5.w, r5.w, c27.x
+          cmp r4.x, r4.x, c33.y, r5.w
+          add r0.w, r0.w, r4.x
+          mad r12.xyz, r1.yzww, -c24.z, r8
+          mad r7.zw, c4.xyxy, -r11.z, r12.xyxy
+          dp2add r4.x, r7.zwzw, r7, c33.y
+          rcp r5.w, r13.w
+          mul r11.x, r4.x, r5.w
+          dp2add r4.x, r7.zwzw, r9, c33.y
+          rcp r5.w, r13.z
+          mul r11.y, r4.x, r5.w
+          mul r11.z, r5.w, r12.z
+          frc r12.xyz, r11
+          add r11.xyz, r11, -r12
+          add r12.xyz, r12, -c12.x
+          mul r13.xyz, r11, c21.zzww
+          add r7.zw, r13.z, r13.xyxy
+          add r7.zw, r7, c28.x
           dp2add r4.x, r7.zwzw, c13, c13.z
-          mad r4.x, r4.x, c17.x, c17.y
+          mad r4.x, r4.x, c29.x, c29.y
           frc r4.x, r4.x
-          mad r4.x, r4.x, c17.z, c17.w
-          sincos r15.y, r4.x
-          mul r4.x, r15.y, c13.w
-          frc r17.y, r4.x
-          dp2add r4.x, r16.zwzw, c13, c13.z
-          mad r4.x, r4.x, c17.x, c17.y
+          mad r4.x, r4.x, c29.z, c29.w
+          sincos r13.y, r4.x
+          mul r4.x, r13.y, c13.w
           frc r4.x, r4.x
-          mad r4.x, r4.x, c17.z, c17.w
-          sincos r15.y, r4.x
-          mul r4.x, r15.y, c13.w
-          frc r17.z, r4.x
-          add r15.xyz, r17, -c12.x
-          mad r14.xyz, r15, -c18.y, r14
-          mul r14.xyz, r14, c24.xyyw
-          dp3 r4.x, r14, r14
-          rsq r4.x, r4.x
-          rcp r4.x, r4.x
-          add r2.x, -r2.x, c10.z
-          mad r4.x, r4.x, -c24.z, c24.x
-          max r5.w, r4.x, c33.y
-          cmp r2.x, r2.x, c33.y, r5.w
-          mul r2.x, r2.x, r2.x
-          mul r2.x, r11.y, r2.x
-          mul r2.x, r2.x, c27.x
-          mad r0.w, r0.w, r11.x, r2.x
-          mad r14.xyz, r1.yzww, -c25.z, r10
-          mad r7.zw, c4.xyxy, -r12.y, r14.xyxy
-          dp2add r2.x, r7.zwzw, r7, c33.y
-          rcp r4.x, r13.z
-          mul r13.x, r2.x, r4.x
-          dp2add r2.x, r7.zwzw, r9, c33.y
-          rcp r4.x, r8.z
-          mul r13.y, r2.x, r4.x
-          mul r13.z, r4.x, r14.z
-          frc r8.xyz, r13
-          add r12.xyw, -r8.xyzz, r13.xyzz
-          add r8.xyz, r8, -c12.x
-          mad r7.zw, r12.w, c22.w, r12.xyxy
-          add r7.zw, r7, c27.y
-          dp2add r2.x, r7.zwzw, c13, c13.z
-          mad r2.x, r2.x, c17.x, c17.y
-          frc r2.x, r2.x
-          mad r2.x, r2.x, c17.z, c17.w
-          sincos r14.y, r2.x
-          mul r2.x, r14.y, c13.w
-          frc r2.x, r2.x
-          add r14, r12.w, r12.xyyx
-          add r14, r14, c23.xxyy
-          dp2add r4.x, r14, c13, c13.z
-          mad r4.x, r4.x, c17.x, c17.y
-          frc r4.x, r4.x
-          mad r4.x, r4.x, c17.z, c17.w
-          sincos r15.y, r4.x
-          mul r4.x, r15.y, c13.w
-          frc r13.x, r4.x
-          add r7.zw, r12.xyxy, c23.z
-          dp2add r4.x, r7.zwzw, c13, c13.z
-          mad r4.x, r4.x, c17.x, c17.y
-          frc r4.x, r4.x
-          mad r4.x, r4.x, c17.z, c17.w
-          sincos r15.y, r4.x
-          mul r4.x, r15.y, c13.w
-          frc r13.y, r4.x
-          dp2add r4.x, r14.zwzw, c13, c13.z
-          mad r4.x, r4.x, c17.x, c17.y
-          frc r4.x, r4.x
-          mad r4.x, r4.x, c17.z, c17.w
-          sincos r14.y, r4.x
-          mul r4.x, r14.y, c13.w
-          frc r13.z, r4.x
-          add r12.xyw, r13.xyzz, -c12.x
-          mad r8.xyz, r12.xyww, -c18.y, r8
-          mul r8.xyz, r8, c24.xyyw
-          dp3 r4.x, r8, r8
-          rsq r4.x, r4.x
-          rcp r4.x, r4.x
-          add r2.x, -r2.x, c10.z
-          mad r4.x, r4.x, -c24.z, c24.x
-          max r5.w, r4.x, c33.y
-          cmp r2.x, r2.x, c33.y, r5.w
-          mul r2.x, r2.x, r2.x
-          mul r2.x, r11.z, r2.x
-          mad r0.w, r2.x, c27.z, r0.w
-          mad r1.yzw, r1, -c25.w, r10.xxyz
-          mad r1.yz, c4.xxyw, -r12.z, r1
-          dp2add r2.x, r1.yzzw, r7, c33.y
-          rcp r4.x, r13.w
+          add r13, r11.z, r11.xyyx
+          add r13, r13, c22.xxyy
+          dp2add r5.w, r13, c13, c13.z
+          mad r5.w, r5.w, c29.x, c29.y
+          frc r5.w, r5.w
+          mad r5.w, r5.w, c29.z, c29.w
+          sincos r14.y, r5.w
+          mul r5.w, r14.y, c13.w
+          frc r14.x, r5.w
+          add r7.zw, r11.xyxy, c22.z
+          dp2add r5.w, r7.zwzw, c13, c13.z
+          mad r5.w, r5.w, c29.x, c29.y
+          frc r5.w, r5.w
+          mad r5.w, r5.w, c29.z, c29.w
+          sincos r15.y, r5.w
+          mul r5.w, r15.y, c13.w
+          frc r14.y, r5.w
+          dp2add r5.w, r13.zwzw, c13, c13.z
+          mad r5.w, r5.w, c29.x, c29.y
+          frc r5.w, r5.w
+          mad r5.w, r5.w, c29.z, c29.w
+          sincos r13.y, r5.w
+          mul r5.w, r13.y, c13.w
+          frc r14.z, r5.w
+          add r11.xyz, r14, -c12.x
+          mad r11.xyz, r11, -c22.w, r12
+          mul r11.xyz, r11, c23.xyxw
+          add r4.x, -r4.x, c10.z
+          dp3 r5.w, r11, r11
+          rsq r5.w, r5.w
+          rcp r5.w, r5.w
+          mad_sat r5.w, r5.w, -c11.z, c11.z
+          mul r5.w, r10.z, r5.w
+          mul r5.w, r5.w, c22.w
+          cmp r4.x, r4.x, c33.y, r5.w
+          add r0.w, r0.w, r4.x
+          mad r1.yzw, r1, -c24.w, r8.xxyz
+          mad r1.yz, c4.xxyw, -r11.w, r1
+          dp2add r4.x, r1.yzzw, r7, c33.y
+          mul r7.zw, r2.x, c28.xyyz
+          rcp r2.x, r7.w
           mul r8.x, r2.x, r4.x
           dp2add r1.y, r1.yzzw, r9, c33.y
-          rcp r1.z, r8.w
+          rcp r1.z, r7.z
           mul r8.yz, r1.z, r1.xyww
           frc r1.yzw, r8.xxyz
           add r8.xyz, -r1.yzww, r8
           add r1.yzw, r1, -c12.x
-          mad r7.zw, r8.z, c22.w, r8.xyxy
-          add r7.zw, r7, c27.w
+          mul r10.xyz, r8, c21.zzww
+          add r7.zw, r10.z, r10.xyxy
+          add r7.zw, r7, c28.w
           dp2add r2.x, r7.zwzw, c13, c13.z
-          mad r2.x, r2.x, c17.x, c17.y
+          mad r2.x, r2.x, c29.x, c29.y
           frc r2.x, r2.x
-          mad r2.x, r2.x, c17.z, c17.w
-          sincos r10.y, r2.x
-          mul r2.x, r10.y, c13.w
+          mad r2.x, r2.x, c29.z, c29.w
+          sincos r11.y, r2.x
+          mul r2.x, r11.y, c13.w
           frc r2.x, r2.x
-          add r10, r8.z, r8.xyyx
-          add r10, r10, c23.xxyy
-          dp2add r4.x, r10, c13, c13.z
-          mad r4.x, r4.x, c17.x, c17.y
+          add r11, r8.z, r8.xyyx
+          add r11, r11, c22.xxyy
+          dp2add r4.x, r11, c13, c13.z
+          mad r4.x, r4.x, c29.x, c29.y
           frc r4.x, r4.x
-          mad r4.x, r4.x, c17.z, c17.w
+          mad r4.x, r4.x, c29.z, c29.w
           sincos r12.y, r4.x
           mul r4.x, r12.y, c13.w
-          frc r11.x, r4.x
-          add r7.zw, r8.xyxy, c23.z
+          frc r10.x, r4.x
+          add r7.zw, r8.xyxy, c22.z
           dp2add r4.x, r7.zwzw, c13, c13.z
-          mad r4.x, r4.x, c17.x, c17.y
+          mad r4.x, r4.x, c29.x, c29.y
           frc r4.x, r4.x
-          mad r4.x, r4.x, c17.z, c17.w
+          mad r4.x, r4.x, c29.z, c29.w
           sincos r8.y, r4.x
           mul r4.x, r8.y, c13.w
-          frc r11.y, r4.x
-          dp2add r4.x, r10.zwzw, c13, c13.z
-          mad r4.x, r4.x, c17.x, c17.y
+          frc r10.y, r4.x
+          dp2add r4.x, r11.zwzw, c13, c13.z
+          mad r4.x, r4.x, c29.x, c29.y
           frc r4.x, r4.x
-          mad r4.x, r4.x, c17.z, c17.w
+          mad r4.x, r4.x, c29.z, c29.w
           sincos r8.y, r4.x
           mul r4.x, r8.y, c13.w
-          frc r11.z, r4.x
-          add r8.xyz, r11, -c12.x
-          mad r1.yzw, r8.xxyz, -c18.y, r1
-          mul r1.yzw, r1, c24.xxyy
+          frc r10.z, r4.x
+          add r8.xyz, r10, -c12.x
+          mad r1.yzw, r8.xxyz, -c22.w, r1
+          mul r1.yzw, r1, c23.xxyx
+          add r2.x, -r2.x, c10.z
           dp3 r1.y, r1.yzww, r1.yzww
           rsq r1.y, r1.y
           rcp r1.y, r1.y
-          add r1.z, -r2.x, c10.z
-          mad r1.y, r1.y, -c24.z, c24.x
-          max r2.x, r1.y, c33.y
-          cmp r1.y, r1.z, c33.y, r2.x
-          mul r1.y, r1.y, r1.y
-          mul r1.y, r11.w, r1.y
-          mad r0.w, r1.y, c28.x, r0.w
+          mad_sat r1.y, r1.y, -c11.z, c11.z
+          mul r1.y, r10.w, r1.y
+          mul r1.y, r1.y, c30.x
+          cmp r1.y, r2.x, c33.y, r1.y
+          add r0.w, r0.w, r1.y
           mul_sat r0.w, r0.w, c10.x
           lrp r1.yzw, r0.w, r5.xxyz, r0.xxyz
           dp2add r0.x, r2.yzzw, r7, c33.y
@@ -612,13 +622,13 @@
           mul r0.x, r0.y, r0.x
           add r0.y, r3.z, -c8.w
           mov r2.x, c8.x
-          mul r0.z, r2.x, c21.y
-          mad r0.w, r2.x, c28.y, c28.z
+          mul r0.z, r2.x, c20.y
+          mad r0.w, r2.x, c30.y, c30.z
           mul r0.w, r0.w, c9.x
           rcp r0.w, r0.w
           mad_sat r0.w, r0.y, -r0.w, c33.x
           pow r2.x, r0.w, -c12.y
-          add r0.y, r0.y, c28.w
+          add r0.y, r0.y, c30.w
           cmp r0.y, r0.y, c33.x, c33.y
           mul r0.y, r0.y, r2.x
           dp2add r0.w, r3, r9, c33.y
@@ -627,87 +637,87 @@
           mad r0.w, r0.w, c9.y, r3.z
           mul r2.x, r2.x, c8.z
           mul r0.w, r0.w, c8.z
-          mul r2.yz, r0.w, c29.xxyw
+          mul r2.yz, r0.w, c31.xxyw
           frc r5.xyw, r2.xyzz
           add r7.xy, r2, -r5
           mul r7.zw, r5.xyxy, r5.xyxy
-          mad r5.xy, r5, -c31.y, c31.z
+          mad r5.xy, r5, -c32.y, c32.z
           mul r5.xy, r5, r7.zwzw
           dp2add r0.w, r7, c13, c13.z
-          mad r0.w, r0.w, c17.x, c17.y
+          mad r0.w, r0.w, c29.x, c29.y
           frc r0.w, r0.w
-          mad r0.w, r0.w, c17.z, c17.w
+          mad r0.w, r0.w, c29.z, c29.w
           sincos r8.y, r0.w
           mul r0.w, r8.y, c13.w
           frc r0.w, r0.w
           add r8, r7.xyxy, c33.xyyx
           dp2add r2.y, r8, c13, c13.z
-          mad r2.y, r2.y, c17.x, c17.y
+          mad r2.y, r2.y, c29.x, c29.y
           frc r2.y, r2.y
-          mad r2.y, r2.y, c17.z, c17.w
+          mad r2.y, r2.y, c29.z, c29.w
           sincos r9.y, r2.y
           mul r2.y, r9.y, c13.w
           frc r2.y, r2.y
           dp2add r4.x, r8.zwzw, c13, c13.z
-          mad r4.x, r4.x, c17.x, c17.y
+          mad r4.x, r4.x, c29.x, c29.y
           frc r4.x, r4.x
-          mad r4.x, r4.x, c17.z, c17.w
+          mad r4.x, r4.x, c29.z, c29.w
           sincos r8.y, r4.x
           mul r4.x, r8.y, c13.w
           frc r4.x, r4.x
           add r7.xy, r7, c33.x
           dp2add r6.w, r7, c13, c13.z
-          mad r6.w, r6.w, c17.x, c17.y
+          mad r6.w, r6.w, c29.x, c29.y
           frc r6.w, r6.w
-          mad r6.w, r6.w, c17.z, c17.w
+          mad r6.w, r6.w, c29.z, c29.w
           sincos r7.y, r6.w
           mul r6.w, r7.y, c13.w
           frc r6.w, r6.w
           lrp r7.x, r5.x, r2.y, r0.w
           lrp r0.w, r5.x, r6.w, r4.x
           lrp r2.y, r5.y, r0.w, r7.x
-          mul r0.w, r2.x, c29.z
+          mul r0.w, r2.x, c31.z
           frc r5.z, r0.w
-          mul r2.w, r2.x, c29.z
+          mul r2.w, r2.x, c31.z
           add r2.xz, r2.wyzw, -r5.zyww
           mul r5.xy, r5.zwzw, r5.zwzw
-          mad r5.zw, r5, -c31.y, c31.z
+          mad r5.zw, r5, -c32.y, c32.z
           mul r5.xy, r5.zwzw, r5
           dp2add r0.w, r2.xzzw, c13, c13.z
-          mad r0.w, r0.w, c17.x, c17.y
+          mad r0.w, r0.w, c29.x, c29.y
           frc r0.w, r0.w
-          mad r0.w, r0.w, c17.z, c17.w
+          mad r0.w, r0.w, c29.z, c29.w
           sincos r7.y, r0.w
           mul r0.w, r7.y, c13.w
           frc r0.w, r0.w
           add r7, r2.xzxz, c33.xyyx
           dp2add r2.w, r7, c13, c13.z
-          mad r2.w, r2.w, c17.x, c17.y
+          mad r2.w, r2.w, c29.x, c29.y
           frc r2.w, r2.w
-          mad r2.w, r2.w, c17.z, c17.w
+          mad r2.w, r2.w, c29.z, c29.w
           sincos r8.y, r2.w
           mul r2.w, r8.y, c13.w
           dp2add r4.x, r7.zwzw, c13, c13.z
-          mad r4.x, r4.x, c17.x, c17.y
+          mad r4.x, r4.x, c29.x, c29.y
           frc r4.x, r4.x
-          mad r4.x, r4.x, c17.z, c17.w
+          mad r4.x, r4.x, c29.z, c29.w
           sincos r7.y, r4.x
           mul r4.x, r7.y, c13.w
           frc r4.x, r4.x
           add r2.xz, r2, c33.x
           dp2add r2.x, r2.xzzw, c13, c13.z
-          mad r2.x, r2.x, c17.x, c17.y
+          mad r2.x, r2.x, c29.x, c29.y
           frc r2.xw, r2
-          mad r2.x, r2.x, c17.z, c17.w
+          mad r2.x, r2.x, c29.z, c29.w
           sincos r7.y, r2.x
           mul r2.x, r7.y, c13.w
           frc r2.x, r2.x
           lrp r6.w, r5.x, r2.w, r0.w
           lrp r0.w, r5.x, r2.x, r4.x
           lrp r2.x, r5.y, r0.w, r6.w
-          mul r0.w, r2.x, c28.z
-          mad r0.w, r2.y, c28.y, r0.w
-          mad r0.z, r0.w, -c18.x, r0.z
+          mul r0.w, r2.x, c25.x
+          mad r0.w, r2.y, c30.y, r0.w
+          mad r0.z, r0.w, -c17.x, r0.z
           mul_sat r0.z, r0.z, c14.z
           mul r0.y, r0.y, r0.z
           mul r0.x, r0.x, r0.y
@@ -717,15 +727,15 @@
           mul r0.yz, r3.xxyw, c12.x
           frc r2.xy, r0.yzzw
           add r0.yz, r0, -r2.xxyw
-          mad r0.yz, r3.z, c29.w, r0
+          mad r0.yz, r3.z, c31.w, r0
           dp2add r0.y, r0.yzzw, c13, c13.z
-          mad r0.y, r0.y, c17.x, c17.y
+          mad r0.y, r0.y, c29.x, c29.y
           frc r0.y, r0.y
-          mad r0.y, r0.y, c17.z, c17.w
+          mad r0.y, r0.y, c29.z, c29.w
           sincos r2.y, r0.y
           mul r0.y, r2.y, c13.w
           frc r0.y, r0.y
-          mad r0.y, r0.y, c30.x, c30.y
+          mad r0.y, r0.y, c34.x, c34.y
           mad r0.yzw, r4, r0.y, -r1
           mad r6.xyz, r0.x, r0.yzww, r1.yzww
         endif
@@ -734,7 +744,7 @@
     mov oC0.xyz, r6
     mov oC0.w, c33.x
 
-// approximately 1047 instruction slots used (3 texture, 1044 arithmetic)
+// approximately 1056 instruction slots used (3 texture, 1053 arithmetic)
 #endif
 
 const BYTE g_dustVolumePixelShaderBytecode[] =
@@ -846,73 +856,77 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
      51,  51, 195,  64, 102, 102, 
     246,  64, 102, 102,  70,  64, 
      81,   0,   0,   5,  17,   0, 
-     15, 160, 131, 249,  34,  62, 
-      0,   0,   0,  63, 219,  15, 
-    201,  64, 219,  15,  73, 192, 
-     81,   0,   0,   5,  18,   0, 
      15, 160, 205, 204,  76,  63, 
     154, 153,  25,  63,   0,   0, 
       0, 192,   0,   0,  64,  64, 
-     81,   0,   0,   5,  19,   0, 
+     81,   0,   0,   5,  18,   0, 
      15, 160, 154, 153,  25,  64, 
      51,  51, 179,  62, 172, 197, 
      39, 183,   0,  80, 195,  71, 
-     81,   0,   0,   5,  20,   0, 
+     81,   0,   0,   5,  19,   0, 
      15, 160, 135,  22, 153,  62, 
     162,  69,  22,  63, 213, 120, 
-    233,  61,   0,   0, 180,  66, 
-     81,   0,   0,   5,  21,   0, 
+    233,  61,   0,   0,  32,  67, 
+     81,   0,   0,   5,  20,   0, 
      15, 160, 153, 153,  25, 191, 
     102, 102, 166,  63, 205, 204, 
      76,  63, 205, 204,  12,  63, 
+     81,   0,   0,   5,  21,   0, 
+     15, 160,   0,   0,  22,  67, 
+      0,   0, 160,  66,  41,  92, 
+    175,  63, 102, 102,  20,  66, 
      81,   0,   0,   5,  22,   0, 
-     15, 160, 205, 204,  76,  63, 
-    154, 153, 153,  63,  52,  51, 
-    179,  63, 102, 102,  20,  66, 
-     81,   0,   0,   5,  23,   0, 
      15, 160,  51,  51,  83,  64, 
     205, 204, 140,  63, 205, 204, 
-    252,  64,   0,   0,  70,  67, 
+    252,  64,  51,  51,  51,  63, 
+     81,   0,   0,   5,  23,   0, 
+     15, 160,  85,  85,  85,  64, 
+      0,   0,  32,  65,   0,   0, 
+     56,  67,   0,   0,  48,  65, 
      81,   0,   0,   5,  24,   0, 
-     15, 160,   0,   0, 128,  63, 
-    205, 204,  12,  64, 110, 219, 
-     54,  64,   0,   0,  48,  65, 
+     15, 160,   0,   0, 160, 194, 
+      0,   0,  56, 195, 154, 153, 
+    211, 195,  10,  87, 115, 196, 
      81,   0,   0,   5,  25,   0, 
-     15, 160,   0,   0, 180, 194, 
-      0,   0,  70, 195, 205, 204, 
-    217, 195, 124, 148, 111, 196, 
+     15, 160,   0,   0, 128,  62, 
+    212, 155, 222,  61, 161, 146, 
+     65,  61, 252,  82, 168,  60, 
      81,   0,   0,   5,  26,   0, 
-     15, 160,  57, 142,  99,  61, 
-     97, 222, 206,  60, 252,  15, 
-     60,  60,  65, 247, 170,  59, 
+     15, 160,   0,   0, 184,  67, 
+      0,   0, 138,  68, 154, 153, 
+     83,  68,  52, 179,  30,  69, 
      81,   0,   0,   5,  27,   0, 
-     15, 160, 133, 235,  81,  63, 
-      0,   0, 176,  65,  10, 215, 
-     35,  63,   0,   0,   4,  66, 
+     15, 160, 154, 153,  89,  63, 
+     52,  51, 115,  63, 103, 102, 
+    134,  63,  52,  51, 147,  63, 
      81,   0,   0,   5,  28,   0, 
-     15, 160,  30, 133, 235,  62, 
+     15, 160,   0,   0, 176,  65, 
+     10,  87, 243,  68,  72, 129, 
+    182,  69,   0,   0,   4,  66, 
+     81,   0,   0,   5,  29,   0, 
+     15, 160, 131, 249,  34,  62, 
+      0,   0,   0,  63, 219,  15, 
+    201,  64, 219,  15,  73, 192, 
+     81,   0,   0,   5,  30,   0, 
+     15, 160, 204, 204,  12,  63, 
       0,   0,  64,  63,   0,   0, 
     128,  62,   0,   0, 240,  65, 
-     81,   0,   0,   5,  29,   0, 
+     81,   0,   0,   5,  31,   0, 
      15, 160, 143, 194, 245,  61, 
       0,   0,   0,  63,   0,   0, 
     128,  64, 164, 112, 189,  62, 
-     81,   0,   0,   5,  30,   0, 
-     15, 160, 154, 153, 153,  62, 
-    154, 153,  89,  63,   0,   0, 
-      0,   0,   0,   0,   0,   0, 
-     81,   0,   0,   5,  31,   0, 
+     81,   0,   0,   5,  32,   0, 
      15, 160,   0,   0,   0,   0, 
       0,   0,   0,  64,   0,   0, 
      64,  64, 154, 153, 153,  62, 
-     81,   0,   0,   5,  32,   0, 
-     15, 160, 205, 204,  44,  65, 
-    123,  20, 190,  65, 135,  22, 
-     81,  66,  47, 255, 229,  66, 
      81,   0,   0,   5,  33,   0, 
      15, 160,   0,   0, 128,  63, 
       0,   0,   0,   0,   0,   0, 
       0,  64,   0,   0, 128, 191, 
+     81,   0,   0,   5,  34,   0, 
+     15, 160, 154, 153, 153,  62, 
+    154, 153,  89,  63,   0,   0, 
+      0,   0,   0,   0,   0,   0, 
      48,   0,   0,   5,   0,   0, 
      15, 240,  14,   0,   0,   0, 
       0,   0,   0,   0,   0,   0, 
@@ -1031,13 +1045,13 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
     228, 128,  13,   0, 228, 160, 
      13,   0, 170, 160,   4,   0, 
       0,   4,   2,   0,   1, 128, 
-      2,   0,   0, 128,  17,   0, 
-      0, 160,  17,   0,  85, 160, 
+      2,   0,   0, 128,  29,   0, 
+      0, 160,  29,   0,  85, 160, 
      19,   0,   0,   2,   2,   0, 
       1, 128,   2,   0,   0, 128, 
       4,   0,   0,   4,   2,   0, 
       1, 128,   2,   0,   0, 128, 
-     17,   0, 170, 160,  17,   0, 
+     29,   0, 170, 160,  29,   0, 
     255, 160,  37,   0,   0,   2, 
       7,   0,   2, 128,   2,   0, 
       0, 128,   5,   0,   0,   3, 
@@ -1055,13 +1069,13 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
     255, 160,   6,   0,   0,   2, 
       6,   0,   8, 128,   4,   0, 
     255, 160,   1,   0,   0,   2, 
-      8,   0,  10, 128,  10,   0, 
+      8,   0,   6, 128,  14,   0, 
     228, 160,   2,   0,   0,   3, 
       7,   0,   8, 128,   8,   0, 
-    255, 129,  14,   0,  85, 160, 
+     85, 128,  10,   0, 255, 161, 
       2,   0,   0,   3,   8,   0, 
-      1, 128,   8,   0, 255, 128, 
-     14,   0,  85, 160,   2,   0, 
+      1, 128,   8,   0,  85, 128, 
+     10,   0, 255, 160,   2,   0, 
       0,   3,   8,   0,   1, 128, 
       7,   0, 255, 129,   8,   0, 
       0, 128,   6,   0,   0,   2, 
@@ -1072,12 +1086,10 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
       5,   0,   0,   3,   7,   0, 
       4, 128,   7,   0, 170, 128, 
       0,   0, 255, 160,   6,   0, 
-      0,   2,   8,   0,   4, 128, 
-      7,   0,  85, 160,   1,   0, 
-      0,   2,   9,   0,   4, 128, 
-     14,   0, 170, 160,   5,   0, 
-      0,   3,   8,   0,   8, 128, 
-      9,   0, 170, 128,   7,   0, 
+      0,   2,   8,   0,   2, 128, 
+      7,   0,  85, 160,   5,   0, 
+      0,   3,   8,   0,   4, 128, 
+      8,   0, 170, 128,   7,   0, 
       0, 160,   5,   0,   0,   3, 
       9,   0,   3, 128,   7,   0, 
     225, 128,  33,   0, 227, 160, 
@@ -1087,23 +1099,23 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
      12, 128,  33,   0,  85, 160, 
      38,   0,   0,   1,   0,   0, 
     228, 240,   2,   0,   0,   3, 
-     11,   0,   1, 128,   2,   0, 
+      8,   0,   8, 128,   2,   0, 
       0, 128,   9,   0, 255, 128, 
-      5,   0,   0,   3,  11,   0, 
-      1, 128,   3,   0, 255, 128, 
-     11,   0,   0, 128,   4,   0, 
+      5,   0,   0,   3,   8,   0, 
+      8, 128,   3,   0, 255, 128, 
+      8,   0, 255, 128,   4,   0, 
       0,   4,  11,   0,   7, 128, 
-      1,   0, 249, 128,  11,   0, 
-      0, 128,   0,   0, 228, 160, 
+      1,   0, 249, 128,   8,   0, 
+    255, 128,   0,   0, 228, 160, 
       4,   0,   0,   4,  12,   0, 
       3, 128,   4,   0, 228, 160, 
       5,   0, 255, 129,  11,   0, 
     228, 128,  90,   0,   0,   4, 
-     11,   0,   8, 128,  12,   0, 
+      8,   0,   8, 128,  12,   0, 
     228, 128,   7,   0, 228, 128, 
      33,   0,  85, 160,   5,   0, 
       0,   3,  13,   0,   1, 128, 
-      6,   0, 255, 128,  11,   0, 
+      6,   0, 255, 128,   8,   0, 
     255, 128,  90,   0,   0,   4, 
      13,   0,   2, 128,  12,   0, 
     228, 128,   9,   0, 228, 128, 
@@ -1111,11 +1123,11 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
       0,   4,  12,   0,   1, 128, 
      11,   0, 170, 128,   2,   0, 
     255, 128,  33,   0,  85, 160, 
-      5,   0,   0,   3,  11,   0, 
-      4, 128,  11,   0, 255, 128, 
+      5,   0,   0,   3,   8,   0, 
+      8, 128,   8,   0, 255, 128, 
       3,   0, 255, 160,   5,   0, 
       0,   3,  12,   0,   2, 128, 
-     11,   0, 170, 128,  15,   0, 
+      8,   0, 255, 128,  15,   0, 
     170, 160,  19,   0,   0,   2, 
      11,   0,  12, 128,  12,   0, 
      68, 128,   2,   0,   0,   3, 
@@ -1125,46 +1137,48 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
      12, 128,  11,   0, 228, 128, 
      11,   0, 228, 128,   4,   0, 
       0,   4,  11,   0,  12, 128, 
-     11,   0, 228, 128,  31,   0, 
-     85, 161,  31,   0, 170, 160, 
+     11,   0, 228, 128,  32,   0, 
+     85, 161,  32,   0, 170, 160, 
       5,   0,   0,   3,  11,   0, 
      12, 128,  11,   0, 228, 128, 
      12,   0, 228, 128,  90,   0, 
-      0,   4,  12,   0,   4, 128, 
+      0,   4,   8,   0,   8, 128, 
      12,   0, 228, 128,  13,   0, 
     228, 160,  13,   0, 170, 160, 
-      4,   0,   0,   4,  12,   0, 
-      4, 128,  12,   0, 170, 128, 
-     17,   0,   0, 160,  17,   0, 
+      4,   0,   0,   4,   8,   0, 
+      8, 128,   8,   0, 255, 128, 
+     29,   0,   0, 160,  29,   0, 
      85, 160,  19,   0,   0,   2, 
-     12,   0,   4, 128,  12,   0, 
-    170, 128,   4,   0,   0,   4, 
-     12,   0,   4, 128,  12,   0, 
-    170, 128,  17,   0, 170, 160, 
-     17,   0, 255, 160,  37,   0, 
+      8,   0,   8, 128,   8,   0, 
+    255, 128,   4,   0,   0,   4, 
+      8,   0,   8, 128,   8,   0, 
+    255, 128,  29,   0, 170, 160, 
+     29,   0, 255, 160,  37,   0, 
       0,   2,  14,   0,   2, 128, 
-     12,   0, 170, 128,   5,   0, 
-      0,   3,  12,   0,   4, 128, 
+      8,   0, 255, 128,   5,   0, 
+      0,   3,   8,   0,   8, 128, 
      14,   0,  85, 128,  13,   0, 
-    255, 160,   2,   0,   0,   3, 
-     13,   0,  12, 128,  12,   0, 
+    255, 160,  19,   0,   0,   2, 
+      8,   0,   8, 128,   8,   0, 
+    255, 128,   2,   0,   0,   3, 
+     12,   0,  12, 128,  12,   0, 
      68, 128,  33,   0,   0, 160, 
      90,   0,   0,   4,  12,   0, 
-      8, 128,  13,   0, 238, 128, 
+      4, 128,  12,   0, 238, 128, 
      13,   0, 228, 160,  13,   0, 
     170, 160,   4,   0,   0,   4, 
-     12,   0,   8, 128,  12,   0, 
-    255, 128,  17,   0,   0, 160, 
-     17,   0,  85, 160,  19,   0, 
-      0,   2,  12,   0,  12, 128, 
-     12,   0, 228, 128,   4,   0, 
-      0,   4,  12,   0,   8, 128, 
-     12,   0, 255, 128,  17,   0, 
-    170, 160,  17,   0, 255, 160, 
+     12,   0,   4, 128,  12,   0, 
+    170, 128,  29,   0,   0, 160, 
+     29,   0,  85, 160,  19,   0, 
+      0,   2,  12,   0,   4, 128, 
+     12,   0, 170, 128,   4,   0, 
+      0,   4,  12,   0,   4, 128, 
+     12,   0, 170, 128,  29,   0, 
+    170, 160,  29,   0, 255, 160, 
      37,   0,   0,   2,  14,   0, 
-      2, 128,  12,   0, 255, 128, 
+      2, 128,  12,   0, 170, 128, 
       5,   0,   0,   3,  12,   0, 
-      8, 128,  14,   0,  85, 128, 
+      4, 128,  14,   0,  85, 128, 
      13,   0, 255, 160,  90,   0, 
       0,   4,  11,   0,   1, 128, 
      11,   0, 228, 128,   4,   0, 
@@ -1177,13 +1191,13 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
     228, 160,  13,   0, 170, 160, 
       4,   0,   0,   4,  11,   0, 
       2, 128,  11,   0,  85, 128, 
-     17,   0,   0, 160,  17,   0, 
+     29,   0,   0, 160,  29,   0, 
      85, 160,  19,   0,   0,   2, 
      11,   0,   2, 128,  11,   0, 
      85, 128,   4,   0,   0,   4, 
      11,   0,   2, 128,  11,   0, 
-     85, 128,  17,   0, 170, 160, 
-     17,   0, 255, 160,  37,   0, 
+     85, 128,  29,   0, 170, 160, 
+     29,   0, 255, 160,  37,   0, 
       0,   2,  15,   0,   2, 128, 
      11,   0,  85, 128,   5,   0, 
       0,   3,  11,   0,   2, 128, 
@@ -1195,13 +1209,13 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
     238, 128,  13,   0, 228, 160, 
      13,   0, 170, 160,   4,   0, 
       0,   4,  12,   0,   1, 128, 
-     12,   0,   0, 128,  17,   0, 
-      0, 160,  17,   0,  85, 160, 
+     12,   0,   0, 128,  29,   0, 
+      0, 160,  29,   0,  85, 160, 
      19,   0,   0,   2,  12,   0, 
-      9, 128,  12,   0, 228, 128, 
+      5, 128,  12,   0, 228, 128, 
       4,   0,   0,   4,  12,   0, 
       1, 128,  12,   0,   0, 128, 
-     17,   0, 170, 160,  17,   0, 
+     29,   0, 170, 160,  29,   0, 
     255, 160,  37,   0,   0,   2, 
      14,   0,   2, 128,  12,   0, 
       0, 128,   5,   0,   0,   3, 
@@ -1209,83 +1223,85 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
      85, 128,  13,   0, 255, 160, 
      19,   0,   0,   2,  12,   0, 
       1, 128,  12,   0,   0, 128, 
-     18,   0,   0,   4,  13,   0, 
-      4, 128,  11,   0, 170, 128, 
-     11,   0,  85, 128,  12,   0, 
-    170, 128,  18,   0,   0,   4, 
-     13,   0,   8, 128,  11,   0, 
-    170, 128,  12,   0, 255, 128, 
+     18,   0,   0,   4,  12,   0, 
+      2, 128,  11,   0, 170, 128, 
+     11,   0,  85, 128,   8,   0, 
+    255, 128,  18,   0,   0,   4, 
+      8,   0,   8, 128,  11,   0, 
+    170, 128,  12,   0, 170, 128, 
      12,   0,   0, 128,  18,   0, 
-      0,   4,  12,   0,   1, 128, 
-     11,   0, 255, 128,  13,   0, 
-    255, 128,  13,   0, 170, 128, 
-      5,   0,   0,   3,  13,   0, 
+      0,   4,  13,   0,   4, 128, 
+     11,   0, 255, 128,   8,   0, 
+    255, 128,  12,   0,  85, 128, 
+      5,   0,   0,   3,  12,   0, 
      15, 128,  13,   0,  68, 128, 
       3,   0, 255, 160,  19,   0, 
       0,   2,  11,   0,   6, 128, 
-     13,   0, 248, 128,   2,   0, 
-      0,   3,  12,   0,   6, 128, 
-     11,   0, 228, 129,  13,   0, 
-    248, 128,   5,   0,   0,   3, 
+     12,   0, 248, 128,   2,   0, 
+      0,   3,  13,   0,   3, 128, 
+     11,   0, 233, 129,  12,   0, 
+    238, 128,   5,   0,   0,   3, 
      14,   0,   3, 128,  11,   0, 
     233, 128,  11,   0, 233, 128, 
       4,   0,   0,   4,  11,   0, 
       6, 128,  11,   0, 228, 128, 
-     31,   0,  85, 161,  31,   0, 
+     32,   0,  85, 161,  32,   0, 
     170, 160,   5,   0,   0,   3, 
      11,   0,   6, 128,  11,   0, 
     228, 128,  14,   0, 208, 128, 
-     90,   0,   0,   4,  11,   0, 
-      8, 128,  12,   0, 233, 128, 
+     90,   0,   0,   4,   8,   0, 
+      8, 128,  13,   0, 228, 128, 
      13,   0, 228, 160,  13,   0, 
     170, 160,   4,   0,   0,   4, 
-     11,   0,   8, 128,  11,   0, 
-    255, 128,  17,   0,   0, 160, 
-     17,   0,  85, 160,  19,   0, 
-      0,   2,  11,   0,   8, 128, 
-     11,   0, 255, 128,   4,   0, 
-      0,   4,  11,   0,   8, 128, 
-     11,   0, 255, 128,  17,   0, 
-    170, 160,  17,   0, 255, 160, 
+      8,   0,   8, 128,   8,   0, 
+    255, 128,  29,   0,   0, 160, 
+     29,   0,  85, 160,  19,   0, 
+      0,   2,   8,   0,   8, 128, 
+      8,   0, 255, 128,   4,   0, 
+      0,   4,   8,   0,   8, 128, 
+      8,   0, 255, 128,  29,   0, 
+    170, 160,  29,   0, 255, 160, 
      37,   0,   0,   2,  14,   0, 
-      2, 128,  11,   0, 255, 128, 
-      5,   0,   0,   3,  11,   0, 
+      2, 128,   8,   0, 255, 128, 
+      5,   0,   0,   3,   8,   0, 
       8, 128,  14,   0,  85, 128, 
-     13,   0, 255, 160,   5,   0, 
+     13,   0, 255, 160,  19,   0, 
+      0,   2,   8,   0,   8, 128, 
+      8,   0, 255, 128,   5,   0, 
       0,   3,  11,   0,   1, 128, 
-      8,   0, 170, 128,  11,   0, 
+      8,   0,  85, 128,  11,   0, 
       0, 128,  19,   0,   0,   2, 
-     12,   0,   8, 128,  11,   0, 
+     11,   0,   8, 128,  11,   0, 
       0, 128,   2,   0,   0,   3, 
      10,   0,   1, 128,  11,   0, 
-      0, 128,  12,   0, 255, 129, 
+    255, 129,  11,   0,   0, 128, 
       5,   0,   0,   3,  11,   0, 
-      1, 128,  12,   0, 255, 128, 
-     12,   0, 255, 128,   4,   0, 
-      0,   4,  12,   0,   8, 128, 
-     12,   0, 255, 128,  31,   0, 
-     85, 161,  31,   0, 170, 160, 
+      1, 128,  11,   0, 255, 128, 
+     11,   0, 255, 128,   4,   0, 
+      0,   4,  11,   0,   8, 128, 
+     11,   0, 255, 128,  32,   0, 
+     85, 161,  32,   0, 170, 160, 
       5,   0,   0,   3,  11,   0, 
-      1, 128,  11,   0,   0, 128, 
-     12,   0, 255, 128,  90,   0, 
-      0,   4,  12,   0,   8, 128, 
+      1, 128,  11,   0, 255, 128, 
+     11,   0,   0, 128,  90,   0, 
+      0,   4,  11,   0,   8, 128, 
      10,   0, 228, 128,  13,   0, 
     228, 160,  13,   0, 170, 160, 
-      4,   0,   0,   4,  12,   0, 
-      8, 128,  12,   0, 255, 128, 
-     17,   0,   0, 160,  17,   0, 
+      4,   0,   0,   4,  11,   0, 
+      8, 128,  11,   0, 255, 128, 
+     29,   0,   0, 160,  29,   0, 
      85, 160,  19,   0,   0,   2, 
-     12,   0,   8, 128,  12,   0, 
+     11,   0,   8, 128,  11,   0, 
     255, 128,   4,   0,   0,   4, 
-     12,   0,   8, 128,  12,   0, 
-    255, 128,  17,   0, 170, 160, 
-     17,   0, 255, 160,  37,   0, 
+     11,   0,   8, 128,  11,   0, 
+    255, 128,  29,   0, 170, 160, 
+     29,   0, 255, 160,  37,   0, 
       0,   2,  14,   0,   2, 128, 
-     12,   0, 255, 128,   5,   0, 
-      0,   3,  12,   0,   8, 128, 
+     11,   0, 255, 128,   5,   0, 
+      0,   3,  11,   0,   8, 128, 
      14,   0,  85, 128,  13,   0, 
     255, 160,  19,   0,   0,   2, 
-     12,   0,   8, 128,  12,   0, 
+     11,   0,   8, 128,  11,   0, 
     255, 128,   2,   0,   0,   3, 
      10,   0,   4, 128,  10,   0, 
       0, 128,  33,   0,   0, 160, 
@@ -1294,13 +1310,13 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
      13,   0, 228, 160,  13,   0, 
     170, 160,   4,   0,   0,   4, 
      10,   0,   1, 128,  10,   0, 
-      0, 128,  17,   0,   0, 160, 
-     17,   0,  85, 160,  19,   0, 
+      0, 128,  29,   0,   0, 160, 
+     29,   0,  85, 160,  19,   0, 
       0,   2,  10,   0,   1, 128, 
      10,   0,   0, 128,   4,   0, 
       0,   4,  10,   0,   1, 128, 
-     10,   0,   0, 128,  17,   0, 
-    170, 160,  17,   0, 255, 160, 
+     10,   0,   0, 128,  29,   0, 
+    170, 160,  29,   0, 255, 160, 
      37,   0,   0,   2,  14,   0, 
       2, 128,  10,   0,   0, 128, 
       5,   0,   0,   3,  10,   0, 
@@ -1308,40 +1324,128 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
      13,   0, 255, 160,  19,   0, 
       0,   2,  10,   0,   1, 128, 
      10,   0,   0, 128,  18,   0, 
-      0,   4,  14,   0,   1, 128, 
+      0,   4,  13,   0,   8, 128, 
      11,   0,   0, 128,  10,   0, 
-      0, 128,  12,   0, 255, 128, 
-      2,   0,   0,   3,  15,   0, 
-     15, 128,  12,   0, 153, 128, 
+      0, 128,  11,   0, 255, 128, 
+      2,   0,   0,   3,  14,   0, 
+     15, 128,  13,   0,  68, 128, 
      33,   0,  20, 160,  90,   0, 
       0,   4,  10,   0,   1, 128, 
-     15,   0, 228, 128,  13,   0, 
+     14,   0, 228, 128,  13,   0, 
     228, 160,  13,   0, 170, 160, 
       4,   0,   0,   4,  10,   0, 
       1, 128,  10,   0,   0, 128, 
-     17,   0,   0, 160,  17,   0, 
+     29,   0,   0, 160,  29,   0, 
      85, 160,  19,   0,   0,   2, 
      10,   0,   1, 128,  10,   0, 
       0, 128,   4,   0,   0,   4, 
      10,   0,   1, 128,  10,   0, 
-      0, 128,  17,   0, 170, 160, 
-     17,   0, 255, 160,  37,   0, 
-      0,   2,  16,   0,   2, 128, 
+      0, 128,  29,   0, 170, 160, 
+     29,   0, 255, 160,  37,   0, 
+      0,   2,  15,   0,   2, 128, 
      10,   0,   0, 128,   5,   0, 
       0,   3,  10,   0,   1, 128, 
-     16,   0,  85, 128,  13,   0, 
+     15,   0,  85, 128,  13,   0, 
     255, 160,  90,   0,   0,   4, 
-     10,   0,   4, 128,  15,   0, 
+     10,   0,   4, 128,  14,   0, 
     238, 128,  13,   0, 228, 160, 
      13,   0, 170, 160,   4,   0, 
       0,   4,  10,   0,   4, 128, 
-     10,   0, 170, 128,  17,   0, 
-      0, 160,  17,   0,  85, 160, 
+     10,   0, 170, 128,  29,   0, 
+      0, 160,  29,   0,  85, 160, 
      19,   0,   0,   2,  10,   0, 
       5, 128,  10,   0, 228, 128, 
       4,   0,   0,   4,  10,   0, 
       4, 128,  10,   0, 170, 128, 
-     17,   0, 170, 160,  17,   0, 
+     29,   0, 170, 160,  29,   0, 
+    255, 160,  37,   0,   0,   2, 
+     14,   0,   2, 128,  10,   0, 
+    170, 128,   5,   0,   0,   3, 
+     10,   0,   4, 128,  14,   0, 
+     85, 128,  13,   0, 255, 160, 
+     19,   0,   0,   2,  10,   0, 
+      4, 128,  10,   0, 170, 128, 
+      2,   0,   0,   3,  11,   0, 
+      9, 128,  13,   0, 100, 128, 
+     33,   0,   0, 160,  90,   0, 
+      0,   4,  11,   0,   1, 128, 
+     11,   0, 236, 128,  13,   0, 
+    228, 160,  13,   0, 170, 160, 
+      4,   0,   0,   4,  11,   0, 
+      1, 128,  11,   0,   0, 128, 
+     29,   0,   0, 160,  29,   0, 
+     85, 160,  19,   0,   0,   2, 
+     11,   0,   1, 128,  11,   0, 
+      0, 128,   4,   0,   0,   4, 
+     11,   0,   1, 128,  11,   0, 
+      0, 128,  29,   0, 170, 160, 
+     29,   0, 255, 160,  37,   0, 
+      0,   2,  14,   0,   2, 128, 
+     11,   0,   0, 128,   5,   0, 
+      0,   3,  11,   0,   1, 128, 
+     14,   0,  85, 128,  13,   0, 
+    255, 160,  19,   0,   0,   2, 
+     11,   0,   1, 128,  11,   0, 
+      0, 128,  18,   0,   0,   4, 
+     13,   0,   1, 128,  11,   0, 
+     85, 128,  10,   0,   0, 128, 
+      8,   0, 255, 128,  18,   0, 
+      0,   4,   8,   0,   8, 128, 
+     11,   0,  85, 128,  11,   0, 
+      0, 128,  10,   0, 170, 128, 
+     18,   0,   0,   4,  10,   0, 
+      1, 128,  11,   0, 170, 128, 
+      8,   0, 255, 128,  13,   0, 
+      0, 128,   4,   0,   0,   4, 
+     11,   0,  15, 128,  12,   0, 
+    228, 128,  16,   0,  80, 160, 
+     16,   0, 250, 160,  19,   0, 
+      0,   2,  12,   0,  15, 128, 
+     11,   0, 228, 128,   2,   0, 
+      0,   3,  11,   0,  15, 128, 
+     11,   0, 228, 128,  12,   0, 
+    228, 129,   5,   0,   0,   3, 
+     14,   0,  15, 128,  12,   0, 
+    228, 128,  12,   0, 228, 128, 
+      4,   0,   0,   4,  12,   0, 
+     15, 128,  12,   0, 228, 128, 
+     32,   0,  85, 161,  32,   0, 
+    170, 160,   5,   0,   0,   3, 
+     12,   0,  15, 128,  12,   0, 
+    228, 128,  14,   0, 228, 128, 
+      2,   0,   0,   3,  14,   0, 
+     15, 128,  11,   0, 228, 128, 
+     33,   0,  64, 160,  90,   0, 
+      0,   4,   8,   0,   8, 128, 
+     11,   0, 238, 128,  13,   0, 
+    228, 160,  13,   0, 170, 160, 
+      4,   0,   0,   4,   8,   0, 
+      8, 128,   8,   0, 255, 128, 
+     29,   0,   0, 160,  29,   0, 
+     85, 160,  19,   0,   0,   2, 
+      8,   0,   8, 128,   8,   0, 
+    255, 128,   4,   0,   0,   4, 
+      8,   0,   8, 128,   8,   0, 
+    255, 128,  29,   0, 170, 160, 
+     29,   0, 255, 160,  37,   0, 
+      0,   2,  15,   0,   2, 128, 
+      8,   0, 255, 128,   5,   0, 
+      0,   3,   8,   0,   8, 128, 
+     15,   0,  85, 128,  13,   0, 
+    255, 160,  19,   0,   0,   2, 
+      8,   0,   8, 128,   8,   0, 
+    255, 128,  90,   0,   0,   4, 
+     10,   0,   4, 128,  14,   0, 
+    238, 128,  13,   0, 228, 160, 
+     13,   0, 170, 160,   4,   0, 
+      0,   4,  10,   0,   4, 128, 
+     10,   0, 170, 128,  29,   0, 
+      0, 160,  29,   0,  85, 160, 
+     19,   0,   0,   2,  10,   0, 
+      4, 128,  10,   0, 170, 128, 
+      4,   0,   0,   4,  10,   0, 
+      4, 128,  10,   0, 170, 128, 
+     29,   0, 170, 160,  29,   0, 
     255, 160,  37,   0,   0,   2, 
      15,   0,   2, 128,  10,   0, 
     170, 128,   5,   0,   0,   3, 
@@ -1349,269 +1453,181 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
      85, 128,  13,   0, 255, 160, 
      19,   0,   0,   2,  10,   0, 
       4, 128,  10,   0, 170, 128, 
-      2,   0,   0,   3,  12,   0, 
-      6, 128,  12,   0, 228, 128, 
-     33,   0,   0, 160,  90,   0, 
-      0,   4,  11,   0,   1, 128, 
-     12,   0, 233, 128,  13,   0, 
-    228, 160,  13,   0, 170, 160, 
-      4,   0,   0,   4,  11,   0, 
-      1, 128,  11,   0,   0, 128, 
-     17,   0,   0, 160,  17,   0, 
-     85, 160,  19,   0,   0,   2, 
-     11,   0,   9, 128,  11,   0, 
-    228, 128,   4,   0,   0,   4, 
-     11,   0,   1, 128,  11,   0, 
-      0, 128,  17,   0, 170, 160, 
-     17,   0, 255, 160,  37,   0, 
-      0,   2,  15,   0,   2, 128, 
-     11,   0,   0, 128,   5,   0, 
-      0,   3,  11,   0,   1, 128, 
-     15,   0,  85, 128,  13,   0, 
-    255, 160,  19,   0,   0,   2, 
-     11,   0,   1, 128,  11,   0, 
-      0, 128,  18,   0,   0,   4, 
-     12,   0,   2, 128,  11,   0, 
-     85, 128,  10,   0,   0, 128, 
-     11,   0, 255, 128,  18,   0, 
-      0,   4,  12,   0,   4, 128, 
-     11,   0,  85, 128,  11,   0, 
-      0, 128,  10,   0, 170, 128, 
-     18,   0,   0,   4,  10,   0, 
-      1, 128,  11,   0, 170, 128, 
-     12,   0, 170, 128,  12,   0, 
-     85, 128,   4,   0,   0,   4, 
-     11,   0,  15, 128,  13,   0, 
-    228, 128,  16,   0,  80, 160, 
-     16,   0, 250, 160,  19,   0, 
-      0,   2,  13,   0,  15, 128, 
-     11,   0, 228, 128,   2,   0, 
-      0,   3,  11,   0,  15, 128, 
-     11,   0, 228, 128,  13,   0, 
-    228, 129,   5,   0,   0,   3, 
-     15,   0,  15, 128,  13,   0, 
-    228, 128,  13,   0, 228, 128, 
-      4,   0,   0,   4,  13,   0, 
-     15, 128,  13,   0, 228, 128, 
-     31,   0,  85, 161,  31,   0, 
-    170, 160,   5,   0,   0,   3, 
-     13,   0,  15, 128,  13,   0, 
-    228, 128,  15,   0, 228, 128, 
       2,   0,   0,   3,  15,   0, 
-     15, 128,  11,   0, 228, 128, 
-     33,   0,  64, 160,  90,   0, 
-      0,   4,  10,   0,   4, 128, 
-     11,   0, 238, 128,  13,   0, 
-    228, 160,  13,   0, 170, 160, 
-      4,   0,   0,   4,  10,   0, 
-      4, 128,  10,   0, 170, 128, 
-     17,   0,   0, 160,  17,   0, 
-     85, 160,  19,   0,   0,   2, 
-     10,   0,   4, 128,  10,   0, 
-    170, 128,   4,   0,   0,   4, 
-     10,   0,   4, 128,  10,   0, 
-    170, 128,  17,   0, 170, 160, 
-     17,   0, 255, 160,  37,   0, 
-      0,   2,  16,   0,   2, 128, 
-     10,   0, 170, 128,   5,   0, 
-      0,   3,  10,   0,   4, 128, 
-     16,   0,  85, 128,  13,   0, 
-    255, 160,  19,   0,   0,   2, 
-     10,   0,   4, 128,  10,   0, 
-    170, 128,  90,   0,   0,   4, 
-     12,   0,   2, 128,  15,   0, 
-    238, 128,  13,   0, 228, 160, 
-     13,   0, 170, 160,   4,   0, 
-      0,   4,  12,   0,   2, 128, 
-     12,   0,  85, 128,  17,   0, 
-      0, 160,  17,   0,  85, 160, 
-     19,   0,   0,   2,  12,   0, 
-      2, 128,  12,   0,  85, 128, 
-      4,   0,   0,   4,  12,   0, 
-      2, 128,  12,   0,  85, 128, 
-     17,   0, 170, 160,  17,   0, 
-    255, 160,  37,   0,   0,   2, 
-     16,   0,   2, 128,  12,   0, 
-     85, 128,   5,   0,   0,   3, 
-     12,   0,   2, 128,  16,   0, 
-     85, 128,  13,   0, 255, 160, 
-     19,   0,   0,   2,  12,   0, 
-      2, 128,  12,   0,  85, 128, 
-      2,   0,   0,   3,  16,   0, 
      15, 128,  11,   0, 238, 128, 
      33,   0,   1, 160,  90,   0, 
       0,   4,  11,   0,   4, 128, 
-     16,   0, 228, 128,  13,   0, 
+     15,   0, 228, 128,  13,   0, 
     228, 160,  13,   0, 170, 160, 
       4,   0,   0,   4,  11,   0, 
       4, 128,  11,   0, 170, 128, 
-     17,   0,   0, 160,  17,   0, 
+     29,   0,   0, 160,  29,   0, 
      85, 160,  19,   0,   0,   2, 
      11,   0,   4, 128,  11,   0, 
     170, 128,   4,   0,   0,   4, 
      11,   0,   4, 128,  11,   0, 
-    170, 128,  17,   0, 170, 160, 
-     17,   0, 255, 160,  37,   0, 
-      0,   2,  17,   0,   2, 128, 
+    170, 128,  29,   0, 170, 160, 
+     29,   0, 255, 160,  37,   0, 
+      0,   2,  16,   0,   2, 128, 
      11,   0, 170, 128,   5,   0, 
       0,   3,  11,   0,   4, 128, 
-     17,   0,  85, 128,  13,   0, 
+     16,   0,  85, 128,  13,   0, 
     255, 160,  90,   0,   0,   4, 
-     11,   0,   8, 128,  16,   0, 
+     11,   0,   8, 128,  15,   0, 
     238, 128,  13,   0, 228, 160, 
      13,   0, 170, 160,   4,   0, 
       0,   4,  11,   0,   8, 128, 
-     11,   0, 255, 128,  17,   0, 
-      0, 160,  17,   0,  85, 160, 
+     11,   0, 255, 128,  29,   0, 
+      0, 160,  29,   0,  85, 160, 
      19,   0,   0,   2,  11,   0, 
      12, 128,  11,   0, 228, 128, 
       4,   0,   0,   4,  11,   0, 
       8, 128,  11,   0, 255, 128, 
-     17,   0, 170, 160,  17,   0, 
+     29,   0, 170, 160,  29,   0, 
     255, 160,  37,   0,   0,   2, 
-     16,   0,   2, 128,  11,   0, 
+     15,   0,   2, 128,  11,   0, 
     255, 128,   5,   0,   0,   3, 
-     11,   0,   8, 128,  16,   0, 
+     11,   0,   8, 128,  15,   0, 
      85, 128,  13,   0, 255, 160, 
      19,   0,   0,   2,  11,   0, 
       8, 128,  11,   0, 255, 128, 
-     18,   0,   0,   4,  14,   0, 
-      2, 128,  13,   0, 170, 128, 
-     12,   0,  85, 128,  10,   0, 
-    170, 128,  18,   0,   0,   4, 
-     10,   0,   4, 128,  13,   0, 
+     18,   0,   0,   4,  13,   0, 
+      1, 128,  12,   0, 170, 128, 
+     10,   0, 170, 128,   8,   0, 
+    255, 128,  18,   0,   0,   4, 
+      8,   0,   8, 128,  12,   0, 
     170, 128,  11,   0, 255, 128, 
      11,   0, 170, 128,  18,   0, 
-      0,   4,  11,   0,   4, 128, 
-     13,   0, 255, 128,  10,   0, 
-    170, 128,  14,   0,  85, 128, 
-     90,   0,   0,   4,  10,   0, 
-      4, 128,  11,   0, 228, 128, 
+      0,   4,  10,   0,   4, 128, 
+     12,   0, 255, 128,   8,   0, 
+    255, 128,  13,   0,   0, 128, 
+     90,   0,   0,   4,   8,   0, 
+      8, 128,  11,   0, 228, 128, 
      13,   0, 228, 160,  13,   0, 
     170, 160,   4,   0,   0,   4, 
-     10,   0,   4, 128,  10,   0, 
-    170, 128,  17,   0,   0, 160, 
-     17,   0,  85, 160,  19,   0, 
-      0,   2,  10,   0,   4, 128, 
-     10,   0, 170, 128,   4,   0, 
-      0,   4,  10,   0,   4, 128, 
-     10,   0, 170, 128,  17,   0, 
-    170, 160,  17,   0, 255, 160, 
-     37,   0,   0,   2,  16,   0, 
-      2, 128,  10,   0, 170, 128, 
-      5,   0,   0,   3,  10,   0, 
-      4, 128,  16,   0,  85, 128, 
+      8,   0,   8, 128,   8,   0, 
+    255, 128,  29,   0,   0, 160, 
+     29,   0,  85, 160,  19,   0, 
+      0,   2,   8,   0,   8, 128, 
+      8,   0, 255, 128,   4,   0, 
+      0,   4,   8,   0,   8, 128, 
+      8,   0, 255, 128,  29,   0, 
+    170, 160,  29,   0, 255, 160, 
+     37,   0,   0,   2,  15,   0, 
+      2, 128,   8,   0, 255, 128, 
+      5,   0,   0,   3,   8,   0, 
+      8, 128,  15,   0,  85, 128, 
      13,   0, 255, 160,  19,   0, 
-      0,   2,  10,   0,   4, 128, 
-     10,   0, 170, 128,   2,   0, 
-      0,   3,  16,   0,  15, 128, 
+      0,   2,   8,   0,   8, 128, 
+      8,   0, 255, 128,   2,   0, 
+      0,   3,  11,   0,  15, 128, 
      11,   0,  68, 128,  33,   0, 
      20, 160,  90,   0,   0,   4, 
-     11,   0,   1, 128,  16,   0, 
+     11,   0,   1, 128,  11,   0, 
     228, 128,  13,   0, 228, 160, 
      13,   0, 170, 160,   4,   0, 
       0,   4,  11,   0,   1, 128, 
-     11,   0,   0, 128,  17,   0, 
-      0, 160,  17,   0,  85, 160, 
+     11,   0,   0, 128,  29,   0, 
+      0, 160,  29,   0,  85, 160, 
      19,   0,   0,   2,  11,   0, 
       1, 128,  11,   0,   0, 128, 
       4,   0,   0,   4,  11,   0, 
       1, 128,  11,   0,   0, 128, 
-     17,   0, 170, 160,  17,   0, 
+     29,   0, 170, 160,  29,   0, 
     255, 160,  37,   0,   0,   2, 
-     17,   0,   2, 128,  11,   0, 
+     15,   0,   2, 128,  11,   0, 
       0, 128,   5,   0,   0,   3, 
-     11,   0,   1, 128,  17,   0, 
+     11,   0,   1, 128,  15,   0, 
      85, 128,  13,   0, 255, 160, 
      90,   0,   0,   4,  11,   0, 
-      2, 128,  16,   0, 238, 128, 
+      2, 128,  11,   0, 238, 128, 
      13,   0, 228, 160,  13,   0, 
     170, 160,   4,   0,   0,   4, 
      11,   0,   2, 128,  11,   0, 
-     85, 128,  17,   0,   0, 160, 
-     17,   0,  85, 160,  19,   0, 
+     85, 128,  29,   0,   0, 160, 
+     29,   0,  85, 160,  19,   0, 
       0,   2,  11,   0,   3, 128, 
      11,   0, 228, 128,   4,   0, 
       0,   4,  11,   0,   2, 128, 
-     11,   0,  85, 128,  17,   0, 
-    170, 160,  17,   0, 255, 160, 
-     37,   0,   0,   2,  16,   0, 
+     11,   0,  85, 128,  29,   0, 
+    170, 160,  29,   0, 255, 160, 
+     37,   0,   0,   2,  15,   0, 
       2, 128,  11,   0,  85, 128, 
       5,   0,   0,   3,  11,   0, 
-      2, 128,  16,   0,  85, 128, 
+      2, 128,  15,   0,  85, 128, 
      13,   0, 255, 160,  90,   0, 
-      0,   4,  11,   0,   8, 128, 
-     15,   0, 228, 128,  13,   0, 
+      0,   4,  11,   0,   4, 128, 
+     14,   0, 228, 128,  13,   0, 
     228, 160,  13,   0, 170, 160, 
       4,   0,   0,   4,  11,   0, 
-      8, 128,  11,   0, 255, 128, 
-     17,   0,   0, 160,  17,   0, 
+      4, 128,  11,   0, 170, 128, 
+     29,   0,   0, 160,  29,   0, 
      85, 160,  19,   0,   0,   2, 
-     11,   0,  10, 128,  11,   0, 
+     11,   0,   6, 128,  11,   0, 
     228, 128,   4,   0,   0,   4, 
-     11,   0,   8, 128,  11,   0, 
-    255, 128,  17,   0, 170, 160, 
-     17,   0, 255, 160,  37,   0, 
-      0,   2,  15,   0,   2, 128, 
-     11,   0, 255, 128,   5,   0, 
-      0,   3,  11,   0,   8, 128, 
-     15,   0,  85, 128,  13,   0, 
+     11,   0,   4, 128,  11,   0, 
+    170, 128,  29,   0, 170, 160, 
+     29,   0, 255, 160,  37,   0, 
+      0,   2,  14,   0,   2, 128, 
+     11,   0, 170, 128,   5,   0, 
+      0,   3,  11,   0,   4, 128, 
+     14,   0,  85, 128,  13,   0, 
     255, 160,  19,   0,   0,   2, 
-     11,   0,   8, 128,  11,   0, 
-    255, 128,  18,   0,   0,   4, 
-     12,   0,   2, 128,  13,   0, 
+     11,   0,   4, 128,  11,   0, 
+    170, 128,  18,   0,   0,   4, 
+     13,   0,   1, 128,  12,   0, 
       0, 128,  11,   0,   0, 128, 
-     10,   0, 170, 128,  18,   0, 
-      0,   4,  10,   0,   4, 128, 
-     13,   0,   0, 128,  11,   0, 
-    255, 128,  11,   0,  85, 128, 
+      8,   0, 255, 128,  18,   0, 
+      0,   4,   8,   0,   8, 128, 
+     12,   0,   0, 128,  11,   0, 
+    170, 128,  11,   0,  85, 128, 
      18,   0,   0,   4,  11,   0, 
-      1, 128,  13,   0,  85, 128, 
-     10,   0, 170, 128,  12,   0, 
-     85, 128,   5,   0,   0,   3, 
-     10,   0,   4, 128,  11,   0, 
-      0, 128,  31,   0, 255, 160, 
-      4,   0,   0,   4,  10,   0, 
-      1, 128,  10,   0,   0, 128, 
-     15,   0,   0, 160,  10,   0, 
-    170, 128,   4,   0,   0,   4, 
-     10,   0,   1, 128,  11,   0, 
+      1, 128,  12,   0,  85, 128, 
+      8,   0, 255, 128,  13,   0, 
+      0, 128,   5,   0,   0,   3, 
+      8,   0,   8, 128,  11,   0, 
+      0, 128,  32,   0, 255, 160, 
+      4,   0,   0,   4,   8,   0, 
+      8, 128,  10,   0,   0, 128, 
+     15,   0,   0, 160,   8,   0, 
+    255, 128,   4,   0,   0,   4, 
+      8,   0,   8, 128,  10,   0, 
     170, 128,  15,   0,  85, 160, 
-     10,   0,   0, 128,   4,   0, 
-      0,   4,  10,   0,   4, 128, 
-     12,   0,   0, 128,  18,   0, 
-      0, 160,  18,   0,  85, 160, 
-      4,   0,   0,   4,  10,   0, 
-      1, 128,  10,   0,   0, 128, 
-     10,   0, 170, 128,   7,   0, 
+      8,   0, 255, 128,   4,   0, 
+      0,   4,  10,   0,   1, 128, 
+     13,   0, 170, 128,  17,   0, 
+      0, 160,  17,   0,  85, 160, 
+      4,   0,   0,   4,   8,   0, 
+      8, 128,   8,   0, 255, 128, 
+     10,   0,   0, 128,   7,   0, 
     255, 129,   5,   0,   0,   3, 
-     10,   0,  17, 128,   8,   0, 
-      0, 128,  10,   0,   0, 128, 
+      8,   0,  24, 128,   8,   0, 
+      0, 128,   8,   0, 255, 128, 
       4,   0,   0,   4,  10,   0, 
-      4, 128,  10,   0,   0, 128, 
-     18,   0, 170, 160,  18,   0, 
+      1, 128,   8,   0, 255, 128, 
+     17,   0, 170, 160,  17,   0, 
     255, 160,   5,   0,   0,   3, 
-     10,   0,   1, 128,  10,   0, 
-      0, 128,  10,   0,   0, 128, 
+      8,   0,   8, 128,   8,   0, 
+    255, 128,   8,   0, 255, 128, 
+      5,   0,   0,   3,   8,   0, 
+      8, 128,   8,   0, 255, 128, 
+     10,   0,   0, 128,   2,   0, 
+      0,   3,  10,   0,   1, 128, 
+     13,   0, 255, 128,  15,   0, 
+    255, 160,   5,   0,   0,   3, 
+     10,   0,  17, 128,  10,   0, 
+      0, 128,  18,   0,   0, 160, 
       5,   0,   0,   3,  10,   0, 
       1, 128,  10,   0,   0, 128, 
-     10,   0, 170, 128,   2,   0, 
-      0,   3,  10,   0,   4, 128, 
-     14,   0,   0, 128,  15,   0, 
-    255, 160,   5,   0,   0,   3, 
-     10,   0,  20, 128,  10,   0, 
-    170, 128,  19,   0,   0, 160, 
-      5,   0,   0,   3,  10,   0, 
-      4, 128,  10,   0, 170, 128, 
-     10,   0, 170, 128,   4,   0, 
-      0,   4,  10,   0,   4, 128, 
-      8,   0, 255, 128,  10,   0, 
-    170, 128,  19,   0,  85, 160, 
-      5,   0,   0,   3,  10,   0, 
-      1, 128,  10,   0, 170, 128, 
+     10,   0,   0, 128,   4,   0, 
+      0,   4,  10,   0,   1, 128, 
+      8,   0, 170, 128,  10,   0, 
+      0, 128,  18,   0,  85, 160, 
+      5,   0,   0,   3,   8,   0, 
+      8, 128,   8,   0, 255, 128, 
      10,   0,   0, 128,   4,   0, 
       0,   4,   9,   0,   4, 128, 
-     10,   0,   0, 128,   3,   0, 
+      8,   0, 255, 128,   3,   0, 
     255, 128,   9,   0, 170, 128, 
       2,   0,   0,   3,   9,   0, 
       8, 128,   9,   0, 255, 128, 
@@ -1654,10 +1670,10 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
       4,   0,   8, 128,   3,   0, 
     255, 128,   2,   0,   0,   3, 
       4,   0,   8, 128,   4,   0, 
-    255, 128,  19,   0, 170, 160, 
+    255, 128,  18,   0, 170, 160, 
      88,   0,   0,   4,   3,   0, 
       8, 128,   4,   0, 255, 128, 
-      3,   0, 255, 128,  19,   0, 
+      3,   0, 255, 128,  18,   0, 
     255, 160,   5,   0,   0,   3, 
       2,   0,  14, 128,   2,   0, 
     228, 128,   3,   0, 255, 128, 
@@ -1705,7 +1721,7 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
       1, 128,   2,   0,   0, 128, 
       5,   0, 255, 160,   8,   0, 
       0,   3,   4,   0,   2, 128, 
-      0,   0, 228, 128,  20,   0, 
+      0,   0, 228, 128,  19,   0, 
     228, 160,   1,   0,   0,   2, 
       5,   0,   1, 128,  33,   0, 
       0, 160,   5,   0,   0,   3, 
@@ -1718,8 +1734,8 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
       4,   0,  17, 128,   4,   0, 
       0, 128,   4,   0,   0,   4, 
       4,   0,   1, 128,   4,   0, 
-      0, 128,  21,   0,   0, 160, 
-     21,   0,  85, 160,   5,   0, 
+      0, 128,  20,   0,   0, 160, 
+     20,   0,  85, 160,   5,   0, 
       0,   3,   4,   0,  14, 128, 
       6,   0, 255, 128,   5,   0, 
     144, 160,   4,   0,   0,   4, 
@@ -1731,652 +1747,666 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
     228, 128,   0,   0, 228, 128, 
       4,   0,   0,   4,   2,   0, 
       1, 128,   6,   0, 255, 128, 
-     21,   0, 170, 160,  21,   0, 
+     20,   0, 170, 160,  20,   0, 
     255, 160,   1,   0,   0,   2, 
+      6,   0,   8, 128,  11,   0, 
+    255, 160,   4,   0,   0,   4, 
       5,   0,   7, 128,   5,   0, 
+    228, 160,   2,   0,   0, 128, 
+      6,   0, 255, 128,   8,   0, 
+      0,   3,   2,   0,   1, 128, 
+      2,   0, 228, 160,   2,   0, 
+    228, 160,   7,   0,   0,   2, 
+      2,   0,   1, 128,   2,   0, 
+      0, 128,   6,   0,   0,   2, 
+      2,   0,   1, 128,   2,   0, 
+      0, 128,   5,   0,   0,   3, 
+      4,   0,   1, 128,   2,   0, 
+      0, 128,  19,   0, 255, 160, 
+      6,   0,   0,   2,   6,   0, 
+      8, 128,  10,   0,  85, 160, 
+      5,   0,   0,   3,   6,   0, 
+      8, 128,   6,   0, 255, 128, 
+     21,   0,   0, 160,   6,   0, 
+      0,   2,   6,   0,   8, 128, 
+      6,   0, 255, 128,   5,   0, 
+      0,   3,   4,   0,   1, 128, 
+      4,   0,   0, 128,   6,   0, 
+    255, 128,   1,   0,   0,   2, 
+      8,   0,   7, 128,   0,   0, 
     228, 160,   4,   0,   0,   4, 
-      5,   0,   7, 128,   5,   0, 
-    228, 128,   2,   0,   0, 128, 
-     11,   0, 255, 160,   5,   0, 
-      0,   3,   8,   0,  15, 128, 
-      8,   0,  85, 128,  32,   0, 
-    228, 160,   1,   0,   0,   2, 
-     10,   0,   7, 128,   0,   0, 
-    228, 160,   4,   0,   0,   4, 
-     11,   0,   7, 128,   1,   0, 
-    249, 128,  20,   0, 255, 160, 
-     10,   0, 228, 128,   5,   0, 
-      0,   3,  12,   0,   7, 128, 
-      5,   0, 255, 128,  22,   0, 
+     10,   0,   7, 128,   1,   0, 
+    249, 128,  21,   0,  85, 160, 
+      8,   0, 228, 128,   5,   0, 
+      0,   3,  11,   0,  15, 128, 
+      5,   0, 255, 128,  27,   0, 
     228, 160,   4,   0,   0,   4, 
       7,   0,  12, 128,   4,   0, 
-     68, 160,  12,   0,   0, 129, 
-     11,   0,  68, 128,  90,   0, 
-      0,   4,   2,   0,   1, 128, 
+     68, 160,  11,   0,   0, 129, 
+     10,   0,  68, 128,  90,   0, 
+      0,   4,   5,   0,   8, 128, 
       7,   0, 238, 128,   7,   0, 
     228, 128,  33,   0,  85, 160, 
-      5,   0,   0,   3,  13,   0, 
-     15, 128,   8,   0, 228, 128, 
-      4,   0, 255, 160,   5,   0, 
-      0,   3,  13,   0,  15, 128, 
-     13,   0, 228, 128,  12,   0, 
-      0, 160,   6,   0,   0,   2, 
-      4,   0,   1, 128,  13,   0, 
-      0, 128,   5,   0,   0,   3, 
-     14,   0,   1, 128,   2,   0, 
-      0, 128,   4,   0,   0, 128, 
-     90,   0,   0,   4,   2,   0, 
-      1, 128,   7,   0, 238, 128, 
-      9,   0, 228, 128,  33,   0, 
-     85, 160,   6,   0,   0,   2, 
-      4,   0,   1, 128,   8,   0, 
-      0, 128,   5,   0,   0,   3, 
-     14,   0,   2, 128,   2,   0, 
-      0, 128,   4,   0,   0, 128, 
-      5,   0,   0,   3,  14,   0, 
-      4, 128,   4,   0,   0, 128, 
-     11,   0, 170, 128,  19,   0, 
-      0,   2,  11,   0,   7, 128, 
-     14,   0, 228, 128,   2,   0, 
-      0,   3,  14,   0,   7, 128, 
-     11,   0, 228, 129,  14,   0, 
-    228, 128,   2,   0,   0,   3, 
-     11,   0,   7, 128,  11,   0, 
-    228, 128,  12,   0,   0, 161, 
-      4,   0,   0,   4,   7,   0, 
-     12, 128,  14,   0, 170, 128, 
-     22,   0, 255, 160,  14,   0, 
-     68, 128,  90,   0,   0,   4, 
-      2,   0,   1, 128,   7,   0, 
-    238, 128,  13,   0, 228, 160, 
-     13,   0, 170, 160,   4,   0, 
-      0,   4,   2,   0,   1, 128, 
-      2,   0,   0, 128,  17,   0, 
-      0, 160,  17,   0,  85, 160, 
-     19,   0,   0,   2,   2,   0, 
-      1, 128,   2,   0,   0, 128, 
-      4,   0,   0,   4,   2,   0, 
-      1, 128,   2,   0,   0, 128, 
-     17,   0, 170, 160,  17,   0, 
-    255, 160,  37,   0,   0,   2, 
-     15,   0,   2, 128,   2,   0, 
-      0, 128,   5,   0,   0,   3, 
-      2,   0,   1, 128,  15,   0, 
-     85, 128,  13,   0, 255, 160, 
-     19,   0,   0,   2,   2,   0, 
-      1, 128,   2,   0,   0, 128, 
-      2,   0,   0,   3,  15,   0, 
-     15, 128,  14,   0, 170, 128, 
-     14,   0,  20, 128,   2,   0, 
-      0,   3,  15,   0,  15, 128, 
-     15,   0, 228, 128,  23,   0, 
-     80, 160,  90,   0,   0,   4, 
-      4,   0,   1, 128,  15,   0, 
-    228, 128,  13,   0, 228, 160, 
-     13,   0, 170, 160,   4,   0, 
-      0,   4,   4,   0,   1, 128, 
-      4,   0,   0, 128,  17,   0, 
-      0, 160,  17,   0,  85, 160, 
-     19,   0,   0,   2,   4,   0, 
-      1, 128,   4,   0,   0, 128, 
-      4,   0,   0,   4,   4,   0, 
-      1, 128,   4,   0,   0, 128, 
-     17,   0, 170, 160,  17,   0, 
-    255, 160,  37,   0,   0,   2, 
-     16,   0,   2, 128,   4,   0, 
-      0, 128,   5,   0,   0,   3, 
-      4,   0,   1, 128,  16,   0, 
-     85, 128,  13,   0, 255, 160, 
-     19,   0,   0,   2,  16,   0, 
-      1, 128,   4,   0,   0, 128, 
+      5,   0,   0,   3,   8,   0, 
+      8, 128,   4,   0,   0, 128, 
+     14,   0, 170, 160,   6,   0, 
+      0,   2,   8,   0,   8, 128, 
+      8,   0, 255, 128,   5,   0, 
+      0,   3,  12,   0,   1, 128, 
+      5,   0, 255, 128,   8,   0, 
+    255, 128,  90,   0,   0,   4, 
+      5,   0,   8, 128,   7,   0, 
+    238, 128,   9,   0, 228, 128, 
+     33,   0,  85, 160,   6,   0, 
+      0,   2,   4,   0,   1, 128, 
+      4,   0,   0, 128,   5,   0, 
+      0,   3,  12,   0,   2, 128, 
+      4,   0,   0, 128,   5,   0, 
+    255, 128,   5,   0,   0,   3, 
+     12,   0,   4, 128,   4,   0, 
+      0, 128,  10,   0, 170, 128, 
+     19,   0,   0,   2,  10,   0, 
+      7, 128,  12,   0, 228, 128, 
+      2,   0,   0,   3,  12,   0, 
+      7, 128,  10,   0, 228, 129, 
+     12,   0, 228, 128,   2,   0, 
+      0,   3,  10,   0,   7, 128, 
+     10,   0, 228, 128,  12,   0, 
+      0, 161,   5,   0,   0,   3, 
+     13,   0,   7, 128,  12,   0, 
+    228, 128,  21,   0, 250, 160, 
       2,   0,   0,   3,   7,   0, 
-     12, 128,  14,   0,  68, 128, 
-     23,   0, 170, 160,  90,   0, 
+     12, 128,  13,   0, 170, 128, 
+     13,   0,  68, 128,  90,   0, 
       0,   4,   4,   0,   1, 128, 
       7,   0, 238, 128,  13,   0, 
     228, 160,  13,   0, 170, 160, 
       4,   0,   0,   4,   4,   0, 
       1, 128,   4,   0,   0, 128, 
-     17,   0,   0, 160,  17,   0, 
+     29,   0,   0, 160,  29,   0, 
      85, 160,  19,   0,   0,   2, 
       4,   0,   1, 128,   4,   0, 
       0, 128,   4,   0,   0,   4, 
       4,   0,   1, 128,   4,   0, 
-      0, 128,  17,   0, 170, 160, 
-     17,   0, 255, 160,  37,   0, 
-      0,   2,  14,   0,   2, 128, 
+      0, 128,  29,   0, 170, 160, 
+     29,   0, 255, 160,  37,   0, 
+      0,   2,  13,   0,   2, 128, 
       4,   0,   0, 128,   5,   0, 
       0,   3,   4,   0,   1, 128, 
+     13,   0,  85, 128,  13,   0, 
+    255, 160,  19,   0,   0,   2, 
+      4,   0,   1, 128,   4,   0, 
+      0, 128,   2,   0,   0,   3, 
+     13,   0,  15, 128,  12,   0, 
+    170, 128,  12,   0,  20, 128, 
+      2,   0,   0,   3,  13,   0, 
+     15, 128,  13,   0, 228, 128, 
+     22,   0,  80, 160,  90,   0, 
+      0,   4,   5,   0,   8, 128, 
+     13,   0, 228, 128,  13,   0, 
+    228, 160,  13,   0, 170, 160, 
+      4,   0,   0,   4,   5,   0, 
+      8, 128,   5,   0, 255, 128, 
+     29,   0,   0, 160,  29,   0, 
+     85, 160,  19,   0,   0,   2, 
+      5,   0,   8, 128,   5,   0, 
+    255, 128,   4,   0,   0,   4, 
+      5,   0,   8, 128,   5,   0, 
+    255, 128,  29,   0, 170, 160, 
+     29,   0, 255, 160,  37,   0, 
+      0,   2,  14,   0,   2, 128, 
+      5,   0, 255, 128,   5,   0, 
+      0,   3,   5,   0,   8, 128, 
      14,   0,  85, 128,  13,   0, 
     255, 160,  19,   0,   0,   2, 
-     16,   0,   2, 128,   4,   0, 
-      0, 128,  90,   0,   0,   4, 
-      4,   0,   1, 128,  15,   0, 
-    238, 128,  13,   0, 228, 160, 
-     13,   0, 170, 160,   4,   0, 
-      0,   4,   4,   0,   1, 128, 
-      4,   0,   0, 128,  17,   0, 
-      0, 160,  17,   0,  85, 160, 
-     19,   0,   0,   2,   4,   0, 
-      1, 128,   4,   0,   0, 128, 
-      4,   0,   0,   4,   4,   0, 
-      1, 128,   4,   0,   0, 128, 
-     17,   0, 170, 160,  17,   0, 
-    255, 160,  37,   0,   0,   2, 
-     14,   0,   2, 128,   4,   0, 
-      0, 128,   5,   0,   0,   3, 
-      4,   0,   1, 128,  14,   0, 
-     85, 128,  13,   0, 255, 160, 
-     19,   0,   0,   2,  16,   0, 
-      4, 128,   4,   0,   0, 128, 
-      2,   0,   0,   3,  14,   0, 
-      7, 128,  16,   0, 228, 128, 
-     12,   0,   0, 161,   4,   0, 
-      0,   4,  11,   0,   7, 128, 
-     14,   0, 228, 128,  18,   0, 
-     85, 161,  11,   0, 228, 128, 
-      5,   0,   0,   3,  11,   0, 
-      7, 128,  11,   0, 228, 128, 
-     24,   0, 212, 160,   8,   0, 
-      0,   3,   4,   0,   1, 128, 
-     11,   0, 228, 128,  11,   0, 
-    228, 128,   7,   0,   0,   2, 
-      4,   0,   1, 128,   4,   0, 
-      0, 128,   6,   0,   0,   2, 
-      4,   0,   1, 128,   4,   0, 
-      0, 128,   2,   0,   0,   3, 
-      2,   0,   1, 128,   2,   0, 
-      0, 129,  10,   0, 170, 160, 
-      4,   0,   0,   4,   4,   0, 
-      1, 128,   4,   0,   0, 128, 
-     24,   0, 170, 161,  24,   0, 
-      0, 160,  11,   0,   0,   3, 
-      6,   0,   8, 128,   4,   0, 
-      0, 128,  33,   0,  85, 160, 
-     88,   0,   0,   4,   2,   0, 
-      1, 128,   2,   0,   0, 128, 
-     33,   0,  85, 160,   6,   0, 
+     14,   0,   1, 128,   5,   0, 
     255, 128,   2,   0,   0,   3, 
-     11,   0,  15, 128,   0,   0, 
-    255, 128,  25,   0, 228, 160, 
-      5,   0,   0,   3,  11,   0, 
-     31, 128,  11,   0, 228, 128, 
-     26,   0, 228, 160,   5,   0, 
-      0,   3,   0,   0,   8, 128, 
-      2,   0,   0, 128,   2,   0, 
-      0, 128,   4,   0,   0,   4, 
-     14,   0,   7, 128,   1,   0, 
-    249, 128,  23,   0, 255, 160, 
-     10,   0, 228, 128,   4,   0, 
-      0,   4,   7,   0,  12, 128, 
-      4,   0,  68, 160,   5,   0, 
-    255, 129,  14,   0,  68, 128, 
-     90,   0,   0,   4,   2,   0, 
-      1, 128,   7,   0, 238, 128, 
-      7,   0, 228, 128,  33,   0, 
-     85, 160,   6,   0,   0,   2, 
-      4,   0,   1, 128,  13,   0, 
-     85, 128,   5,   0,   0,   3, 
-     15,   0,   1, 128,   2,   0, 
-      0, 128,   4,   0,   0, 128, 
-     90,   0,   0,   4,   2,   0, 
-      1, 128,   7,   0, 238, 128, 
-      9,   0, 228, 128,  33,   0, 
-     85, 160,   6,   0,   0,   2, 
-      4,   0,   1, 128,   8,   0, 
-     85, 128,   5,   0,   0,   3, 
-     15,   0,   2, 128,   2,   0, 
-      0, 128,   4,   0,   0, 128, 
-      5,   0,   0,   3,  15,   0, 
-      4, 128,   4,   0,   0, 128, 
-     14,   0, 170, 128,  19,   0, 
-      0,   2,  14,   0,   7, 128, 
-     15,   0, 228, 128,   2,   0, 
-      0,   3,  15,   0,   7, 128, 
-     14,   0, 228, 129,  15,   0, 
-    228, 128,   2,   0,   0,   3, 
-     14,   0,   7, 128,  14,   0, 
-    228, 128,  12,   0,   0, 161, 
-      4,   0,   0,   4,   7,   0, 
-     12, 128,  15,   0, 170, 128, 
-     22,   0, 255, 160,  15,   0, 
-     68, 128,   2,   0,   0,   3, 
-      7,   0,  12, 128,   7,   0, 
-    228, 128,  24,   0, 255, 160, 
-     90,   0,   0,   4,   2,   0, 
-      1, 128,   7,   0, 238, 128, 
+      7,   0,  12, 128,  12,   0, 
+     68, 128,  22,   0, 170, 160, 
+     90,   0,   0,   4,   5,   0, 
+      8, 128,   7,   0, 238, 128, 
      13,   0, 228, 160,  13,   0, 
     170, 160,   4,   0,   0,   4, 
-      2,   0,   1, 128,   2,   0, 
-      0, 128,  17,   0,   0, 160, 
-     17,   0,  85, 160,  19,   0, 
-      0,   2,   2,   0,   1, 128, 
-      2,   0,   0, 128,   4,   0, 
-      0,   4,   2,   0,   1, 128, 
-      2,   0,   0, 128,  17,   0, 
-    170, 160,  17,   0, 255, 160, 
-     37,   0,   0,   2,  16,   0, 
-      2, 128,   2,   0,   0, 128, 
-      5,   0,   0,   3,   2,   0, 
-      1, 128,  16,   0,  85, 128, 
+      5,   0,   8, 128,   5,   0, 
+    255, 128,  29,   0,   0, 160, 
+     29,   0,  85, 160,  19,   0, 
+      0,   2,   5,   0,   8, 128, 
+      5,   0, 255, 128,   4,   0, 
+      0,   4,   5,   0,   8, 128, 
+      5,   0, 255, 128,  29,   0, 
+    170, 160,  29,   0, 255, 160, 
+     37,   0,   0,   2,  12,   0, 
+      2, 128,   5,   0, 255, 128, 
+      5,   0,   0,   3,   5,   0, 
+      8, 128,  12,   0,  85, 128, 
      13,   0, 255, 160,  19,   0, 
-      0,   2,   2,   0,   1, 128, 
-      2,   0,   0, 128,   2,   0, 
-      0,   3,  16,   0,  15, 128, 
-     15,   0, 170, 128,  15,   0, 
-     20, 128,   2,   0,   0,   3, 
-     16,   0,  15, 128,  16,   0, 
-    228, 128,  23,   0,  80, 160, 
-     90,   0,   0,   4,   4,   0, 
-      1, 128,  16,   0, 228, 128, 
-     13,   0, 228, 160,  13,   0, 
-    170, 160,   4,   0,   0,   4, 
-      4,   0,   1, 128,   4,   0, 
-      0, 128,  17,   0,   0, 160, 
-     17,   0,  85, 160,  19,   0, 
-      0,   2,   4,   0,   1, 128, 
-      4,   0,   0, 128,   4,   0, 
-      0,   4,   4,   0,   1, 128, 
-      4,   0,   0, 128,  17,   0, 
-    170, 160,  17,   0, 255, 160, 
-     37,   0,   0,   2,  17,   0, 
-      2, 128,   4,   0,   0, 128, 
-      5,   0,   0,   3,   4,   0, 
-      1, 128,  17,   0,  85, 128, 
-     13,   0, 255, 160,  19,   0, 
-      0,   2,  17,   0,   1, 128, 
-      4,   0,   0, 128,   2,   0, 
-      0,   3,   7,   0,  12, 128, 
-     15,   0,  68, 128,  23,   0, 
-    170, 160,  90,   0,   0,   4, 
-      4,   0,   1, 128,   7,   0, 
-    238, 128,  13,   0, 228, 160, 
-     13,   0, 170, 160,   4,   0, 
-      0,   4,   4,   0,   1, 128, 
-      4,   0,   0, 128,  17,   0, 
-      0, 160,  17,   0,  85, 160, 
-     19,   0,   0,   2,   4,   0, 
-      1, 128,   4,   0,   0, 128, 
-      4,   0,   0,   4,   4,   0, 
-      1, 128,   4,   0,   0, 128, 
-     17,   0, 170, 160,  17,   0, 
-    255, 160,  37,   0,   0,   2, 
-     15,   0,   2, 128,   4,   0, 
-      0, 128,   5,   0,   0,   3, 
-      4,   0,   1, 128,  15,   0, 
-     85, 128,  13,   0, 255, 160, 
-     19,   0,   0,   2,  17,   0, 
-      2, 128,   4,   0,   0, 128, 
-     90,   0,   0,   4,   4,   0, 
-      1, 128,  16,   0, 238, 128, 
-     13,   0, 228, 160,  13,   0, 
-    170, 160,   4,   0,   0,   4, 
-      4,   0,   1, 128,   4,   0, 
-      0, 128,  17,   0,   0, 160, 
-     17,   0,  85, 160,  19,   0, 
-      0,   2,   4,   0,   1, 128, 
-      4,   0,   0, 128,   4,   0, 
-      0,   4,   4,   0,   1, 128, 
-      4,   0,   0, 128,  17,   0, 
-    170, 160,  17,   0, 255, 160, 
-     37,   0,   0,   2,  15,   0, 
-      2, 128,   4,   0,   0, 128, 
-      5,   0,   0,   3,   4,   0, 
-      1, 128,  15,   0,  85, 128, 
-     13,   0, 255, 160,  19,   0, 
-      0,   2,  17,   0,   4, 128, 
-      4,   0,   0, 128,   2,   0, 
-      0,   3,  15,   0,   7, 128, 
-     17,   0, 228, 128,  12,   0, 
-      0, 161,   4,   0,   0,   4, 
-     14,   0,   7, 128,  15,   0, 
-    228, 128,  18,   0,  85, 161, 
-     14,   0, 228, 128,   5,   0, 
-      0,   3,  14,   0,   7, 128, 
-     14,   0, 228, 128,  24,   0, 
-    212, 160,   8,   0,   0,   3, 
-      4,   0,   1, 128,  14,   0, 
-    228, 128,  14,   0, 228, 128, 
-      7,   0,   0,   2,   4,   0, 
-      1, 128,   4,   0,   0, 128, 
-      6,   0,   0,   2,   4,   0, 
-      1, 128,   4,   0,   0, 128, 
-      2,   0,   0,   3,   2,   0, 
-      1, 128,   2,   0,   0, 129, 
-     10,   0, 170, 160,   4,   0, 
-      0,   4,   4,   0,   1, 128, 
-      4,   0,   0, 128,  24,   0, 
-    170, 161,  24,   0,   0, 160, 
-     11,   0,   0,   3,   5,   0, 
-      8, 128,   4,   0,   0, 128, 
-     33,   0,  85, 160,  88,   0, 
-      0,   4,   2,   0,   1, 128, 
-      2,   0,   0, 128,  33,   0, 
-     85, 160,   5,   0, 255, 128, 
-      5,   0,   0,   3,   2,   0, 
-      1, 128,   2,   0,   0, 128, 
-      2,   0,   0, 128,   5,   0, 
-      0,   3,   2,   0,   1, 128, 
-     11,   0,  85, 128,   2,   0, 
-      0, 128,   5,   0,   0,   3, 
-      2,   0,   1, 128,   2,   0, 
-      0, 128,  27,   0,   0, 160, 
-      4,   0,   0,   4,   0,   0, 
-      8, 128,   0,   0, 255, 128, 
-     11,   0,   0, 128,   2,   0, 
-      0, 128,   4,   0,   0,   4, 
-     14,   0,   7, 128,   1,   0, 
-    249, 128,  25,   0, 170, 161, 
-     10,   0, 228, 128,   4,   0, 
-      0,   4,   7,   0,  12, 128, 
-      4,   0,  68, 160,  12,   0, 
-     85, 129,  14,   0,  68, 128, 
-     90,   0,   0,   4,   2,   0, 
-      1, 128,   7,   0, 238, 128, 
-      7,   0, 228, 128,  33,   0, 
-     85, 160,   6,   0,   0,   2, 
-      4,   0,   1, 128,  13,   0, 
-    170, 128,   5,   0,   0,   3, 
-     13,   0,   1, 128,   2,   0, 
-      0, 128,   4,   0,   0, 128, 
-     90,   0,   0,   4,   2,   0, 
-      1, 128,   7,   0, 238, 128, 
-      9,   0, 228, 128,  33,   0, 
-     85, 160,   6,   0,   0,   2, 
-      4,   0,   1, 128,   8,   0, 
-    170, 128,   5,   0,   0,   3, 
-     13,   0,   2, 128,   2,   0, 
-      0, 128,   4,   0,   0, 128, 
-      5,   0,   0,   3,  13,   0, 
-      4, 128,   4,   0,   0, 128, 
-     14,   0, 170, 128,  19,   0, 
-      0,   2,   8,   0,   7, 128, 
-     13,   0, 228, 128,   2,   0, 
-      0,   3,  12,   0,  11, 128, 
-      8,   0, 164, 129,  13,   0, 
-    164, 128,   2,   0,   0,   3, 
-      8,   0,   7, 128,   8,   0, 
-    228, 128,  12,   0,   0, 161, 
-      4,   0,   0,   4,   7,   0, 
-     12, 128,  12,   0, 255, 128, 
-     22,   0, 255, 160,  12,   0, 
-     68, 128,   2,   0,   0,   3, 
-      7,   0,  12, 128,   7,   0, 
-    228, 128,  27,   0,  85, 160, 
-     90,   0,   0,   4,   2,   0, 
-      1, 128,   7,   0, 238, 128, 
-     13,   0, 228, 160,  13,   0, 
-    170, 160,   4,   0,   0,   4, 
-      2,   0,   1, 128,   2,   0, 
-      0, 128,  17,   0,   0, 160, 
-     17,   0,  85, 160,  19,   0, 
-      0,   2,   2,   0,   1, 128, 
-      2,   0,   0, 128,   4,   0, 
-      0,   4,   2,   0,   1, 128, 
-      2,   0,   0, 128,  17,   0, 
-    170, 160,  17,   0, 255, 160, 
-     37,   0,   0,   2,  14,   0, 
-      2, 128,   2,   0,   0, 128, 
-      5,   0,   0,   3,   2,   0, 
-      1, 128,  14,   0,  85, 128, 
-     13,   0, 255, 160,  19,   0, 
-      0,   2,   2,   0,   1, 128, 
-      2,   0,   0, 128,   2,   0, 
-      0,   3,  14,   0,  15, 128, 
-     12,   0, 255, 128,  12,   0, 
-     20, 128,   2,   0,   0,   3, 
-     14,   0,  15, 128,  14,   0, 
-    228, 128,  23,   0,  80, 160, 
-     90,   0,   0,   4,   4,   0, 
-      1, 128,  14,   0, 228, 128, 
-     13,   0, 228, 160,  13,   0, 
-    170, 160,   4,   0,   0,   4, 
-      4,   0,   1, 128,   4,   0, 
-      0, 128,  17,   0,   0, 160, 
-     17,   0,  85, 160,  19,   0, 
-      0,   2,   4,   0,   1, 128, 
-      4,   0,   0, 128,   4,   0, 
-      0,   4,   4,   0,   1, 128, 
-      4,   0,   0, 128,  17,   0, 
-    170, 160,  17,   0, 255, 160, 
-     37,   0,   0,   2,  15,   0, 
-      2, 128,   4,   0,   0, 128, 
-      5,   0,   0,   3,   4,   0, 
-      1, 128,  15,   0,  85, 128, 
-     13,   0, 255, 160,  19,   0, 
-      0,   2,  13,   0,   1, 128, 
-      4,   0,   0, 128,   2,   0, 
-      0,   3,   7,   0,  12, 128, 
-     12,   0,  68, 128,  23,   0, 
-    170, 160,  90,   0,   0,   4, 
-      4,   0,   1, 128,   7,   0, 
-    238, 128,  13,   0, 228, 160, 
-     13,   0, 170, 160,   4,   0, 
-      0,   4,   4,   0,   1, 128, 
-      4,   0,   0, 128,  17,   0, 
-      0, 160,  17,   0,  85, 160, 
-     19,   0,   0,   2,   4,   0, 
-      1, 128,   4,   0,   0, 128, 
-      4,   0,   0,   4,   4,   0, 
-      1, 128,   4,   0,   0, 128, 
-     17,   0, 170, 160,  17,   0, 
-    255, 160,  37,   0,   0,   2, 
-     15,   0,   2, 128,   4,   0, 
-      0, 128,   5,   0,   0,   3, 
-      4,   0,   1, 128,  15,   0, 
-     85, 128,  13,   0, 255, 160, 
-     19,   0,   0,   2,  13,   0, 
-      2, 128,   4,   0,   0, 128, 
-     90,   0,   0,   4,   4,   0, 
-      1, 128,  14,   0, 238, 128, 
-     13,   0, 228, 160,  13,   0, 
-    170, 160,   4,   0,   0,   4, 
-      4,   0,   1, 128,   4,   0, 
-      0, 128,  17,   0,   0, 160, 
-     17,   0,  85, 160,  19,   0, 
-      0,   2,   4,   0,   1, 128, 
-      4,   0,   0, 128,   4,   0, 
-      0,   4,   4,   0,   1, 128, 
-      4,   0,   0, 128,  17,   0, 
-    170, 160,  17,   0, 255, 160, 
-     37,   0,   0,   2,  14,   0, 
-      2, 128,   4,   0,   0, 128, 
-      5,   0,   0,   3,   4,   0, 
-      1, 128,  14,   0,  85, 128, 
-     13,   0, 255, 160,  19,   0, 
-      0,   2,  13,   0,   4, 128, 
-      4,   0,   0, 128,   2,   0, 
-      0,   3,  12,   0,  11, 128, 
-     13,   0, 164, 128,  12,   0, 
-      0, 161,   4,   0,   0,   4, 
-      8,   0,   7, 128,  12,   0, 
-    244, 128,  18,   0,  85, 161, 
-      8,   0, 228, 128,   5,   0, 
-      0,   3,   8,   0,   7, 128, 
-      8,   0, 228, 128,  24,   0, 
-    212, 160,   8,   0,   0,   3, 
-      4,   0,   1, 128,   8,   0, 
-    228, 128,   8,   0, 228, 128, 
-      7,   0,   0,   2,   4,   0, 
-      1, 128,   4,   0,   0, 128, 
-      6,   0,   0,   2,   4,   0, 
-      1, 128,   4,   0,   0, 128, 
-      2,   0,   0,   3,   2,   0, 
-      1, 128,   2,   0,   0, 129, 
-     10,   0, 170, 160,   4,   0, 
-      0,   4,   4,   0,   1, 128, 
-      4,   0,   0, 128,  24,   0, 
-    170, 161,  24,   0,   0, 160, 
-     11,   0,   0,   3,   5,   0, 
-      8, 128,   4,   0,   0, 128, 
-     33,   0,  85, 160,  88,   0, 
-      0,   4,   2,   0,   1, 128, 
-      2,   0,   0, 128,  33,   0, 
-     85, 160,   5,   0, 255, 128, 
-      5,   0,   0,   3,   2,   0, 
-      1, 128,   2,   0,   0, 128, 
-      2,   0,   0, 128,   5,   0, 
-      0,   3,   2,   0,   1, 128, 
-     11,   0, 170, 128,   2,   0, 
-      0, 128,   4,   0,   0,   4, 
-      0,   0,   8, 128,   2,   0, 
-      0, 128,  27,   0, 170, 160, 
-      0,   0, 255, 128,   4,   0, 
-      0,   4,   1,   0,  14, 128, 
-      1,   0, 228, 128,  25,   0, 
-    255, 161,  10,   0, 144, 128, 
-      4,   0,   0,   4,   1,   0, 
-      6, 128,   4,   0, 208, 160, 
-     12,   0, 170, 129,   1,   0, 
-    228, 128,  90,   0,   0,   4, 
-      2,   0,   1, 128,   1,   0, 
-    233, 128,   7,   0, 228, 128, 
-     33,   0,  85, 160,   6,   0, 
-      0,   2,   4,   0,   1, 128, 
-     13,   0, 255, 128,   5,   0, 
-      0,   3,   8,   0,   1, 128, 
-      2,   0,   0, 128,   4,   0, 
-      0, 128,  90,   0,   0,   4, 
-      1,   0,   2, 128,   1,   0, 
-    233, 128,   9,   0, 228, 128, 
-     33,   0,  85, 160,   6,   0, 
-      0,   2,   1,   0,   4, 128, 
-      8,   0, 255, 128,   5,   0, 
-      0,   3,   8,   0,   6, 128, 
-      1,   0, 170, 128,   1,   0, 
-    244, 128,  19,   0,   0,   2, 
-      1,   0,  14, 128,   8,   0, 
-    144, 128,   2,   0,   0,   3, 
-      8,   0,   7, 128,   1,   0, 
-    249, 129,   8,   0, 228, 128, 
-      2,   0,   0,   3,   1,   0, 
-     14, 128,   1,   0, 228, 128, 
-     12,   0,   0, 161,   4,   0, 
-      0,   4,   7,   0,  12, 128, 
-      8,   0, 170, 128,  22,   0, 
-    255, 160,   8,   0,  68, 128, 
-      2,   0,   0,   3,   7,   0, 
-     12, 128,   7,   0, 228, 128, 
-     27,   0, 255, 160,  90,   0, 
-      0,   4,   2,   0,   1, 128, 
-      7,   0, 238, 128,  13,   0, 
+      0,   2,  14,   0,   2, 128, 
+      5,   0, 255, 128,  90,   0, 
+      0,   4,   5,   0,   8, 128, 
+     13,   0, 238, 128,  13,   0, 
     228, 160,  13,   0, 170, 160, 
-      4,   0,   0,   4,   2,   0, 
-      1, 128,   2,   0,   0, 128, 
-     17,   0,   0, 160,  17,   0, 
+      4,   0,   0,   4,   5,   0, 
+      8, 128,   5,   0, 255, 128, 
+     29,   0,   0, 160,  29,   0, 
      85, 160,  19,   0,   0,   2, 
-      2,   0,   1, 128,   2,   0, 
-      0, 128,   4,   0,   0,   4, 
-      2,   0,   1, 128,   2,   0, 
-      0, 128,  17,   0, 170, 160, 
-     17,   0, 255, 160,  37,   0, 
-      0,   2,  10,   0,   2, 128, 
-      2,   0,   0, 128,   5,   0, 
-      0,   3,   2,   0,   1, 128, 
-     10,   0,  85, 128,  13,   0, 
-    255, 160,  19,   0,   0,   2, 
-      2,   0,   1, 128,   2,   0, 
-      0, 128,   2,   0,   0,   3, 
-     10,   0,  15, 128,   8,   0, 
-    170, 128,   8,   0,  20, 128, 
-      2,   0,   0,   3,  10,   0, 
-     15, 128,  10,   0, 228, 128, 
-     23,   0,  80, 160,  90,   0, 
-      0,   4,   4,   0,   1, 128, 
-     10,   0, 228, 128,  13,   0, 
-    228, 160,  13,   0, 170, 160, 
-      4,   0,   0,   4,   4,   0, 
-      1, 128,   4,   0,   0, 128, 
-     17,   0,   0, 160,  17,   0, 
-     85, 160,  19,   0,   0,   2, 
-      4,   0,   1, 128,   4,   0, 
-      0, 128,   4,   0,   0,   4, 
-      4,   0,   1, 128,   4,   0, 
-      0, 128,  17,   0, 170, 160, 
-     17,   0, 255, 160,  37,   0, 
+      5,   0,   8, 128,   5,   0, 
+    255, 128,   4,   0,   0,   4, 
+      5,   0,   8, 128,   5,   0, 
+    255, 128,  29,   0, 170, 160, 
+     29,   0, 255, 160,  37,   0, 
       0,   2,  12,   0,   2, 128, 
-      4,   0,   0, 128,   5,   0, 
-      0,   3,   4,   0,   1, 128, 
+      5,   0, 255, 128,   5,   0, 
+      0,   3,   5,   0,   8, 128, 
      12,   0,  85, 128,  13,   0, 
     255, 160,  19,   0,   0,   2, 
-     11,   0,   1, 128,   4,   0, 
-      0, 128,   2,   0,   0,   3, 
-      7,   0,  12, 128,   8,   0, 
-     68, 128,  23,   0, 170, 160, 
+     14,   0,   4, 128,   5,   0, 
+    255, 128,   2,   0,   0,   3, 
+     12,   0,   7, 128,  14,   0, 
+    228, 128,  12,   0,   0, 161, 
+      4,   0,   0,   4,  10,   0, 
+      7, 128,  12,   0, 228, 128, 
+     22,   0, 255, 161,  10,   0, 
+    228, 128,   5,   0,   0,   3, 
+     10,   0,   7, 128,  10,   0, 
+    228, 128,  23,   0, 196, 160, 
+      2,   0,   0,   3,   4,   0, 
+      1, 128,   4,   0,   0, 129, 
+     10,   0, 170, 160,   8,   0, 
+      0,   3,   5,   0,   8, 128, 
+     10,   0, 228, 128,  10,   0, 
+    228, 128,   7,   0,   0,   2, 
+      5,   0,   8, 128,   5,   0, 
+    255, 128,   6,   0,   0,   2, 
+      5,   0,   8, 128,   5,   0, 
+    255, 128,   4,   0,   0,   4, 
+      5,   0,  24, 128,   5,   0, 
+    255, 128,  11,   0, 170, 161, 
+     11,   0, 170, 160,   2,   0, 
+      0,   3,  10,   0,  15, 128, 
+      0,   0, 255, 128,  24,   0, 
+    228, 160,   5,   0,   0,   3, 
+     10,   0,  31, 128,  10,   0, 
+    228, 128,  25,   0, 228, 160, 
+      5,   0,   0,   3,   0,   0, 
+      8, 128,   5,   0, 255, 128, 
+     10,   0,   0, 128,  88,   0, 
+      0,   4,   0,   0,   8, 128, 
+      4,   0,   0, 128,  33,   0, 
+     85, 160,   0,   0, 255, 128, 
+      5,   0,   0,   3,   2,   0, 
+      1, 128,   2,   0,   0, 128, 
+      6,   0, 255, 128,   4,   0, 
+      0,   4,  12,   0,   7, 128, 
+      1,   0, 249, 128,  23,   0, 
+    170, 160,   8,   0, 228, 128, 
+      4,   0,   0,   4,   7,   0, 
+     12, 128,   4,   0,  68, 160, 
+     11,   0,  85, 129,  12,   0, 
+     68, 128,  90,   0,   0,   4, 
+      4,   0,   1, 128,   7,   0, 
+    238, 128,   7,   0, 228, 128, 
+     33,   0,  85, 160,   5,   0, 
+      0,   3,  13,   0,  15, 128, 
+      2,   0,   0, 128,  26,   0, 
+    228, 160,   6,   0,   0,   2, 
+      5,   0,   8, 128,  13,   0, 
+     85, 128,   5,   0,   0,   3, 
+     14,   0,   1, 128,   4,   0, 
+      0, 128,   5,   0, 255, 128, 
+     90,   0,   0,   4,   4,   0, 
+      1, 128,   7,   0, 238, 128, 
+      9,   0, 228, 128,  33,   0, 
+     85, 160,   6,   0,   0,   2, 
+      5,   0,   8, 128,  13,   0, 
+      0, 128,   5,   0,   0,   3, 
+     14,   0,   2, 128,   4,   0, 
+      0, 128,   5,   0, 255, 128, 
+      5,   0,   0,   3,  14,   0, 
+      4, 128,   5,   0, 255, 128, 
+     12,   0, 170, 128,  19,   0, 
+      0,   2,  12,   0,   7, 128, 
+     14,   0, 228, 128,   2,   0, 
+      0,   3,  14,   0,   7, 128, 
+     12,   0, 228, 129,  14,   0, 
+    228, 128,   2,   0,   0,   3, 
+     12,   0,   7, 128,  12,   0, 
+    228, 128,  12,   0,   0, 161, 
+      5,   0,   0,   3,  15,   0, 
+      7, 128,  14,   0, 228, 128, 
+     21,   0, 250, 160,   2,   0, 
+      0,   3,   7,   0,  12, 128, 
+     15,   0, 170, 128,  15,   0, 
+     68, 128,   2,   0,   0,   3, 
+      7,   0,  12, 128,   7,   0, 
+    228, 128,  23,   0, 255, 160, 
      90,   0,   0,   4,   4,   0, 
       1, 128,   7,   0, 238, 128, 
      13,   0, 228, 160,  13,   0, 
     170, 160,   4,   0,   0,   4, 
       4,   0,   1, 128,   4,   0, 
-      0, 128,  17,   0,   0, 160, 
-     17,   0,  85, 160,  19,   0, 
+      0, 128,  29,   0,   0, 160, 
+     29,   0,  85, 160,  19,   0, 
       0,   2,   4,   0,   1, 128, 
       4,   0,   0, 128,   4,   0, 
       0,   4,   4,   0,   1, 128, 
-      4,   0,   0, 128,  17,   0, 
-    170, 160,  17,   0, 255, 160, 
+      4,   0,   0, 128,  29,   0, 
+    170, 160,  29,   0, 255, 160, 
+     37,   0,   0,   2,  15,   0, 
+      2, 128,   4,   0,   0, 128, 
+      5,   0,   0,   3,   4,   0, 
+      1, 128,  15,   0,  85, 128, 
+     13,   0, 255, 160,  19,   0, 
+      0,   2,   4,   0,   1, 128, 
+      4,   0,   0, 128,   2,   0, 
+      0,   3,  15,   0,  15, 128, 
+     14,   0, 170, 128,  14,   0, 
+     20, 128,   2,   0,   0,   3, 
+     15,   0,  15, 128,  15,   0, 
+    228, 128,  22,   0,  80, 160, 
+     90,   0,   0,   4,   5,   0, 
+      8, 128,  15,   0, 228, 128, 
+     13,   0, 228, 160,  13,   0, 
+    170, 160,   4,   0,   0,   4, 
+      5,   0,   8, 128,   5,   0, 
+    255, 128,  29,   0,   0, 160, 
+     29,   0,  85, 160,  19,   0, 
+      0,   2,   5,   0,   8, 128, 
+      5,   0, 255, 128,   4,   0, 
+      0,   4,   5,   0,   8, 128, 
+      5,   0, 255, 128,  29,   0, 
+    170, 160,  29,   0, 255, 160, 
+     37,   0,   0,   2,  16,   0, 
+      2, 128,   5,   0, 255, 128, 
+      5,   0,   0,   3,   5,   0, 
+      8, 128,  16,   0,  85, 128, 
+     13,   0, 255, 160,  19,   0, 
+      0,   2,  16,   0,   1, 128, 
+      5,   0, 255, 128,   2,   0, 
+      0,   3,   7,   0,  12, 128, 
+     14,   0,  68, 128,  22,   0, 
+    170, 160,  90,   0,   0,   4, 
+      5,   0,   8, 128,   7,   0, 
+    238, 128,  13,   0, 228, 160, 
+     13,   0, 170, 160,   4,   0, 
+      0,   4,   5,   0,   8, 128, 
+      5,   0, 255, 128,  29,   0, 
+      0, 160,  29,   0,  85, 160, 
+     19,   0,   0,   2,   5,   0, 
+      8, 128,   5,   0, 255, 128, 
+      4,   0,   0,   4,   5,   0, 
+      8, 128,   5,   0, 255, 128, 
+     29,   0, 170, 160,  29,   0, 
+    255, 160,  37,   0,   0,   2, 
+     14,   0,   2, 128,   5,   0, 
+    255, 128,   5,   0,   0,   3, 
+      5,   0,   8, 128,  14,   0, 
+     85, 128,  13,   0, 255, 160, 
+     19,   0,   0,   2,  16,   0, 
+      2, 128,   5,   0, 255, 128, 
+     90,   0,   0,   4,   5,   0, 
+      8, 128,  15,   0, 238, 128, 
+     13,   0, 228, 160,  13,   0, 
+    170, 160,   4,   0,   0,   4, 
+      5,   0,   8, 128,   5,   0, 
+    255, 128,  29,   0,   0, 160, 
+     29,   0,  85, 160,  19,   0, 
+      0,   2,   5,   0,   8, 128, 
+      5,   0, 255, 128,   4,   0, 
+      0,   4,   5,   0,   8, 128, 
+      5,   0, 255, 128,  29,   0, 
+    170, 160,  29,   0, 255, 160, 
+     37,   0,   0,   2,  14,   0, 
+      2, 128,   5,   0, 255, 128, 
+      5,   0,   0,   3,   5,   0, 
+      8, 128,  14,   0,  85, 128, 
+     13,   0, 255, 160,  19,   0, 
+      0,   2,  16,   0,   4, 128, 
+      5,   0, 255, 128,   2,   0, 
+      0,   3,  14,   0,   7, 128, 
+     16,   0, 228, 128,  12,   0, 
+      0, 161,   4,   0,   0,   4, 
+     12,   0,   7, 128,  14,   0, 
+    228, 128,  22,   0, 255, 161, 
+     12,   0, 228, 128,   5,   0, 
+      0,   3,  12,   0,   7, 128, 
+     12,   0, 228, 128,  23,   0, 
+    196, 160,   2,   0,   0,   3, 
+      4,   0,   1, 128,   4,   0, 
+      0, 129,  10,   0, 170, 160, 
+      8,   0,   0,   3,   5,   0, 
+      8, 128,  12,   0, 228, 128, 
+     12,   0, 228, 128,   7,   0, 
+      0,   2,   5,   0,   8, 128, 
+      5,   0, 255, 128,   6,   0, 
+      0,   2,   5,   0,   8, 128, 
+      5,   0, 255, 128,   4,   0, 
+      0,   4,   5,   0,  24, 128, 
+      5,   0, 255, 128,  11,   0, 
+    170, 161,  11,   0, 170, 160, 
+      5,   0,   0,   3,   5,   0, 
+      8, 128,  10,   0,  85, 128, 
+      5,   0, 255, 128,   5,   0, 
+      0,   3,   5,   0,   8, 128, 
+      5,   0, 255, 128,  27,   0, 
+      0, 160,  88,   0,   0,   4, 
+      4,   0,   1, 128,   4,   0, 
+      0, 128,  33,   0,  85, 160, 
+      5,   0, 255, 128,   2,   0, 
+      0,   3,   0,   0,   8, 128, 
+      0,   0, 255, 128,   4,   0, 
+      0, 128,   4,   0,   0,   4, 
+     12,   0,   7, 128,   1,   0, 
+    249, 128,  24,   0, 170, 161, 
+      8,   0, 228, 128,   4,   0, 
+      0,   4,   7,   0,  12, 128, 
+      4,   0,  68, 160,  11,   0, 
+    170, 129,  12,   0,  68, 128, 
+     90,   0,   0,   4,   4,   0, 
+      1, 128,   7,   0, 238, 128, 
+      7,   0, 228, 128,  33,   0, 
+     85, 160,   6,   0,   0,   2, 
+      5,   0,   8, 128,  13,   0, 
+    255, 128,   5,   0,   0,   3, 
+     11,   0,   1, 128,   4,   0, 
+      0, 128,   5,   0, 255, 128, 
+     90,   0,   0,   4,   4,   0, 
+      1, 128,   7,   0, 238, 128, 
+      9,   0, 228, 128,  33,   0, 
+     85, 160,   6,   0,   0,   2, 
+      5,   0,   8, 128,  13,   0, 
+    170, 128,   5,   0,   0,   3, 
+     11,   0,   2, 128,   4,   0, 
+      0, 128,   5,   0, 255, 128, 
+      5,   0,   0,   3,  11,   0, 
+      4, 128,   5,   0, 255, 128, 
+     12,   0, 170, 128,  19,   0, 
+      0,   2,  12,   0,   7, 128, 
+     11,   0, 228, 128,   2,   0, 
+      0,   3,  11,   0,   7, 128, 
+     11,   0, 228, 128,  12,   0, 
+    228, 129,   2,   0,   0,   3, 
+     12,   0,   7, 128,  12,   0, 
+    228, 128,  12,   0,   0, 161, 
+      5,   0,   0,   3,  13,   0, 
+      7, 128,  11,   0, 228, 128, 
+     21,   0, 250, 160,   2,   0, 
+      0,   3,   7,   0,  12, 128, 
+     13,   0, 170, 128,  13,   0, 
+     68, 128,   2,   0,   0,   3, 
+      7,   0,  12, 128,   7,   0, 
+    228, 128,  28,   0,   0, 160, 
+     90,   0,   0,   4,   4,   0, 
+      1, 128,   7,   0, 238, 128, 
+     13,   0, 228, 160,  13,   0, 
+    170, 160,   4,   0,   0,   4, 
+      4,   0,   1, 128,   4,   0, 
+      0, 128,  29,   0,   0, 160, 
+     29,   0,  85, 160,  19,   0, 
+      0,   2,   4,   0,   1, 128, 
+      4,   0,   0, 128,   4,   0, 
+      0,   4,   4,   0,   1, 128, 
+      4,   0,   0, 128,  29,   0, 
+    170, 160,  29,   0, 255, 160, 
+     37,   0,   0,   2,  13,   0, 
+      2, 128,   4,   0,   0, 128, 
+      5,   0,   0,   3,   4,   0, 
+      1, 128,  13,   0,  85, 128, 
+     13,   0, 255, 160,  19,   0, 
+      0,   2,   4,   0,   1, 128, 
+      4,   0,   0, 128,   2,   0, 
+      0,   3,  13,   0,  15, 128, 
+     11,   0, 170, 128,  11,   0, 
+     20, 128,   2,   0,   0,   3, 
+     13,   0,  15, 128,  13,   0, 
+    228, 128,  22,   0,  80, 160, 
+     90,   0,   0,   4,   5,   0, 
+      8, 128,  13,   0, 228, 128, 
+     13,   0, 228, 160,  13,   0, 
+    170, 160,   4,   0,   0,   4, 
+      5,   0,   8, 128,   5,   0, 
+    255, 128,  29,   0,   0, 160, 
+     29,   0,  85, 160,  19,   0, 
+      0,   2,   5,   0,   8, 128, 
+      5,   0, 255, 128,   4,   0, 
+      0,   4,   5,   0,   8, 128, 
+      5,   0, 255, 128,  29,   0, 
+    170, 160,  29,   0, 255, 160, 
+     37,   0,   0,   2,  14,   0, 
+      2, 128,   5,   0, 255, 128, 
+      5,   0,   0,   3,   5,   0, 
+      8, 128,  14,   0,  85, 128, 
+     13,   0, 255, 160,  19,   0, 
+      0,   2,  14,   0,   1, 128, 
+      5,   0, 255, 128,   2,   0, 
+      0,   3,   7,   0,  12, 128, 
+     11,   0,  68, 128,  22,   0, 
+    170, 160,  90,   0,   0,   4, 
+      5,   0,   8, 128,   7,   0, 
+    238, 128,  13,   0, 228, 160, 
+     13,   0, 170, 160,   4,   0, 
+      0,   4,   5,   0,   8, 128, 
+      5,   0, 255, 128,  29,   0, 
+      0, 160,  29,   0,  85, 160, 
+     19,   0,   0,   2,   5,   0, 
+      8, 128,   5,   0, 255, 128, 
+      4,   0,   0,   4,   5,   0, 
+      8, 128,   5,   0, 255, 128, 
+     29,   0, 170, 160,  29,   0, 
+    255, 160,  37,   0,   0,   2, 
+     15,   0,   2, 128,   5,   0, 
+    255, 128,   5,   0,   0,   3, 
+      5,   0,   8, 128,  15,   0, 
+     85, 128,  13,   0, 255, 160, 
+     19,   0,   0,   2,  14,   0, 
+      2, 128,   5,   0, 255, 128, 
+     90,   0,   0,   4,   5,   0, 
+      8, 128,  13,   0, 238, 128, 
+     13,   0, 228, 160,  13,   0, 
+    170, 160,   4,   0,   0,   4, 
+      5,   0,   8, 128,   5,   0, 
+    255, 128,  29,   0,   0, 160, 
+     29,   0,  85, 160,  19,   0, 
+      0,   2,   5,   0,   8, 128, 
+      5,   0, 255, 128,   4,   0, 
+      0,   4,   5,   0,   8, 128, 
+      5,   0, 255, 128,  29,   0, 
+    170, 160,  29,   0, 255, 160, 
+     37,   0,   0,   2,  13,   0, 
+      2, 128,   5,   0, 255, 128, 
+      5,   0,   0,   3,   5,   0, 
+      8, 128,  13,   0,  85, 128, 
+     13,   0, 255, 160,  19,   0, 
+      0,   2,  14,   0,   4, 128, 
+      5,   0, 255, 128,   2,   0, 
+      0,   3,  11,   0,   7, 128, 
+     14,   0, 228, 128,  12,   0, 
+      0, 161,   4,   0,   0,   4, 
+     11,   0,   7, 128,  11,   0, 
+    228, 128,  22,   0, 255, 161, 
+     12,   0, 228, 128,   5,   0, 
+      0,   3,  11,   0,   7, 128, 
+     11,   0, 228, 128,  23,   0, 
+    196, 160,   2,   0,   0,   3, 
+      4,   0,   1, 128,   4,   0, 
+      0, 129,  10,   0, 170, 160, 
+      8,   0,   0,   3,   5,   0, 
+      8, 128,  11,   0, 228, 128, 
+     11,   0, 228, 128,   7,   0, 
+      0,   2,   5,   0,   8, 128, 
+      5,   0, 255, 128,   6,   0, 
+      0,   2,   5,   0,   8, 128, 
+      5,   0, 255, 128,   4,   0, 
+      0,   4,   5,   0,  24, 128, 
+      5,   0, 255, 128,  11,   0, 
+    170, 161,  11,   0, 170, 160, 
+      5,   0,   0,   3,   5,   0, 
+      8, 128,  10,   0, 170, 128, 
+      5,   0, 255, 128,   5,   0, 
+      0,   3,   5,   0,   8, 128, 
+      5,   0, 255, 128,  22,   0, 
+    255, 160,  88,   0,   0,   4, 
+      4,   0,   1, 128,   4,   0, 
+      0, 128,  33,   0,  85, 160, 
+      5,   0, 255, 128,   2,   0, 
+      0,   3,   0,   0,   8, 128, 
+      0,   0, 255, 128,   4,   0, 
+      0, 128,   4,   0,   0,   4, 
+      1,   0,  14, 128,   1,   0, 
+    228, 128,  24,   0, 255, 161, 
+      8,   0, 144, 128,   4,   0, 
+      0,   4,   1,   0,   6, 128, 
+      4,   0, 208, 160,  11,   0, 
+    255, 129,   1,   0, 228, 128, 
+     90,   0,   0,   4,   4,   0, 
+      1, 128,   1,   0, 233, 128, 
+      7,   0, 228, 128,  33,   0, 
+     85, 160,   5,   0,   0,   3, 
+      7,   0,  12, 128,   2,   0, 
+      0, 128,  28,   0, 148, 160, 
+      6,   0,   0,   2,   2,   0, 
+      1, 128,   7,   0, 255, 128, 
+      5,   0,   0,   3,   8,   0, 
+      1, 128,   2,   0,   0, 128, 
+      4,   0,   0, 128,  90,   0, 
+      0,   4,   1,   0,   2, 128, 
+      1,   0, 233, 128,   9,   0, 
+    228, 128,  33,   0,  85, 160, 
+      6,   0,   0,   2,   1,   0, 
+      4, 128,   7,   0, 170, 128, 
+      5,   0,   0,   3,   8,   0, 
+      6, 128,   1,   0, 170, 128, 
+      1,   0, 244, 128,  19,   0, 
+      0,   2,   1,   0,  14, 128, 
+      8,   0, 144, 128,   2,   0, 
+      0,   3,   8,   0,   7, 128, 
+      1,   0, 249, 129,   8,   0, 
+    228, 128,   2,   0,   0,   3, 
+      1,   0,  14, 128,   1,   0, 
+    228, 128,  12,   0,   0, 161, 
+      5,   0,   0,   3,  10,   0, 
+      7, 128,   8,   0, 228, 128, 
+     21,   0, 250, 160,   2,   0, 
+      0,   3,   7,   0,  12, 128, 
+     10,   0, 170, 128,  10,   0, 
+     68, 128,   2,   0,   0,   3, 
+      7,   0,  12, 128,   7,   0, 
+    228, 128,  28,   0, 255, 160, 
+     90,   0,   0,   4,   2,   0, 
+      1, 128,   7,   0, 238, 128, 
+     13,   0, 228, 160,  13,   0, 
+    170, 160,   4,   0,   0,   4, 
+      2,   0,   1, 128,   2,   0, 
+      0, 128,  29,   0,   0, 160, 
+     29,   0,  85, 160,  19,   0, 
+      0,   2,   2,   0,   1, 128, 
+      2,   0,   0, 128,   4,   0, 
+      0,   4,   2,   0,   1, 128, 
+      2,   0,   0, 128,  29,   0, 
+    170, 160,  29,   0, 255, 160, 
+     37,   0,   0,   2,  11,   0, 
+      2, 128,   2,   0,   0, 128, 
+      5,   0,   0,   3,   2,   0, 
+      1, 128,  11,   0,  85, 128, 
+     13,   0, 255, 160,  19,   0, 
+      0,   2,   2,   0,   1, 128, 
+      2,   0,   0, 128,   2,   0, 
+      0,   3,  11,   0,  15, 128, 
+      8,   0, 170, 128,   8,   0, 
+     20, 128,   2,   0,   0,   3, 
+     11,   0,  15, 128,  11,   0, 
+    228, 128,  22,   0,  80, 160, 
+     90,   0,   0,   4,   4,   0, 
+      1, 128,  11,   0, 228, 128, 
+     13,   0, 228, 160,  13,   0, 
+    170, 160,   4,   0,   0,   4, 
+      4,   0,   1, 128,   4,   0, 
+      0, 128,  29,   0,   0, 160, 
+     29,   0,  85, 160,  19,   0, 
+      0,   2,   4,   0,   1, 128, 
+      4,   0,   0, 128,   4,   0, 
+      0,   4,   4,   0,   1, 128, 
+      4,   0,   0, 128,  29,   0, 
+    170, 160,  29,   0, 255, 160, 
+     37,   0,   0,   2,  12,   0, 
+      2, 128,   4,   0,   0, 128, 
+      5,   0,   0,   3,   4,   0, 
+      1, 128,  12,   0,  85, 128, 
+     13,   0, 255, 160,  19,   0, 
+      0,   2,  10,   0,   1, 128, 
+      4,   0,   0, 128,   2,   0, 
+      0,   3,   7,   0,  12, 128, 
+      8,   0,  68, 128,  22,   0, 
+    170, 160,  90,   0,   0,   4, 
+      4,   0,   1, 128,   7,   0, 
+    238, 128,  13,   0, 228, 160, 
+     13,   0, 170, 160,   4,   0, 
+      0,   4,   4,   0,   1, 128, 
+      4,   0,   0, 128,  29,   0, 
+      0, 160,  29,   0,  85, 160, 
+     19,   0,   0,   2,   4,   0, 
+      1, 128,   4,   0,   0, 128, 
+      4,   0,   0,   4,   4,   0, 
+      1, 128,   4,   0,   0, 128, 
+     29,   0, 170, 160,  29,   0, 
+    255, 160,  37,   0,   0,   2, 
+      8,   0,   2, 128,   4,   0, 
+      0, 128,   5,   0,   0,   3, 
+      4,   0,   1, 128,   8,   0, 
+     85, 128,  13,   0, 255, 160, 
+     19,   0,   0,   2,  10,   0, 
+      2, 128,   4,   0,   0, 128, 
+     90,   0,   0,   4,   4,   0, 
+      1, 128,  11,   0, 238, 128, 
+     13,   0, 228, 160,  13,   0, 
+    170, 160,   4,   0,   0,   4, 
+      4,   0,   1, 128,   4,   0, 
+      0, 128,  29,   0,   0, 160, 
+     29,   0,  85, 160,  19,   0, 
+      0,   2,   4,   0,   1, 128, 
+      4,   0,   0, 128,   4,   0, 
+      0,   4,   4,   0,   1, 128, 
+      4,   0,   0, 128,  29,   0, 
+    170, 160,  29,   0, 255, 160, 
      37,   0,   0,   2,   8,   0, 
       2, 128,   4,   0,   0, 128, 
       5,   0,   0,   3,   4,   0, 
       1, 128,   8,   0,  85, 128, 
      13,   0, 255, 160,  19,   0, 
-      0,   2,  11,   0,   2, 128, 
-      4,   0,   0, 128,  90,   0, 
-      0,   4,   4,   0,   1, 128, 
-     10,   0, 238, 128,  13,   0, 
-    228, 160,  13,   0, 170, 160, 
-      4,   0,   0,   4,   4,   0, 
-      1, 128,   4,   0,   0, 128, 
-     17,   0,   0, 160,  17,   0, 
-     85, 160,  19,   0,   0,   2, 
-      4,   0,   1, 128,   4,   0, 
-      0, 128,   4,   0,   0,   4, 
-      4,   0,   1, 128,   4,   0, 
-      0, 128,  17,   0, 170, 160, 
-     17,   0, 255, 160,  37,   0, 
-      0,   2,   8,   0,   2, 128, 
-      4,   0,   0, 128,   5,   0, 
-      0,   3,   4,   0,   1, 128, 
-      8,   0,  85, 128,  13,   0, 
-    255, 160,  19,   0,   0,   2, 
-     11,   0,   4, 128,   4,   0, 
-      0, 128,   2,   0,   0,   3, 
-      8,   0,   7, 128,  11,   0, 
-    228, 128,  12,   0,   0, 161, 
-      4,   0,   0,   4,   1,   0, 
-     14, 128,   8,   0, 144, 128, 
-     18,   0,  85, 161,   1,   0, 
-    228, 128,   5,   0,   0,   3, 
-      1,   0,  14, 128,   1,   0, 
-    228, 128,  24,   0,  80, 160, 
+      0,   2,  10,   0,   4, 128, 
+      4,   0,   0, 128,   2,   0, 
+      0,   3,   8,   0,   7, 128, 
+     10,   0, 228, 128,  12,   0, 
+      0, 161,   4,   0,   0,   4, 
+      1,   0,  14, 128,   8,   0, 
+    144, 128,  22,   0, 255, 161, 
+      1,   0, 228, 128,   5,   0, 
+      0,   3,   1,   0,  14, 128, 
+      1,   0, 228, 128,  23,   0, 
+     16, 160,   2,   0,   0,   3, 
+      2,   0,   1, 128,   2,   0, 
+      0, 129,  10,   0, 170, 160, 
       8,   0,   0,   3,   1,   0, 
       2, 128,   1,   0, 249, 128, 
       1,   0, 249, 128,   7,   0, 
       0,   2,   1,   0,   2, 128, 
       1,   0,  85, 128,   6,   0, 
       0,   2,   1,   0,   2, 128, 
-      1,   0,  85, 128,   2,   0, 
-      0,   3,   1,   0,   4, 128, 
-      2,   0,   0, 129,  10,   0, 
-    170, 160,   4,   0,   0,   4, 
-      1,   0,   2, 128,   1,   0, 
-     85, 128,  24,   0, 170, 161, 
-     24,   0,   0, 160,  11,   0, 
-      0,   3,   2,   0,   1, 128, 
-      1,   0,  85, 128,  33,   0, 
-     85, 160,  88,   0,   0,   4, 
-      1,   0,   2, 128,   1,   0, 
-    170, 128,  33,   0,  85, 160, 
-      2,   0,   0, 128,   5,   0, 
+      1,   0,  85, 128,   4,   0, 
+      0,   4,   1,   0,  18, 128, 
+      1,   0,  85, 128,  11,   0, 
+    170, 161,  11,   0, 170, 160, 
+      5,   0,   0,   3,   1,   0, 
+      2, 128,  10,   0, 255, 128, 
+      1,   0,  85, 128,   5,   0, 
       0,   3,   1,   0,   2, 128, 
-      1,   0,  85, 128,   1,   0, 
+      1,   0,  85, 128,  30,   0, 
+      0, 160,  88,   0,   0,   4, 
+      1,   0,   2, 128,   2,   0, 
+      0, 128,  33,   0,  85, 160, 
+      1,   0,  85, 128,   2,   0, 
+      0,   3,   0,   0,   8, 128, 
+      0,   0, 255, 128,   1,   0, 
      85, 128,   5,   0,   0,   3, 
-      1,   0,   2, 128,  11,   0, 
-    255, 128,   1,   0,  85, 128, 
-      4,   0,   0,   4,   0,   0, 
-      8, 128,   1,   0,  85, 128, 
-     28,   0,   0, 160,   0,   0, 
-    255, 128,   5,   0,   0,   3, 
       0,   0,  24, 128,   0,   0, 
     255, 128,  10,   0,   0, 160, 
      18,   0,   0,   4,   1,   0, 
@@ -2403,10 +2433,10 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
       1, 128,   8,   0,   0, 160, 
       5,   0,   0,   3,   0,   0, 
       4, 128,   2,   0,   0, 128, 
-     21,   0,  85, 160,   4,   0, 
+     20,   0,  85, 160,   4,   0, 
       0,   4,   0,   0,   8, 128, 
-      2,   0,   0, 128,  28,   0, 
-     85, 160,  28,   0, 170, 160, 
+      2,   0,   0, 128,  30,   0, 
+     85, 160,  30,   0, 170, 160, 
       5,   0,   0,   3,   0,   0, 
       8, 128,   0,   0, 255, 128, 
       9,   0,   0, 160,   6,   0, 
@@ -2419,7 +2449,7 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
       1, 128,   0,   0, 255, 128, 
      12,   0,  85, 161,   2,   0, 
       0,   3,   0,   0,   2, 128, 
-      0,   0,  85, 128,  28,   0, 
+      0,   0,  85, 128,  30,   0, 
     255, 160,  88,   0,   0,   4, 
       0,   0,   2, 128,   0,   0, 
      85, 128,  33,   0,   0, 160, 
@@ -2446,7 +2476,7 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
       0,   0, 255, 128,   8,   0, 
     170, 160,   5,   0,   0,   3, 
       2,   0,   6, 128,   0,   0, 
-    255, 128,  29,   0, 208, 160, 
+    255, 128,  31,   0, 208, 160, 
      19,   0,   0,   2,   5,   0, 
      11, 128,   2,   0, 164, 128, 
       2,   0,   0,   3,   7,   0, 
@@ -2456,8 +2486,8 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
       5,   0,  68, 128,   5,   0, 
      68, 128,   4,   0,   0,   4, 
       5,   0,   3, 128,   5,   0, 
-    228, 128,  31,   0,  85, 161, 
-     31,   0, 170, 160,   5,   0, 
+    228, 128,  32,   0,  85, 161, 
+     32,   0, 170, 160,   5,   0, 
       0,   3,   5,   0,   3, 128, 
       5,   0, 228, 128,   7,   0, 
     238, 128,  90,   0,   0,   4, 
@@ -2465,13 +2495,13 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
     228, 128,  13,   0, 228, 160, 
      13,   0, 170, 160,   4,   0, 
       0,   4,   0,   0,   8, 128, 
-      0,   0, 255, 128,  17,   0, 
-      0, 160,  17,   0,  85, 160, 
+      0,   0, 255, 128,  29,   0, 
+      0, 160,  29,   0,  85, 160, 
      19,   0,   0,   2,   0,   0, 
       8, 128,   0,   0, 255, 128, 
       4,   0,   0,   4,   0,   0, 
       8, 128,   0,   0, 255, 128, 
-     17,   0, 170, 160,  17,   0, 
+     29,   0, 170, 160,  29,   0, 
     255, 160,  37,   0,   0,   2, 
       8,   0,   2, 128,   0,   0, 
     255, 128,   5,   0,   0,   3, 
@@ -2487,13 +2517,13 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
     228, 160,  13,   0, 170, 160, 
       4,   0,   0,   4,   2,   0, 
       2, 128,   2,   0,  85, 128, 
-     17,   0,   0, 160,  17,   0, 
+     29,   0,   0, 160,  29,   0, 
      85, 160,  19,   0,   0,   2, 
       2,   0,   2, 128,   2,   0, 
      85, 128,   4,   0,   0,   4, 
       2,   0,   2, 128,   2,   0, 
-     85, 128,  17,   0, 170, 160, 
-     17,   0, 255, 160,  37,   0, 
+     85, 128,  29,   0, 170, 160, 
+     29,   0, 255, 160,  37,   0, 
       0,   2,   9,   0,   2, 128, 
       2,   0,  85, 128,   5,   0, 
       0,   3,   2,   0,   2, 128, 
@@ -2505,13 +2535,13 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
     238, 128,  13,   0, 228, 160, 
      13,   0, 170, 160,   4,   0, 
       0,   4,   4,   0,   1, 128, 
-      4,   0,   0, 128,  17,   0, 
-      0, 160,  17,   0,  85, 160, 
+      4,   0,   0, 128,  29,   0, 
+      0, 160,  29,   0,  85, 160, 
      19,   0,   0,   2,   4,   0, 
       1, 128,   4,   0,   0, 128, 
       4,   0,   0,   4,   4,   0, 
       1, 128,   4,   0,   0, 128, 
-     17,   0, 170, 160,  17,   0, 
+     29,   0, 170, 160,  29,   0, 
     255, 160,  37,   0,   0,   2, 
       8,   0,   2, 128,   4,   0, 
       0, 128,   5,   0,   0,   3, 
@@ -2527,13 +2557,13 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
     228, 160,  13,   0, 170, 160, 
       4,   0,   0,   4,   6,   0, 
       8, 128,   6,   0, 255, 128, 
-     17,   0,   0, 160,  17,   0, 
+     29,   0,   0, 160,  29,   0, 
      85, 160,  19,   0,   0,   2, 
       6,   0,   8, 128,   6,   0, 
     255, 128,   4,   0,   0,   4, 
       6,   0,   8, 128,   6,   0, 
-    255, 128,  17,   0, 170, 160, 
-     17,   0, 255, 160,  37,   0, 
+    255, 128,  29,   0, 170, 160, 
+     29,   0, 255, 160,  37,   0, 
       0,   2,   7,   0,   2, 128, 
       6,   0, 255, 128,   5,   0, 
       0,   3,   6,   0,   8, 128, 
@@ -2552,12 +2582,12 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
       0,   0, 255, 128,   7,   0, 
       0, 128,   5,   0,   0,   3, 
       0,   0,   8, 128,   2,   0, 
-      0, 128,  29,   0, 170, 160, 
+      0, 128,  31,   0, 170, 160, 
      19,   0,   0,   2,   5,   0, 
       4, 128,   0,   0, 255, 128, 
       5,   0,   0,   3,   2,   0, 
       8, 128,   2,   0,   0, 128, 
-     29,   0, 170, 160,   2,   0, 
+     31,   0, 170, 160,   2,   0, 
       0,   3,   2,   0,   5, 128, 
       2,   0, 231, 128,   5,   0, 
     246, 129,   5,   0,   0,   3, 
@@ -2565,7 +2595,7 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
     238, 128,   5,   0, 238, 128, 
       4,   0,   0,   4,   5,   0, 
      12, 128,   5,   0, 228, 128, 
-     31,   0,  85, 161,  31,   0, 
+     32,   0,  85, 161,  32,   0, 
     170, 160,   5,   0,   0,   3, 
       5,   0,   3, 128,   5,   0, 
     238, 128,   5,   0, 228, 128, 
@@ -2574,13 +2604,13 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
      13,   0, 228, 160,  13,   0, 
     170, 160,   4,   0,   0,   4, 
       0,   0,   8, 128,   0,   0, 
-    255, 128,  17,   0,   0, 160, 
-     17,   0,  85, 160,  19,   0, 
+    255, 128,  29,   0,   0, 160, 
+     29,   0,  85, 160,  19,   0, 
       0,   2,   0,   0,   8, 128, 
       0,   0, 255, 128,   4,   0, 
       0,   4,   0,   0,   8, 128, 
-      0,   0, 255, 128,  17,   0, 
-    170, 160,  17,   0, 255, 160, 
+      0,   0, 255, 128,  29,   0, 
+    170, 160,  29,   0, 255, 160, 
      37,   0,   0,   2,   7,   0, 
       2, 128,   0,   0, 255, 128, 
       5,   0,   0,   3,   0,   0, 
@@ -2595,13 +2625,13 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
     228, 128,  13,   0, 228, 160, 
      13,   0, 170, 160,   4,   0, 
       0,   4,   2,   0,   8, 128, 
-      2,   0, 255, 128,  17,   0, 
-      0, 160,  17,   0,  85, 160, 
+      2,   0, 255, 128,  29,   0, 
+      0, 160,  29,   0,  85, 160, 
      19,   0,   0,   2,   2,   0, 
       8, 128,   2,   0, 255, 128, 
       4,   0,   0,   4,   2,   0, 
       8, 128,   2,   0, 255, 128, 
-     17,   0, 170, 160,  17,   0, 
+     29,   0, 170, 160,  29,   0, 
     255, 160,  37,   0,   0,   2, 
       8,   0,   2, 128,   2,   0, 
     255, 128,   5,   0,   0,   3, 
@@ -2612,13 +2642,13 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
      13,   0, 228, 160,  13,   0, 
     170, 160,   4,   0,   0,   4, 
       4,   0,   1, 128,   4,   0, 
-      0, 128,  17,   0,   0, 160, 
-     17,   0,  85, 160,  19,   0, 
+      0, 128,  29,   0,   0, 160, 
+     29,   0,  85, 160,  19,   0, 
       0,   2,   4,   0,   1, 128, 
       4,   0,   0, 128,   4,   0, 
       0,   4,   4,   0,   1, 128, 
-      4,   0,   0, 128,  17,   0, 
-    170, 160,  17,   0, 255, 160, 
+      4,   0,   0, 128,  29,   0, 
+    170, 160,  29,   0, 255, 160, 
      37,   0,   0,   2,   7,   0, 
       2, 128,   4,   0,   0, 128, 
       5,   0,   0,   3,   4,   0, 
@@ -2633,13 +2663,13 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
     232, 128,  13,   0, 228, 160, 
      13,   0, 170, 160,   4,   0, 
       0,   4,   2,   0,   1, 128, 
-      2,   0,   0, 128,  17,   0, 
-      0, 160,  17,   0,  85, 160, 
+      2,   0,   0, 128,  29,   0, 
+      0, 160,  29,   0,  85, 160, 
      19,   0,   0,   2,   2,   0, 
       9, 128,   2,   0, 228, 128, 
       4,   0,   0,   4,   2,   0, 
       1, 128,   2,   0,   0, 128, 
-     17,   0, 170, 160,  17,   0, 
+     29,   0, 170, 160,  29,   0, 
     255, 160,  37,   0,   0,   2, 
       7,   0,   2, 128,   2,   0, 
       0, 128,   5,   0,   0,   3, 
@@ -2659,13 +2689,13 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
     255, 128,   6,   0, 255, 128, 
       5,   0,   0,   3,   0,   0, 
       8, 128,   2,   0,   0, 128, 
-     28,   0, 170, 160,   4,   0, 
+     25,   0,   0, 160,   4,   0, 
       0,   4,   0,   0,   8, 128, 
-      2,   0,  85, 128,  28,   0, 
+      2,   0,  85, 128,  30,   0, 
      85, 160,   0,   0, 255, 128, 
       4,   0,   0,   4,   0,   0, 
       4, 128,   0,   0, 255, 128, 
-     18,   0,   0, 161,   0,   0, 
+     17,   0,   0, 161,   0,   0, 
     170, 128,   5,   0,   0,   3, 
       0,   0,  20, 128,   0,   0, 
     170, 128,  14,   0, 170, 160, 
@@ -2691,20 +2721,20 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
       6, 128,   0,   0, 228, 128, 
       2,   0, 208, 129,   4,   0, 
       0,   4,   0,   0,   6, 128, 
-      3,   0, 170, 128,  29,   0, 
+      3,   0, 170, 128,  31,   0, 
     255, 160,   0,   0, 228, 128, 
      90,   0,   0,   4,   0,   0, 
       2, 128,   0,   0, 233, 128, 
      13,   0, 228, 160,  13,   0, 
     170, 160,   4,   0,   0,   4, 
       0,   0,   2, 128,   0,   0, 
-     85, 128,  17,   0,   0, 160, 
-     17,   0,  85, 160,  19,   0, 
+     85, 128,  29,   0,   0, 160, 
+     29,   0,  85, 160,  19,   0, 
       0,   2,   0,   0,   2, 128, 
       0,   0,  85, 128,   4,   0, 
       0,   4,   0,   0,   2, 128, 
-      0,   0,  85, 128,  17,   0, 
-    170, 160,  17,   0, 255, 160, 
+      0,   0,  85, 128,  29,   0, 
+    170, 160,  29,   0, 255, 160, 
      37,   0,   0,   2,   2,   0, 
       2, 128,   0,   0,  85, 128, 
       5,   0,   0,   3,   0,   0, 
@@ -2713,8 +2743,8 @@ const BYTE g_dustVolumePixelShaderBytecode[] =
       0,   2,   0,   0,   2, 128, 
       0,   0,  85, 128,   4,   0, 
       0,   4,   0,   0,   2, 128, 
-      0,   0,  85, 128,  30,   0, 
-      0, 160,  30,   0,  85, 160, 
+      0,   0,  85, 128,  34,   0, 
+      0, 160,  34,   0,  85, 160, 
       4,   0,   0,   4,   0,   0, 
      14, 128,   4,   0, 228, 128, 
       0,   0,  85, 128,   1,   0, 
