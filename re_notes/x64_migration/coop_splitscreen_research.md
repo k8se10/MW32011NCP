@@ -311,7 +311,10 @@ size of the client state is.
 Local co-op must support one player per monitor, and ideally four players over
 two monitors.
 
-- **Player count.** Everything found in the co-op code is sized for exactly two
+- **Player count.** (User, 2026-12-09: Survival supports 2 players and Multiplayer
+  supports 4. The findings below are for `iw5sp.exe` only; `iw5mp.exe` is a
+  separate binary and none of this has been checked there.) Everything found in
+  the `iw5sp.exe` co-op code is sized for exactly two
   players: the client array has two slots in every mode, the co-op packet
   handlers reject a client number above 1 (`Invalid co-op packet - references
   invalid clientNum`), and the peer table has two entries. Four local players
