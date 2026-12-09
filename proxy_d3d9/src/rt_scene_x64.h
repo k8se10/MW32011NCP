@@ -28,6 +28,10 @@ bool RtGetSceneTlasX64(VkAccelerationStructureKHR* outTlas, VkDeviceAddress* out
 // tightly packed float3 positions, the index array u32 triangle indices.
 bool RtGetSceneGeometryTableX64(VkDeviceAddress* outAddress);
 
+// Device address of the lightmap data for bounce light (header, lightmap UVs, per-triangle lightmap
+// index, decoded RGB9E5 pixels; layout in BuildGiData). False when the level's lightmaps could not be read.
+bool RtGetSceneLightmapDataX64(VkDeviceAddress* outAddress);
+
 // Instance masks used in the TLAS (ray queries filter with these).
 constexpr uint32_t kRtMaskWorld = 0x01;
 constexpr uint32_t kRtMaskStaticModel = 0x02;

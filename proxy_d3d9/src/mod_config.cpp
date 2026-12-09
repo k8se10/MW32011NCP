@@ -450,7 +450,7 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 57; // v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
+constexpr unsigned long kCurrentConfigVersion = 58; // v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
                                                     // v53->v54: [Video] RayTracing* settings (ray-traced lighting, in development).
                                                     // v50->v51: [General] CheckForUpdates (loader update checker).
                                                     // v49->v50: master-sequencer skip reset (see above).
@@ -1160,6 +1160,10 @@ void WriteDefaultConfig(const char* path)
         "; How far an occlusion ray looks, in game units, 8-200 (default 24). Small values give\n"
         "; contact shadows in creases; large values darken whole rooms.\n"
         "RayTracingAORadius=%d\n"
+        "; Bounce light for ray-traced occlusion, 0-200 (default 50, 0 = off). A surface that blocks an\n"
+        "; occlusion ray sends back some of the light baked into its lightmap, so corners next to lit\n"
+        "; walls stay brighter instead of going black. Raise it if the picture is still too dark.\n"
+        "RayTracingGIBounce=%d\n"
         "\n"
         "[Developer]\n"
         "; Diagnostics, logging and test switches. None are needed for normal play, and some\n"
@@ -1333,6 +1337,7 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.rayTracingDenoiser ? 1 : 0,
         g_modConfig.rayTracingAOStrength,
         g_modConfig.rayTracingAORadius,
+        g_modConfig.rayTracingGIBounce,
         g_modConfig.unboundedDevLog ? 1 : 0,
         g_modConfig.devHotkeys ? 1 : 0,
         g_modConfig.frametimeBenchmarkLogging ? 1 : 0,
@@ -1747,6 +1752,9 @@ void LoadModConfig()
         v = GetPrivateProfileIntA("Video", "RayTracingAORadius", g_modConfig.rayTracingAORadius, path);
         ClampIntSetting("Video", "RayTracingAORadius", v, 8, 200, 24);
         g_modConfig.rayTracingAORadius = v;
+        v = GetPrivateProfileIntA("Video", "RayTracingGIBounce", g_modConfig.rayTracingGIBounce, path);
+        ClampIntSetting("Video", "RayTracingGIBounce", v, 0, 200, 50);
+        g_modConfig.rayTracingGIBounce = v;
         v = GetPrivateProfileIntA("Developer", "RayTracingDebugView", g_modConfig.rayTracingDebugView, path);
         ClampIntSetting("Developer", "RayTracingDebugView", v, 0, 4, 0);
         g_modConfig.rayTracingDebugView = v;

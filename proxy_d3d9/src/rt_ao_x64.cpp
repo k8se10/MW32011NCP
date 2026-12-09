@@ -49,6 +49,7 @@ struct PushConstants
     float fwd[4];
     uint32_t dims[4];   // x = width, y = height, z = mode (5), w = frame number
     uint32_t params[4]; // x = rays per pixel, yz = geometry table address, w = denoise on
+    uint32_t gi[4];     // xy = lightmap data address (0 = no bounce), z = bounce gain in percent
 };
 
 struct Gpu
@@ -392,6 +393,14 @@ void RunRtAo()
     ctx.pc.params[0] = static_cast<uint32_t>(scaling.raysPerPixel);
     ctx.pc.params[1] = static_cast<uint32_t>(table);
     ctx.pc.params[2] = static_cast<uint32_t>(table >> 32);
+    {
+        VkDeviceAddress lm = 0;
+        if (g_modConfig.rayTracedGI && g_modConfig.rayTracingGIBounce > 0 && RtGetSceneLightmapDataX64(&lm) && lm) {
+            ctx.pc.gi[0] = static_cast<uint32_t>(lm);
+            ctx.pc.gi[1] = static_cast<uint32_t>(lm >> 32);
+            ctx.pc.gi[2] = static_cast<uint32_t>(g_modConfig.rayTracingGIBounce);
+        }
+    }
     ctx.pc.params[3] = (g_modConfig.rayTracingDenoiser ? 1u : 0u) | (static_cast<uint32_t>(g_modConfig.rayTracingAOStrength) << 8);
 
     LARGE_INTEGER f, t0, t1;

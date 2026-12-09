@@ -29,6 +29,9 @@ layout(set = 0, binding = 2, std430) buffer GBuf { vec4 g[]; };
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer GeomTable { uvec4 e[]; };
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer FloatBuf { float f[]; };
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer UintBuf { uint u[]; };
+// Lightmap data written by rt_scene_x64.cpp (BuildGiData). Header: four addresses.
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer GiHeader { uvec4 h[]; };
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer MetaBuf { uvec4 m[]; };
 
 layout(push_constant) uniform PC
 {
@@ -38,6 +41,7 @@ layout(push_constant) uniform PC
     vec4 fwd;     // xyz = camera forward axis in world space, w = AO radius
     uvec4 dims;   // x = width, y = height, z = mode, w = frame number
     uvec4 params; // x = AO rays per pixel, yz = geometry table address, w = unused
+    uvec4 gi;     // xy = lightmap data address (0 = bounce off), z = bounce gain in percent
 } pc;
 
 uint pack(vec3 c, float a)
@@ -98,6 +102,60 @@ vec3 hitNormal(rayQueryEXT rq, vec3 rayDir)
     return dot(n, rayDir) > 0.0 ? -n : n; // face the viewer
 }
 
+// RGB9E5 (shared exponent, 9-bit mantissas) as written by rt_scene_x64.cpp.
+vec3 unpackRgb9e5(uint v)
+{
+    float s = exp2(float(int(v >> 27)) - 24.0);
+    return vec3(float(v & 511u), float((v >> 9) & 511u), float((v >> 18) & 511u)) * s;
+}
+
+// How much light a surface that blocked an occlusion ray sends back, 0..1. World surfaces read
+// their baked lightmap (the level's own lighting, shadows included) at the hit; static models
+// have no usable lightmap here and get a constant. Gain = pc.gi.z percent.
+float bounceAt(rayQueryEXT q)
+{
+    float gain = float(pc.gi.z) * 0.01;
+    uint cidx = uint(rayQueryGetIntersectionInstanceCustomIndexEXT(q, true));
+    if (cidx != 0u) return clamp(0.5 * gain, 0.0, 1.0);
+
+    uint prim = uint(rayQueryGetIntersectionPrimitiveIndexEXT(q, true));
+    GeomTable tab = GeomTable(pc.params.yz);
+    UintBuf ib = UintBuf(tab.e[0].zw);
+    uint i0 = ib.u[prim * 3u], i1 = ib.u[prim * 3u + 1u], i2 = ib.u[prim * 3u + 2u];
+
+    GiHeader hd = GiHeader(pc.gi.xy);
+    FloatBuf uvb = FloatBuf(hd.h[0].xy);   // two floats per world vertex
+    UintBuf  tlm = UintBuf(hd.h[0].zw);    // one byte per world triangle, packed four to a word
+    MetaBuf  meta = MetaBuf(hd.h[1].xy);   // per lightmap: offset in pixels, width, height, valid
+    UintBuf  pix = UintBuf(hd.h[1].zw);    // RGB9E5 pixels
+
+    uint lmIdx = (tlm.u[prim >> 2u] >> ((prim & 3u) * 8u)) & 255u;
+    if (lmIdx >= hd.h[2].x) return clamp(0.5 * gain, 0.0, 1.0);
+    uvec4 mt = meta.m[lmIdx];
+    if (mt.w == 0u) return clamp(0.5 * gain, 0.0, 1.0);
+
+    vec2 bc = rayQueryGetIntersectionBarycentricsEXT(q, true);
+    vec3 w = vec3(1.0 - bc.x - bc.y, bc.x, bc.y);
+    vec2 uv = vec2(uvb.f[i0 * 2u], uvb.f[i0 * 2u + 1u]) * w.x +
+              vec2(uvb.f[i1 * 2u], uvb.f[i1 * 2u + 1u]) * w.y +
+              vec2(uvb.f[i2 * 2u], uvb.f[i2 * 2u + 1u]) * w.z;
+
+    // Bilinear, clamped to the edge.
+    vec2 size = vec2(float(mt.y), float(mt.z));
+    vec2 t = clamp(uv, 0.0, 1.0) * size - 0.5;
+    ivec2 t0 = ivec2(floor(t));
+    vec2 f = t - vec2(t0);
+    ivec2 lo = ivec2(0), hi = ivec2(int(mt.y) - 1, int(mt.z) - 1);
+    ivec2 a = clamp(t0, lo, hi), b = clamp(t0 + 1, lo, hi);
+    vec3 c00 = unpackRgb9e5(pix.u[mt.x + uint(a.y) * mt.y + uint(a.x)]);
+    vec3 c10 = unpackRgb9e5(pix.u[mt.x + uint(a.y) * mt.y + uint(b.x)]);
+    vec3 c01 = unpackRgb9e5(pix.u[mt.x + uint(b.y) * mt.y + uint(a.x)]);
+    vec3 c11 = unpackRgb9e5(pix.u[mt.x + uint(b.y) * mt.y + uint(b.x)]);
+    vec3 c = mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    return clamp(luma * gain, 0.0, 1.0);
+}
+
 void main()
 {
     uvec2 p = gl_GlobalInvocationID.xy;
@@ -134,7 +192,8 @@ void main()
 
         uint seed = pcgHash(pixelIndex ^ (pc.dims.w * 9781u));
         uint rays = max(pc.params.x, 1u);
-        uint open = 0u;
+        float open = 0.0; // open rays count 1; a blocked ray counts the light its surface sends back
+        const bool bounceOn = pc.gi.x != 0u || pc.gi.y != 0u;
         for (uint i = 0u; i < rays; ++i) {
             float u1 = rand01(seed), u2 = rand01(seed);
             float r = sqrt(u1), phi = 6.28318530718 * u2;
@@ -143,10 +202,11 @@ void main()
             rayQueryInitializeEXT(aq, tlas, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, pos, 0.02,
                                   d, pc.fwd.w);
             while (rayQueryProceedEXT(aq)) { }
-            if (rayQueryGetIntersectionTypeEXT(aq, true) == gl_RayQueryCommittedIntersectionNoneEXT) ++open;
+            if (rayQueryGetIntersectionTypeEXT(aq, true) == gl_RayQueryCommittedIntersectionNoneEXT) open += 1.0;
+            else if (bounceOn) open += bounceAt(aq);
         }
         g[2u * pixelIndex] = vec4(n, t);
-        g[2u * pixelIndex + 1u] = vec4(float(open) / float(rays), 0.0, 0.0, 0.0);
+        g[2u * pixelIndex + 1u] = vec4(open / float(rays), 0.0, 0.0, 0.0);
         return;
     }
 

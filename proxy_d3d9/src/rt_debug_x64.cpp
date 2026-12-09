@@ -71,6 +71,7 @@ struct PushConstants
     float fwd[4];
     uint32_t dims[4];
     uint32_t params[4]; // x = AO rays, yz = geometry table address (lo, hi)
+    uint32_t gi[4];     // lightmap bounce: unused by the debug view (zero = off)
 };
 
 bool CreatePipeline()

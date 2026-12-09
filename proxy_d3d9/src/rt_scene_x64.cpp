@@ -3,6 +3,9 @@
 #include "rt_scene_x64.h"
 
 #include <windows.h>
+#include <d3d9.h>
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -11,6 +14,7 @@
 
 #include "rt_device_x64.h"
 #include "signature_scan.h"
+#include "texture_upscale_dxt_codec.h"
 
 extern void LogFromController(const char* msg);              // dllmain.cpp
 extern "C" bool TryGetInLevelFlagX64(int* outValue);         // analog_input_hooks_x64.cpp
@@ -37,11 +41,14 @@ constexpr size_t kWorldDraw = 0x078;          // GfxWorldDraw (embedded)
 constexpr size_t kWorldChecksum = 0x1A0;
 constexpr size_t kWorldDpvs = 0x2B8;          // GfxWorldDpvsStatic (embedded)
 // GfxWorldDraw
+constexpr size_t kDrawLightmapCount = 0x038;  // int
+constexpr size_t kDrawLightmapPrimaryTextures = 0x048; // GfxTexture* (one D3D9 texture pointer each)
 constexpr size_t kDrawVertexCount = 0x068;    // u32
 constexpr size_t kDrawVertices = 0x070;       // GfxWorldVertex*
 constexpr size_t kDrawIndexCount = 0x098;     // u32
 constexpr size_t kDrawIndices = 0x0A0;        // u16*
 constexpr size_t kWorldVertexStride = 44;     // xyz at +0
+constexpr size_t kWorldVertexLmapCoord = 28;  // float[2]: xyz 12, binormalSign 4, color 4, texCoord 8
 // GfxWorldDpvsStatic
 constexpr size_t kDpvsSmodelCount = 0x000;    // u32
 constexpr size_t kDpvsLitOpaqueBegin = 0x00C; // u32, index into surfaces
@@ -54,6 +61,7 @@ constexpr size_t kTrisFirstVertex = 0x04;     // u32
 constexpr size_t kTrisVertexCount = 0x08;     // u16
 constexpr size_t kTrisTriCount = 0x0A;        // u16
 constexpr size_t kTrisBaseIndex = 0x0C;       // u32
+constexpr size_t kSurfaceLightmapIndex = 0x18; // u8 (GfxSurfaceLightingAndFlags.fields.lightmapIndex)
 // GfxStaticModelDrawInst (0x58): placement {origin[3], axis[3][3], scale} at +0
 constexpr size_t kSmodelStride = 0x58;
 constexpr size_t kSmodelModel = 0x38;         // XModel*
@@ -76,6 +84,8 @@ constexpr uint32_t kMaxWorldIndices = 24u * 1024 * 1024;
 constexpr uint32_t kMaxSmodels = 65536;
 constexpr uint32_t kMaxModelSurfs = 64;
 constexpr uint32_t kMaxModels = 8192;
+constexpr int kMaxLightmaps = 64;
+constexpr size_t kMaxLightmapBytes = 256u * 1024 * 1024; // decoded lightmap pixels, all maps together
 
 void LogScene(const char* msg)
 {
@@ -141,6 +151,7 @@ struct SceneX64
     RtBufferX64 instances;     // host-visible, kept for later per-frame updates
     RtBufferX64 geometry;      // the BLAS input (positions + u32 indices), kept so shaders can fetch triangles
     RtBufferX64 geomTable;     // per instance custom index: {vertex address, index address} (4 x u32)
+    RtBufferX64 gi;            // lightmap data for bounce light (see BuildGiData); empty when unavailable
     AccelX64 worldBlas;
     std::vector<AccelX64> modelBlas;
     AccelX64 tlas;
@@ -182,6 +193,7 @@ void TeardownScene(const char* reason)
         DestroyAccel(g_scene.tlas);
         for (AccelX64& a : g_scene.modelBlas) DestroyAccel(a);
         DestroyAccel(g_scene.worldBlas);
+        RtDestroyBufferX64(g_scene.gi);
         RtDestroyBufferX64(g_scene.geomTable);
         RtDestroyBufferX64(g_scene.geometry);
         RtDestroyBufferX64(g_scene.instances);
@@ -201,6 +213,10 @@ struct GeomX64
 {
     std::vector<float> positions; // xyz
     std::vector<uint32_t> indices;
+    // World only: lightmap coordinates (2 floats per vertex, parallel to positions) and the
+    // lightmap index of each triangle (parallel to indices / 3).
+    std::vector<float> lmUV;
+    std::vector<uint8_t> triLm;
     uint32_t VertexCount() const { return static_cast<uint32_t>(positions.size() / 3); }
     uint32_t TriCount() const { return static_cast<uint32_t>(indices.size() / 3); }
 };
@@ -274,8 +290,12 @@ bool GatherWorld(uintptr_t world, GeomX64& out, char* report, size_t reportSize)
     }
 
     out.positions.resize(static_cast<size_t>(vertexCount) * 3);
-    for (uint32_t v = 0; v < vertexCount; ++v)
-        memcpy(&out.positions[static_cast<size_t>(v) * 3], rawVerts.data() + static_cast<size_t>(v) * kWorldVertexStride, 12);
+    out.lmUV.resize(static_cast<size_t>(vertexCount) * 2);
+    for (uint32_t v = 0; v < vertexCount; ++v) {
+        const uint8_t* vert = rawVerts.data() + static_cast<size_t>(v) * kWorldVertexStride;
+        memcpy(&out.positions[static_cast<size_t>(v) * 3], vert, 12);
+        memcpy(&out.lmUV[static_cast<size_t>(v) * 2], vert + kWorldVertexLmapCoord, 8);
+    }
 
     for (uint32_t s = 0; s < surfaceCount; ++s) {
         const uint8_t* srf = rawSurfaces.data() + static_cast<size_t>(s) * kSurfaceStride;
@@ -291,6 +311,7 @@ bool GatherWorld(uintptr_t world, GeomX64& out, char* report, size_t reportSize)
         const uint32_t add = relative ? firstVertex : 0;
         for (uint32_t i = 0; i < tcount * 3u; ++i)
             out.indices.push_back(add + rawIndices[baseIndex + i]);
+        out.triLm.insert(out.triLm.end(), tcount, srf[kSurfaceLightmapIndex]);
     }
     sprintf_s(report, reportSize, "%u opaque surfaces (%llu skipped), %u vertices, %u triangles, indices %s "
         "to firstVertex", surfaceCount, static_cast<unsigned long long>(skipped), vertexCount, out.TriCount(),
@@ -416,6 +437,238 @@ VkAccelerationStructureGeometryKHR TriangleGeometry(VkDeviceAddress verts, uint3
     t.indexType = VK_INDEX_TYPE_UINT32;
     t.indexData.deviceAddress = indices;
     return g;
+}
+
+// ---- Lightmaps for bounce light ---------------------------------------------
+// The world's baked lightmaps hold the level's lighting, occlusion included. They are read
+// once at level start (a CPU copy of each D3D9 texture's top mip), decoded to HDR RGB9E5 and
+// packed into one buffer beside the per-vertex lightmap UVs and the per-triangle lightmap
+// index, so the AO trace can ask "how bright is the surface that blocked this ray".
+// The encoding of the engine's lightmaps is not confirmed: 8-bit formats are decoded as
+// value^2 (a gamma-style encoding is assumed), float formats as they are. The log prints what
+// was read so the assumption can be checked against the picture.
+uint32_t PackRgb9e5(float r, float g, float b)
+{
+    const float kMax = 65408.0f; // (511/512) * 2^16
+    auto fix = [&](float v) { return (v > 0.0f) ? (v < kMax ? v : kMax) : 0.0f; }; // NaN -> 0
+    r = fix(r); g = fix(g); b = fix(b);
+    const float m = (std::max)(r, (std::max)(g, b));
+    if (m <= 0.0f) return 0;
+    int e = (std::max)(-16, static_cast<int>(std::floor(std::log2(m)))) + 1 + 15;
+    float denom = std::exp2(static_cast<float>(e - 24));
+    if (std::floor(m / denom + 0.5f) >= 512.0f) { ++e; denom *= 2.0f; }
+    auto q = [&](float v) { return static_cast<uint32_t>((std::min)(511.0f, std::floor(v / denom + 0.5f))); };
+    return q(r) | (q(g) << 9) | (q(b) << 18) | (static_cast<uint32_t>(e) << 27);
+}
+
+float HalfToFloat(uint16_t h)
+{
+    const uint32_t sign = (h >> 15) & 1u, exp = (h >> 10) & 31u, man = h & 1023u;
+    float v;
+    if (exp == 0) v = std::ldexp(static_cast<float>(man), -24);
+    else if (exp == 31) v = 65504.0f; // inf/nan: clamp
+    else v = std::ldexp(static_cast<float>(man | 1024u), static_cast<int>(exp) - 25);
+    return sign ? -v : v;
+}
+
+typedef HRESULT(WINAPI* GetLevelDescFn)(void*, UINT, D3DSURFACE_DESC*);
+typedef HRESULT(WINAPI* LockRectFn)(void*, UINT, D3DLOCKED_RECT*, const RECT*, DWORD);
+typedef HRESULT(WINAPI* UnlockRectFn)(void*, UINT);
+
+size_t LightmapRowBytes(DWORD fmt, UINT w)
+{
+    switch (fmt) {
+    case D3DFMT_DXT1: return static_cast<size_t>((w + 3) / 4) * 8;
+    case D3DFMT_DXT3:
+    case D3DFMT_DXT5: return static_cast<size_t>((w + 3) / 4) * 16;
+    case D3DFMT_A8R8G8B8:
+    case D3DFMT_X8R8G8B8: return static_cast<size_t>(w) * 4;
+    case D3DFMT_A16B16G16R16F: return static_cast<size_t>(w) * 8;
+    default: return 0;
+    }
+}
+
+// Copies a texture's top mip, rows tightly packed. 0 = ok; 1 = description failed; 2 = unsupported
+// format (fmt is set); 3 = bad size; 4 = LockRect failed (hr set); 5 = exception.
+int LockCopyTexture(void* tex, UINT& w, UINT& h, DWORD& fmt, uint8_t*& bytes, HRESULT& hr)
+{
+    bytes = nullptr;
+    uint8_t* buf = nullptr;
+    __try {
+        void** vt = *reinterpret_cast<void***>(tex);
+        D3DSURFACE_DESC d = {};
+        hr = reinterpret_cast<GetLevelDescFn>(vt[17])(tex, 0, &d);
+        if (FAILED(hr)) return 1;
+        w = d.Width; h = d.Height; fmt = d.Format;
+        const size_t rowBytes = LightmapRowBytes(fmt, w);
+        if (!rowBytes) return 2;
+        if (w == 0 || h == 0 || w > 8192 || h > 8192) return 3;
+        const size_t rows = (fmt == D3DFMT_DXT1 || fmt == D3DFMT_DXT3 || fmt == D3DFMT_DXT5) ? (h + 3) / 4 : h;
+        D3DLOCKED_RECT lr = {};
+        hr = reinterpret_cast<LockRectFn>(vt[19])(tex, 0, &lr, nullptr, D3DLOCK_READONLY);
+        if (FAILED(hr) || !lr.pBits) return 4;
+        buf = static_cast<uint8_t*>(malloc(rowBytes * rows));
+        if (buf) {
+            const size_t pitch = lr.Pitch > 0 && static_cast<size_t>(lr.Pitch) >= rowBytes ? lr.Pitch : rowBytes;
+            for (size_t r = 0; r < rows; ++r)
+                memcpy(buf + r * rowBytes, static_cast<const uint8_t*>(lr.pBits) + r * pitch, rowBytes);
+        }
+        reinterpret_cast<UnlockRectFn>(vt[20])(tex, 0);
+        bytes = buf;
+        return 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        free(buf);
+        bytes = nullptr;
+        return 5;
+    }
+}
+
+struct LightmapPixels
+{
+    uint32_t w = 0, h = 0;
+    DWORD fmt = 0;
+    std::vector<uint32_t> px; // RGB9E5
+    double meanRaw = 0.0, meanRadiance = 0.0, meanAlpha = 0.0;
+};
+
+bool DecodeLightmap(DWORD fmt, UINT w, UINT h, const uint8_t* bytes, LightmapPixels& out)
+{
+    out.w = w; out.h = h; out.fmt = fmt;
+    out.px.assign(static_cast<size_t>(w) * h, 0);
+    uint8_t* rgba = nullptr;
+    bool eightBit = true;
+    if (fmt == D3DFMT_DXT1 || fmt == D3DFMT_DXT3 || fmt == D3DFMT_DXT5) {
+        const TextureUpscaleDxt::BlockFormat bf = fmt == D3DFMT_DXT1 ? TextureUpscaleDxt::BlockFormat::BC1
+            : fmt == D3DFMT_DXT3 ? TextureUpscaleDxt::BlockFormat::BC2 : TextureUpscaleDxt::BlockFormat::BC3;
+        rgba = TextureUpscaleDxt::DecodeToRGBA(bytes, w, h, bf);
+        if (!rgba) return false;
+    }
+    double sumRaw = 0, sumRad = 0, sumA = 0;
+    const size_t n = static_cast<size_t>(w) * h;
+    for (size_t i = 0; i < n; ++i) {
+        float r, g, b, a = 1.0f;
+        if (rgba) {
+            r = rgba[i * 4] / 255.0f; g = rgba[i * 4 + 1] / 255.0f; b = rgba[i * 4 + 2] / 255.0f;
+            a = rgba[i * 4 + 3] / 255.0f;
+        } else if (fmt == D3DFMT_A16B16G16R16F) {
+            eightBit = false;
+            uint16_t hv[4];
+            memcpy(hv, bytes + i * 8, 8);
+            r = HalfToFloat(hv[0]); g = HalfToFloat(hv[1]); b = HalfToFloat(hv[2]); a = HalfToFloat(hv[3]);
+        } else { // A8R8G8B8 / X8R8G8B8: bytes are B, G, R, A
+            b = bytes[i * 4] / 255.0f; g = bytes[i * 4 + 1] / 255.0f; r = bytes[i * 4 + 2] / 255.0f;
+            a = bytes[i * 4 + 3] / 255.0f;
+        }
+        sumRaw += (r + g + b) / 3.0; sumA += a;
+        if (eightBit) { r *= r; g *= g; b *= b; }
+        sumRad += (r + g + b) / 3.0;
+        out.px[i] = PackRgb9e5(r, g, b);
+    }
+    free(rgba);
+    out.meanRaw = sumRaw / static_cast<double>(n);
+    out.meanRadiance = sumRad / static_cast<double>(n);
+    out.meanAlpha = sumA / static_cast<double>(n);
+    return true;
+}
+
+bool BuildGiData(uintptr_t world, const GeomX64& g, RtBufferX64& outBuf, char* report, size_t reportSize)
+{
+    if (g.lmUV.empty() || g.triLm.size() != g.TriCount()) {
+        sprintf_s(report, reportSize, "no lightmap coordinates or per-triangle lightmap indices");
+        return false;
+    }
+    int count = 0;
+    uintptr_t texArray = 0;
+    if (!SafeRead(world + kWorldDraw + kDrawLightmapCount, count) ||
+        !SafeRead(world + kWorldDraw + kDrawLightmapPrimaryTextures, texArray) || !texArray || count <= 0 ||
+        count > kMaxLightmaps) {
+        sprintf_s(report, reportSize, "lightmap list unreadable or implausible (count %d)", count);
+        return false;
+    }
+
+    std::vector<LightmapPixels> maps(static_cast<size_t>(count));
+    size_t totalBytes = 0;
+    int valid = 0, logged = 0;
+    for (int i = 0; i < count; ++i) {
+        uintptr_t tex = 0;
+        if (!SafeRead(texArray + static_cast<uintptr_t>(i) * sizeof(uintptr_t), tex) || !tex) continue;
+        UINT w = 0, h = 0;
+        DWORD fmt = 0;
+        uint8_t* bytes = nullptr;
+        HRESULT hr = S_OK;
+        const int rc = LockCopyTexture(reinterpret_cast<void*>(tex), w, h, fmt, bytes, hr);
+        char buf[300];
+        if (rc != 0 || !bytes) {
+            if (logged++ < 6) {
+                sprintf_s(buf, "Lightmap %d: not read (code %d, D3D format %lu, %ux%u, hr=0x%08lX).", i, rc,
+                    static_cast<unsigned long>(fmt), w, h, static_cast<unsigned long>(hr));
+                LogScene(buf);
+            }
+            free(bytes);
+            continue;
+        }
+        if (totalBytes + static_cast<size_t>(w) * h * 4 > kMaxLightmapBytes) { free(bytes); break; }
+        if (DecodeLightmap(fmt, w, h, bytes, maps[static_cast<size_t>(i)])) {
+            totalBytes += static_cast<size_t>(w) * h * 4;
+            ++valid;
+            if (logged++ < 6) {
+                const LightmapPixels& m = maps[static_cast<size_t>(i)];
+                sprintf_s(buf, "Lightmap %d: %ux%u, D3D format %lu, mean raw %.3f, mean radiance %.3f, mean alpha %.3f.",
+                    i, w, h, static_cast<unsigned long>(fmt), m.meanRaw, m.meanRadiance, m.meanAlpha);
+                LogScene(buf);
+            }
+        } else {
+            maps[static_cast<size_t>(i)] = LightmapPixels{};
+        }
+        free(bytes);
+    }
+    if (valid == 0) {
+        sprintf_s(report, reportSize, "none of %d lightmaps could be read (see the lines above)", count);
+        return false;
+    }
+
+    // Layout: header (3 x uvec4), meta (count x uvec4), lightmap UVs, triangle lightmap bytes, pixels.
+    const VkDeviceSize headerOff = 0;
+    const VkDeviceSize metaOff = AlignUp(headerOff + 48, 16);
+    const VkDeviceSize uvOff = AlignUp(metaOff + static_cast<VkDeviceSize>(count) * 16, 16);
+    const VkDeviceSize triOff = AlignUp(uvOff + g.lmUV.size() * sizeof(float), 16);
+    const VkDeviceSize pixOff = AlignUp(triOff + AlignUp(g.triLm.size(), 4) + 16, 16);
+    VkDeviceSize pixCount = 0;
+    std::vector<uint32_t> pixStart(maps.size());
+    for (size_t i = 0; i < maps.size(); ++i) {
+        pixStart[i] = static_cast<uint32_t>(pixCount);
+        pixCount += maps[i].px.size();
+    }
+    const VkDeviceSize total = pixOff + pixCount * 4 + 16;
+    if (!RtCreateBufferX64(total, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true,
+            outBuf, "RT lightmap data")) {
+        sprintf_s(report, reportSize, "could not allocate %.1f MB for lightmap data", static_cast<double>(total) / 1048576.0);
+        return false;
+    }
+    uint8_t* base = static_cast<uint8_t*>(outBuf.mapped);
+    memset(base, 0, static_cast<size_t>(metaOff + static_cast<VkDeviceSize>(count) * 16));
+    auto addr = [&](VkDeviceSize off) { return static_cast<uint64_t>(outBuf.address + off); };
+    uint32_t hdr[12] = {};
+    hdr[0] = static_cast<uint32_t>(addr(uvOff));  hdr[1] = static_cast<uint32_t>(addr(uvOff) >> 32);
+    hdr[2] = static_cast<uint32_t>(addr(triOff)); hdr[3] = static_cast<uint32_t>(addr(triOff) >> 32);
+    hdr[4] = static_cast<uint32_t>(addr(metaOff)); hdr[5] = static_cast<uint32_t>(addr(metaOff) >> 32);
+    hdr[6] = static_cast<uint32_t>(addr(pixOff)); hdr[7] = static_cast<uint32_t>(addr(pixOff) >> 32);
+    hdr[8] = static_cast<uint32_t>(count);
+    memcpy(base + headerOff, hdr, sizeof(hdr));
+    auto* meta = reinterpret_cast<uint32_t*>(base + metaOff);
+    for (size_t i = 0; i < maps.size(); ++i) {
+        meta[i * 4 + 0] = pixStart[i];
+        meta[i * 4 + 1] = maps[i].w;
+        meta[i * 4 + 2] = maps[i].h;
+        meta[i * 4 + 3] = maps[i].px.empty() ? 0u : 1u;
+        if (!maps[i].px.empty())
+            memcpy(base + pixOff + static_cast<VkDeviceSize>(pixStart[i]) * 4, maps[i].px.data(), maps[i].px.size() * 4);
+    }
+    memcpy(base + uvOff, g.lmUV.data(), g.lmUV.size() * sizeof(float));
+    memset(base + triOff, 0, static_cast<size_t>(AlignUp(g.triLm.size(), 4) + 16));
+    memcpy(base + triOff, g.triLm.data(), g.triLm.size());
+    sprintf_s(report, reportSize, "%d of %d lightmaps, %.1f MB", valid, count, static_cast<double>(total) / 1048576.0);
+    return true;
 }
 
 bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
@@ -681,6 +934,16 @@ bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
         put(0, 0);
         for (size_t i = 0; i < insts.size(); ++i) put(static_cast<uint32_t>(i + 1), insts[i].modelSlot + 1);
     }
+    {
+        char giReport[200] = {};
+        if (BuildGiData(world, worldGeom, scene.gi, giReport, sizeof(giReport))) {
+            sprintf_s(buf, "Lightmap data for bounce light: %s.", giReport);
+        } else {
+            RtDestroyBufferX64(scene.gi);
+            sprintf_s(buf, "No lightmap data for bounce light (%s); AO stays plain occlusion.", giReport);
+        }
+        LogScene(buf);
+    }
     scene.built = true;
     scene.instanceCount = instanceCount;
     g_scene = std::move(scene);
@@ -746,6 +1009,13 @@ bool RtGetSceneGeometryTableX64(VkDeviceAddress* outAddress)
 {
     if (!g_scene.built || !g_scene.geomTable.address) return false;
     if (outAddress) *outAddress = g_scene.geomTable.address;
+    return true;
+}
+
+bool RtGetSceneLightmapDataX64(VkDeviceAddress* outAddress)
+{
+    if (!g_scene.built || !g_scene.gi.address) return false;
+    if (outAddress) *outAddress = g_scene.gi.address;
     return true;
 }
 
