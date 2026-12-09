@@ -291,7 +291,29 @@ void main()
             else if (bounceOn) {
                 vec3 b = bounceRgbAt(aq);
                 open += clamp(dot(b, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
-                giSum += b;
+                // Second bounce (path continues): from the surface that blocked this ray, one more cosine
+                // ray; whatever it hits sends light back along the path, scaled by a typical albedo.
+                vec3 b2 = vec3(0.0);
+                {
+                    float t1 = rayQueryGetIntersectionTEXT(aq, true);
+                    vec3 n1 = hitNormal(aq, d);
+                    vec3 p1 = pos + d * t1 + n1 * 0.5;
+                    float sg = n1.z >= 0.0 ? 1.0 : -1.0;
+                    float a1 = -1.0 / (sg + n1.z);
+                    float c1 = n1.x * n1.y * a1;
+                    vec3 tx1 = vec3(1.0 + sg * n1.x * n1.x * a1, sg * c1, -sg * n1.x);
+                    vec3 ty1 = vec3(c1, sg + n1.y * n1.y * a1, -n1.y);
+                    float v1 = rand01(seed), v2 = rand01(seed);
+                    float r1 = sqrt(v1), ph = 6.28318530718 * v2;
+                    vec3 d2 = tx1 * (r1 * cos(ph)) + ty1 * (r1 * sin(ph)) + n1 * sqrt(max(1.0 - v1, 0.0));
+                    rayQueryEXT bq;
+                    rayQueryInitializeEXT(bq, tlas, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, p1, 0.02,
+                                          d2, pc.fwd.w * 2.0);
+                    while (rayQueryProceedEXT(bq)) { }
+                    if (rayQueryGetIntersectionTypeEXT(bq, true) != gl_RayQueryCommittedIntersectionNoneEXT)
+                        b2 = bounceRgbAt(bq) * 0.45;
+                }
+                giSum += b + b2 * 0.8;
             }
         }
         if (giOn) giRaw.u[pixelIndex] = packGi(giSum / float(rays));
