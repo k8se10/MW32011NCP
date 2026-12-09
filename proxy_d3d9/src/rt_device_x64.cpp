@@ -127,6 +127,7 @@ extern "C" void InitRayTracingForDeviceX64()
     coreOk &= LoadDeviceFn(g_rt.cmdDispatch, "vkCmdDispatch");
     coreOk &= LoadDeviceFn(g_rt.cmdPushConstants, "vkCmdPushConstants");
     coreOk &= LoadDeviceFn(g_rt.cmdCopyBufferToImage, "vkCmdCopyBufferToImage");
+    coreOk &= LoadDeviceFn(g_rt.cmdCopyImageToBuffer, "vkCmdCopyImageToBuffer");
     auto getMemProps = reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties>(
         getInstanceProcAddr(instance, "vkGetPhysicalDeviceMemoryProperties"));
     if (getMemProps) getMemProps(phys, &g_rt.memoryProperties);

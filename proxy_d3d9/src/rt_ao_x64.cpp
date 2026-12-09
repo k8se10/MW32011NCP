@@ -63,6 +63,7 @@ struct Gpu
     VkDescriptorSet set = VK_NULL_HANDLE;
     RtBufferX64 out;   // per pixel A8R8G8B8-ordered grey, copied into the engine's image
     RtBufferX64 gbuf;  // per pixel: normal+distance, then occlusion
+    RtBufferX64 readback; // host-visible copy of the engine's own AO image (first few frames only)
     int width = 0, height = 0;
     bool ready = false;
 };
@@ -176,6 +177,7 @@ bool EnsureGpu(int width, int height)
     if (g_gpu.width != width || g_gpu.height != height || !g_gpu.out.buffer) {
         // The previous frame's work has finished (every submission is waited on), so the old
         // buffers are free to go.
+        RtDestroyBufferX64(g_gpu.readback);
         RtDestroyBufferX64(g_gpu.gbuf);
         RtDestroyBufferX64(g_gpu.out);
         const VkDeviceSize px = static_cast<VkDeviceSize>(width) * height;
@@ -183,6 +185,8 @@ bool EnsureGpu(int width, int height)
                 g_gpu.out, "RTAO output"))
             return false;
         if (!RtCreateBufferX64(px * 32, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, g_gpu.gbuf, "RTAO g-buffer"))
+            return false;
+        if (!RtCreateBufferX64(px * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, g_gpu.readback, "RTAO readback"))
             return false;
         g_gpu.width = width;
         g_gpu.height = height;
@@ -226,6 +230,7 @@ struct RecordCtx
     PushConstants pc;
     VkImage image;
     VkImageLayout layout; // the layout the engine expects the image in before and after
+    bool readBack;        // copy the engine's image out before overwriting it (diagnostic)
 };
 
 void ImageBarrier(const RtVulkanX64& rt, VkCommandBuffer cmd, VkImage image, VkImageLayout from, VkImageLayout to,
@@ -254,6 +259,18 @@ void Record(VkCommandBuffer cmd, void* ctxPtr)
     RecordCtx* ctx = static_cast<RecordCtx*>(ctxPtr);
     const uint32_t gx = (ctx->pc.dims[0] + 7) / 8, gy = (ctx->pc.dims[1] + 7) / 8;
 
+    if (ctx->readBack) {
+        ImageBarrier(rt, cmd, ctx->image, ctx->layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_MEMORY_WRITE_BIT,
+            VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+        VkBufferImageCopy rb = {};
+        rb.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        rb.imageSubresource.layerCount = 1;
+        rb.imageExtent = { ctx->pc.dims[0], ctx->pc.dims[1], 1 };
+        rt.cmdCopyImageToBuffer(cmd, ctx->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_gpu.readback.buffer, 1, &rb);
+        ImageBarrier(rt, cmd, ctx->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, ctx->layout, VK_ACCESS_TRANSFER_READ_BIT,
+            VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+    }
     rt.cmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_gpu.pipeLayout, 0, 1, &g_gpu.set, 0, nullptr);
     rt.cmdPushConstants(cmd, g_gpu.pipeLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(PushConstants), &ctx->pc);
 
@@ -359,6 +376,7 @@ void RunRtAo()
     RecordCtx ctx = {};
     ctx.image = image;
     ctx.layout = layout;
+    ctx.readBack = g_tickCount < 6 || (g_tickCount % 1800) == 0;
     memcpy(ctx.pc.origin, cam.origin, sizeof(float) * 3);
     ctx.pc.origin[3] = static_cast<float>(scaling.maxDistance);
     memcpy(ctx.pc.right, cam.right, sizeof(float) * 3);
@@ -386,6 +404,30 @@ void RunRtAo()
         LogAo(r == RtSubmitResultX64::TimedOut ? "The AO pass timed out; RTAO off for this session."
                                                 : "The AO pass submission failed; RTAO off for this session.");
         return;
+    }
+
+    if (ctx.readBack && g_gpu.readback.mapped) {
+        // What the engine's own SSAO calc+blur left in the image (BGRA bytes). Tells whether this is the
+        // AO target and what value means "unoccluded".
+        const uint8_t* px = static_cast<const uint8_t*>(g_gpu.readback.mapped);
+        const size_t n = static_cast<size_t>(width) * height;
+        unsigned hist[8] = {};
+        unsigned long long sumB = 0, sumG = 0, sumR = 0, sumA = 0;
+        unsigned mn = 255, mx = 0;
+        for (size_t i = 0; i < n; i += 7) {
+            const uint8_t b = px[i * 4], g = px[i * 4 + 1], r = px[i * 4 + 2], a = px[i * 4 + 3];
+            sumB += b; sumG += g; sumR += r; sumA += a;
+            if (r < mn) mn = r;
+            if (r > mx) mx = r;
+            ++hist[r >> 5];
+        }
+        const unsigned long long cnt = (n + 6) / 7;
+        char buf[420];
+        sprintf_s(buf, "engine AO image before overwrite (sampled): mean B/G/R/A = %.0f/%.0f/%.0f/%.0f, R min %u max %u, "
+            "R histogram by 32s: %u %u %u %u %u %u %u %u.",
+            static_cast<double>(sumB) / cnt, static_cast<double>(sumG) / cnt, static_cast<double>(sumR) / cnt,
+            static_cast<double>(sumA) / cnt, mn, mx, hist[0], hist[1], hist[2], hist[3], hist[4], hist[5], hist[6], hist[7]);
+        LogAo(buf);
     }
 
     ++g_tickCount;
