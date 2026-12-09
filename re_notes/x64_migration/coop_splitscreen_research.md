@@ -367,3 +367,24 @@ limit being 4 (the user states Multiplayer supports four players; that may be th
 console feature, but on PC the count is fixed at one in this binary). Not checked
 for MP: how large the single-instance client and cgame state is, and the
 cgame-frame function that would run per local client.
+
+## State-size measurement on iw5sp.exe (2026-12-09)
+
+Method: `RefHistogramAround.java` (new, `re_notes/ghidra_scripts/`) histograms every code reference
+to a data address within -0x80000/+0x100000 of the refdef global `DAT_140534e48`, per 4 KB page.
+Static only, no live process.
+
+- `.data` is 0x3f780b4 bytes (about 66 MB), so most of the engine's mutable state is one section.
+- References around the refdef are dense in `0x140534000`-`0x140552000` (about 120 KB, 5 clusters of
+  100-700 refs each), then almost nothing until `0x140622000`. The dense block is the directly addressed
+  part of the client/cgame state (refdef, view, snapshot fields).
+- The gap `0x140552000`-`0x140622000` (about 840 KB) has no direct references. That is what a large
+  array reached through computed indexes looks like (entity or snapshot arrays), so the true
+  single-instance footprint may be near 1 MB, not 120 KB.
+- Both are still one instance. Swapping state per local player means copying roughly 0.12-1 MB per
+  swap, twice a frame, which is cheap. The risk is not size. It is every pointer into that block held
+  elsewhere (render command queue, hooks that cache addresses), and any state that sits outside the block.
+
+Conclusion: state swapping is not ruled out by size. It is a correctness-audit problem. The world-only
+second view (render the same world from player 2's camera, no cgame swap) stays the cheaper first
+spike. No decision taken; needs a live `r_subwindow` probe to go further.
