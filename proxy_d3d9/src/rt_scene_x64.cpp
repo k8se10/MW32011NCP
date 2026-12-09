@@ -804,7 +804,9 @@ void BuildExposureGrid(const GeomX64& world, const std::vector<GeomX64>& models,
         std::vector<float> vals;
         for (size_t i = k; i < world.positions.size(); i += 3 * 7) vals.push_back(world.positions[i]);
         if (vals.size() < 16) return;
-        const size_t lo = vals.size() / 100, hi = vals.size() - 1 - vals.size() / 100;
+        const size_t cutLo = (k == 2) ? vals.size() / 100 : vals.size() / 100;
+        const size_t cutHi = (k == 2) ? vals.size() / 1000 : vals.size() / 100;
+        const size_t lo = cutLo, hi = vals.size() - 1 - cutHi;
         std::nth_element(vals.begin(), vals.begin() + lo, vals.end());
         mn[k] = vals[lo];
         std::nth_element(vals.begin(), vals.begin() + hi, vals.end());
@@ -832,7 +834,7 @@ void BuildExposureGrid(const GeomX64& world, const std::vector<GeomX64>& models,
     auto tri = [&](const float* a, const float* b, const float* c) {
         auto len = [](const float* p, const float* q) { const float dx = p[0]-q[0], dy = p[1]-q[1], dz = p[2]-q[2]; return std::sqrt(dx*dx + dy*dy + dz*dz); };
         const float e = (std::max)(len(a, b), (std::max)(len(a, c), len(b, c)));
-        const int m = (std::max)(1, (std::min)(48, static_cast<int>(std::ceil(e / (cell * 0.7f)))));
+        const int m = (std::max)(1, (std::min)(240, static_cast<int>(std::ceil(e / (cell * 0.7f)))));
         for (int i = 0; i <= m; ++i)
             for (int j = 0; j <= m - i; ++j) {
                 const float u = static_cast<float>(i) / m, v = static_cast<float>(j) / m;
