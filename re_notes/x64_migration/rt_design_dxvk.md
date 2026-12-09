@@ -183,6 +183,34 @@ the DLSS output path does.
     the original's calc draw. Still to establish in game: the target image
     sizes (the downsampled mode makes 12/13 smaller than the frame) and the
     value convention (the apply shader's expected range).
+- **Second decompile pass, 2026-12-09** (`decomp_ssao_view_setup_x64.txt`,
+  found with the new `ghidra_scripts/FindDispWrites.java`, which lists the
+  writers of a struct displacement). `FUN_1401d9130` (per-view setup) fills the
+  SSAO fields of the view from the `r_ssao*` dvars:
+  | view offset | value |
+  |---|---|
+  | `+0x9fc` (byte) | SSAO on: `r_ssao != 0` and `r_ssaoStrength > 0` |
+  | `+0x9fd` (byte) | `r_ssao == 1` (picks the fast or slow calc material) |
+  | `+0x9fe` (byte) | `r_ssaoDownsample` |
+  | `+0xa00` (int) | `r_ssaoDebug` (0 off; 1 draws a debug view; 2 to 4 pick other apply materials) |
+  | `+0xa04` (float) | `r_ssaoStrength` |
+  | `+0xa08` (float) | `r_ssaoPower` |
+  | `+0xa0c` (float) | `r_ssaoBlurRadius` |
+  `FUN_1401970f0` (the SSAO pass setup) copies strength and power into the
+  shader constants. `FUN_140196ce0` (apply) binds the scene target, then
+  **samples target 12 when the blur radius is 0 (or debug mode is 2), and
+  target 13 otherwise** (it writes `0x141bb6f80` or `0x141bb6fa0` into the
+  command-buffer state at `+0x1428`), then draws the apply material. This
+  confirms the plan: write the ray-traced result into 13 (or 12 with no blur).
+  The render-target table starts at `0x141bb6e00` with 0x20-byte entries
+  (12 is `0x141bb6f80`, 13 is `0x141bb6fa0`): `+0x00` is the image handle,
+  `+0x18`/`+0x1c` are the width and height (read in `FUN_14018f190`, the
+  blur). So the target sizes can be read at run time instead of guessed.
+  Per the x64 rule these addresses are for orientation only: resolve the table
+  from a signature-scanned instruction displacement, never a constant.
+  Still open: the value convention the apply shader expects, which needs the
+  apply material's pixel shader (extractable from the techset now that
+  `tools/iw5oat` loads the zones) or one RenderDoc capture.
 - **Per-frame TLAS build:** frontend end-of-frame (`FUN_1401d3360`, the
   end-of-frame issue [§8.6]) snapshots entity instance transforms, so the
   backend frame and the TLAS always describe the same frame. Double-buffered,
