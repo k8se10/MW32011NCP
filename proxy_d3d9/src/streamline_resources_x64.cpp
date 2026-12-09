@@ -1104,7 +1104,7 @@ ULONGLONG g_floatZStampMsX64 = 0;
 
 bool RtWantsFloatZX64()
 {
-    return g_modConfig.rayTracingEnabled && g_modConfig.rayTracedAO;
+    return (g_modConfig.rayTracingEnabled && g_modConfig.rayTracedAO) || g_modConfig.modernizeSandstormFx;
 }
 
 HRESULT STDMETHODCALLTYPE Hook_SetDepthStencilSurfaceX64(void* device, void* pNewZStencil)

@@ -121,6 +121,7 @@ void InstallDepthStencilHookX64(void* realDevice); // streamline_resources_x64.c
 #include "smaa_area_tex.h"
 #include "smaa_search_tex.h"
 #include "motion_blur_ps.h" // Phase E visual-suite -- see that file's own header comment
+#include "dust_volume_ps.h"  // Dome's depth-aware wind-blown dust, see re_notes/shaders/dust_volume.hlsl
 #include "mw3ncp_plugin_api.h" // MW3NCP_ColorOverrideFn -- see this file's own g_pluginTextGlyphColorOverride comment
 
 #pragma comment(lib, "windowscodecs.lib")
@@ -248,6 +249,8 @@ extern "C" bool IsMenuActiveX64_Exported();
 extern "C" bool TryGetClcStateX64(int* outValue);
 extern "C" bool TryGetInLevelFlagX64(int* outValue);
 extern "C" void GetMotionBlurDeltasX64(float* outYawDeg, float* outPitchDeg);
+extern "C" bool GetDustSceneCameraX64(RtCameraX64* out);   // rt_ao_x64.cpp: main scene camera from this frame's SSAO pass
+extern "C" void* AcquireEngineFloatZTextureX64();           // rt_ao_x64.cpp: engine linear depth as a texture (AddRef'd)
 // Custom mouse cursor overlay (2026-09-13 port), defined in analog_input_hooks_x64.cpp
 // -- see that file's own "Custom mouse cursor overlay" section for the full discovery
 // trail. Fails closed (false, outputs untouched) when either signature hasn't
@@ -4582,6 +4585,141 @@ void MotionBlurShaderSetupCallback(void* device, float /*texelW*/, float /*texel
 // per real frame, always AFTER this frame's FUN_00497210 call(s) already
 // happened) so this pass runs at most once per frame regardless of how many
 // times the engine hook itself fires.
+// ---- Dome depth-aware dust pass (2026-12-09, [Video] ModernizeSandstormFx) ----------------------
+// Replaces Dome's sprite sandstorm (whose huge billboards cut visible lines through geometry) with a
+// volumetric, wind-driven dust field drawn as one full-screen pass over the finished scene, stopping
+// at the engine's depth buffer. Defaults below; dust_tune.txt next to the game exe overrides any of
+// them and is re-read when saved, so it can be tuned live. Keys: density, strength, color=r,g,b,
+// speed, scale, stretch, wind=x,y, maxdist, ambient, depthdist=0/1, debug=0/1/2, off=1.
+void* g_dustPixelShader = nullptr;
+struct DustTune {
+    float density = 0.0009f, strength = 0.85f, color[3] = { 0.80f, 0.66f, 0.46f };
+    float speed = 700.0f, scale = 1.0f / 380.0f, stretch = 3.0f, wind[2] = { 1.0f, 0.25f };
+    float maxDist = 3500.0f, ambient = 0.55f; int depthIsDist = 0, debug = 0, off = 0;
+};
+DustTune g_dustTune;
+ULONGLONG g_dustTuneStamp = ~0ULL;
+DWORD g_dustTuneCheckTick = 0;
+
+void ReloadDustTune()
+{
+    g_dustTune = DustTune();
+    FILE* f = nullptr;
+    if (fopen_s(&f, "dust_tune.txt", "r") == 0 && f) {
+        char line[160];
+        while (fgets(line, sizeof(line), f)) {
+            char* eq = strchr(line, '=');
+            if (!eq || line[0] == '#') continue;
+            *eq = 0; const char* k = line; const char* v = eq + 1;
+            DustTune& t = g_dustTune;
+            if (!strcmp(k, "density")) t.density = static_cast<float>(atof(v));
+            else if (!strcmp(k, "strength")) t.strength = static_cast<float>(atof(v));
+            else if (!strcmp(k, "color")) sscanf_s(v, "%f,%f,%f", &t.color[0], &t.color[1], &t.color[2]);
+            else if (!strcmp(k, "speed")) t.speed = static_cast<float>(atof(v));
+            else if (!strcmp(k, "scale")) { float s = static_cast<float>(atof(v)); if (s > 1.0f) t.scale = 1.0f / s; else if (s > 0.0f) t.scale = s; }
+            else if (!strcmp(k, "stretch")) t.stretch = static_cast<float>(atof(v));
+            else if (!strcmp(k, "wind")) sscanf_s(v, "%f,%f", &t.wind[0], &t.wind[1]);
+            else if (!strcmp(k, "maxdist")) t.maxDist = static_cast<float>(atof(v));
+            else if (!strcmp(k, "ambient")) t.ambient = static_cast<float>(atof(v));
+            else if (!strcmp(k, "depthdist")) t.depthIsDist = atoi(v);
+            else if (!strcmp(k, "debug")) t.debug = atoi(v);
+            else if (!strcmp(k, "off")) t.off = atoi(v);
+        }
+        fclose(f);
+    }
+    char b[300];
+    sprintf_s(b, "[dust] settings: density %.5f strength %.2f color %.2f,%.2f,%.2f speed %.0f scale 1/%.0f stretch %.1f wind %.2f,%.2f maxdist %.0f ambient %.2f depthdist %d debug %d off %d.",
+        g_dustTune.density, g_dustTune.strength, g_dustTune.color[0], g_dustTune.color[1], g_dustTune.color[2], g_dustTune.speed,
+        1.0f / g_dustTune.scale, g_dustTune.stretch, g_dustTune.wind[0], g_dustTune.wind[1], g_dustTune.maxDist,
+        g_dustTune.ambient, g_dustTune.depthIsDist, g_dustTune.debug, g_dustTune.off);
+    LogFromController(b);
+}
+
+void MaybeReloadDustTune()
+{
+    const DWORD now = GetTickCount();
+    if (g_dustTuneStamp != ~0ULL && now - g_dustTuneCheckTick < 500) return;
+    g_dustTuneCheckTick = now;
+    WIN32_FILE_ATTRIBUTE_DATA d{};
+    ULONGLONG w = 0;
+    if (GetFileAttributesExA("dust_tune.txt", GetFileExInfoStandard, &d))
+        w = (static_cast<ULONGLONG>(d.ftLastWriteTime.dwHighDateTime) << 32) | d.ftLastWriteTime.dwLowDateTime;
+    if (w != g_dustTuneStamp) { g_dustTuneStamp = w; ReloadDustTune(); }
+}
+
+bool IsDomeMapForDust()
+{
+    static bool s_dome = false;
+    static int s_frames = 1000000;
+    if (++s_frames < 90) return s_dome;       // the dvar lookup is a table walk: refresh every ~1.5 s
+    s_frames = 0;
+    const char* a = GetDvarStringX64_Exported("coop_mapName");
+    const char* b = GetDvarStringX64_Exported("mapname");
+    s_dome = (a && strstr(a, "dome")) || (b && strstr(b, "dome"));
+    return s_dome;
+}
+
+bool EnsureDustShader(void* device)
+{
+    if (g_dustPixelShader) return true;
+    static bool s_failed = false;
+    if (s_failed) return false;
+    void** deviceVtbl = *reinterpret_cast<void***>(device);
+    auto createPixelShader = reinterpret_cast<CreatePixelShader_t>(deviceVtbl[kCreatePixelShaderVtableIndex]);
+    HRESULT hr = createPixelShader(device, reinterpret_cast<const DWORD*>(g_dustVolumePixelShaderBytecode), &g_dustPixelShader);
+    if (FAILED(hr) || !g_dustPixelShader) {
+        g_dustPixelShader = nullptr; s_failed = true;
+        char b[120]; sprintf_s(b, "[dust] CreatePixelShader FAILED, hr=0x%08lX -- dust pass off this session.", hr);
+        LogFromController(b);
+        return false;
+    }
+    LogFromController("[dust] dust shader created.");
+    return true;
+}
+
+RtCameraX64 g_dustPassCam = {};
+
+void DustShaderSetupCallback(void* device, float, float)
+{
+    void** deviceVtbl = *reinterpret_cast<void***>(device);
+    auto setC = reinterpret_cast<SetPixelShaderConstantF_t>(deviceVtbl[kSetPixelShaderConstantFVtableIndex]);
+    const DustTune& t = g_dustTune;
+    const RtCameraX64& c = g_dustPassCam;
+    const float time = static_cast<float>(GetTickCount64() % 3600000ULL) * 0.001f;
+    float wl = sqrtf(t.wind[0] * t.wind[0] + t.wind[1] * t.wind[1]);
+    if (wl < 1e-4f) wl = 1.0f;
+    const float c0[4] = { c.origin[0], c.origin[1], c.origin[2], time };
+    const float c1[4] = { c.right[0] * c.tanX, c.right[1] * c.tanX, c.right[2] * c.tanX, t.density };
+    const float c2[4] = { c.up[0] * c.tanY, c.up[1] * c.tanY, c.up[2] * c.tanY, t.maxDist };
+    const float c3[4] = { c.fwd[0], c.fwd[1], c.fwd[2], t.scale };
+    const float c4[4] = { t.wind[0] / wl, t.wind[1] / wl, t.speed, t.stretch > 0.1f ? t.stretch : 0.1f };
+    const float c5[4] = { t.color[0], t.color[1], t.color[2], t.strength };
+    const float c6[4] = { t.ambient, static_cast<float>(t.depthIsDist), static_cast<float>(t.debug), 0.0f };
+    setC(device, 0, c0, 1); setC(device, 1, c1, 1); setC(device, 2, c2, 1); setC(device, 3, c3, 1);
+    setC(device, 4, c4, 1); setC(device, 5, c5, 1); setC(device, 6, c6, 1);
+}
+
+// True if the pass ran. Gated: option on, Dome, fresh scene camera, fresh engine depth, shader ok.
+bool RunDustPassIfWanted(void* device)
+{
+    if (!g_modConfig.modernizeSandstormFx) return false;
+    MaybeReloadDustTune();
+    if (g_dustTune.off || !IsDomeMapForDust()) return false;
+    if (!GetDustSceneCameraX64(&g_dustPassCam)) return false;
+    if (!EnsureDustShader(device)) return false;
+    void* depthTex = AcquireEngineFloatZTextureX64();
+    if (!depthTex) return false;
+    static bool s_logged = false;
+    if (!s_logged) { s_logged = true; LogFromController("[dust] first dust pass drawn this session (camera, depth and shader all ready)."); }
+    g_fsTex1 = depthTex;
+    g_fsFilter1 = kD3DTEXF_POINT;
+    g_fullScreenPassLinear = false;
+    DrawFullScreenPass(device, g_dustPixelShader, DustShaderSetupCallback);
+    g_fsTex1 = nullptr;
+    reinterpret_cast<Release_t>((*reinterpret_cast<void***>(depthTex))[kSurfaceReleaseVtableIndex])(depthTex);
+    return true;
+}
+
 bool g_motionBlurRanThisFrame = false;
 
 // Scene-only passes (run BEFORE the HUD/menus/our overlay are drawn, so AA never touches UI text):
@@ -4605,6 +4743,7 @@ bool RunPreOverlayScenePasses(void* device)
     //       if (!blurActiveNow && RunSmaa(device)) any = true;
     //   }
     (void)blurActiveNow;
+    if (RunDustPassIfWanted(device)) any = true;
     if (g_modConfig.motionBlurEnabled && EnsureMotionBlurShader(device)) {
         // 2026-09-23: one-time ("logged exactly once per session, not per-frame
         // spam) confirmation that this pass's own gates all passed AND the shader
@@ -4633,7 +4772,7 @@ bool RunPreOverlayScenePasses(void* device)
 
 void RunPreOverlayMotionBlurPassIfEnabled(void* device)
 {
-    if (!g_modConfig.motionBlurEnabled) return; // (SMAA parked -- was: && !g_modConfig.smaaEnabled)
+    if (!g_modConfig.motionBlurEnabled && !g_modConfig.modernizeSandstormFx) return; // (SMAA parked -- was: && !g_modConfig.smaaEnabled)
 
 #if defined(_M_X64) || defined(_WIN64)
     // x64 gating (2026-09-12) -- real gates now wired, replacing the prior

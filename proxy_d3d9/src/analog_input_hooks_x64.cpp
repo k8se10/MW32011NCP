@@ -11901,7 +11901,7 @@ void InstallAnalogInputHooksX64()
     // a third real consumer added to the condition.
     // Widened 2026-12-09: the ray tracing debug view captures its camera at this same boundary.
     if (g_modConfig.motionBlurEnabled || g_modConfig.fsrSharpenEnabled || g_modConfig.streamlineEnabled ||
-        (g_modConfig.rayTracingEnabled && g_modConfig.rayTracingDebugView > 0)) {
+        g_modConfig.modernizeSandstormFx || (g_modConfig.rayTracingEnabled && g_modConfig.rayTracingDebugView > 0)) {
         SigScan::Result r = SigScan::FindPatternInMainModule(kMotionBlurTriggerSignature);
         if (!r.found) {
             LogFromController("[x64-motionblur] FATAL: motion-blur trigger signature did not resolve -- "
@@ -12497,60 +12497,9 @@ void RepairAssetLockAfterFaultX64(const AssetLookupFaultX64& f, const char* name
 constexpr int kFindOrLoadAssetImageTypeX64 = 0xa; // confirmed via the dumped
     // assetType->name table, texture_upscale_cache_research.md's third RE round.
 
-// ---- Dome sandstorm modernisation (2026-12-09, [Video] ModernizeSandstormFx) ----------
-// Dome's wind is weather/sand_storm_mp_dome_exterior: element 0 is a "tail" (type 2) sprite
-// 450x1350 units, and a tail always stretches along its velocity, so any texture on it
-// renders as long streaks (confirmed from an iw5oat dump of the effect, which matches the
-// in-game look). The fix is to make that element a camera-facing billboard (type 0) with
-// a square size, so the soft dust sprite sheet shows as clouds. Offsets are the x64
-// in-memory layout of FxEffectDef / FxElemDef from the iw5oat IW5 header (checked with a
-// standalone offsetof build: FxElemDef is 288 bytes, elemType at 176, visSamples at 192).
-// The edit is write-once per loaded effect, SEH-guarded, validated by the effect's own name
-// string, and touches only elements that are still tail type, so repeating it is harmless.
+// ---- Effect bisect tool (2026-12-09, developer only) -----------------------------------
 constexpr int kFindOrLoadAssetFxTypeX64 = 0x1F; // ASSET_TYPE_FX, iw5oat IW5 enum (image = 0xA matches)
 
-void ModernizeSandstormEffectX64(void* fx)
-{
-    char buf[420];
-    __try {
-        const uint8_t* b = static_cast<const uint8_t*>(fx);
-        const char* efName = *reinterpret_cast<const char* const*>(b);
-        if (!efName || !strstr(efName, "sand_storm_mp_dome_exterior")) return;
-        const int looping = *reinterpret_cast<const int*>(b + 20);
-        const int oneShot = *reinterpret_cast<const int*>(b + 24);
-        const int emission = *reinterpret_cast<const int*>(b + 28);
-        uint8_t* elems = *reinterpret_cast<uint8_t* const*>(b + 56);
-        const int total = looping + oneShot + emission;
-        if (!elems || total <= 0 || total > 16) {
-            sprintf_s(buf, "[fx-modernize] sandstorm effect has an unexpected shape (%d elements) -- left alone.", total);
-            LogFromController(buf);
-            return;
-        }
-        int changed = 0;
-        for (int i = 0; i < total; ++i) {
-            uint8_t* e = elems + static_cast<size_t>(i) * 288;
-            if (e[176] != 2) continue;                       // only tail elements
-            const int visCount = e[179];                     // visStateIntervalCount
-            uint8_t* vis = *reinterpret_cast<uint8_t**>(e + 192);
-            if (!vis || visCount > 32) continue;
-            for (int k = 0; k <= visCount; ++k) {            // 48-byte samples: base 24 + amplitude 24
-                float* base = reinterpret_cast<float*>(vis + k * 48);
-                float* amp  = base + 6;                      // amplitude VisualState
-                base[3] = base[4] = 900.0f;                  // size x, y (offset 12, 16 bytes)
-                amp[3] = amp[4] = 0.0f;
-            }
-            e[176] = 0;                                      // tail -> camera-facing billboard
-            ++changed;
-        }
-        sprintf_s(buf, "[fx-modernize] sandstorm effect \"%.80s\": %d tail element(s) turned into soft billboard clouds.",
-                  efName, changed);
-        LogFromController(buf);
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        LogFromController("[fx-modernize] sandstorm edit hit a memory fault and was abandoned (game unaffected).");
-    }
-}
-
-// ---- Effect bisect tool (2026-12-09, developer only) -----------------------------------
 // Logs every distinct effect the game looks up (name, element counts, each element's type)
 // and, while a file fx_disable.txt sits next to the game exe, switches matching effects off by
 // making their elements never spawn. One rule per line: "substring" (whole effect) or
@@ -12591,6 +12540,13 @@ void ApplyFxRulesToRecordX64(FxRecord& r, bool logSwitchOff)
                     base[3] = r.osz[i][k][0]; base[4] = r.osz[i][k][1];
                     vis[k * 48 + 0 + 3] = r.oal[i][k];       // color[3] = alpha
                 }
+            }
+        }
+        if (g_modConfig.modernizeSandstormFx && strstr(r.name, "weather/sand_storm_mp_dome")) {
+            for (int i = 0; i < n; ++i) {                       // the depth-aware dust pass replaces these sprites
+                uint8_t* e = elems + static_cast<size_t>(i) * 288;
+                *reinterpret_cast<int*>(e + 4) = (i < r.looping) ? 0x7FFFFFFF : 0;
+                *reinterpret_cast<int*>(e + 8) = 0;
             }
         }
         for (int k = 0; k < g_fxDisableRuleCount; ++k) {
@@ -12679,13 +12635,15 @@ DWORD WINAPI FxBisectThreadX64(LPVOID)
 {
     ULONGLONG lastWrite = 0;
     bool first = true;
+    bool lastModern = g_modConfig.modernizeSandstormFx;
     for (;;) {
         WIN32_FILE_ATTRIBUTE_DATA d{};
         ULONGLONG w = 0;
         if (GetFileAttributesExA("fx_disable.txt", GetFileExInfoStandard, &d))
             w = (static_cast<ULONGLONG>(d.ftLastWriteTime.dwHighDateTime) << 32) | d.ftLastWriteTime.dwLowDateTime;
-        if (first || w != lastWrite) {
-            first = false; lastWrite = w;
+        const bool modern = g_modConfig.modernizeSandstormFx;
+        if (first || w != lastWrite || modern != lastModern) {
+            first = false; lastWrite = w; lastModern = modern;
             AcquireSRWLockExclusive(&g_fxLock);
             ReloadFxRulesX64();
             ReleaseSRWLockExclusive(&g_fxLock);
@@ -12743,18 +12701,6 @@ void InspectAndDisableFxX64(void* fx, const char* name)
 void* __fastcall Hook_FindOrLoadAssetX64(int assetType, const char* name, int flag)
 {
     void* result = g_realFindOrLoadAssetX64(assetType, name, flag);
-
-    if (name && strstr(name, "sand_storm_mp_dome_exterior")) {
-        static LONG s_sandLogged = 0;
-        if (InterlockedIncrement(&s_sandLogged) <= 5) {
-            char sb[300];
-            sprintf_s(sb, "[fx-modernize] lookup of \"%.100s\": assetType=0x%X result=%p (enabled=%d).", name, assetType, result,
-                      g_modConfig.modernizeSandstormFx ? 1 : 0);
-            LogFromController(sb);
-        }
-        if (result && g_modConfig.modernizeSandstormFx && assetType == kFindOrLoadAssetFxTypeX64)
-            ModernizeSandstormEffectX64(result);
-    }
 
     if (result && name && assetType == kFindOrLoadAssetFxTypeX64) InspectAndDisableFxX64(result, name);
 

@@ -21,6 +21,11 @@
 extern void LogFromController(const char* msg); // dllmain.cpp
 extern "C" void* GetEngineFloatZSurfaceX64();   // streamline_resources_x64.cpp: the engine's linear depth surface
 
+// Dome's depth-aware dust pass (overlay_hud.cpp) needs the main scene camera, which is only valid while
+// the main view is being drawn: the SSAO pass below runs for that view only, so it is captured here.
+RtCameraX64 g_dustSceneCam = {};
+ULONGLONG g_dustSceneCamStampMs = 0;
+
 namespace {
 
 void LogAo(const char* msg)
@@ -659,14 +664,40 @@ void RunRtAo()
 void __fastcall Hook_SsaoCalcBlur(void* view)
 {
     g_origSsaoCalcBlur(view);
+    if (g_modConfig.modernizeSandstormFx) {
+        RtCameraX64 c = {};
+        if (RtGetEngineCameraX64(c)) { g_dustSceneCam = c; g_dustSceneCamStampMs = GetTickCount64(); }
+    }
     RunRtAo();
 }
 
 } // namespace
 
+// The main scene camera captured during this frame's SSAO pass, for the dust pass. False if stale (>250 ms).
+extern "C" bool GetDustSceneCameraX64(RtCameraX64* out)
+{
+    if (!out || GetTickCount64() - g_dustSceneCamStampMs > 250) return false;
+    *out = g_dustSceneCam;
+    return true;
+}
+
+// The engine's linear depth target as a texture (AddRef'd, caller Releases), or null if it is not fresh.
+extern "C" void* AcquireEngineFloatZTextureX64()
+{
+    void* surf = GetEngineFloatZSurfaceX64();
+    if (!surf) return nullptr;
+    IDirect3DTexture9* tex = nullptr;
+    __try {
+        if (FAILED(static_cast<IDirect3DSurface9*>(surf)->GetContainer(__uuidof(IDirect3DTexture9), reinterpret_cast<void**>(&tex)))) return nullptr;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return nullptr;
+    }
+    return tex;
+}
+
 extern "C" void InstallRtAoHookX64()
 {
-    if (!g_modConfig.rayTracingEnabled || !g_modConfig.rayTracedAO) return;
+    if (!(g_modConfig.rayTracingEnabled && g_modConfig.rayTracedAO) && !g_modConfig.modernizeSandstormFx) return;
     if (g_origSsaoCalcBlur) return;
 
     SigScan::Result r = SigScan::FindPatternInMainModule(kSsaoCalcBlurSignature);
