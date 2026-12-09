@@ -12497,9 +12497,74 @@ void RepairAssetLockAfterFaultX64(const AssetLookupFaultX64& f, const char* name
 constexpr int kFindOrLoadAssetImageTypeX64 = 0xa; // confirmed via the dumped
     // assetType->name table, texture_upscale_cache_research.md's third RE round.
 
+// ---- Dome sandstorm modernisation (2026-12-09, [Video] ModernizeSandstormFx) ----------
+// Dome's wind is weather/sand_storm_mp_dome_exterior: element 0 is a "tail" (type 2) sprite
+// 450x1350 units, and a tail always stretches along its velocity, so any texture on it
+// renders as long streaks (confirmed from an iw5oat dump of the effect, which matches the
+// in-game look). The fix is to make that element a camera-facing billboard (type 0) with
+// a square size, so the soft dust sprite sheet shows as clouds. Offsets are the x64
+// in-memory layout of FxEffectDef / FxElemDef from the iw5oat IW5 header (checked with a
+// standalone offsetof build: FxElemDef is 288 bytes, elemType at 176, visSamples at 192).
+// The edit is write-once per loaded effect, SEH-guarded, validated by the effect's own name
+// string, and touches only elements that are still tail type, so repeating it is harmless.
+constexpr int kFindOrLoadAssetFxTypeX64 = 0x1F; // ASSET_TYPE_FX, iw5oat IW5 enum (image = 0xA matches)
+
+void ModernizeSandstormEffectX64(void* fx)
+{
+    char buf[420];
+    __try {
+        const uint8_t* b = static_cast<const uint8_t*>(fx);
+        const char* efName = *reinterpret_cast<const char* const*>(b);
+        if (!efName || !strstr(efName, "sand_storm_mp_dome_exterior")) return;
+        const int looping = *reinterpret_cast<const int*>(b + 20);
+        const int oneShot = *reinterpret_cast<const int*>(b + 24);
+        const int emission = *reinterpret_cast<const int*>(b + 28);
+        uint8_t* elems = *reinterpret_cast<uint8_t* const*>(b + 56);
+        const int total = looping + oneShot + emission;
+        if (!elems || total <= 0 || total > 16) {
+            sprintf_s(buf, "[fx-modernize] sandstorm effect has an unexpected shape (%d elements) -- left alone.", total);
+            LogFromController(buf);
+            return;
+        }
+        int changed = 0;
+        for (int i = 0; i < total; ++i) {
+            uint8_t* e = elems + static_cast<size_t>(i) * 288;
+            if (e[176] != 2) continue;                       // only tail elements
+            const int visCount = e[179];                     // visStateIntervalCount
+            uint8_t* vis = *reinterpret_cast<uint8_t**>(e + 192);
+            if (!vis || visCount > 32) continue;
+            for (int k = 0; k <= visCount; ++k) {            // 48-byte samples: base 24 + amplitude 24
+                float* base = reinterpret_cast<float*>(vis + k * 48);
+                float* amp  = base + 6;                      // amplitude VisualState
+                base[3] = base[4] = 900.0f;                  // size x, y (offset 12, 16 bytes)
+                amp[3] = amp[4] = 0.0f;
+            }
+            e[176] = 0;                                      // tail -> camera-facing billboard
+            ++changed;
+        }
+        sprintf_s(buf, "[fx-modernize] sandstorm effect \"%.80s\": %d tail element(s) turned into soft billboard clouds.",
+                  efName, changed);
+        LogFromController(buf);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        LogFromController("[fx-modernize] sandstorm edit hit a memory fault and was abandoned (game unaffected).");
+    }
+}
+
 void* __fastcall Hook_FindOrLoadAssetX64(int assetType, const char* name, int flag)
 {
     void* result = g_realFindOrLoadAssetX64(assetType, name, flag);
+
+    if (name && strstr(name, "sand_storm_mp_dome_exterior")) {
+        static LONG s_sandLogged = 0;
+        if (InterlockedIncrement(&s_sandLogged) <= 5) {
+            char sb[300];
+            sprintf_s(sb, "[fx-modernize] lookup of \"%.100s\": assetType=0x%X result=%p (enabled=%d).", name, assetType, result,
+                      g_modConfig.modernizeSandstormFx ? 1 : 0);
+            LogFromController(sb);
+        }
+        if (result && g_modConfig.modernizeSandstormFx && assetType == kFindOrLoadAssetFxTypeX64)
+            ModernizeSandstormEffectX64(result);
+    }
 
     if (assetType == kFindOrLoadAssetImageTypeX64) {
         // Unbounded, 2026-09-28, direct instruction ("the logging it must be unbounded
