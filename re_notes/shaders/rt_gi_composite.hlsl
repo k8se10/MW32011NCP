@@ -13,6 +13,6 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0
     g = g * g;
     // Bounce light is reflected by the surface it lands on, so it scales with that surface's own colour; the
     // small floor lets very dark surfaces take a little of it too.
-    float3 add = g * (0.05 + s.rgb) * (c0.x * 0.6);
+    float3 add = g * (0.05 + s.rgb) * (c0.x * 3.0);
     return float4(s.rgb + add, s.a);
 }
