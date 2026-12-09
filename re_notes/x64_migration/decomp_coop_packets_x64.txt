@@ -1,0 +1,621 @@
+================================================================
+Function: FUN_1402688b0 @ 1402688b0
+----------------------------------------------------------------
+
+void FUN_1402688b0(int param_1,int param_2)
+
+{
+  int *piVar1;
+  undefined4 uVar2;
+  undefined4 uVar3;
+  undefined4 uVar4;
+  undefined4 uVar5;
+  undefined4 uVar6;
+  undefined4 uVar7;
+  undefined4 uVar8;
+  undefined4 uVar9;
+  undefined8 uVar10;
+  undefined8 uVar11;
+  char cVar12;
+  int iVar13;
+  int iVar14;
+  uint uVar15;
+  undefined8 uVar16;
+  longlong lVar17;
+  longlong lVar18;
+  ushort *puVar19;
+  int *piVar20;
+  ulonglong uVar21;
+  undefined4 *puVar22;
+  longlong lVar23;
+  uint uVar24;
+  longlong lVar25;
+  bool bVar26;
+  int *local_res18;
+  undefined1 local_438 [1024];
+  
+  local_res18 = &DAT_1424a2e90;
+  while ((*local_res18 != param_2 || (local_res18[1] != param_1))) {
+    local_res18 = local_res18 + 0xc;
+    if (0x1424a324f < (longlong)local_res18) {
+      FUN_14023c700(1,"Unable to find player data for server time %i, serverId %i\n",param_2,param_1
+                   );
+      return;
+    }
+  }
+  piVar1 = local_res18 + 2;
+  DAT_1424a2e84 = (undefined4)((longlong)(local_res18 + -0x50928ba4) / 0x30);
+  FUN_140247c00(piVar1);
+  FUN_140247e90(piVar1);
+  if (*piVar1 != 0) {
+    DAT_14247add4 = 0;
+    return;
+  }
+  FUN_140247e90(piVar1);
+  FUN_140247e90(piVar1);
+  DAT_14247add4 = FUN_140247d20(piVar1);
+  if (*piVar1 == 0) {
+    piVar20 = (int *)0x0;
+    iVar14 = 0;
+    if (((DAT_14247add3 == '\0') && (*(int *)(DAT_14248ede8 + 0x10) != 0)) &&
+       ((DAT_14247add4 & 3) != 0)) {
+      FUN_1402c5ad0(DAT_14248ede8,0);
+      iVar14 = *piVar1;
+    }
+    while (iVar14 == 0) {
+      iVar13 = FUN_140247c40(piVar1,3);
+      iVar14 = *piVar1;
+      while( true ) {
+        if (iVar14 != 0) goto LAB_140268afb;
+        if ((iVar13 == 5) || (iVar13 != 2)) break;
+        iVar14 = FUN_140247e90(piVar1);
+        uVar16 = FUN_140247f40(piVar1,local_438,0x400);
+        FUN_140247d20(piVar1);
+        if (piVar20[0x586] < iVar14) {
+          if (piVar20[0x586] + 1 < iVar14) {
+            FUN_140263900(piVar20,"EXE_LOSTRELIABLECOMMANDS",1);
+            goto LAB_140268afb;
+          }
+          cVar12 = FUN_14026afa0();
+          if (cVar12 != '\0') {
+            thunk_FUN_14012b2a0((longlong)(piVar20 + -0x5094ad8e) / 16000,uVar16);
+          }
+          piVar20[0x586] = iVar14;
+          FUN_1402ca430(piVar20 + 0x587,0x400,&DAT_1403f051c,uVar16);
+        }
+        if (piVar20[0x584] == 1) goto LAB_140268afb;
+        iVar13 = FUN_140247c40(piVar1,3);
+        iVar14 = *piVar1;
+      }
+      if (iVar13 == 1) {
+        FUN_140247d20(piVar1);
+        FUN_140269890(piVar20,piVar1);
+        FUN_140247d20(piVar1);
+      }
+      else if (iVar13 == 3) {
+        uVar24 = FUN_140247c40(piVar1,1);
+        if ((1 < uVar24) || (piVar20 = &DAT_14252b638 + (longlong)(int)uVar24 * 4000, *piVar20 < 4))
+        goto LAB_140268dae;
+        FUN_140247d20(piVar1);
+        local_res18[9] = 0;
+      }
+      else if (iVar13 == 4) {
+        uVar24 = FUN_140247c40(piVar1,1);
+        if (1 < uVar24) {
+LAB_140268dae:
+          if (param_2 < 0xfb) {
+            return;
+          }
+          uVar16 = FUN_1402cb690("Invalid co-op packet - references invalid clientNum %i",uVar24);
+          FUN_14023c700(1,uVar16);
+          return;
+        }
+        lVar23 = (longlong)(int)uVar24;
+        lVar17 = lVar23 * 16000;
+        piVar20 = &DAT_14252b638 + lVar23 * 4000;
+        if (*piVar20 < 4) goto LAB_140268dae;
+        iVar13 = FUN_140247e90(piVar1);
+        iVar14 = (&DAT_14252cc50)[lVar23 * 4000];
+        if (iVar14 < iVar13) {
+          do {
+            (&DAT_14252cc50)[lVar23 * 4000] = iVar14 + 1U;
+            cVar12 = FUN_14026afa0();
+            if (cVar12 != '\0') {
+              thunk_FUN_14012b2a0(uVar24,&DAT_1424a3354 +
+                                         (ulonglong)(iVar14 + 1U & 0x7f) * 0x40 + lVar23 * 0x408c);
+            }
+            FUN_1402ca430(lVar17 + 0x14252cc54,0x400,&DAT_1403f051c,
+                          &DAT_1424a3354 + (ulonglong)(iVar14 + 1U & 0x7f) * 0x40 + lVar23 * 0x408c)
+            ;
+            iVar14 = (&DAT_14252cc50)[lVar23 * 4000];
+          } while (iVar14 < iVar13);
+        }
+        uVar15 = FUN_140247d20(piVar1);
+        uVar21 = (ulonglong)uVar15;
+        if (0x7f < uVar15) {
+          uVar16 = FUN_1402cb690("Invalid co-op packet - execution references invalid command count %i"
+                                 ,uVar21);
+          FUN_14023c700(1,uVar16);
+        }
+        if (0 < (int)uVar15) {
+          lVar25 = lVar23 * 0x408c;
+          do {
+            iVar13 = FUN_140247d20(piVar1);
+            iVar14 = (&DAT_14252cc48)[lVar23 * 4000];
+            if (iVar14 == 3) {
+              FUN_1402636e0(piVar20);
+              iVar14 = (&DAT_14252cc48)[lVar23 * 4000];
+            }
+            lVar18 = (longlong)iVar13 * 0x40 + lVar25;
+            (&DAT_1424a535c)[iVar13 + lVar25] = 0;
+            if (iVar14 == 4) {
+              iVar14 = *(int *)(&DAT_1424a53dc + lVar18);
+              uVar15 = iVar13 + 0x7fU & 0x8000007f;
+              if ((int)uVar15 < 0) {
+                uVar15 = (uVar15 - 1 | 0xffffff80) + 1;
+              }
+              if ((*(int *)(&DAT_1424a53dc + (longlong)(int)uVar15 * 0x40 + lVar25) <= iVar14) &&
+                 (*(int *)(&DAT_14252f46c + lVar17) < iVar14)) {
+                uVar16 = *(undefined8 *)(lVar18 + 0x1424a53e4);
+                uVar10 = *(undefined8 *)(&DAT_1424a53ec + lVar18);
+                uVar11 = *(undefined8 *)(lVar18 + 0x1424a53f4);
+                *(undefined8 *)(&DAT_14252f46c + lVar17) = *(undefined8 *)(&DAT_1424a53dc + lVar18);
+                *(undefined8 *)(lVar17 + 0x14252f474) = uVar16;
+                uVar2 = *(undefined4 *)(&DAT_1424a53fc + lVar18);
+                uVar3 = *(undefined4 *)(lVar18 + 0x1424a5400);
+                uVar4 = *(undefined4 *)(lVar18 + 0x1424a5404);
+                uVar5 = *(undefined4 *)(lVar18 + 0x1424a5408);
+                *(undefined8 *)(&DAT_14252f47c + lVar17) = uVar10;
+                *(undefined8 *)(lVar17 + 0x14252f484) = uVar11;
+                uVar6 = *(undefined4 *)(&DAT_1424a540c + lVar18);
+                uVar7 = *(undefined4 *)(lVar18 + 0x1424a5410);
+                uVar8 = *(undefined4 *)(lVar18 + 0x1424a5414);
+                uVar9 = *(undefined4 *)(lVar18 + 0x1424a5418);
+                *(undefined4 *)(&DAT_14252f48c + lVar17) = uVar2;
+                *(undefined4 *)(lVar17 + 0x14252f490) = uVar3;
+                *(undefined4 *)(lVar17 + 0x14252f494) = uVar4;
+                *(undefined4 *)(lVar17 + 0x14252f498) = uVar5;
+                *(undefined4 *)(&DAT_14252f49c + lVar17) = uVar6;
+                *(undefined4 *)(lVar17 + 0x14252f4a0) = uVar7;
+                *(undefined4 *)(lVar17 + 0x14252f4a4) = uVar8;
+                *(undefined4 *)(lVar17 + 0x14252f4a8) = uVar9;
+                FUN_14011f850(uVar24);
+              }
+            }
+            uVar21 = uVar21 - 1;
+          } while (uVar21 != 0);
+        }
+      }
+      else if (iVar13 == 5) {
+        FUN_140247d20(piVar1);
+        if (local_res18[8] == local_res18[7]) break;
+        local_res18[9] = 0;
+      }
+      iVar14 = *piVar1;
+    }
+LAB_140268afb:
+    uVar24 = 0;
+    puVar19 = &DAT_140647a08;
+    puVar22 = &DAT_14252cc50;
+    cVar12 = DAT_1406446ac;
+    do {
+      if (cVar12 == '\0') {
+        bVar26 = (int)uVar24 < DAT_1404d1b60;
+      }
+      else {
+        bVar26 = *(int *)(puVar19 + -4) == 2;
+      }
+      if (bVar26) {
+        uVar15 = uVar24;
+        if (cVar12 != '\0') {
+          uVar15 = (uint)*puVar19;
+        }
+        FUN_14007bd30(uVar15,*puVar22);
+        cVar12 = DAT_1406446ac;
+      }
+      uVar24 = uVar24 + 1;
+      puVar22 = puVar22 + 4000;
+      puVar19 = puVar19 + 0x1338;
+    } while ((int)uVar24 < 2);
+  }
+  return;
+}
+
+
+
+================================================================
+Function: FUN_140266f90 @ 140266f90
+----------------------------------------------------------------
+
+/* WARNING: Function: __chkstk replaced with injection: alloca_probe */
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+void FUN_140266f90(longlong param_1,longlong param_2)
+
+{
+  ulonglong uVar1;
+  char cVar2;
+  int iVar3;
+  int iVar4;
+  uint uVar5;
+  int iVar6;
+  undefined4 uVar7;
+  uint uVar8;
+  undefined8 uVar9;
+  uint uVar10;
+  char *pcVar11;
+  uint *puVar12;
+  undefined8 *puVar13;
+  longlong lVar14;
+  int *piVar15;
+  int iVar16;
+  longlong lVar17;
+  uint *puVar18;
+  ulonglong uVar19;
+  bool bVar20;
+  int local_res8;
+  undefined1 local_1108 [40];
+  int *local_10e0;
+  uint *local_10d8;
+  longlong local_10d0;
+  undefined8 local_10c8;
+  undefined8 uStack_10c0;
+  undefined8 local_10b8;
+  undefined8 uStack_10b0;
+  undefined8 local_10a8;
+  undefined8 uStack_10a0;
+  undefined8 local_1098;
+  undefined8 uStack_1090;
+  undefined1 local_1088 [64];
+  undefined1 local_1048 [4104];
+  
+  uVar1 = (param_1 + -0x14252b638) / 16000;
+  FUN_140247c10(local_1108,local_1048,0x1000);
+  iVar4 = (int)uVar1;
+  if (DAT_14247add3 == '\0') {
+    FUN_140247e90(param_2);
+    FUN_140247e90(param_2);
+    FUN_140247d20(param_2);
+    iVar3 = FUN_140247d20(param_2);
+    iVar6 = *(int *)(param_2 + 0x14);
+    iVar16 = *(int *)(param_2 + 0x18);
+    if (iVar3 == 0) {
+      FUN_140248250(local_1108,(longlong)iVar16 + *(longlong *)(param_2 + 8));
+    }
+    else {
+      if (1 < iVar6 - iVar16) {
+        FUN_140248250(local_1108,(longlong)iVar16 + *(longlong *)(param_2 + 8),(iVar6 - iVar16) + -1
+                     );
+        iVar6 = *(int *)(param_2 + 0x14);
+      }
+      FUN_1402480b0(local_1108,*(undefined1 *)(*(longlong *)(param_2 + 8) + -1 + (longlong)iVar6),
+                    iVar3);
+    }
+    lVar17 = (longlong)iVar4 * 0x408c;
+    local_10c8 = 0;
+    uStack_10c0 = 0;
+    local_10b8 = 0;
+    uStack_10b0 = 0;
+    puVar18 = (uint *)(&DAT_1424a3350 + lVar17);
+    local_10a8 = 0;
+    uStack_10a0 = 0;
+    puVar13 = &local_10c8;
+    local_1098 = 0;
+    uStack_1090 = 0;
+    uVar10 = *(uint *)(&DAT_1424a5354 + lVar17);
+    iVar4 = FUN_140247c40(local_1108,3);
+    while (iVar4 == 2) {
+      uVar5 = FUN_140247e90(local_1108);
+      *puVar18 = uVar5;
+      FUN_140247f40(local_1108,puVar18 + (ulonglong)(uVar5 & 0x7f) * 0x10 + 1,0x40);
+      FUN_140247d20(local_1108);
+      iVar4 = FUN_140247c40(local_1108,3);
+    }
+    while (iVar4 == 1) {
+      FUN_140247d20(local_1108);
+      uVar5 = FUN_140247d20(local_1108);
+      if (0 < (int)uVar5) {
+        uVar19 = (ulonglong)uVar5;
+        do {
+          uVar5 = FUN_140247d20(local_1108);
+          FUN_1402484a0(local_1108,puVar13,local_1088);
+          if (((DAT_14247add3 != '\0') && (cVar2 = FUN_1402659a0(uVar1 & 0xffffffff), cVar2 != '\0')
+              ) && (uVar5 = uVar10 + 1 & 0x8000007f, (int)uVar5 < 0)) {
+            uVar5 = (uVar5 - 1 | 0xffffff80) + 1;
+          }
+          uVar10 = uVar5;
+          if (0x7f < uVar10) {
+            uVar9 = FUN_1402cb690("Invalid co-op packet - archive references invalid command number %i"
+                                  ,uVar10);
+            FUN_14023c700(1,uVar9);
+          }
+          *(undefined1 *)((longlong)(int)uVar10 + 0x200c + (longlong)puVar18) = 1;
+          puVar13 = (undefined8 *)(&DAT_1424a53dc + (longlong)(int)uVar10 * 0x40 + lVar17);
+          thunk_FUN_14038ffd0(puVar13,local_1088,0x40);
+          uVar19 = uVar19 - 1;
+        } while (uVar19 != 0);
+      }
+      FUN_140247d20(local_1108);
+      iVar4 = FUN_140247c40(local_1108,3);
+    }
+    return;
+  }
+  if ((DAT_1424a2e8b == '\0') && (DAT_1424ab476 == '\0')) {
+    return;
+  }
+  iVar6 = FUN_140247e90(param_2);
+  if (iVar6 != DAT_14252b5c4) {
+    return;
+  }
+  lVar17 = (longlong)iVar4;
+  local_10d0 = lVar17 * 0x2670;
+  uVar7 = FUN_140247e90(param_2);
+  bVar20 = DAT_1424ab476 == '\0';
+  (&DAT_14064a030)[lVar17 * 0x99c] = uVar7;
+  if (bVar20) goto LAB_140267718;
+  uVar19 = FUN_140247d20(param_2);
+  if ((*(int *)(DAT_14248ede8 + 0x10) == 0) && ((uVar19 & 3) != 0)) {
+    if ((uVar19 & 2) == 0) {
+      if ((uVar19 & 1) == 0) goto LAB_14026729b;
+      uVar9 = 1;
+    }
+    else {
+      uVar9 = 2;
+    }
+    FUN_1402c5ad0(DAT_14248ede8,uVar9);
+  }
+LAB_14026729b:
+  iVar3 = FUN_140247d20(param_2);
+  iVar6 = *(int *)(param_2 + 0x14);
+  iVar16 = *(int *)(param_2 + 0x18);
+  piVar15 = (int *)(&DAT_1424a2e98 + (longlong)DAT_1424a2e80 * 0x30);
+  local_10e0 = piVar15;
+  if (iVar3 == 0) {
+    FUN_140248250(local_1108,(longlong)iVar16 + *(longlong *)(param_2 + 8));
+  }
+  else {
+    if (1 < iVar6 - iVar16) {
+      FUN_140248250(local_1108,(longlong)iVar16 + *(longlong *)(param_2 + 8),(iVar6 - iVar16) + -1);
+      iVar6 = *(int *)(param_2 + 0x14);
+    }
+    FUN_1402480b0(local_1108,*(undefined1 *)(*(longlong *)(param_2 + 8) + -1 + (longlong)iVar6),
+                  iVar3);
+  }
+  lVar17 = lVar17 * 0x408c;
+  local_10c8 = 0;
+  uStack_10c0 = 0;
+  local_10b8 = 0;
+  uStack_10b0 = 0;
+  iVar16 = 0;
+  puVar13 = &local_10c8;
+  puVar12 = (uint *)(&DAT_1424a3350 + lVar17);
+  local_10a8 = 0;
+  uStack_10a0 = 0;
+  local_res8 = 0;
+  uVar10 = *puVar12;
+  uVar5 = *(uint *)(&DAT_1424a5354 + lVar17);
+  local_1098 = 0;
+  uStack_1090 = 0;
+  local_10d8 = puVar12;
+  iVar6 = FUN_140247c40(local_1108,3);
+  puVar18 = puVar12;
+  if (iVar6 == 2) {
+    local_res8 = 0;
+    do {
+      local_res8 = local_res8 + 1;
+      uVar8 = FUN_140247e90(local_1108);
+      *puVar12 = uVar8;
+      FUN_140247f40(local_1108,puVar12 + (ulonglong)(uVar8 & 0x7f) * 0x10 + 1,0x40);
+      FUN_140247d20(local_1108);
+      iVar6 = FUN_140247c40(local_1108,3);
+      piVar15 = local_10e0;
+    } while (iVar6 == 2);
+  }
+  while (iVar6 == 1) {
+    FUN_140247d20(local_1108);
+    uVar8 = FUN_140247d20(local_1108);
+    if (0 < (int)uVar8) {
+      uVar19 = (ulonglong)uVar8;
+      do {
+        uVar8 = FUN_140247d20(local_1108);
+        FUN_1402484a0(local_1108,puVar13,local_1088);
+        if (((DAT_14247add3 != '\0') && (cVar2 = FUN_1402659a0(uVar1 & 0xffffffff), cVar2 != '\0'))
+           && (uVar8 = uVar5 + 1 & 0x8000007f, (int)uVar8 < 0)) {
+          uVar8 = (uVar8 - 1 | 0xffffff80) + 1;
+        }
+        uVar5 = uVar8;
+        if (0x7f < uVar5) {
+          uVar9 = FUN_1402cb690("Invalid co-op packet - archive references invalid command number %i"
+                                ,uVar5);
+          FUN_14023c700(1,uVar9);
+        }
+        *(undefined1 *)((longlong)(int)uVar5 + 0x200c + (longlong)puVar12) = 1;
+        puVar13 = (undefined8 *)(&DAT_1424a53dc + (longlong)(int)uVar5 * 0x40 + lVar17);
+        thunk_FUN_14038ffd0(puVar13,local_1088,0x40);
+        uVar19 = uVar19 - 1;
+      } while (uVar19 != 0);
+    }
+    FUN_140247d20(local_1108);
+    iVar6 = FUN_140247c40(local_1108,3);
+    puVar18 = local_10d8;
+    piVar15 = local_10e0;
+  }
+  if (DAT_1406446ac == '\0') {
+    bVar20 = iVar4 < DAT_1404d1b60;
+  }
+  else {
+    bVar20 = *(int *)((longlong)&DAT_140647a00 + local_10d0) == 2;
+  }
+  if (bVar20) {
+    FUN_1402480b0(piVar15,3,3);
+    FUN_1402480b0(piVar15,uVar1 & 0xffffffff,1);
+    piVar15[7] = 0;
+    FUN_140248230(piVar15,0x3d);
+    uVar5 = *puVar18;
+    uVar10 = uVar10 + 1;
+    uVar8 = uVar10;
+    for (; (int)uVar10 <= (int)uVar5; uVar10 = uVar10 + 1) {
+      FUN_1402480b0(piVar15,2,3);
+      FUN_140248320(piVar15,uVar10);
+      FUN_140248380(piVar15,&DAT_1424a3354 + (ulonglong)(uVar8 & 0x7f) * 0x40 + lVar17);
+      FUN_140248230(piVar15,0x5b);
+      uVar8 = uVar8 + 1;
+    }
+    FUN_140266380(piVar15,uVar1 & 0xffffffff);
+    FUN_1402480b0(piVar15,5,3);
+    FUN_140248230(piVar15,0x33);
+    piVar15[7] = 0;
+LAB_1402676c2:
+    if (*piVar15 != 0) {
+      FUN_14023c700(1,"Packet is %i bytes, unable to add %i more",piVar15[5],
+                    *(int *)(param_2 + 0x14) - *(int *)(param_2 + 0x18));
+    }
+  }
+  else {
+    iVar4 = 0;
+    lVar14 = 0x20;
+    pcVar11 = &DAT_1424a535f + lVar17;
+    do {
+      iVar4 = (uint)(*pcVar11 != '\0') +
+              (uint)(pcVar11[-1] != '\0') + iVar4 +
+              (uint)(pcVar11[-3] != '\0') + (uint)(pcVar11[-2] != '\0');
+      lVar14 = lVar14 + -1;
+      pcVar11 = pcVar11 + 4;
+    } while (lVar14 != 0);
+    if ((0 < iVar4) || (0 < local_res8)) {
+      FUN_1402480b0(piVar15,4,3);
+      FUN_1402480b0(piVar15,uVar1 & 0xffffffff,1);
+      FUN_140248320(piVar15,*puVar18);
+      FUN_140248230(piVar15,iVar4);
+      pcVar11 = &DAT_1424a535c + lVar17;
+      do {
+        if (*pcVar11 != '\0') {
+          *pcVar11 = '\0';
+          FUN_140248230(piVar15,iVar16);
+        }
+        iVar16 = iVar16 + 1;
+        pcVar11 = pcVar11 + 1;
+      } while (iVar16 < 0x80);
+      goto LAB_1402676c2;
+    }
+  }
+  FUN_140247c40(param_2,3);
+  if (DAT_1424a2e8b == '\0') {
+    return;
+  }
+  DAT_1424ab480 = 0xffffffff;
+  DAT_1424ab484 = 1;
+LAB_140267718:
+  _DAT_1424ab47c = FUN_1402f2210();
+  return;
+}
+
+
+
+================================================================
+Function: FUN_1402ec450 @ 1402ec450
+----------------------------------------------------------------
+
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+void FUN_1402ec450(void)
+
+{
+  undefined4 uVar1;
+  undefined8 uVar2;
+  longlong lVar3;
+  int iVar4;
+  longlong *plVar5;
+  undefined1 local_28 [32];
+  
+  _DAT_14442f960 = 0;
+  uRam000000014442f968 = 0;
+  _DAT_14442f980 = 0;
+  _DAT_14442f970 = 0;
+  uRam000000014442f978 = 0;
+  DAT_14442f984 = 0;
+  _guard_check_icall();
+  FUN_1402464e0(&DAT_1427960a0,"Live_Init");
+  FUN_14022e5f0();
+  FUN_1401eb370();
+  FUN_1401efe80();
+  DAT_142793358 = FUN_140288880();
+  uVar2 = FUN_1402888a0();
+  FUN_1402ca150(uVar2,&DAT_142793334,0x20);
+  FUN_140285240();
+  FUN_140284930();
+  FUN_1402849b0(0);
+  FUN_1400876b0();
+  FUN_1401f0700();
+  FUN_1401f4570();
+  DAT_1427932d0 = FUN_1402c43f0("xblive_loggedin",0,0,"User is logged into xbox live");
+  iVar4 = 0;
+  _DAT_142793308 =
+       FUN_1402c46d0("maxVoicePacketsPerSec",100,0,0x7fffffff,0,
+                     "Max voice packets per second a client will send");
+  _DAT_142793310 =
+       FUN_1402c46d0("maxVoicePacketsPerSecForServer",0x14,0,0x7fffffff,0,
+                     "Max voice packets per second the server will send");
+  DAT_1427933a0 = FUN_1402c43f0("xblive_privatematch",0,0,"Current game is a private match");
+  _DAT_142793398 = FUN_1402c43f0("systemlink",0,0x2000,&DAT_1403e6bdb);
+  _DAT_1427932e8 = FUN_1402c43f0("splitscreen",0,0x2000,&DAT_1403e6bdb);
+  DAT_1427932d8 = FUN_1402c43f0("session_nonblocking",1,0x2000,"Non-blocking Session code");
+  uVar1 = FUN_1402f2210();
+  _DAT_1427932f0 = FUN_1402c46d0("iwnet_xuid",uVar1,0,0x7fffffff,0,"temp xuid");
+  _DAT_1427932f8 =
+       FUN_1402c43f0("xblive_hostingprivateparty",0,0,"true only if we\'re hosting a party");
+  _DAT_142793300 =
+       FUN_1402c43f0("requireOpenNat",1,0,"true if we require an open nat to host lobbies");
+  DAT_141d23c98 =
+       FUN_1402c46d0("demonwareConsideredConnectedTime",5000,0,0x7fffffff,0,
+                     "Number of milliseconds after being disconnected from demonware before considering shutting down."
+                    );
+  DAT_1427932e0 =
+       FUN_1402c46d0("ps3_dw_addrHandleTimeout",5000,0,0x7fffffff,0,
+                     "Delay before destroying an addrHandle after the connection is lost\n");
+  _DAT_141f03610 =
+       FUN_1402c43f0("avi_DontUseMemcardStorage",1,0,
+                     "Prevent usage of local mem cards for avi rendering and uploading");
+  FUN_140282980();
+  FUN_14027e470();
+  FUN_14027c520();
+  FUN_1401f4b50();
+  FUN_14027f4a0();
+  FUN_140281000();
+  FUN_14023f820();
+  FUN_140285e60();
+  FUN_1400addd0();
+  FUN_140281990();
+  _guard_check_icall();
+  plVar5 = &DAT_1427982c0;
+  DAT_14279332c = 0;
+  FUN_140390680(&DAT_1427982c0,0,0x880);
+  do {
+    FUN_140053d60(local_28,"msping_host_%d",iVar4);
+    lVar3 = FUN_1402c49e0(local_28,&DAT_1403e6bdb,0x100,"MSPing host:port");
+    *plVar5 = lVar3;
+    if (lVar3 == 0) {
+      DAT_142799b60 = 1;
+      return;
+    }
+    iVar4 = iVar4 + 1;
+    plVar5 = plVar5 + 0x11;
+  } while (iVar4 < 0x10);
+  DAT_1427982b8 = FUN_1402c46d0("msping_enabled",0,0,1,0,"MSPing enabled");
+  DAT_142799b48 =
+       FUN_1402c46d0("msping_initial_delay",5000,0,99999999,0,"MSPing initial delay (ms)");
+  DAT_142799b50 =
+       FUN_1402c46d0("msping_between_delay",1000,0,99999999,0,"MSPing delay between pings(ms)");
+  DAT_142799b40 = FUN_1402c46d0("msping_count",5,0,10,0,"MSPing count");
+  DAT_142799b58 = FUN_1402c46d0("msping_random",0,0,10000,0,"MSPing probability (0-10000)");
+  if ((((DAT_1427982b8 != 0) && (DAT_142799b48 != 0)) && (DAT_142799b50 != 0)) &&
+     ((DAT_142799b40 != 0 && (DAT_142799b58 != 0)))) {
+    FUN_1402464e0(&DAT_1427971b0,"MSPing");
+    FUN_140282840(FUN_1402ed8e0);
+  }
+  DAT_142799b60 = 1;
+  return;
+}
+
+
+

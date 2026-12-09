@@ -6938,7 +6938,11 @@ Build/test note: this pass was pure Ghidra static analysis and documentation, no
 
 ([Git issue #60](https://github.com/k8se10/MW32011NCP/issues/60))
 
-**Status:** Roadmap Idea. User suggested adding local splitscreen
+**Status:** Investigating (static research only, 2026-12-09; see
+`re_notes/x64_migration/coop_splitscreen_research.md`: the x64 binary keeps a
+two-client co-op usercmd exchange with a per-slot local test, a `splitscreen`
+dvar and `forcesplitscreencontrol` plumbing; whether a second local view and
+player still work on PC is untested). Original entry: User suggested adding local splitscreen
 (real dual-player, same-screen, same-machine co-op) to the project's scope as a way
 to bring back more of the console experience — MW3's Xbox 360/PS3 builds shipped
 real local splitscreen for Special Ops co-op. Logged here so it isn't lost, not
