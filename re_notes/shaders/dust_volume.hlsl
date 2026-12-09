@@ -132,12 +132,16 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0
     tau *= camRight.w;
     if (misc.z > 1.5) return float4(saturate(tau).xxx, 1.0);     // debug 2: dust amount only
 
-    float opacity = (1.0 - exp(-tau)) * dustCol.w;
+    float opacity = min((1.0 - exp(-tau)) * dustCol.w, 0.62);   // never fully replaces the scene
     float luma = dot(col, float3(0.299, 0.587, 0.114));
     float lit = misc.x + (1.0 - misc.x) * saturate(luma * 1.5);   // dust is darker in dark rooms
     float shade = lerp(1.3, 0.7, saturate(tau * 1.6));            // thick wisps read darker, thin edges catch the light
-    col = lerp(col, dustCol.rgb * lit * shade, opacity);
-    col = lerp(col, dustCol.rgb * (0.55 + 0.8 * lit) + 0.04, saturate(particles(dir, t, camOrigin.w) * grain.x));
+    // Keep the map's own colour under the dust: the dust tint is multiplied by the scene's chroma (colour
+    // relative to its brightness) instead of replacing it, so red walls stay red and grass stays green.
+    float3 chroma = clamp(col / max(luma, 0.06), 0.35, 1.9);
+    float3 dustLit = dustCol.rgb * lit * shade;
+    col = lerp(col, dustLit * lerp(float3(1, 1, 1), chroma, 0.6), opacity);
+    col = lerp(col, (dustCol.rgb * (0.55 + 0.8 * lit) + 0.04) * lerp(float3(1, 1, 1), chroma, 0.6), saturate(particles(dir, t, camOrigin.w) * grain.x) * 0.85);
 
     // Sand drifts against wind-facing walls: thin diagonal streaks, thickest near the base, building up
     // over time to a cap (coatA.x ramps 0..1, coatA.y is the cap).
