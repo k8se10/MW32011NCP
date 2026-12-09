@@ -141,6 +141,60 @@ bool ReadRawConfigValue(const char* path, const char* section, const char* key, 
     return !(buf[0] == '\x01' && buf[1] == '\0');
 }
 
+// v55->v56 (2026-12-09): keys moved between sections for readability ([Experimental] is gone;
+// diagnostics live in [Developer], player settings in [Video]). Copies each moved key's value
+// from its old section into the new one (unless the new one already has it) and removes the old
+// entry, so tuned values survive the reorganisation. Runs before any value is read.
+const struct { const char* from; const char* to; const char* key; } kMovedKeys[] = {
+    { "Experimental", "Video", "DLSSModeX64" },
+    { "Experimental", "Video", "LiveBlurStepCap" },
+    { "Experimental", "Video", "OcclusionLodScaleFix" },
+    { "Experimental", "Video", "ReverbWetScale" },
+    { "Experimental", "Video", "SkipRedundantScenePostfxGuaranteedCalls" },
+    { "Experimental", "Developer", "UnboundedDevLog" },
+    { "Experimental", "Developer", "DevHotkeys" },
+    { "Experimental", "Developer", "FrametimeBenchmarkLogging" },
+    { "Experimental", "Developer", "ResourceUsageLogging" },
+    { "Experimental", "Developer", "GpuCaptureEnabled" },
+    { "Experimental", "Developer", "GpuSyncTimingLogging" },
+    { "Experimental", "Developer", "DamageDiagLoggingEnabled" },
+    { "Experimental", "Developer", "BindResolverHookLogging" },
+    { "Experimental", "Developer", "HudFontIdLogging" },
+    { "Experimental", "Developer", "HudFontIdLoggingX64" },
+    { "Experimental", "Developer", "HudGlyphPositionLogging" },
+    { "Experimental", "Developer", "ListItemPositionLogging" },
+    { "Experimental", "Developer", "ArmorFieldScanLogging" },
+    { "Experimental", "Developer", "CaptureRuntimeMenuAssets" },
+    { "Experimental", "Developer", "BindResolverGlyphSubstitution" },
+    { "Experimental", "Developer", "ForceGlyphOverlay" },
+    { "Experimental", "Developer", "GlyphPositionEditMode" },
+    { "Experimental", "Developer", "TextureUpscaleWorkerThreads" },
+    { "Experimental", "Developer", "AutoExitOnCacheComplete" },
+    { "Experimental", "Developer", "VisualFxClcStateTestValue" },
+    { "Experimental", "Developer", "FireNotifyQueueKick" },
+    { "Experimental", "Developer", "FullScreenPassthroughTest" },
+    { "Experimental", "Developer", "DlssNeuralRenderingEnabled" },
+    { "Overlay", "Developer", "TestCycleAllVariants" },
+    { "Overlay", "Developer", "TestShowAllModals" },
+    { "Video", "Developer", "SmaaDebugView" },
+    { "Video", "Developer", "ProjectionMatrixJitterProbeEnabled" },
+    { "Video", "Developer", "ProjectionMatrixJitterProbeCandidateIndex" },
+    { "Video", "Developer", "ProjectionJitterEnabled" },
+    { "Video", "Developer", "RayTracingDebugView" },
+};
+
+void MigrateMovedKeySections(const char* path)
+{
+    char buf[256];
+    for (const auto& m : kMovedKeys) {
+        if (!ReadRawConfigValue(path, m.from, m.key, buf, sizeof(buf))) continue;
+        char existing[256];
+        if (!ReadRawConfigValue(path, m.to, m.key, existing, sizeof(existing)))
+            WritePrivateProfileStringA(m.to, m.key, buf, path);
+        WritePrivateProfileStringA(m.from, m.key, nullptr, path);
+    }
+}
+
 // Clamp helpers used by LoadModConfig's range checks: apply the clamp exactly as before, and report it if it fired.
 void ClampFloatSetting(const char* section, const char* key, float& value, float lo, float hi)
 {
@@ -396,7 +450,7 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 56; // v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file).
+constexpr unsigned long kCurrentConfigVersion = 56; // v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
                                                     // v53->v54: [Video] RayTracing* settings (ray-traced lighting, in development).
                                                     // v50->v51: [General] CheckForUpdates (loader update checker).
                                                     // v49->v50: master-sequencer skip reset (see above).
@@ -797,160 +851,94 @@ void WriteDefaultConfig(const char* path)
     TextureRenderResName(g_modConfig.textureRenderRes, textureRenderResBuf, sizeof(textureRenderResBuf));
 
     fprintf(f,
-        "; MW3 Native Controller Support -- configuration\n"
-        "; Save this file while the game is running and it hot-reloads within about a\n"
-        "; second (v0.2.5+) -- no need to relaunch to see most changes take effect.\n"
-        "; A real in-game options screen (sliders) is planned -- this file is the\n"
-        "; interim way to tune these values until then.\n"
+        "; MW3 Native Community Patches -- configuration\n"
+        "; Save this file while the game is running and most changes apply within about a\n"
+        "; second. Settings marked 'restart' need the game restarted. Player settings come\n"
+        "; first; [Developer] at the bottom is diagnostics and test switches that normal play\n"
+        "; never needs.\n"
         "\n"
         "[Meta]\n"
-        "; Internal schema marker, not a setting -- do not edit by hand. Lets this mod\n"
-        "; carry your tuned values forward automatically across updates that rename or\n"
-        "; restructure config keys (e.g. v0.2.5 splitting Sensitivity into\n"
-        "; SensitivityHorizontal/SensitivityVertical), instead of silently reverting to\n"
-        "; the new keys' defaults.\n"
+        "; Internal schema marker, not a setting -- do not edit. It lets updates carry your\n"
+        "; values forward when keys are renamed or moved.\n"
         "ConfigVersion=%lu\n"
         "\n"
         "[General]\n"
-        "; Hot-reloadable kill-switch for ALL controller/mod-side INPUT injection\n"
-        "; (movement/look/Fire/ADS/Reload/Weapnext/Melee/Lethal/Tactical/Jump/\n"
-        "; Interact/D-pad/CrouchProne/Scoreboard/menu-nav/vibration-tick), added\n"
-        "; 2026-09-16 since controller/mod-side input is acknowledged as less\n"
-        "; tested against keyboard+mouse play and could regress it. Config\n"
-        "; loading/hot-reload and every visual-enhancement feature (motion blur,\n"
-        "; FSR, render scale, forced shadows/lighting) are NOT affected -- those\n"
-        "; live entirely in the render path, not the input path. Your own real\n"
-        "; keyboard/mouse input always keeps working regardless of this setting.\n"
-        "; 1 = disable all controller/mod-side input, 0 = normal (default).\n"
+        "; Keyboard and mouse safe mode: 1 turns off ALL controller and mod-side input\n"
+        "; injection (movement, look, buttons, menu navigation, vibration). Visual features\n"
+        "; and config reloading are unaffected. 0 = normal (default).\n"
         "DisableControllerInput=%d\n"
-        "; Check GitHub for a newer MW32011NCP release when the game starts\n"
-        "; (read by the loader, d3d9.dll). A normal update is only offered: A /\n"
-        "; Enter downloads it and it installs the next time you start the game,\n"
-        "; B / Esc skips that version. An update the release marks as critical\n"
-        "; for your version downloads by itself and installs on the next start.\n"
-        "; Your config files are never replaced. 1 = on (default), 0 = never\n"
-        "; check (no network access at all).\n"
+        "; Check GitHub for a newer release when the game starts (read by the loader).\n"
+        "; Updates are offered, never forced, unless a release is marked critical for your\n"
+        "; version. Your config files are never replaced. 1 = on (default), 0 = no network access.\n"
         "CheckForUpdates=%d\n"
         "\n"
         "[Look]\n"
-        "; Look-stick turn rate in degrees/second at full stick deflection, split into\n"
-        "; horizontal (yaw, left/right) and vertical (pitch, up/down) axes -- separated\n"
-        "; 2026-07-31 per user request, as a deliberate PC-side enhancement (real MW3\n"
-        "; console has only ONE Sensitivity slider driving both axes through a fixed\n"
-        "; internal ratio, not independently tunable). Which physical stick (and axes)\n"
-        "; actually drive look depends on the StickLayout setting under [Bindings]\n"
-        "; below -- this is not always the right stick.\n"
+        "; Look-stick turn rate in degrees per second at full deflection, horizontal (yaw).\n"
+        "; Which stick drives look depends on StickLayout under [Bindings].\n"
         "SensitivityHorizontal=%g\n"
-        "; Corrected twice 2026-08-03 (issue #65): 250 (~80%% of Horizontal, wrongly assumed\n"
-        "; to match console) -> 75 (an initial ~30%% feel-estimate, live-tested and found\n"
-        "; way too slow) -> 145 (~58%%, corrected estimate: \"closer to about 55-60%%\").\n"
+        "; Same, vertical (pitch). Default 145, about 58%% of horizontal.\n"
         "SensitivityVertical=%g\n"
-        "; How strongly look slows down while aiming down sights on magnified optics,\n"
-        "; scaled to the weapon's actual live zoom level (read-only -- never changes\n"
-        "; your real field of view) as effectiveFov/hipfireFov, raised to this power.\n"
-        "; 0.0 = no slowdown at all (flat sensitivity regardless of zoom); 1.0 = fully\n"
-        "; proportional to zoom (closest to real console feel, confirmed live); higher\n"
-        "; values (2.0, 3.0, ...) apply progressively MORE slowdown than proportional,\n"
-        "; useful if even 1.0 feels too fast on deep zooms -- always mathematically\n"
-        "; safe (never inverts/goes negative) no matter how high you set it. Must stay\n"
-        "; >= 0.0.\n"
+        "; How much look slows while aiming through magnified optics, scaled to the weapon's\n"
+        "; live zoom. 0.0 = no slowdown, 1.0 = proportional to zoom (console feel), higher\n"
+        "; values slow more. Must be >= 0.0.\n"
         "AdsSlowdownStrength=%g\n"
-        "; Multiplies on top of the strength curve above. Without this, low-zoom optics\n"
-        "; (iron sights/red dots, where the zoom ratio stays close to 1.0) got almost no\n"
-        "; slowdown at all regardless of strength. 1.0 = no extra effect (pure strength\n"
-        "; curve only); lower values add real slowdown even at minimal zoom, scaling up\n"
-        "; further as strength increases zoom-based slowdown on top. Must stay >= 0.0.\n"
-        "; NOTE: this affects EVERY zoom level by the same relative percentage --\n"
-        "; lowering it to fix low-zoom weapons also makes high-zoom scopes proportionally\n"
-        "; slower, which live testing found perceptible (\"too harsh\"). For low-zoom-only\n"
-        "; tuning, use AdsCloseRangeSlowdownStrength below instead.\n"
+        "; Multiplier on top of the strength curve so low-zoom sights also slow down.\n"
+        "; 1.0 = no extra effect, lower = more slowdown at every zoom level. Must be >= 0.0.\n"
+        "; For low-zoom-only tuning use AdsCloseRangeSlowdownStrength instead.\n"
         "AdsSlowdownBaseline=%g\n"
-        "; Extra slowdown that only matters for low-zoom weapons (pistols/iron sights,\n"
-        "; where the zoom ratio stays close to 1.0) and decays away rapidly as zoom\n"
-        "; increases, so it does NOT compound with the AdsSlowdownBaseline/Strength\n"
-        "; curve's existing high-zoom feel the way lowering AdsSlowdownBaseline itself\n"
-        "; does. 0 = off (no extra low-zoom slowdown); must stay in [0, 1] -- 1.0 would\n"
-        "; fully zero out look while ADS'd with zero zoom, almost certainly too extreme.\n"
+        "; Extra slowdown that only matters for low-zoom sights (pistols, iron sights) and\n"
+        "; fades quickly as zoom increases. 0 = off, range 0-1.\n"
         "AdsCloseRangeSlowdownStrength=%g\n"
         "; OG console \"Invert Look\" -- flips vertical (up/down) look. 0 = off, 1 = on.\n"
         "InvertLook=%d\n"
-        "; Milliseconds for look turn-rate to ramp from 0 to full speed after the stick\n"
-        "; leaves neutral, matching real console MW2/Black Ops (confirmed via external\n"
-        "; research to apply a linear ramp rather than instant full-rate response) --\n"
-        "; this project's own look had none at all until 2026-07-19. Live playtesting\n"
-        "; (2026-07-20) confirmed the ramp is tied to this old engine's locked 30fps\n"
-        "; tick (33.33ms/frame), not an arbitrary wall-clock duration -- 33 = one\n"
-        "; engine frame, the confirmed-correct default. 0 = off (instant response).\n"
+        "; Milliseconds for the look turn rate to ramp from 0 to full speed after the stick\n"
+        "; leaves neutral, like the console. 33 = one engine frame (default), 0 = instant.\n"
         "AccelerationRampMs=%lu\n"
         "\n"
         "[Stance]\n"
-        "; Milliseconds a Crouch/Prone (B) press must be held to count as \"hold\"\n"
-        "; instead of \"tap\", for the 3-state stance ladder: from Standing or\n"
-        "; Crouched, hold goes Prone; from Prone, hold instead stands you back UP.\n"
-        "; Tap: Standing<->Crouched, or Prone->Crouched.\n"
+        "; Milliseconds Crouch/Prone (B) must be held to count as a hold instead of a tap.\n"
+        "; Tap: Standing<->Crouched, or Prone->Crouched. Hold: go Prone, or stand up from Prone.\n"
         "ProneHoldThresholdMs=%lu\n"
         "\n"
         "[Interact]\n"
-        "; Milliseconds Interact (X) must be held before it fires. A press released\n"
-        "; before this reloads the weapon same as console.\n"
+        "; Milliseconds Interact (X) must be held before it fires. Released earlier, it\n"
+        "; reloads the weapon like the console.\n"
         "HoldThresholdMs=%lu\n"
         "\n"
         "[Survival]\n"
-        "; Milliseconds Y must be held between waves to ready up (Survival only). A\n"
-        "; press released before this switches weapons instead, same as a normal tap.\n"
+        "; Milliseconds Y must be held between waves to ready up (Survival). Released\n"
+        "; earlier, it switches weapons instead.\n"
         "ReadyUpHoldThresholdMs=%lu\n"
         "\n"
         "[Movement]\n"
-        "; Auto-mantle: STRICTLY OFF BY DEFAULT, explicit opt-in only. When enabled,\n"
-        "; automatically drives the real native mantle command (the same +gostand\n"
-        "; command Jump already uses) whenever you're sprinting AND pushing the left\n"
-        "; stick within the cone below of straight-forward, at or near full\n"
-        "; deflection -- no separate Jump press needed near a real mantleable ledge.\n"
-        "; A no-op on flat ground (the engine's own real condition flags decide\n"
-        "; whether anything actually happens). 0 = off, 1 = on.\n"
+        "; Auto-mantle: when sprinting and pushing the left stick (nearly) straight forward,\n"
+        "; presses the real mantle command for you near a ledge. A no-op on flat ground.\n"
+        "; 0 = off (default), 1 = on.\n"
         "AutoMantleEnabled=%d\n"
-        "; Total cone width (not half-angle), in degrees, centered on straight-forward,\n"
-        "; the left stick must fall within to count as \"pushing forward enough\".\n"
+        "; Total cone width in degrees around straight-forward that counts as forward.\n"
         "AutoMantleForwardConeDegrees=%g\n"
-        "; Left stick deflection (0..1) must be at least this close to full to count\n"
-        "; as \"full analog stick forward\", not just \"roughly forward\".\n"
+        "; Minimum left-stick deflection (0-1) that counts as full forward.\n"
         "AutoMantleMinStickMagnitude=%g\n"
         "\n"
-        "; [Sprint] section removed 2026-07-19 (task #9): Sprint now drives the real\n"
-        "; +sprint kbutton directly, so the engine's own native sprint duration/\n"
-        "; recovery timer (and Extreme Conditioning's real override) apply\n"
-        "; automatically -- LIVE-CONFIRMED. No config needed for this anymore.\n"
-        "\n"
         "[Bindings]\n"
-        "; OG console button layout presets, reconstructed from the unchanged CoD4->\n"
-        "; MW2->MW3 console control scheme. Confirmed correct against real hardware,\n"
-        "; 2026-07-19 -- including TacticalLefty.\n"
-        "; One of: Default, Tactical, Lefty, TacticalLefty\n"
+        "; Console button layout. One of: Default, Tactical, Lefty, TacticalLefty, Custom\n"
+        "; (Custom uses [CustomBinds] below).\n"
         "ButtonLayout=%s\n"
         "; One of: Default, Southpaw, Legacy, LegacySouthpaw\n"
         "StickLayout=%s\n"
-        "; Independent toggle: swaps RT<->RB and LT<->LB (0 = off, 1 = on). Combines\n"
-        "; with whichever ButtonLayout is active above.\n"
+        "; Swaps RT<->RB and LT<->LB on top of the layout above. 0 = off, 1 = on.\n"
         "FlipTriggers=%d\n"
-        "; Controller-glyph icon style (task #6) -- selects which real button-prompt art\n"
-        "; is drawn (Xbox 360, Xbox One/Series, or PlayStation glyphs). Only takes\n"
-        "; effect when GlyphStyleAuto below is 0 -- see that key's own comment.\n"
-        "; One of: Xbox360, XboxModern, PlayStation\n"
+        "; Button-prompt icon style: Xbox360, XboxModern or PlayStation. Used when\n"
+        "; GlyphStyleAuto is 0.\n"
         "GlyphStyle=%s\n"
-        "; Auto-detects which controller is actually connected (DualSense -> PlayStation,\n"
-        "; a Microsoft-vendored pad -> Xbox360/XboxModern by a best-effort VID/PID table)\n"
-        "; and sets GlyphStyle above accordingly, once, the moment a controller is first\n"
-        "; detected each session (matches this mod's existing 'restart to switch\n"
-        "; controllers' rule -- it doesn't re-poll on a timer). Set to 0 to pick GlyphStyle\n"
-        "; above manually instead (1 = on, 0 = off).\n"
+        "; Pick the icon style from the connected controller (DualSense -> PlayStation,\n"
+        "; Microsoft pads -> Xbox) the first time one is detected each session.\n"
+        "; 1 = on, 0 = use GlyphStyle above.\n"
         "GlyphStyleAuto=%d\n"
         "\n"
         "[CustomBinds]\n"
-        "; Per-action override used when ButtonLayout=Custom above (issue #66's Binds\n"
-        "; tab, in-game Options -> CUSTOM BINDS) -- lets you assign any physical\n"
-        "; button to any action instead of picking from the 4 fixed presets. Ignored\n"
-        "; entirely unless ButtonLayout=Custom. Values: RT, LT, RB, LB, X, Y, A, B,\n"
-        "; LS, RS, Start, Back.\n"
+        "; Assign any physical button to any action. Only used when ButtonLayout=Custom.\n"
+        "; Values: RT, LT, RB, LB, X, Y, A, B, LS, RS, Start, Back.\n"
         "Fire=%s\n"
         "Ads=%s\n"
         "Lethal=%s\n"
@@ -964,31 +952,174 @@ void WriteDefaultConfig(const char* path)
         "Pause=%s\n"
         "Scoreboard=%s\n"
         "\n"
+        "[Gyro]\n"
+        "; PREVIEW: gyro aim from a DualSense over USB or Bluetooth (read directly, not through\n"
+        "; Steam Input). Untested by the developer on real hardware. 0 = off (default), 1 = on.\n"
+        "Enabled=%d\n"
+        "; Multiplier on the raw gyro units (not degrees per second). Tune until it feels right.\n"
+        "Sensitivity=%g\n"
+        "; Flip an axis if gyro look feels backwards. 1 = inverted, 0 = normal (default).\n"
+        "InvertPitch=%d\n"
+        "InvertYaw=%d\n"
+        "; 1 = gyro look applies only while aiming down sights, 0 = always (default).\n"
+        "OnlyWhileAds=%d\n"
+        "\n"
+        "[Vibration]\n"
+        "; Controller rumble on weapon fire and damage taken. 0 = off, 1 = on.\n"
+        "; Note: hits absorbed by Survival body armor do not rumble yet.\n"
+        "Enabled=%d\n"
+        "; Motor strength 0-1 per shot (1.0 is the maximum the controller accepts).\n"
+        "FireIntensity=%g\n"
+        "; Milliseconds a fire pulse takes to fade out.\n"
+        "FireDurationMs=%lu\n"
+        "; Motor strength added per point of damage taken.\n"
+        "DamagePerPoint=%g\n"
+        "; Cap on damage rumble strength.\n"
+        "DamageMaxIntensity=%g\n"
+        "; Milliseconds a damage pulse takes to fade out.\n"
+        "DamageDurationMs=%lu\n"
+        "\n"
         "[Options]\n"
-        "; Issue #66: replaces the ENTIRE real Options screen with a fully custom-drawn\n"
-        "; one covering every real vanilla setting (Look/Video/Audio/Voice/Advanced\n"
-        "; Video/Movement/Actions), not just this mod's own controller settings. STRICTLY\n"
-        "; OPT-IN, default off -- a structurally significant, not-yet-verified change.\n"
-        "; See VanillaLook/VanillaVideo/etc. sections below for the settings BACKUP this\n"
-        "; also enables regardless of whether the replacement screen itself is on.\n"
-        "; 0 = off (real native Options screen, unmodified), 1 = on.\n"
+        "; PREVIEW: replaces the whole Options screen with a custom one covering every\n"
+        "; vanilla setting. Off by default. 0 = native Options screen, 1 = custom.\n"
         "UseCustomOptionsScreen=%d\n"
         "\n"
+        "[Overlay]\n"
+        "; Font for notifications, most HUD hints and the custom Options screen. The default\n"
+        "; \"Isotherm Sans UI\" is bundled. Set any installed font's name to use it instead.\n"
+        "FontFamily=%s\n"
+        "; Font for the few prompts that use the condensed style (throwback, sentry placement).\n"
+        "; Empty = the bundled condensed font.\n"
+        "FontFamilyCondensed=%s\n"
+        "; 1 = italic, 0 = upright (default).\n"
+        "FontItalic=%d\n"
+        "\n"
+        "[Plugins]\n"
+        "; Loads plugin DLLs from the plugins folder at startup. Plugins can hook the game and\n"
+        "; read and write its memory, and are not vetted or shipped by this project: read\n"
+        "; PLUGIN_API.md first. Off by default. 0 = off (folder not scanned), 1 = on.\n"
+        "Enabled=%d\n"
+        "\n"
         "[Video]\n"
+        "; ---- Graphics API and DLSS ---------------------------------------\n"
         "; Graphics API. Vulkan (default) renders through the bundled MW32011DXVK\n"
         "; (DXVK) translation layer and is required for DLSS. LegacyD3D9 is the game's\n"
         "; own native D3D9 renderer, still fully supported. Campaign/Survival only:\n"
         "; Multiplayer always uses LegacyD3D9. Values: Vulkan, LegacyD3D9.\n"
         "GraphicsApi=%s\n"
         "; NVIDIA DLSS/DLAA through NVIDIA Streamline (RTX GPUs only). Needs\n"
-        "; GraphicsApi=Vulkan; Campaign/Survival only. Pick the mode with\n"
-        "; [Experimental] DLSSModeX64. 0 = off (default), 1 = on.\n"
+        "; GraphicsApi=Vulkan; Campaign/Survival only. Pick the mode with DLSSModeX64\n"
+        "; below. 0 = off (default), 1 = on.\n"
         "StreamlineEnabled=%d\n"
-        "; PREVIEW: rounds low-poly curves (PN-triangle tessellation on the GPU,\n"
-        "; through MW32011DXVK) without opening cracks at hard edges or seams;\n"
-        "; flat walls and boxes stay flat. Needs GraphicsApi=Vulkan and a DXVK build\n"
-        "; with the tessellation extension; with any other build it does nothing.\n"
-        "; Campaign/Survival only. Not yet tested in game.\n"
+        "; NVIDIA DLSS mode (needs StreamlineEnabled=1, Campaign/Survival, Vulkan).\n"
+        "; 0=off 1=Max Performance 2=Balanced 3=Max Quality (default) 4=Ultra Performance\n"
+        "; 5=Ultra Quality 6=DLAA. Out-of-range values fall back to 3. Above 100%% render\n"
+        "; scale the upscaling modes cannot run: the mod switches to DLAA for that session\n"
+        "; only, with an on-screen notice, and never rewrites this value.\n"
+        "DLSSModeX64=%d\n"
+        "; ---- Resolution, sharpening and anti-aliasing --------------------\n"
+        "; Renders the 3D scene at this percent of your display resolution. 100 = native,\n"
+        "; above 100 supersamples (GPU and VRAM cost grows with the square), below 100\n"
+        "; trades sharpness for speed, 0 = leave the game's own value. Restart the game\n"
+        "; after changing it. How far above 100 stays smooth depends on the map and mode:\n"
+        "; raise it in steps and test each mode you play.\n"
+        "InternalRenderScalePercent=%d\n"
+        "; FSR 1.0 RCAS sharpening (AMD FidelityFX, MIT licence), a full-screen sharpen\n"
+        "; pass. 0 = off, 1 = on. For the smoothest camera, turn vsync off (in game and in\n"
+        "; the driver) and cap the frame rate with an external limiter such as RivaTuner\n"
+        "; Statistics Server (RTSS).\n"
+        "FsrSharpenEnabled=%d\n"
+        "; 0.0-1.0 sharpening amount (default 0.3). Needs FsrSharpenEnabled=1.\n"
+        "FsrSharpenStrength=%.2f\n"
+        "; SMAA 1x (shape-aware edge smoothing; scene only, never the UI). Off by default.\n"
+        "SmaaEnabled=%d\n"
+        "; ---- Texture quality (AI upscaling) - building the cache takes a very long time, see TextureRenderRes ---\n"
+        "; TextureRenderRes -- AI texture upscaling (Real-ESRGAN), a multiple of each\n"
+        "; texture's own resolution: 1x (off, default), 2x, 3x or 4x. One setting turns\n"
+        "; the whole feature on: the larger image pool, the bigger loading buffer,\n"
+        "; level texture preloading, the first-run cache pass and custom asset\n"
+        "; overrides are all switched on automatically with any value above 1x, and\n"
+        "; there are no separate switches for them. Restart the game after changing it.\n"
+        "; IMPORTANT: building the cache takes a VERY long time on any hardware, however\n"
+        "; fast. It is paced on purpose so the game stays smooth while it works, and\n"
+        "; textures show up upscaled as they finish (usually from the next launch).\n"
+        "; For the fastest build, run tools\\TextureCacheBuilder.exe (in the game folder)\n"
+        "; with the game closed: it runs at full power. Every texture is upscaled once and\n"
+        "; kept, so this cost is paid once per resolution setting. Needs a strong\n"
+        "; GPU (RTX 2080 or better recommended at 4x); on weaker GPUs use 2x or 1x.\n"
+        "TextureRenderRes=%s\n"
+        "; CustomAssetOverrides -- drop a .iwi file into custom_assets\\ named after the\n"
+        "; engine asset it replaces and it is used instead (texture packs, and this\n"
+        "; mod's own menu logo and background). 1 = on (default). Always on while\n"
+        "; TextureRenderRes is above 1x.\n"
+        "CustomAssetOverrides=%d\n"
+        "; Memory ceiling for the texture preloading that comes with TextureRenderRes.\n"
+        "; Checked against both system RAM load and VRAM usage: when either is at or above\n"
+        "; this percent, preloading takes on no new work for that frame. 10-99, default 80.\n"
+        "MaxMemoryUsagePercentForProactiveFeatures=%d\n"
+        "; ---- Motion blur -------------------------------------------------\n"
+        "; Camera motion blur driven by how fast you turn, from any look input (stick,\n"
+        "; gyro or mouse). Runs after the sharpening pass when both are on. 0 = off, 1 = on.\n"
+        "MotionBlurEnabled=%d\n"
+        "; Scales the blur amount. 1.0 = default, 0.0 = none. A built-in clamp keeps very\n"
+        "; high values from looking broken.\n"
+        "MotionBlurStrength=%.2f\n"
+        "; 0.0 = even blur everywhere, 1.0 = blur fades to nothing at screen centre and is\n"
+        "; strongest at the corners (default).\n"
+        "MotionBlurCenterFalloff=%.2f\n"
+        "; ---- Image quality -----------------------------------------------\n"
+        "; Forces 16x anisotropic filtering through the game's own dvars. 0 = off, 1 = on.\n"
+        "ForceAnisotropicFiltering=%d\n"
+        "; Turns off the game's \"fast sun shadow\" shortcut for better shadows (shadow map\n"
+        "; resolution is not changed). 0 = off (default), 1 = on.\n"
+        "ForceHighQualityShadows=%d\n"
+        "; Recomputes model lighting every frame instead of reusing cached results. More\n"
+        "; accurate, with a performance cost. 0 = off (default), 1 = on.\n"
+        "ForceHighQualityLighting=%d\n"
+        "; Corrects the occlusion/LOD scale. 0 = off (default), 1 = on.\n"
+        "OcclusionLodScaleFix=%d\n"
+        "; Scales reverb loudness so overlapping gunfire no longer stacks up. 1.0 = the\n"
+        "; original unscaled behaviour, 0.5 = default.\n"
+        "ReverbWetScale=%g\n"
+        "; ---- Performance -------------------------------------------------\n"
+        "; Frame limiter: caps the frame rate to the game's own com_maxfps (0 = uncapped,\n"
+        "; unaffected) with an adaptive wait instead of a blind sleep. Ported with credit\n"
+        "; from legoliamneeson/MW3_Standalone_D3D9_Project. RTSS is a fine alternative.\n"
+        "; 0 = off, 1 = on (default).\n"
+        "FramePacingEnabled=%d\n"
+        "; Replaces the game's coarse Sleep(1) polling at three verified call sites with a\n"
+        "; precise wait, and briefly raises the archive-loading thread's priority during\n"
+        "; read bursts. Ported with credit from the same project. 0 = off, 1 = on (default).\n"
+        "WaitCoalescingEnabled=%d\n"
+        "; Maps each .iwd archive read-only into memory once and serves later streaming\n"
+        "; reads from that view instead of disk reads. Ported with credit from the same\n"
+        "; project. 0 = off, 1 = on (default).\n"
+        "IwdReadAccelEnabled=%d\n"
+        "; Caps the substep count of a blur/downsample loop (shared by SSAO and cascade-\n"
+        "; shadow softening) during gameplay; see PauseBlurStepCap for the paused case.\n"
+        "; Lower is faster and slightly less smooth. 0 = uncapped, default 3. Measured about\n"
+        "; 3.3x FPS at 250%% render scale on the hardest tested map, no reported regression.\n"
+        "LiveBlurStepCap=%d\n"
+        "; Caps the same blur/downsample loop while the game is PAUSED, where its output is\n"
+        "; invisible: much higher paused FPS. 0 = uncapped, default 2.\n"
+        "PauseBlurStepCap=%d\n"
+        "; Skips a redundant console-font reload (about 90-100 ms). 1 = on (default), 0 = off.\n"
+        "SkipRedundantConsoleFontInit=%d\n"
+        "; Skips two extra per-frame render-view calls the original x86 game never made.\n"
+        "; About 10%% faster, no visual change. 1 = on (default), 0 = off.\n"
+        "SkipRedundantOrchestratorExtraCalls=%d\n"
+        "; Skips one more per-frame render-view call x86 never made. Effect not measured\n"
+        "; yet. 0 = off (default), 1 = on.\n"
+        "SkipRedundantMasterSequencerReactivation=%d\n"
+        "; Skips two scene post-effect calls when they would do nothing. Not live-tested.\n"
+        "; 0 = off (default), 1 = on.\n"
+        "SkipRedundantScenePostfxGuaranteedCalls=%d\n"
+        "; NOT RECOMMENDED, leave at 0: skipping this call breaks close-up shadows.\n"
+        "SkipRedundantShadowActivation=%d\n"
+        "; ---- Curved surfaces (preview) -----------------------------------\n"
+        "; PREVIEW: rounds low-poly curves with GPU tessellation (through MW32011DXVK) while\n"
+        "; keeping hard edges and flat walls. Needs GraphicsApi=Vulkan and a DXVK build with\n"
+        "; the tessellation extension. Campaign/Survival only. Not yet tested in game.\n"
         "; 0 = off (default), 1 = on (character and weapon models).\n"
         "CurvedSurfaces=%d\n"
         "; With CurvedSurfaces=1: also round world geometry and static props\n"
@@ -999,9 +1130,10 @@ void WriteDefaultConfig(const char* path)
         "; Most subdivisions per triangle edge, 1-64 (default 8). Higher is smoother\n"
         "; up close and costs more GPU time; distant models use fewer automatically.\n"
         "CurvedSurfacesMaxDetail=%d\n"
-        "; IN DEVELOPMENT, nothing is drawn yet: ray-traced lighting on the GPU\n"
-        "; (through MW32011DXVK). Needs GraphicsApi=Vulkan, a GPU with ray tracing\n"
-        "; (VK_KHR_ray_query), and Campaign/Survival. 0 = off (default), 1 = on.\n"
+        "; ---- Ray tracing (in development) --------------------------------\n"
+        "; IN DEVELOPMENT, nothing is lit yet: ray-traced lighting through MW32011DXVK.\n"
+        "; Needs GraphicsApi=Vulkan, a ray-tracing GPU (VK_KHR_ray_query) and Campaign/Survival.\n"
+        "; 0 = off (default), 1 = on.\n"
         "RayTracing=%d\n"
         "; With RayTracing=1, each effect: 1 = on (default), 0 = off.\n"
         "RayTracedAO=%d\n"
@@ -1022,497 +1154,85 @@ void WriteDefaultConfig(const char* path)
         "RayTracingMaxDistance=%d\n"
         "; Smooth out ray noise over space and time. 1 = on (default), 0 = off.\n"
         "RayTracingDenoiser=%d\n"
+        "\n"
+        "[Developer]\n"
+        "; Diagnostics, logging and test switches. None are needed for normal play, and some\n"
+        "; change behaviour or write large logs. Safe to leave alone.\n"
+        "; ---- Logging and diagnostics -------------------------------------\n"
+        "; Removes the caps and filters on the diagnostic logs. The log is still reset every launch.\n"
+        "UnboundedDevLog=%d\n"
+        "; F9 writes a full memory dump of the game, F10 runs the sampling profiler.\n"
+        "DevHotkeys=%d\n"
+        "; Writes frametime_benchmark.csv (per-frame timing and hook durations) next to the DLL.\n"
+        "; Costs disk I/O every frame; turn on, reproduce, turn off.\n"
+        "FrametimeBenchmarkLogging=%d\n"
+        "; Logs process and system memory once a second as [resource-diag] lines.\n"
+        "ResourceUsageLogging=%d\n"
+        "; F11 takes a RenderDoc GPU frame capture, if RenderDoc is present; otherwise nothing.\n"
+        "GpuCaptureEnabled=%d\n"
+        "; GPU-inclusive per-frame timing (Vulkan only).\n"
+        "GpuSyncTimingLogging=%d\n"
+        "; Logs render state for about 2 seconds after each hit. Kept for the damage-vision bug.\n"
+        "DamageDiagLoggingEnabled=%d\n"
+        "; Logs what the bind-resolver text hook sees.\n"
+        "BindResolverHookLogging=%d\n"
+        "; Logs the font used for HUD/menu text whenever it changes.\n"
+        "HudFontIdLogging=%d\n"
+        "; x64 version of HudFontIdLogging (adds the raw font pointer). Logs [x64-fontid-diag].\n"
+        "HudFontIdLoggingX64=%d\n"
+        "; Logs position, scale and colour of hint text as [hud-glyph-pos] lines.\n"
+        "HudGlyphPositionLogging=%d\n"
+        "; Logs menu list item positions as [list-item-diag] lines, for calibrating a new\n"
+        "; screen. Writes a lot of log.\n"
+        "ListItemPositionLogging=%d\n"
+        "; Scans the player entity for the Survival body-armor value, logged as [armor-scan-diag].\n"
+        "ArmorFieldScanLogging=%d\n"
+        "; Dumps the menu materials the game creates to runtime_asset_capture\\materials\\.\n"
+        "CaptureRuntimeMenuAssets=%d\n"
+        "; ---- Glyph and UI tools ------------------------------------------\n"
+        "; Overwrites resolved hint text with glyph codepoints. Off on purpose: no loadable\n"
+        "; font renders them yet, so it shows boxes instead of text.\n"
+        "BindResolverGlyphSubstitution=%d\n"
+        "; Draws the glyph overlay even when no controller is detected as the active input.\n"
+        "ForceGlyphOverlay=%d\n"
+        "; Master gate for the in-game glyph calibration tool: F2 drags the focused item's\n"
+        "; glyph, F3 exports exported_glyph_positions.txt next to the DLL.\n"
+        "GlyphPositionEditMode=%d\n"
+        "; Cycles through every notification animation style every few seconds.\n"
+        "TestCycleAllVariants=%d\n"
+        "; Queues every dismiss-required modal at startup so each can be seen.\n"
+        "TestShowAllModals=%d\n"
+        "; ---- Texture cache tools -----------------------------------------\n"
+        "; CPU worker threads for the texture upscale cache (1-16, default 3). GPU work is one\n"
+        "; at a time regardless, so raising this adds little.\n"
+        "TextureUpscaleWorkerThreads=%d\n"
+        "; Closes the game once the texture cache backlog has stayed empty for 2 minutes, for\n"
+        "; unattended runs. 0 = off (default), 1 = on.\n"
+        "AutoExitOnCacheComplete=%d\n"
+        "; ---- Experiments and test switches -------------------------------\n"
+        "; Test value for which clcState means gameplay (0/1/2/3/4/6/7). -1 = normal gates.\n"
+        "VisualFxClcStateTestValue=%d\n"
+        "; Also queues the command \"n\" on Fire's down-edge (killstreak notify test).\n"
+        "FireNotifyQueueKick=%d\n"
+        "; Runs the full-screen capture pipeline with a no-op shader. Should look identical to off.\n"
+        "FullScreenPassthroughTest=%d\n"
+        "; Groundwork for DLSS neural rendering (RTX 50-series only); no effect yet.\n"
+        "DlssNeuralRenderingEnabled=%d\n"
+        "; 0 = off, 1 = detected edges, 2 = blend weights, 3 = plain capture-redraw test.\n"
+        "SmaaDebugView=%d\n"
+        "; Perturbs one projection-matrix slot to find the jitter target. Visibly warps the screen.\n"
+        "ProjectionMatrixJitterProbeEnabled=%d\n"
+        "; Slot to perturb, 0-7. Needs the probe above on.\n"
+        "ProjectionMatrixJitterProbeCandidateIndex=%d\n"
+        "; Real projection jitter, groundwork for temporal upscaling. Not calibrated yet.\n"
+        "ProjectionJitterEnabled=%d\n"
         "; Developer tool, needs RayTracing=1. Draws what the ray tracer sees over the game so\n"
         "; it can be checked against the real scene: 0 = off (default), 1 = distance heat map\n"
         "; with a dark contour every 100 units, 2 = geometry map (world blue, each prop its own\n"
         "; colour), 3 = surface normals as colours, 4 = ambient occlusion preview (uses\n"
         "; RayTracingRaysPerPixel). Restart the game after turning it on.\n"
         "RayTracingDebugView=%d\n"
-        "; Issue #88: fixes a real engine behavior where the actual 3D scene renders\n"
-        "; smaller than your real display, which looks visibly soft/dated (\"2005 bad\")\n"
-        "; above 1080p. Set to 100 to render the scene at your real native resolution;\n"
-        "; values above 100 genuinely supersample above native (real GPU/VRAM cost,\n"
-        "; quadratic with the percentage); values below 100 downscale for performance.\n"
-        "; 0 = disabled. Applied by overriding the engine's own requested render-\n"
-        "; resolution input right before its one-time startup computation runs -- no\n"
-        "; r_mode writes, no vid_restart, no live device recreation -- but since the\n"
-        "; real render targets are only ever created once, a change requires RESTARTING\n"
-        "; THE GAME, not just a hot-reload. Confirmed live (220fps at 100%% vs. 70-80fps\n"
-        "; at 300%% on a real 2560x1440 display -- real GPU cost genuinely scales).\n"
-        "; CAUTION: how far above 100%% stays smooth depends on the map and mode, not\n"
-        "; one fixed number -- a value that is clean in Survival can stutter in\n"
-        "; Multiplayer. Raise it in steps and test each mode you play (see the\n"
-        "; README's Known gaps).\n"
-        "InternalRenderScalePercent=%d\n"
-        "; TextureRenderRes -- AI texture upscaling (Real-ESRGAN), a multiple of each\n"
-        "; texture's own resolution: 1x (off, default), 2x, 3x or 4x. One setting turns\n"
-        "; the whole feature on: the larger image pool, the bigger loading buffer,\n"
-        "; level texture preloading, the first-run cache pass and custom asset\n"
-        "; overrides are all switched on automatically with any value above 1x, and\n"
-        "; there are no separate switches for them. Restart the game after changing it.\n"
-        "; IMPORTANT: building the cache takes a VERY long time on any hardware, however\n"
-        "; fast. It is paced on purpose so the game stays smooth while it works, and\n"
-        "; textures show up upscaled as they finish (usually from the next launch).\n"
-        "; For the fastest build, run tools\\TextureCacheBuilder.exe (in the game folder)\n"
-        "; with the game closed: it runs at full power. Every texture is upscaled once and\n"
-        "; kept, so this cost is paid once per resolution setting. Needs a strong\n"
-        "; GPU (RTX 2080 or better recommended at 4x); on weaker GPUs use 2x or 1x.\n"
-        "TextureRenderRes=%s\n"
-        "; CustomAssetOverrides -- drop a .iwi file into custom_assets\\ named after the\n"
-        "; engine asset it replaces and it is used instead (texture packs, and this\n"
-        "; mod's own menu logo and background). 1 = on (default). Always on while\n"
-        "; TextureRenderRes is above 1x.\n"
-        "CustomAssetOverrides=%d\n"
-        "; --- Recommended companion settings for everything below (FSR/motion blur/\n"
-        "; render-scale) -- confirmed live 2026-08-27, known_issues.md issue #99: this\n"
-        "; engine's own camera-look pacing gets visibly worse under vsync (a real,\n"
-        "; confirmed root cause, not this mod's own code -- the camera already updates\n"
-        "; on every real rendered frame, so vsync-introduced frame-pacing irregularity\n"
-        "; shows up directly as camera stutter). Also visible at high uncapped\n"
-        "; framerates, since a fixed-rate engine like this one gets no extra real game-\n"
-        "; state between frames beyond a point -- just more repeats of the same state.\n"
-        "; Recommended: disable vsync (in-game and driver-level) and cap your framerate\n"
-        "; with an external limiter instead, e.g. RivaTuner Statistics Server (RTSS),\n"
-        "; set to whatever framerate feels smoothest for your own hardware/display --\n"
-        "; not a specific mandated number, just a real limiter instead of vsync.\n"
-        "; Phase B, visual-suite plan: FSR 1.0 RCAS (Robust Contrast Adaptive\n"
-        "; Sharpening), a real full-screen sharpen pass built on the Phase A capture/\n"
-        "; composite pipeline -- a direct port of AMD's real FidelityFX-FSR reference\n"
-        "; math (MIT license, see re_notes/shaders/fsr_rcas.hlsl for the full port and\n"
-        "; citation). PREVIEW/WIP -- builds and runs, not yet live-tuned for actual\n"
-        "; visual quality. 0 = off, 1 = on.\n"
-        "FsrSharpenEnabled=%d\n"
-        "; 0.0-1.0, RCAS's own real sharpen-lobe scale. 0.0 = negligible effect, 1.0 =\n"
-        "; RCAS's real maximum sharpening. Only takes effect while FsrSharpenEnabled=1.\n"
-        "; Live-tested 2026-08-26: 0.5 (the original default) was reported \"needs more\n"
-        "; softness\" -- lowered to 0.3.\n"
-        "FsrSharpenStrength=%.2f\n"
-        "; SMAA 1x (shape-aware edge smoothing; scene only, never the UI). Off by default.\n"
-        "SmaaEnabled=%d\n"
-        "; Debug: 0 = off, 1 = show detected edges, 2 = show blend weights, 3 = plain capture-redraw test (no SMAA).\n"
-        "SmaaDebugView=%d\n"
-        "; Phase E, visual-suite plan: camera-only (view-angle-delta-based) directional\n"
-        "; motion blur, built on the same pipeline -- composes with FsrSharpenEnabled\n"
-        "; above when both are on (runs in sequence, after RCAS). Driven by the real\n"
-        "; per-frame camera rotation from any look input: stick, gyro or mouse. A real\n"
-        "; crash this feature originally caused, and a separate bug\n"
-        "; (the native low-health warning dropping out while this was on) are both\n"
-        "; root-caused, fixed, and confirmed live -- see known_issues.md issues\n"
-        "; #96/#100. 0 = off, 1 = on.\n"
-        "MotionBlurEnabled=%d\n"
-        "; Multiplies the real per-frame yaw/pitch delta before converting to blur\n"
-        "; extent -- 1.0 = the shipped default scale, 0.0 = no blur regardless of\n"
-        "; camera motion. A hard safety clamp in the shader-setup code caps how far a\n"
-        "; single fast turn or frame-time hitch can smear, so raising this very high\n"
-        "; is safe (just increasingly less effective) rather than ever looking broken.\n"
-        "MotionBlurStrength=%.2f\n"
-        "; 0.0-1.0: 0.0 = uniform blur everywhere (the original behavior). 1.0 = a real\n"
-        "; center-to-edge radial falloff -- blur fades to ~0 exactly at screen center,\n"
-        "; reaching full MotionBlurStrength only at the farthest on-screen point (a\n"
-        "; corner). Keeps the real focal point sharp while peripheral vision smears\n"
-        "; more. Default 1.0 -- this IS the requested behavior, not an opt-in extra.\n"
-        "MotionBlurCenterFalloff=%.2f\n"
-        "; Writes the real native r_texFilterAnisoMax/r_texFilterAnisoMin dvars to 16\n"
-        "; (maximum) via this project's own real dvar-write mechanism -- the same\n"
-        "; sharpness improvement a since-removed ForceD3D9On12 investigation (issue\n"
-        "; #92) already confirmed live and safe as a hand-edited players2/config.cfg\n"
-        "; value; this just makes it a mod-config toggle that survives a native\n"
-        "; \"Restore Defaults\" or a fresh profile instead. 0 = off, 1 = on.\n"
-        "ForceAnisotropicFiltering=%d\n"
-        "; Writes the real native sm_fastSunShadow dvar (\"Fast sun shadow\", default\n"
-        "; ON) to 0 -- a genuine native shadow-quality/perf toggle, confirmed via\n"
-        "; decompile of this engine's own renderer dvar registration. Does NOT change\n"
-        "; shadow map resolution (that render-target's real creation call site was\n"
-        "; investigated but not found -- see known_issues.md issue #107). 0 = off\n"
-        "; (default), 1 = on.\n"
-        "ForceHighQualityShadows=%d\n"
-        "; Writes the real native r_cacheModelLighting/r_cacheSModelLighting dvars\n"
-        "; (\"Speed up model/static-model lighting by caching previous results\",\n"
-        "; both default ON) to 0 -- forces lighting to recompute fresh every frame\n"
-        "; instead of reusing a cached result. A real accuracy-over-performance\n"
-        "; tradeoff with an uncharacterized real cost. 0 = off (default), 1 = on.\n"
-        "ForceHighQualityLighting=%d\n"
-        "; issue #99's THIRD in-mod FPS-limiter attempt (2026-09-16) -- structurally\n"
-        "; different from the first two (both removed): never writes com_maxfps (the\n"
-        "; second attempt's own confirmed failure -- the engine treats that dvar\n"
-        "; differently for gameplay than menus), and uses an adaptive high-resolution\n"
-        "; wait instead of a blind fixed interval (the first attempt's own failure).\n"
-        "; Ported, with credit, from a real external reference implementation\n"
-        "; (github.com/legoliamneeson/MW3_Standalone_D3D9_Project) -- see\n"
-        "; frame_pacing_x64.cpp's own header comment for the full attribution. Caps\n"
-        "; to the game's own existing com_maxfps (0 = uncapped, unaffected). Live-tested\n"
-        "; (2026-09-21) -- on by default. If you'd rather use a proven external\n"
-        "; limiter instead, RivaTuner Statistics Server (RTSS) remains a safe choice.\n"
-        "; 0 = off, 1 = on (default).\n"
-        "FramePacingEnabled=%d\n"
-        "; A second, independent port from the same external reference implementation\n"
-        "; (see README.md's Credits section) -- replaces the game's own coarse-\n"
-        "; resolution Sleep(1)/WaitForSingleObject(1) busy-polls with a real high-\n"
-        "; resolution wait, at three specific signature-verified native call sites\n"
-        "; only, and temporarily boosts an archive-loading worker thread's priority\n"
-        "; during a detected read burst. Live-tested (2026-09-21) -- on by default.\n"
-        "; 0 = off, 1 = on (default).\n"
-        "WaitCoalescingEnabled=%d\n"
-        "; A third, independent port from the same external reference implementation\n"
-        "; -- maps each .iwd archive read-only into this process once, serving every\n"
-        "; subsequent real .iwd streaming read from that mapped view instead of a real\n"
-        "; disk I/O syscall. Deliberately does NOT port the source project's own\n"
-        "; lower-level CRT file-descriptor-table path (unverifiable, real corruption\n"
-        "; risk if wrong) -- stays at the real, documented Win32 API layer only.\n"
-        "; Live-tested (2026-09-21) -- on by default. 0 = off, 1 = on (default).\n"
-        "IwdReadAccelEnabled=%d\n"
-        "; Developer/RE-verification tool only, never a player-facing feature. Adds a\n"
-        "; visible perturbation to ONE candidate float slot in the real projection\n"
-        "; matrix (selected below) to empirically find the safe jitter-injection\n"
-        "; target for the planned DLSS/FSR3.1 work. WILL visibly warp the screen.\n"
-        "; 0 = off (default), 1 = on -- do not enable during normal play.\n"
-        "ProjectionMatrixJitterProbeEnabled=%d\n"
-        "; Which candidate to perturb (0-7): 0=Row0[2] 1=Row0[3] 2=Row1[2] 3=Row1[3]\n"
-        "; 4=Row2[0] 5=Row2[1] 6=Row3[0]/near 7=Row3[1]/far. Only takes effect while\n"
-        "; ProjectionMatrixJitterProbeEnabled=1. Change and relaunch to test the next one.\n"
-        "ProjectionMatrixJitterProbeCandidateIndex=%d\n"
-        "; The REAL jitter implementation, now that the probe above found the real\n"
-        "; target (+0x1500/+0x1504). Pure groundwork, not player-facing yet -- the\n"
-        "; value-to-pixel scale is not yet calibrated, and there's no temporal\n"
-        "; resolve pass (DLSS/FSR3.1) yet to consume real jitter. 0 = off (default).\n"
-        "ProjectionJitterEnabled=%d\n"
-        "; NOT RECOMMENDED -- leave at 0. Disproven 2026-12-07 (issue #4): the original\n"
-        "; x86 game makes this same call every time; skipping it breaks close-up\n"
-        "; shadows, and the fps it gained came from those shadows not rendering\n"
-        "; correctly. 0 = off (default).\n"
-        "SkipRedundantShadowActivation=%d\n"
-        "; v0.0.3-x64 (issue #4): skips a redundant console-font/UI-localization reload\n"
-        "; (~90-100ms) the engine's own \"already initialized\" state already says is\n"
-        "; unnecessary. 1 = on (default), 0 = off.\n"
-        "SkipRedundantConsoleFontInit=%d\n"
-        "; Issue #4: skips an extra per-frame render-view reactivation that x86 never\n"
-        "; had at this position. Untested: until 2026-12-08 this skip never actually ran\n"
-        "; (its signature failed to resolve), so its real effect on fps and visuals is\n"
-        "; not known yet. 0 = off (default), 1 = on.\n"
-        "SkipRedundantMasterSequencerReactivation=%d\n"
-        "; v0.0.3-x64 (issue #4): skips two more confirmed-unconditional extra per-frame\n"
-        "; render-view-activator calls x86 never had. Live-confirmed ~10%% more on top of\n"
-        "; the fix above, no visual regression. 1 = on (default), 0 = off.\n"
-        "SkipRedundantOrchestratorExtraCalls=%d\n"
-        "; v0.0.3-x64 \"the 67 bug\" (issue #4): caps the real substep count of a\n"
-        "; render-scale-coupled blur/downsample loop (shared by SSAO and cascade-shadow\n"
-        "; softening) WHILE PAUSED ONLY -- the pause menu already draws its own separate\n"
-        "; blur over the dimmed background, so this loop's own output is invisible while\n"
-        "; paused. Live-confirmed: Dome went from 24fps to over 80fps while paused, no\n"
-        "; visible change. 0 = off/uncapped, a real substep count (default 2) = capped.\n"
-        "PauseBlurStepCap=%d\n"
-        "\n"
-        "[Plugins]\n"
-        "; Loads plugin DLLs from a \"plugins\" subfolder next to this DLL at startup.\n"
-        "; Plugins get hook-installation and DIRECT PROCESS MEMORY READ/WRITE access --\n"
-        "; capability this project's own main mod deliberately never uses on itself (see\n"
-        "; re_notes/known_issues.md issue #33 and the permanently-removed aim-assist\n"
-        "; feature). A plugin is YOUR OWN code, or someone else's -- not vetted, reviewed,\n"
-        "; or shipped by this project. See PLUGIN_API.md for the full design and an\n"
-        "; explicit risk statement before enabling this. STRICTLY OPT-IN. 0 = off (no\n"
-        "; plugins directory scan happens at all), 1 = on.\n"
-        "Enabled=%d\n"
-        "\n"
-        "[Vibration]\n"
-        "; Real XInputSetState output, driven off real weapon-fire and damage-taken\n"
-        "; events (fixed 2026-08-03 -- was silently a no-op before, see\n"
-        "; known_issues.md issue #24: xinput9_1_0.dll's own SetState doesn't produce\n"
-        "; real vibration on most Windows installs; now tries xinput1_4/xinput1_3\n"
-        "; first). 0 = off, 1 = on.\n"
-        "Enabled=%d\n"
-        "; Motor strength [0,1] on each real shot fired. Bumped three times on\n"
-        "; 2026-08-03: 0.25->0.55->0.85->1.0 (its own ceiling -- XInputSetState's real\n"
-        "; motor-speed fields are already commanded at their maximum, 65535, here).\n"
-        "; If STILL weak at this value on the same physical controller, there is no\n"
-        "; higher software value to send -- the remaining variable is very likely the\n"
-        "; controller's own hardware (third-party/Bluetooth pads commonly have\n"
-        "; materially weaker real motor response than a genuine Xbox controller).\n"
-        "FireIntensity=%g\n"
-        "; Milliseconds a fire pulse takes to decay back to zero. Bumped 60->90->150->180\n"
-        "; across three 2026-08-03 rounds -- real vibration motors have physical\n"
-        "; spin-up lag (~50-100ms) before reaching a speed you can feel; a pulse now\n"
-        "; HOLDS at full strength for its first ~70%% before decaying (rumble.cpp's\n"
-        "; kRumbleSustainFraction) instead of decaying the whole time.\n"
-        "FireDurationMs=%lu\n"
-        "; Motor strength added per point of real damage the LOCAL player takes.\n"
-        "; Bumped 0.03->0.05->0.08->0.12 across the same three \"too weak\" rounds as\n"
-        "; FireIntensity above. NOTE: does not yet register hits absorbed by\n"
-        "; Survival's purchasable Body Armor (a separate value from real health this\n"
-        "; project hasn't located yet -- see known_issues.md issue #63).\n"
-        "DamagePerPoint=%g\n"
-        "; Hard cap on damage-rumble strength regardless of how much damage lands.\n"
-        "DamageMaxIntensity=%g\n"
-        "; Milliseconds a damage pulse takes to decay back to zero. Bumped 200->250->280\n"
-        "; (2026-08-03) alongside the sustain/decay envelope change above.\n"
-        "DamageDurationMs=%lu\n"
-        "\n"
-        "[Overlay]\n"
-        "; Font used for MOST on-screen text -- notification toasts, most HUD hints, and\n"
-        "; the custom Options screen. Default \"Isotherm Sans UI\" is bundled directly in\n"
-        "; this DLL (2026-07-31 follow-up, swapped from Barlow Condensed SemiBold, then\n"
-        "; split into two selectable variants, both 2026-08-24) -- no system font install\n"
-        "; required. Set this to any OTHER font's real name to use a system-installed\n"
-        "; font instead -- if the name doesn't resolve, GDI silently falls back to a\n"
-        "; default system font, same as a missing font always has.\n"
-        "FontFamily=%s\n"
-        "; Font used ONLY by the specific hint call sites that explicitly request the\n"
-        "; Condensed role (throwback prompt, sentry gun placement) -- everything else\n"
-        "; uses FontFamily above regardless of this key. Empty (the default) means use\n"
-        "; the bundled \"Isotherm Sans\" (Condensed style). Same system-font override\n"
-        "; mechanism as FontFamily, independent of it -- set both to get a fully custom\n"
-        "; look, or just this one to keep the default look everywhere else.\n"
-        "FontFamilyCondensed=%s\n"
-        "; 1 = italic, 0 = upright (default 0 -- italic was a Barlow Condensed-era\n"
-        "; styling choice, not a property of the bundled fonts; both Isotherm Sans\n"
-        "; variants default to upright). Uses the active variant's real Italic style if\n"
-        "; it has one, GDI's own synthesized oblique otherwise.\n"
-        "FontItalic=%d\n"
-        "; STRICTLY A TESTING TOGGLE, default off. When on, continuously cycles\n"
-        "; through every known message/animation-style variant every few seconds\n"
-        "; instead of the normal one-shot startup roll, so every variant can actually\n"
-        "; be seen on demand rather than waiting on a 1-in-20 RNG roll. Never enable\n"
-        "; this for normal play.\n"
-        "TestCycleAllVariants=%d\n"
-        "; STRICTLY A TESTING TOGGLE, default off. When on, queues every real dismiss-\n"
-        "; required modal this mod can show (welcome, possibly-outdated, Multiplayer,\n"
-        "; DLSS DLAA-override, DLSS hardware-unsupported, and a sample config-corrected\n"
-        "; report) once at startup, without needing to trigger each one's real condition.\n"
-        "; Never enable this for normal play.\n"
-        "TestShowAllModals=%d\n"
-        "\n"
-        "[Experimental]\n"
-        "; Individually toggleable, not-yet-fully-proven behaviors -- for live\n"
-        "; experimentation. Flip one off (0) if it's ever suspected of causing a\n"
-        "; problem, without needing a recompile. These are not permanent settings --\n"
-        "; expect entries here to eventually graduate to unconditional (and be\n"
-        "; removed from this section) once confirmed correct and stable.\n"
-        "; Issue #99/#100/#103: test which real clcState value (0/1/2/3/4/6/7)\n"
-        "; means \"gameplay,\" one at a time, instead of guessing. -1 = disabled\n"
-        "; (normal gates). Any other value: motion blur AND FSR both run ONLY\n"
-        "; while clcState equals exactly that value, bypassing every other gate --\n"
-        "; an uncontaminated test signal. Hot-reloadable -- change this and stay\n"
-        "; in-game to try the next value without relaunching.\n"
-        "VisualFxClcStateTestValue=%d\n"
-        "; TEMPORARY dev-only diagnostic that helped find and fix issue #100\n"
-        "; (RESOLVED 2026-08-28) -- kept in case a similar damage-related bug ever\n"
-        "; needs the same investigation again, not because it's still needed now.\n"
-        "; 0 = off (default). When on, the instant a real hit is detected (a\n"
-        "; plausible single-frame health decrease), logs one line per frame for ~2s\n"
-        "; of native visionset/render-context state sampled from inside the render\n"
-        "; thread itself -- see overlay_hud.cpp's PollDamageDiagLoggingIfEnabled\n"
-        "; for the full story. Not a permanent feature.\n"
-        "DamageDiagLoggingEnabled=%d\n"
-        "; Task #7/#29: also pushes the command \"n\" onto the real client command\n"
-        "; queue on Fire's down-edge, alongside the real +attack kbutton call, in an\n"
-        "; attempt to reach notifyonplayercommand's delivery mechanism for\n"
-        "; killstreaks like Predator Missile. 0 = off (kbutton call only, pre-\n"
-        "; 2026-07-18 behavior), 1 = on.\n"
-        "FireNotifyQueueKick=%d\n"
-        "; Task #6/#35: the bind-resolver text hook (FUN_0061f6f0) is always installed\n"
-        "; and always forwards to the real game logic completely unmodified (log-only\n"
-        "; first pass -- no glyph substitution happens yet). This only controls whether\n"
-        "; it logs what it observes to proxy_d3d9.log. 0 = off, 1 = on.\n"
-        "BindResolverHookLogging=%d\n"
-        "; Task #6/#35: overwrite resolved hint text with a controller-glyph\n"
-        "; codepoint when a mapping exists for the current GlyphStyle and a\n"
-        "; controller is connected. DEFAULT OFF ON PURPOSE -- no font asset the\n"
-        "; running game can load yet actually renders these codepoints (see\n"
-        "; re_notes/known_issues.md issue #23), so enabling this today replaces\n"
-        "; readable text with missing-glyph boxes. Leave at 0 until that's resolved.\n"
-        "BindResolverGlyphSubstitution=%d\n"
-        "; Task #6/#34: read-only diagnostic hook on the real glyph-draw call, logs the\n"
-        "; real font name in use for on-screen HUD/menu text whenever it changes. Always\n"
-        "; forwards unmodified regardless of this toggle. 0 = off, 1 = on.\n"
-        "HudFontIdLogging=%d\n"
-        "; 2026-09-16 -- x64 equivalent of HudFontIdLogging above, for the two known,\n"
-        "; genuinely-blocked-on-RE glyph-substitution gaps on x64: buy-station (needs\n"
-        "; Font_s.fontName's real x64 offset, unconfirmed after a dedicated static RE\n"
-        "; pass) and Sentry-Place (its SENTRY_PLACE reference string was never found in\n"
-        "; the x64 binary at all). Logs the resolved text (dedup'd on change) plus the\n"
-        "; raw font pointer and a short hex dump at it. Turn on, reproduce a real\n"
-        "; buy-station or Sentry turret-placement prompt live, check proxy_d3d9.log for\n"
-        "; \"[x64-fontid-diag]\" lines, then turn back off. DEFAULT OFF -- a one-off\n"
-        "; investigation toggle, not meant to stay on during normal play. Always\n"
-        "; forwards unmodified regardless of this toggle. 0 = off, 1 = on.\n"
-        "HudFontIdLoggingX64=%d\n"
-        "; Dev only: removes the caps and filters on the diagnostic logs (log is still truncated at every boot).\n"
-        "UnboundedDevLog=%d\n"
-        "; Dev only: F9 writes a full memory dump of the game, F10 runs the sampling profiler. 0 = off, 1 = on.\n"
-        "DevHotkeys=%d\n"
-        "; Issue #48: read-only diagnostic, same hook site as HudFontIdLogging above but\n"
-        "; dedup'd by drawn text changing and logs the full raw position/scale/color\n"
-        "; parameter set instead of just the font name. Investigation-only toggle for\n"
-        "; the overlay-quad glyph-icon pivot -- turn on, reproduce a real interact-hint\n"
-        "; prompt, check proxy_d3d9.log for \"[hud-glyph-pos]\" lines, then turn back off.\n"
-        "; Always forwards unmodified regardless of this toggle. 0 = off, 1 = on.\n"
-        "HudGlyphPositionLogging=%d\n"
-        "; Issue #67 log-slimming pass (2026-08-08): [list-item-diag], the ordinal-\n"
-        "; based menu-item-position fallback's own diagnostic -- used to log\n"
-        "; unconditionally on EVERY menu list item drawn, a real contributor to\n"
-        "; proxy_d3d9.log growing to ~22GB in one session. Still occasionally useful\n"
-        "; for calibrating a new menu screen without a manual position table entry\n"
-        "; yet (issue #51), just not worth paying for on every frame of every session.\n"
-        "; DEFAULT OFF -- turn on, reproduce the specific screen needing calibration,\n"
-        "; check proxy_d3d9.log for \"[list-item-diag]\" lines, then turn back off.\n"
-        "; Always forwards unmodified regardless of this toggle. 0 = off, 1 = on.\n"
-        "ListItemPositionLogging=%d\n"
-        "; Issue #63 follow-up: Survival's purchasable Body Armor absorbs hits\n"
-        "; separately from real health, so the damage-rumble health poll never\n"
-        "; fires while armored -- the real armor field's memory location isn't\n"
-        "; known yet (a round-1 capture, 2026-08-03, confirmed entity+0x58 is\n"
-        "; current ammo, not armor, and excluded it; the real field is still\n"
-        "; unidentified). DEFAULT OFF. When on, scans the local player's entity\n"
-        "; struct every tick for a value that was stable then dropped by a\n"
-        "; plausible hit amount, logging candidates (max 3 per offset) as\n"
-        "; \"[armor-scan-diag]\". Turn on, take a few hits while armored in\n"
-        "; Survival, then check proxy_d3d9.log. 0 = off, 1 = on.\n"
-        "ArmorFieldScanLogging=%d\n"
-        "; 2026-08-08: community-reported (Nexus, v0.3.1) -- some players see NO\n"
-        "; controller-glyph icons at all, even on English with default settings, and it's\n"
-        "; not reproducible on the developer's own machine -- likely a per-environment\n"
-        "; issue (e.g. the controller sitting in a non-zero XInput slot, which this\n"
-        "; project's XInput reads don't currently scan for). DEFAULT OFF -- a one-off\n"
-        "; diagnostic toggle. When on, the glyph/hint overlay draws regardless of whether\n"
-        "; a controller is currently detected as the active input method -- if icons then\n"
-        "; show correctly, report that back, it narrows this down a lot. 0 = off, 1 = on.\n"
-        "ForceGlyphOverlay=%d\n"
-        "; 2026-08-16, issue #51 follow-up -- the in-game click-and-drag menu-glyph\n"
-        "; calibration tool. DEFAULT OFF, only ever turn on for an active calibration\n"
-        "; session. This is the master gate only -- once on, press F2 in-game to actually\n"
-        "; activate live dragging: the currently-focused real menu-list item's glyph\n"
-        "; position becomes draggable with the mouse, seeded from the existing calibrated\n"
-        "; position if one exists. Press F3 to export every group touched this session to\n"
-        "; exported_glyph_positions.txt, next to this DLL. 0 = off, 1 = on.\n"
-        "GlyphPositionEditMode=%d\n"
-        "; 2026-08-17, tools/ui_harness .menu-renderer project -- dumps real material\n"
-        "; textures the game actually creates while playing to\n"
-        "; <gameDir>\\runtime_asset_capture\\materials\\<materialName>.dds, for the harness's\n"
-        "; own .menu renderer to use instead of the incomplete static zone_dump extraction.\n"
-        "; DEFAULT OFF -- dev-only diagnostic, not for normal play. Turn on, play a session\n"
-        "; touching the menus you want captured, turn back off. 0 = off, 1 = on.\n"
-        "CaptureRuntimeMenuAssets=%d\n"
-        "; 2026-08-17: live-reported stutter investigation -- writes\n"
-        "; frametime_benchmark.csv (next to this DLL) with real per-frame timing, one row\n"
-        "; per frame, including a breakdown of this project's own hook durations, so a\n"
-        "; felt stutter can be checked against real data instead of guessed. DEFAULT OFF --\n"
-        "; per-frame disk I/O has its own real cost. Turn on, play until the stutter is\n"
-        "; felt, turn back off, share frametime_benchmark.csv. 0 = off, 1 = on.\n"
-        "FrametimeBenchmarkLogging=%d\n"
-        "; Issue #92/#105: logs real process memory (working set, private bytes,\n"
-        "; pagefile usage) and system memory (load %%, available physical/virtual) once a\n"
-        "; second, to check whether a crash at high InternalRenderScalePercent is real\n"
-        "; memory exhaustion. DEFAULT OFF. Turn on, reproduce, check\n"
-        "; proxy_d3d9.log for \"[resource-diag]\" lines. 0 = off, 1 = on.\n"
-        "ResourceUsageLogging=%d\n"
-        "; Phase A, visual-suite plan, 2026-08-26: validates the new full-screen\n"
-        "; capture/composite pipeline with a trivial no-op shader, before any real effect\n"
-        "; (sharpening/SMAA/motion blur) is built on it. Should look IDENTICAL to off --\n"
-        "; a temporary plumbing-validation toggle, not a real feature. DEFAULT OFF.\n"
-        "; 0 = off, 1 = on.\n"
-        "FullScreenPassthroughTest=%d\n"
-        "; v0.0.3-x64: 0 = off (default) -- a genuine scene-wide post-effect function has\n"
-        "; two \"guaranteed\" calls this project's own real, live dedup check inside the\n"
-        "; activator can safely skip when they're already no-ops. Build-verified, not yet\n"
-        "; live-tested. 1 = on.\n"
-        "SkipRedundantScenePostfxGuaranteedCalls=%d\n"
-        "; v0.0.3-x64 (issue #10): scales the real native reverb wet level, reversibly and\n"
-        "; per-call, normalized by sqrt(concurrent voice count) so overlapping gunfire no\n"
-        "; longer piles up reverb energy. 1.0 = unscaled (the original bug). Live-\n"
-        "; confirmed correct at 0.5, now the default.\n"
-        "ReverbWetScale=%g\n"
-        "; v0.0.3-x64 (issue #4, \"the 67 bug\"): same mechanism as PauseBlurStepCap\n"
-        "; ([Video] above) but DURING LIVE GAMEPLAY, where the quality trade-off is\n"
-        "; genuinely visible -- a real quality/performance choice, not universally safe,\n"
-        "; hence [Experimental] rather than [Video]. Live-confirmed: ~3.3x FPS at 250%%\n"
-        "; render scale on the hardest tested map, no reported visual regression at 3.\n"
-        "; 0 = off/uncapped, a real substep count (default 3) = capped.\n"
-        "LiveBlurStepCap=%d\n"
-        "; 2026-09-14 follow-up fix: a real occlusion/LOD-scale correction. 0 = off\n"
-        "; (default), 1 = on. See known_issues_x64.md for the full RE trail.\n"
-        "OcclusionLodScaleFix=%d\n"
-        "; NVIDIA DLSS mode, opt-in ([Video] StreamlineEnabled=1 also required, SP +\n"
-        "; Vulkan only). 0=off 1=Max Performance 2=Balanced 3=Max Quality (default)\n"
-        "; 4=Ultra Performance 5=Ultra Quality 6=DLAA. Out-of-range\n"
-        "; values fall back to 3 (this mod's own config validation report will say so).\n"
-        "; Above 100%% render scale, DLSS's upscaling modes can't run at all -- this mod\n"
-        "; auto-switches to DLAA for that session only, with an on-screen notice, and\n"
-        "; never rewrites this value itself.\n"
-        "DLSSModeX64=%d\n"
-        "[Experimental]\n"
-        "; Real, hardware-scalable worker-thread count for the texture-upscale-cache\n"
-        "; background pipeline (2026-09-29). Largely made redundant by a later change\n"
-        "; (2026-10-01): real GPU submission inside the upscale pipeline is now\n"
-        "; serialized to one at a time regardless of this setting -- only CPU-side\n"
-        "; decode/tiling/compositing/file I/O actually stay parallel across worker\n"
-        "; threads now, so raising this mostly adds modest CPU-side overlap, not real\n"
-        "; GPU throughput. The real GPU-intensity knob/recommendation now lives on\n"
-        "; TextureRenderRes itself, under [Video] above. Default 3, clamped 1..16.\n"
-        "TextureUpscaleWorkerThreads=%d\n"
-        "; Real dev/QoL toggle (2026-09-29): closes the game process automatically\n"
-        "; once the texture-upscale-cache backlog is genuinely finished -- no job\n"
-        "; actively in flight AND the queue empty, sustained continuously for 2 real\n"
-        "; minutes (not just \"no job finished recently\" -- a single large, slow job\n"
-        "; wouldn't trip that either). Lets a session be left running unattended (e.g.\n"
-        "; overnight) to grind through a real backlog, then close itself when there's\n"
-        "; nothing left to do. 0 = off (default -- forcibly closing the game should\n"
-        "; never surprise an ordinary player), 1 = on.\n"
-        "AutoExitOnCacheComplete=%d\n"
-        "[Video]\n"
-        "; Real, load-bearing safety ceiling for the runtime texture-upscale pipeline,\n"
-        "; not an experimental/dev-only knob (promoted from [Experimental] 2026-10-01) --\n"
-        "; real, configurable safety ceiling (percent, 10-99, default 80), checked\n"
-        "; against BOTH real system RAM load (GlobalMemoryStatusEx) AND real VRAM\n"
-        "; usage (driver-authoritative DXGI QueryVideoMemoryInfo) before the\n"
-        "; name-driven proactive texture-fetch pump does more risky work. Added\n"
-        "; after a real, live incident: with no gate, the fetch pump ran fully\n"
-        "; unbounded once the (since-removed) ImagePoolOverflowFallback worked\n"
-        "; around the native pool's own safety ceiling, and drove DXVK's own\n"
-        "; host-visible Vulkan heap to the brink of a real allocation failure. Once\n"
-        "; either real signal is at or above this percent, the fetch pump stops\n"
-        "; taking on new work for that frame rather than continuing unbounded.\n"
-        "MaxMemoryUsagePercentForProactiveFeatures=%d\n"
-        "[Experimental]\n"
-        "; Real groundwork only, not a working evaluate path yet (DLSS 5 \"Neural\n"
-        "; Rendering,\" officially GeForce RTX 50-series/Blackwell only per NVIDIA's own\n"
-        "; docs). 0 = off (default), 1 = on -- feature registration/load-status\n"
-        "; detection only, no functional effect either way yet.\n"
-        "DlssNeuralRenderingEnabled=%d\n"
-        "; Dev-only diagnostic (F11): real GPU-side frame capture via RenderDoc's\n"
-        "; official in-application API. 0 = off (default), 1 = on -- only takes effect\n"
-        "; if a compatible RenderDoc is actually present; otherwise a harmless no-op.\n"
-        "GpuCaptureEnabled=%d\n"
-        "; Dev-only diagnostic: real, GPU-inclusive (vkQueueWaitIdle-based) per-frame\n"
-        "; timing, used to find and confirm the pause-vs-gameplay render regression\n"
-        "; (issue #4). Vulkan/DXVK only. 0 = off (default), 1 = on.\n"
-        "GpuSyncTimingLogging=%d\n"
-        "\n"
-        "[Gyro]\n"
-        "; PREVIEW/WIP (issue #76) -- native gyro-aim, read directly from a raw-HID\n"
-        "; DualSense (see [Video]/dualsense_input.h), NOT routed through Steam\n"
-        "; Input. DEFAULT OFF -- not live-tested by the developer (no DualSense\n"
-        "; hardware available); a first live tester confirmed the mapping/glyphs\n"
-        "; work but flagged the default sensitivity as too high (2026-08-28).\n"
-        "; FIXED 2026-08-28: this whole [Gyro] section previously never generated\n"
-        "; into the .ini at all (a real bug -- the values were always readable if\n"
-        "; hand-typed in, just never written by this default-config template), so\n"
-        "; a player had no discoverable way to find these keys without already\n"
-        "; knowing they existed. 1 = on, 0 = off (default).\n"
-        "Enabled=%d\n"
-        "; Multiplies the raw, uncalibrated gyro units before adding to look delta\n"
-        "; -- NOT a claimed degrees/second value. Lowered 1.0->0.25 (2026-08-28)\n"
-        "; per direct live feedback (\"the sensitivity for the gyro is far too high\n"
-        "; haha\") -- a directional correction, not yet independently confirmed at\n"
-        "; this exact value. Live-tune this until it feels right.\n"
-        "Sensitivity=%g\n"
-        "; Axis-sign guesses, unverified against real hardware -- flip either if\n"
-        "; gyro look feels backwards on that axis. 1 = inverted, 0 = normal (default).\n"
-        "InvertPitch=%d\n"
-        "InvertYaw=%d\n"
-        "; 2026-08-28, direct live-tester request: when on, gyro look only applies\n"
-        "; while aiming down sights (the same input this project's own\n"
-        "; ADS-slowdown feature already tracks), instead of always-on. 1 = on,\n"
-        "; 0 = off (default -- original always-on behavior).\n"
-        "OnlyWhileAds=%d\n",
+        "\n",
         kCurrentConfigVersion,
         g_modConfig.disableControllerInputX64 ? 1 : 0,
         g_modConfig.checkForUpdates ? 1 : 0,
@@ -1546,9 +1266,50 @@ void WriteDefaultConfig(const char* path)
         PhysicalInputName(g_modConfig.customButtonMap.melee),
         PhysicalInputName(g_modConfig.customButtonMap.pause),
         PhysicalInputName(g_modConfig.customButtonMap.scoreboard),
+        g_modConfig.gyroEnabled ? 1 : 0,
+        g_modConfig.gyroSensitivity,
+        g_modConfig.gyroInvertPitch ? 1 : 0,
+        g_modConfig.gyroInvertYaw ? 1 : 0,
+        g_modConfig.gyroOnlyWhileAds ? 1 : 0,
+        g_modConfig.vibrationEnabled ? 1 : 0,
+        g_modConfig.vibrationFireIntensity,
+        g_modConfig.vibrationFireDurationMs,
+        g_modConfig.vibrationDamagePerPoint,
+        g_modConfig.vibrationDamageMaxIntensity,
+        g_modConfig.vibrationDamageDurationMs,
         g_modConfig.useCustomOptionsScreen ? 1 : 0,
+        g_modConfig.overlayFontFamily,
+        g_modConfig.overlayFontFamilyCondensed,
+        g_modConfig.overlayFontItalic ? 1 : 0,
+        g_modConfig.pluginsEnabled ? 1 : 0,
         GraphicsApiName(g_modConfig.graphicsApi),
         g_modConfig.streamlineEnabled ? 1 : 0,
+        g_modConfig.dlssModeX64,
+        g_modConfig.internalRenderScalePercent,
+        g_modConfig.fsrSharpenEnabled ? 1 : 0,
+        g_modConfig.fsrSharpenStrength,
+        g_modConfig.smaaEnabled ? 1 : 0,
+        textureRenderResBuf,
+        g_modConfig.customAssetOverridesEnabled ? 1 : 0,
+        g_modConfig.maxMemoryUsagePercentForProactiveFeatures,
+        g_modConfig.motionBlurEnabled ? 1 : 0,
+        g_modConfig.motionBlurStrength,
+        g_modConfig.motionBlurCenterFalloff,
+        g_modConfig.forceAnisotropicFiltering ? 1 : 0,
+        g_modConfig.forceHighQualityShadows ? 1 : 0,
+        g_modConfig.forceHighQualityLighting ? 1 : 0,
+        g_modConfig.occlusionLodScaleFixX64 ? 1 : 0,
+        g_modConfig.reverbWetScaleX64,
+        g_modConfig.framePacingEnabled ? 1 : 0,
+        g_modConfig.waitCoalescingEnabled ? 1 : 0,
+        g_modConfig.iwdReadAccelEnabled ? 1 : 0,
+        g_modConfig.liveBlurStepCapX64,
+        g_modConfig.pauseBlurStepCapX64,
+        g_modConfig.skipRedundantConsoleFontInitX64 ? 1 : 0,
+        g_modConfig.skipRedundantOrchestratorExtraCallsX64 ? 1 : 0,
+        g_modConfig.skipRedundantMasterSequencerReactivationX64 ? 1 : 0,
+        g_modConfig.skipRedundantScenePostfxGuaranteedCallsX64 ? 1 : 0,
+        g_modConfig.skipRedundantShadowActivationX64 ? 1 : 0,
         g_modConfig.curvedSurfacesEnabled ? 1 : 0,
         g_modConfig.curvedSurfacesWorld ? 1 : 0,
         static_cast<double>(g_modConfig.curvedSurfacesStrength),
@@ -1564,77 +1325,36 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.rayTracingRaysPerPixel,
         g_modConfig.rayTracingMaxDistance,
         g_modConfig.rayTracingDenoiser ? 1 : 0,
-        g_modConfig.rayTracingDebugView,
-        g_modConfig.internalRenderScalePercent,
-        textureRenderResBuf,
-        g_modConfig.customAssetOverridesEnabled ? 1 : 0,
-        g_modConfig.fsrSharpenEnabled ? 1 : 0,
-        g_modConfig.fsrSharpenStrength,
-        g_modConfig.smaaEnabled ? 1 : 0,
-        g_modConfig.smaaDebugView,
-        g_modConfig.motionBlurEnabled ? 1 : 0,
-        g_modConfig.motionBlurStrength,
-        g_modConfig.motionBlurCenterFalloff,
-        g_modConfig.forceAnisotropicFiltering ? 1 : 0,
-        g_modConfig.forceHighQualityShadows ? 1 : 0,
-        g_modConfig.forceHighQualityLighting ? 1 : 0,
-        g_modConfig.framePacingEnabled ? 1 : 0,
-        g_modConfig.waitCoalescingEnabled ? 1 : 0,
-        g_modConfig.iwdReadAccelEnabled ? 1 : 0,
-        g_modConfig.projectionMatrixJitterProbeEnabled ? 1 : 0,
-        g_modConfig.projectionMatrixJitterProbeCandidateIndex,
-        g_modConfig.projectionJitterEnabled ? 1 : 0,
-        g_modConfig.skipRedundantShadowActivationX64 ? 1 : 0,
-        g_modConfig.skipRedundantConsoleFontInitX64 ? 1 : 0,
-        g_modConfig.skipRedundantMasterSequencerReactivationX64 ? 1 : 0,
-        g_modConfig.skipRedundantOrchestratorExtraCallsX64 ? 1 : 0,
-        g_modConfig.pauseBlurStepCapX64,
-        g_modConfig.pluginsEnabled ? 1 : 0,
-        g_modConfig.vibrationEnabled ? 1 : 0,
-        g_modConfig.vibrationFireIntensity,
-        g_modConfig.vibrationFireDurationMs,
-        g_modConfig.vibrationDamagePerPoint,
-        g_modConfig.vibrationDamageMaxIntensity,
-        g_modConfig.vibrationDamageDurationMs,
-        g_modConfig.overlayFontFamily,
-        g_modConfig.overlayFontFamilyCondensed,
-        g_modConfig.overlayFontItalic ? 1 : 0,
-        g_modConfig.overlayTestCycleAllVariants ? 1 : 0,
-        g_modConfig.overlayTestShowAllModals ? 1 : 0,
-        g_modConfig.visualFxClcStateTestValue,
-        g_modConfig.damageDiagLoggingEnabled ? 1 : 0,
-        g_modConfig.fireNotifyQueueKick ? 1 : 0,
-        g_modConfig.bindResolverHookLogging ? 1 : 0,
-        g_modConfig.bindResolverGlyphSubstitution ? 1 : 0,
-        g_modConfig.hudFontIdLogging ? 1 : 0,
-        g_modConfig.hudFontIdLoggingX64 ? 1 : 0,
         g_modConfig.unboundedDevLog ? 1 : 0,
         g_modConfig.devHotkeys ? 1 : 0,
+        g_modConfig.frametimeBenchmarkLogging ? 1 : 0,
+        g_modConfig.resourceUsageLogging ? 1 : 0,
+        g_modConfig.gpuCaptureEnabled ? 1 : 0,
+        g_modConfig.gpuSyncTimingLogging ? 1 : 0,
+        g_modConfig.damageDiagLoggingEnabled ? 1 : 0,
+        g_modConfig.bindResolverHookLogging ? 1 : 0,
+        g_modConfig.hudFontIdLogging ? 1 : 0,
+        g_modConfig.hudFontIdLoggingX64 ? 1 : 0,
         g_modConfig.hudGlyphPositionLogging ? 1 : 0,
         g_modConfig.listItemPositionLogging ? 1 : 0,
         g_modConfig.armorFieldScanLogging ? 1 : 0,
+        g_modConfig.captureRuntimeMenuAssets ? 1 : 0,
+        g_modConfig.bindResolverGlyphSubstitution ? 1 : 0,
         g_modConfig.forceGlyphOverlay ? 1 : 0,
         g_modConfig.glyphPositionEditMode ? 1 : 0,
-        g_modConfig.captureRuntimeMenuAssets ? 1 : 0,
-        g_modConfig.frametimeBenchmarkLogging ? 1 : 0,
-        g_modConfig.resourceUsageLogging ? 1 : 0,
-        g_modConfig.fullScreenPassthroughTest ? 1 : 0,
-        g_modConfig.skipRedundantScenePostfxGuaranteedCallsX64 ? 1 : 0,
-        g_modConfig.reverbWetScaleX64,
-        g_modConfig.liveBlurStepCapX64,
-        g_modConfig.occlusionLodScaleFixX64 ? 1 : 0,
-        g_modConfig.dlssModeX64,
+        g_modConfig.overlayTestCycleAllVariants ? 1 : 0,
+        g_modConfig.overlayTestShowAllModals ? 1 : 0,
         g_modConfig.textureUpscaleWorkerThreads,
         g_modConfig.autoExitOnCacheCompleteEnabled ? 1 : 0,
-        g_modConfig.maxMemoryUsagePercentForProactiveFeatures,
+        g_modConfig.visualFxClcStateTestValue,
+        g_modConfig.fireNotifyQueueKick ? 1 : 0,
+        g_modConfig.fullScreenPassthroughTest ? 1 : 0,
         g_modConfig.dlssNeuralRenderingEnabledX64 ? 1 : 0,
-        g_modConfig.gpuCaptureEnabled ? 1 : 0,
-        g_modConfig.gpuSyncTimingLogging ? 1 : 0,
-        g_modConfig.gyroEnabled ? 1 : 0,
-        g_modConfig.gyroSensitivity,
-        g_modConfig.gyroInvertPitch ? 1 : 0,
-        g_modConfig.gyroInvertYaw ? 1 : 0,
-        g_modConfig.gyroOnlyWhileAds ? 1 : 0);
+        g_modConfig.smaaDebugView,
+        g_modConfig.projectionMatrixJitterProbeEnabled ? 1 : 0,
+        g_modConfig.projectionMatrixJitterProbeCandidateIndex,
+        g_modConfig.projectionJitterEnabled ? 1 : 0,
+        g_modConfig.rayTracingDebugView);
 
     fclose(f);
     MergeDuplicateIniSections(path); // the template repeats [Video]/[Experimental] -- see above
@@ -1799,6 +1519,7 @@ void LoadModConfig()
     }
 
     unsigned long configVersion = static_cast<unsigned long>(GetPrivateProfileIntA("Meta", "ConfigVersion", 0, path));
+    if (configVersion < 56) MigrateMovedKeySections(path); // keys moved between sections in v56, see kMovedKeys
     bool migratedLegacyValue = false;
 
     // v0.2.5 (task #14 follow-up): [Look] Sensitivity split into
@@ -1948,32 +1669,32 @@ void LoadModConfig()
         strncpy_s(g_modConfig.overlayFontFamilyCondensed, buf, _TRUNCATE);
     }
     ReadBool(path, "Overlay", "FontItalic", g_modConfig.overlayFontItalic);
-    ReadBool(path, "Overlay", "TestCycleAllVariants", g_modConfig.overlayTestCycleAllVariants);
-    ReadBool(path, "Overlay", "TestShowAllModals", g_modConfig.overlayTestShowAllModals);
+    ReadBool(path, "Developer", "TestCycleAllVariants", g_modConfig.overlayTestCycleAllVariants);
+    ReadBool(path, "Developer", "TestShowAllModals", g_modConfig.overlayTestShowAllModals);
     {
-        int v = GetPrivateProfileIntA("Experimental", "VisualFxClcStateTestValue",
+        int v = GetPrivateProfileIntA("Developer", "VisualFxClcStateTestValue",
             g_modConfig.visualFxClcStateTestValue, path);
         g_modConfig.visualFxClcStateTestValue = v;
     }
-    ReadBool(path, "Experimental", "DamageDiagLoggingEnabled", g_modConfig.damageDiagLoggingEnabled);
-    ReadBool(path, "Experimental", "FireNotifyQueueKick", g_modConfig.fireNotifyQueueKick);
-    ReadBool(path, "Experimental", "BindResolverHookLogging", g_modConfig.bindResolverHookLogging);
-    ReadBool(path, "Experimental", "BindResolverGlyphSubstitution", g_modConfig.bindResolverGlyphSubstitution);
-    ReadBool(path, "Experimental", "HudFontIdLogging", g_modConfig.hudFontIdLogging);
-    ReadBool(path, "Experimental", "HudFontIdLoggingX64", g_modConfig.hudFontIdLoggingX64);
-    ReadBool(path, "Experimental", "UnboundedDevLog", g_modConfig.unboundedDevLog);
-    ReadBool(path, "Experimental", "DevHotkeys", g_modConfig.devHotkeys);
-    ReadBool(path, "Experimental", "HudGlyphPositionLogging", g_modConfig.hudGlyphPositionLogging);
-    ReadBool(path, "Experimental", "ListItemPositionLogging", g_modConfig.listItemPositionLogging);
-    ReadBool(path, "Experimental", "ArmorFieldScanLogging", g_modConfig.armorFieldScanLogging);
-    ReadBool(path, "Experimental", "ForceGlyphOverlay", g_modConfig.forceGlyphOverlay);
-    ReadBool(path, "Experimental", "GlyphPositionEditMode", g_modConfig.glyphPositionEditMode);
-    ReadBool(path, "Experimental", "CaptureRuntimeMenuAssets", g_modConfig.captureRuntimeMenuAssets);
-    ReadBool(path, "Experimental", "FrametimeBenchmarkLogging", g_modConfig.frametimeBenchmarkLogging);
-    ReadBool(path, "Experimental", "GpuSyncTimingLogging", g_modConfig.gpuSyncTimingLogging);
-    ReadBool(path, "Experimental", "GpuCaptureEnabled", g_modConfig.gpuCaptureEnabled);
-    ReadBool(path, "Experimental", "ResourceUsageLogging", g_modConfig.resourceUsageLogging);
-    ReadBool(path, "Experimental", "FullScreenPassthroughTest", g_modConfig.fullScreenPassthroughTest);
+    ReadBool(path, "Developer", "DamageDiagLoggingEnabled", g_modConfig.damageDiagLoggingEnabled);
+    ReadBool(path, "Developer", "FireNotifyQueueKick", g_modConfig.fireNotifyQueueKick);
+    ReadBool(path, "Developer", "BindResolverHookLogging", g_modConfig.bindResolverHookLogging);
+    ReadBool(path, "Developer", "BindResolverGlyphSubstitution", g_modConfig.bindResolverGlyphSubstitution);
+    ReadBool(path, "Developer", "HudFontIdLogging", g_modConfig.hudFontIdLogging);
+    ReadBool(path, "Developer", "HudFontIdLoggingX64", g_modConfig.hudFontIdLoggingX64);
+    ReadBool(path, "Developer", "UnboundedDevLog", g_modConfig.unboundedDevLog);
+    ReadBool(path, "Developer", "DevHotkeys", g_modConfig.devHotkeys);
+    ReadBool(path, "Developer", "HudGlyphPositionLogging", g_modConfig.hudGlyphPositionLogging);
+    ReadBool(path, "Developer", "ListItemPositionLogging", g_modConfig.listItemPositionLogging);
+    ReadBool(path, "Developer", "ArmorFieldScanLogging", g_modConfig.armorFieldScanLogging);
+    ReadBool(path, "Developer", "ForceGlyphOverlay", g_modConfig.forceGlyphOverlay);
+    ReadBool(path, "Developer", "GlyphPositionEditMode", g_modConfig.glyphPositionEditMode);
+    ReadBool(path, "Developer", "CaptureRuntimeMenuAssets", g_modConfig.captureRuntimeMenuAssets);
+    ReadBool(path, "Developer", "FrametimeBenchmarkLogging", g_modConfig.frametimeBenchmarkLogging);
+    ReadBool(path, "Developer", "GpuSyncTimingLogging", g_modConfig.gpuSyncTimingLogging);
+    ReadBool(path, "Developer", "GpuCaptureEnabled", g_modConfig.gpuCaptureEnabled);
+    ReadBool(path, "Developer", "ResourceUsageLogging", g_modConfig.resourceUsageLogging);
+    ReadBool(path, "Developer", "FullScreenPassthroughTest", g_modConfig.fullScreenPassthroughTest);
     ReadBool(path, "Gyro", "Enabled", g_modConfig.gyroEnabled);
     ReadFloat(path, "Gyro", "Sensitivity", g_modConfig.gyroSensitivity);
     ClampFloatSetting("Gyro", "Sensitivity", g_modConfig.gyroSensitivity, 0.0f, 3.4e38f);
@@ -2012,17 +1733,17 @@ void LoadModConfig()
         v = GetPrivateProfileIntA("Video", "RayTracingMaxDistance", g_modConfig.rayTracingMaxDistance, path);
         ClampIntSetting("Video", "RayTracingMaxDistance", v, 100, 20000, 2000);
         g_modConfig.rayTracingMaxDistance = v;
-        v = GetPrivateProfileIntA("Video", "RayTracingDebugView", g_modConfig.rayTracingDebugView, path);
-        ClampIntSetting("Video", "RayTracingDebugView", v, 0, 4, 0);
+        v = GetPrivateProfileIntA("Developer", "RayTracingDebugView", g_modConfig.rayTracingDebugView, path);
+        ClampIntSetting("Developer", "RayTracingDebugView", v, 0, 4, 0);
         g_modConfig.rayTracingDebugView = v;
     }
     {
-        int v = GetPrivateProfileIntA("Experimental", "DLSSModeX64", g_modConfig.dlssModeX64, path);
+        int v = GetPrivateProfileIntA("Video", "DLSSModeX64", g_modConfig.dlssModeX64, path);
         // out-of-range -> fall back to eMaxQuality (3), never an invalid enum value
-        ClampIntSetting("Experimental", "DLSSModeX64", v, 0, 6, 3);
+        ClampIntSetting("Video", "DLSSModeX64", v, 0, 6, 3);
         g_modConfig.dlssModeX64 = v;
     }
-    ReadBool(path, "Experimental", "DlssNeuralRenderingEnabled", g_modConfig.dlssNeuralRenderingEnabledX64);
+    ReadBool(path, "Developer", "DlssNeuralRenderingEnabled", g_modConfig.dlssNeuralRenderingEnabledX64);
     {
         int v = GetPrivateProfileIntA("Video", "InternalRenderScalePercent", g_modConfig.internalRenderScalePercent, path);
         g_modConfig.internalRenderScalePercent = v;
@@ -2030,11 +1751,11 @@ void LoadModConfig()
     ReadTextureRenderRes(path, g_modConfig.textureRenderRes);
     ReadBool(path, "Video", "CustomAssetOverrides", g_modConfig.customAssetOverridesEnabled);
     {
-        int v = GetPrivateProfileIntA("Experimental", "TextureUpscaleWorkerThreads", g_modConfig.textureUpscaleWorkerThreads, path);
-        ClampIntSetting("Experimental", "TextureUpscaleWorkerThreads", v, 1, 16, 3);
+        int v = GetPrivateProfileIntA("Developer", "TextureUpscaleWorkerThreads", g_modConfig.textureUpscaleWorkerThreads, path);
+        ClampIntSetting("Developer", "TextureUpscaleWorkerThreads", v, 1, 16, 3);
         g_modConfig.textureUpscaleWorkerThreads = v;
     }
-    ReadBool(path, "Experimental", "AutoExitOnCacheComplete", g_modConfig.autoExitOnCacheCompleteEnabled);
+    ReadBool(path, "Developer", "AutoExitOnCacheComplete", g_modConfig.autoExitOnCacheCompleteEnabled);
     // Everything the texture pipeline needs is derived from TextureRenderRes (2026-12-09):
     // the old ImagePoolRealExpansion / ImagePoolExtraCapacity / ImageScratchMB /
     // ProactiveLevelTexturePreload / BulkTexturePrecache keys are no longer read, so a
@@ -2059,9 +1780,9 @@ void LoadModConfig()
     ReadBool(path, "Video", "SmaaEnabled", g_modConfig.smaaEnabled);
     {
         unsigned long dv = static_cast<unsigned long>(g_modConfig.smaaDebugView);
-        ReadUlong(path, "Video", "SmaaDebugView", dv);
+        ReadUlong(path, "Developer", "SmaaDebugView", dv);
         int v = static_cast<int>(dv);
-        ClampIntSetting("Video", "SmaaDebugView", v, 0, 3, 0);
+        ClampIntSetting("Developer", "SmaaDebugView", v, 0, 3, 0);
         g_modConfig.smaaDebugView = v;
     }
     ClampFloatSetting("Video", "FsrSharpenStrength", g_modConfig.fsrSharpenStrength, 0.0f, 1.0f);
@@ -2078,13 +1799,13 @@ void LoadModConfig()
     ReadBool(path, "Video", "FramePacingEnabled", g_modConfig.framePacingEnabled);
     ReadBool(path, "Video", "WaitCoalescingEnabled", g_modConfig.waitCoalescingEnabled);
     ReadBool(path, "Video", "IwdReadAccelEnabled", g_modConfig.iwdReadAccelEnabled);
-    ReadBool(path, "Video", "ProjectionMatrixJitterProbeEnabled", g_modConfig.projectionMatrixJitterProbeEnabled);
+    ReadBool(path, "Developer", "ProjectionMatrixJitterProbeEnabled", g_modConfig.projectionMatrixJitterProbeEnabled);
     {
-        int v = GetPrivateProfileIntA("Video", "ProjectionMatrixJitterProbeCandidateIndex",
+        int v = GetPrivateProfileIntA("Developer", "ProjectionMatrixJitterProbeCandidateIndex",
                                        g_modConfig.projectionMatrixJitterProbeCandidateIndex, path);
         g_modConfig.projectionMatrixJitterProbeCandidateIndex = v;
     }
-    ReadBool(path, "Video", "ProjectionJitterEnabled", g_modConfig.projectionJitterEnabled);
+    ReadBool(path, "Developer", "ProjectionJitterEnabled", g_modConfig.projectionJitterEnabled);
     ReadBool(path, "Video", "SkipRedundantShadowActivation", g_modConfig.skipRedundantShadowActivationX64);
     if (configVersion < 48 && g_modConfig.skipRedundantShadowActivationX64) {
         g_modConfig.skipRedundantShadowActivationX64 = false; // v47->v48 force-reset, see kCurrentConfigVersion
@@ -2104,12 +1825,12 @@ void LoadModConfig()
     }
     ReadBool(path, "Video", "SkipRedundantOrchestratorExtraCalls",
              g_modConfig.skipRedundantOrchestratorExtraCallsX64);
-    ReadBool(path, "Experimental", "SkipRedundantScenePostfxGuaranteedCalls",
+    ReadBool(path, "Video", "SkipRedundantScenePostfxGuaranteedCalls",
              g_modConfig.skipRedundantScenePostfxGuaranteedCallsX64);
-    ReadFloat(path, "Experimental", "ReverbWetScale", g_modConfig.reverbWetScaleX64);
-    ClampFloatSetting("Experimental", "ReverbWetScale", g_modConfig.reverbWetScaleX64, 0.0f, 1.0f);
-    ClampFloatSetting("Experimental", "ReverbWetScale", g_modConfig.reverbWetScaleX64, 0.0f, 1.0f);
-    ReadBool(path, "Experimental", "OcclusionLodScaleFix", g_modConfig.occlusionLodScaleFixX64);
+    ReadFloat(path, "Video", "ReverbWetScale", g_modConfig.reverbWetScaleX64);
+    ClampFloatSetting("Video", "ReverbWetScale", g_modConfig.reverbWetScaleX64, 0.0f, 1.0f);
+    ClampFloatSetting("Video", "ReverbWetScale", g_modConfig.reverbWetScaleX64, 0.0f, 1.0f);
+    ReadBool(path, "Video", "OcclusionLodScaleFix", g_modConfig.occlusionLodScaleFixX64);
     // Graduated 2026-09-26 (LIVE-CONFIRMED, no legitimate visual downside
     // -- see mod_config.h's own comment) from [Experimental] to [Video].
     {
@@ -2118,8 +1839,8 @@ void LoadModConfig()
         g_modConfig.pauseBlurStepCapX64 = v;
     }
     {
-        int v = GetPrivateProfileIntA("Experimental", "LiveBlurStepCap", g_modConfig.liveBlurStepCapX64, path);
-        ClampIntSetting("Experimental", "LiveBlurStepCap", v, 0, INT_MAX, 0);
+        int v = GetPrivateProfileIntA("Video", "LiveBlurStepCap", g_modConfig.liveBlurStepCapX64, path);
+        ClampIntSetting("Video", "LiveBlurStepCap", v, 0, INT_MAX, 0);
         g_modConfig.liveBlurStepCapX64 = v;
     }
 
