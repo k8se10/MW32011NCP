@@ -31,12 +31,64 @@ struct RtVulkanX64
     // Core 1.2 (buffer device address; DXVK requires the feature).
     PFN_vkGetBufferDeviceAddress getBufferDeviceAddress = nullptr;
 
+    // Core functions for buffers, memory and one-shot submissions (step 2).
+    PFN_vkCreateBuffer createBuffer = nullptr;
+    PFN_vkDestroyBuffer destroyBuffer = nullptr;
+    PFN_vkGetBufferMemoryRequirements getBufferMemoryRequirements = nullptr;
+    PFN_vkAllocateMemory allocateMemory = nullptr;
+    PFN_vkFreeMemory freeMemory = nullptr;
+    PFN_vkBindBufferMemory bindBufferMemory = nullptr;
+    PFN_vkMapMemory mapMemory = nullptr;
+    PFN_vkCreateCommandPool createCommandPool = nullptr;
+    PFN_vkAllocateCommandBuffers allocateCommandBuffers = nullptr;
+    PFN_vkBeginCommandBuffer beginCommandBuffer = nullptr;
+    PFN_vkEndCommandBuffer endCommandBuffer = nullptr;
+    PFN_vkResetCommandBuffer resetCommandBuffer = nullptr;
+    PFN_vkQueueSubmit queueSubmit = nullptr;
+    PFN_vkCreateFence createFence = nullptr;
+    PFN_vkWaitForFences waitForFences = nullptr;
+    PFN_vkResetFences resetFences = nullptr;
+    PFN_vkCmdPipelineBarrier cmdPipelineBarrier = nullptr;
+    VkPhysicalDeviceMemoryProperties memoryProperties = {};
+
     // Limits the scene builder needs.
     uint32_t minScratchOffsetAlignment = 0;
     uint64_t maxPrimitiveCount = 0;
     uint64_t maxInstanceCount = 0;
     char deviceName[VK_MAX_PHYSICAL_DEVICE_NAME_SIZE] = {};
 };
+
+// A buffer with its own memory allocation. Host-visible buffers stay mapped.
+struct RtBufferX64
+{
+    VkBuffer buffer = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    void* mapped = nullptr;
+    VkDeviceAddress address = 0; // only when created with SHADER_DEVICE_ADDRESS usage
+    VkDeviceSize size = 0;
+};
+
+// Creates a buffer on DXVK's device. Device-address usage gets the matching
+// allocation flag. Logs and returns false on failure (out is left empty).
+bool RtCreateBufferX64(VkDeviceSize size, VkBufferUsageFlags usage, bool hostVisible,
+                       RtBufferX64& out, const char* what);
+void RtDestroyBufferX64(RtBufferX64& buffer);
+
+// Records commands through `record` into a one-shot command buffer, submits
+// it on DXVK's queue (FlushRenderingCommands, LockSubmissionQueue, submit,
+// ReleaseSubmissionQueue -- the same sequence DLSS uses, with full memory
+// barriers before and after) and waits for it. Call only from the thread
+// that drives D3D9 (EndScene). TimedOut means the GPU may still be using
+// every resource the commands touched: callers must not free them.
+enum class RtSubmitResultX64 { Ok, Failed, TimedOut };
+typedef void (*RtRecordFnX64)(VkCommandBuffer cmd, void* ctx);
+RtSubmitResultX64 RtSubmitAndWaitX64(void* d3d9Device, RtRecordFnX64 record, void* ctx,
+                                     const char* what, uint32_t timeoutMs);
+
+// The VkDevice behind a D3D9 device right now (DXVK interop), or NULL.
+// Used to detect a recreated device: the handles cached at the first
+// CreateDevice are not refreshed when the game recreates its device.
+VkDevice RtQueryVkDeviceOfD3D9X64(void* d3d9Device);
 
 // Effective scaling for this frame, from [Video] RayTracingQuality (presets
 // 0-3) or the Custom values (4).

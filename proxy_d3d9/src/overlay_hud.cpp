@@ -50,6 +50,7 @@ extern "C" void LogMaterialPoolSummaryOnMapChangeX64(); // analog_input_hooks_x6
 #include "frame_benchmark.h"
 #if defined(_M_X64) || defined(_WIN64)
 #include "frame_pacing_x64.h"
+extern "C" void RtSceneFrameTickX64(void* d3d9Device); // rt_scene_x64.cpp (2026-12-09)
 void StreamlineFrameTick(); // streamline_integration_x64.cpp, 2026-09-24 -- real
     // per-frame slGetNewFrameToken() call, the next unstarted step after
     // slSetVulkanInfo. Called from Hook_EndScene below, the one confirmed
@@ -8291,6 +8292,9 @@ HRESULT WINAPI Hook_EndScene(void* device)
     CheckCacheBuildAutoPause();
     DrawJitterProbeOverlayIfEnabled(device);
 #if defined(_M_X64) || defined(_WIN64)
+    // Ray tracing (2026-12-09): builds/releases the level's acceleration
+    // structures. No-op unless [Video] RayTracing=1 and ray queries are available.
+    RtSceneFrameTickX64(device);
     // Real, direct QueryPerformanceCounter timing (2026-09-24) -- NOT wrapped
     // by ourOwnTotalMs (frame_benchmark.cpp's own hardcoded 6-category sum,
     // which predates every one of these calls and doesn't include any of

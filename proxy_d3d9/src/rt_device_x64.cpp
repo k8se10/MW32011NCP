@@ -92,6 +92,32 @@ extern "C" void InitRayTracingForDeviceX64()
     ok &= LoadDeviceFn(g_rt.getAccelerationStructureDeviceAddress, "vkGetAccelerationStructureDeviceAddressKHR");
     ok &= LoadDeviceFn(g_rt.getBufferDeviceAddress, "vkGetBufferDeviceAddress");
 
+    bool coreOk = true;
+    coreOk &= LoadDeviceFn(g_rt.createBuffer, "vkCreateBuffer");
+    coreOk &= LoadDeviceFn(g_rt.destroyBuffer, "vkDestroyBuffer");
+    coreOk &= LoadDeviceFn(g_rt.getBufferMemoryRequirements, "vkGetBufferMemoryRequirements");
+    coreOk &= LoadDeviceFn(g_rt.allocateMemory, "vkAllocateMemory");
+    coreOk &= LoadDeviceFn(g_rt.freeMemory, "vkFreeMemory");
+    coreOk &= LoadDeviceFn(g_rt.bindBufferMemory, "vkBindBufferMemory");
+    coreOk &= LoadDeviceFn(g_rt.mapMemory, "vkMapMemory");
+    coreOk &= LoadDeviceFn(g_rt.createCommandPool, "vkCreateCommandPool");
+    coreOk &= LoadDeviceFn(g_rt.allocateCommandBuffers, "vkAllocateCommandBuffers");
+    coreOk &= LoadDeviceFn(g_rt.beginCommandBuffer, "vkBeginCommandBuffer");
+    coreOk &= LoadDeviceFn(g_rt.endCommandBuffer, "vkEndCommandBuffer");
+    coreOk &= LoadDeviceFn(g_rt.resetCommandBuffer, "vkResetCommandBuffer");
+    coreOk &= LoadDeviceFn(g_rt.queueSubmit, "vkQueueSubmit");
+    coreOk &= LoadDeviceFn(g_rt.createFence, "vkCreateFence");
+    coreOk &= LoadDeviceFn(g_rt.waitForFences, "vkWaitForFences");
+    coreOk &= LoadDeviceFn(g_rt.resetFences, "vkResetFences");
+    coreOk &= LoadDeviceFn(g_rt.cmdPipelineBarrier, "vkCmdPipelineBarrier");
+    auto getMemProps = reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties>(
+        getInstanceProcAddr(instance, "vkGetPhysicalDeviceMemoryProperties"));
+    if (getMemProps) getMemProps(phys, &g_rt.memoryProperties);
+    if (!coreOk || !getMemProps) {
+        LogRt("A core Vulkan function could not be resolved; ray tracing is off this session.");
+        return;
+    }
+
     char buf[500];
     if (!ok) {
         sprintf_s(buf, "Ray queries are NOT enabled on DXVK's device (GPU '%s'). Either the GPU or "
@@ -141,4 +167,230 @@ RtScalingX64 GetRtScalingX64()
     if (q >= 0 && q < 4) return kPresets[q];
     return { g_modConfig.rayTracingResolution, g_modConfig.rayTracingRaysPerPixel,
              g_modConfig.rayTracingMaxDistance };
+}
+
+// ---- Buffers and one-shot submissions (step 2) -----------------------------
+
+#include "dxvk_interop_x64.h"
+
+extern VkQueue GetDxvkVkQueueX64();                    // streamline_integration_x64.cpp
+extern uint32_t GetDxvkVkGraphicsQueueFamilyIndexX64(); // streamline_integration_x64.cpp
+
+namespace {
+
+VkCommandPool g_rtPool = VK_NULL_HANDLE;
+VkCommandBuffer g_rtCmd = VK_NULL_HANDLE;
+VkFence g_rtFence = VK_NULL_HANDLE;
+VkDevice g_rtCmdDevice = VK_NULL_HANDLE;
+bool g_rtFenceBusy = false; // a timed-out submission may still own the command buffer
+
+bool FindMemoryType(uint32_t typeBits, VkMemoryPropertyFlags want, uint32_t& outIndex)
+{
+    const VkPhysicalDeviceMemoryProperties& mp = g_rt.memoryProperties;
+    for (uint32_t i = 0; i < mp.memoryTypeCount; ++i) {
+        if ((typeBits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & want) == want) {
+            outIndex = i;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool EnsureSubmitResources()
+{
+    if (g_rtCmdDevice == g_rt.device && g_rtCmd != VK_NULL_HANDLE) return true;
+    // A new device: the old pool/fence belonged to a destroyed device, drop them.
+    g_rtPool = VK_NULL_HANDLE;
+    g_rtCmd = VK_NULL_HANDLE;
+    g_rtFence = VK_NULL_HANDLE;
+    g_rtFenceBusy = false;
+    g_rtCmdDevice = g_rt.device;
+
+    VkCommandPoolCreateInfo pi = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
+    pi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+    pi.queueFamilyIndex = GetDxvkVkGraphicsQueueFamilyIndexX64();
+    if (g_rt.createCommandPool(g_rt.device, &pi, nullptr, &g_rtPool) != VK_SUCCESS) {
+        LogRt("vkCreateCommandPool failed.");
+        return false;
+    }
+    VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
+    ai.commandPool = g_rtPool;
+    ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    ai.commandBufferCount = 1;
+    if (g_rt.allocateCommandBuffers(g_rt.device, &ai, &g_rtCmd) != VK_SUCCESS) {
+        LogRt("vkAllocateCommandBuffers failed.");
+        g_rtCmd = VK_NULL_HANDLE;
+        return false;
+    }
+    VkFenceCreateInfo fi = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
+    if (g_rt.createFence(g_rt.device, &fi, nullptr, &g_rtFence) != VK_SUCCESS) {
+        LogRt("vkCreateFence failed.");
+        g_rtCmd = VK_NULL_HANDLE;
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+bool RtCreateBufferX64(VkDeviceSize size, VkBufferUsageFlags usage, bool hostVisible,
+                       RtBufferX64& out, const char* what)
+{
+    out = RtBufferX64{};
+    if (!g_rtAvailable || size == 0) return false;
+    char buf[300];
+
+    VkBufferCreateInfo bi = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
+    bi.size = size;
+    bi.usage = usage;
+    bi.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VkResult vr = g_rt.createBuffer(g_rt.device, &bi, nullptr, &out.buffer);
+    if (vr != VK_SUCCESS) {
+        sprintf_s(buf, "vkCreateBuffer failed for %s (%llu bytes, VkResult=%d).", what,
+            static_cast<unsigned long long>(size), static_cast<int>(vr));
+        LogRt(buf);
+        out = RtBufferX64{};
+        return false;
+    }
+
+    VkMemoryRequirements req = {};
+    g_rt.getBufferMemoryRequirements(g_rt.device, out.buffer, &req);
+    uint32_t typeIndex = 0;
+    VkMemoryPropertyFlags want = hostVisible
+        ? (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)
+        : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    if (!FindMemoryType(req.memoryTypeBits, want, typeIndex)) {
+        sprintf_s(buf, "No suitable memory type for %s.", what);
+        LogRt(buf);
+        RtDestroyBufferX64(out);
+        return false;
+    }
+
+    VkMemoryAllocateFlagsInfo flags = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO };
+    flags.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
+    VkMemoryAllocateInfo mi = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
+    mi.allocationSize = req.size;
+    mi.memoryTypeIndex = typeIndex;
+    if (usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT) mi.pNext = &flags;
+    vr = g_rt.allocateMemory(g_rt.device, &mi, nullptr, &out.memory);
+    if (vr != VK_SUCCESS) {
+        sprintf_s(buf, "vkAllocateMemory failed for %s (%llu bytes, VkResult=%d).", what,
+            static_cast<unsigned long long>(req.size), static_cast<int>(vr));
+        LogRt(buf);
+        out.memory = VK_NULL_HANDLE;
+        RtDestroyBufferX64(out);
+        return false;
+    }
+    g_rt.bindBufferMemory(g_rt.device, out.buffer, out.memory, 0);
+    if (hostVisible && g_rt.mapMemory(g_rt.device, out.memory, 0, VK_WHOLE_SIZE, 0, &out.mapped) != VK_SUCCESS) {
+        sprintf_s(buf, "vkMapMemory failed for %s.", what);
+        LogRt(buf);
+        RtDestroyBufferX64(out);
+        return false;
+    }
+    if (usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT) {
+        VkBufferDeviceAddressInfo ai = { VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO };
+        ai.buffer = out.buffer;
+        out.address = g_rt.getBufferDeviceAddress(g_rt.device, &ai);
+    }
+    out.size = size;
+    return true;
+}
+
+void RtDestroyBufferX64(RtBufferX64& b)
+{
+    if (g_rtAvailable) {
+        if (b.buffer) g_rt.destroyBuffer(g_rt.device, b.buffer, nullptr);
+        if (b.memory) g_rt.freeMemory(g_rt.device, b.memory, nullptr); // unmaps implicitly
+    }
+    b = RtBufferX64{};
+}
+
+VkDevice RtQueryVkDeviceOfD3D9X64(void* d3d9Device)
+{
+    if (!d3d9Device) return VK_NULL_HANDLE;
+    ID3D9VkInteropDeviceX64* interop = nullptr;
+    if (FAILED(reinterpret_cast<IUnknown*>(d3d9Device)->QueryInterface(
+            IID_ID3D9VkInteropDevice_X64, reinterpret_cast<void**>(&interop))) || !interop)
+        return VK_NULL_HANDLE;
+    VkInstance inst = VK_NULL_HANDLE;
+    VkPhysicalDevice phys = VK_NULL_HANDLE;
+    VkDevice dev = VK_NULL_HANDLE;
+    interop->GetVulkanHandles(&inst, &phys, &dev);
+    interop->Release();
+    return dev;
+}
+
+RtSubmitResultX64 RtSubmitAndWaitX64(void* d3d9Device, RtRecordFnX64 record, void* ctx,
+                                     const char* what, uint32_t timeoutMs)
+{
+    char buf[300];
+    if (!g_rtAvailable || !d3d9Device || !record) return RtSubmitResultX64::Failed;
+    VkQueue queue = GetDxvkVkQueueX64();
+    if (!queue || !EnsureSubmitResources()) return RtSubmitResultX64::Failed;
+
+    if (g_rtFenceBusy) {
+        // An earlier submission timed out. Only reuse the command buffer once it finished.
+        if (g_rt.waitForFences(g_rt.device, 1, &g_rtFence, VK_TRUE, 0) != VK_SUCCESS)
+            return RtSubmitResultX64::Failed;
+        g_rt.resetFences(g_rt.device, 1, &g_rtFence);
+        g_rtFenceBusy = false;
+    }
+
+    ID3D9VkInteropDeviceX64* interop = nullptr;
+    if (FAILED(reinterpret_cast<IUnknown*>(d3d9Device)->QueryInterface(
+            IID_ID3D9VkInteropDevice_X64, reinterpret_cast<void**>(&interop))) || !interop) {
+        sprintf_s(buf, "%s: DXVK interop device unavailable, nothing submitted.", what);
+        LogRt(buf);
+        return RtSubmitResultX64::Failed;
+    }
+    interop->FlushRenderingCommands();
+    interop->LockSubmissionQueue(); // no D3D9 calls on this thread until released
+
+    g_rt.resetCommandBuffer(g_rtCmd, 0);
+    VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
+    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    VkResult vr = g_rt.beginCommandBuffer(g_rtCmd, &bi);
+    if (vr == VK_SUCCESS) {
+        VkMemoryBarrier mb = { VK_STRUCTURE_TYPE_MEMORY_BARRIER };
+        mb.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+        mb.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+        g_rt.cmdPipelineBarrier(g_rtCmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &mb, 0, nullptr, 0, nullptr);
+        record(g_rtCmd, ctx);
+        g_rt.cmdPipelineBarrier(g_rtCmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &mb, 0, nullptr, 0, nullptr);
+        vr = g_rt.endCommandBuffer(g_rtCmd);
+    }
+    if (vr == VK_SUCCESS) {
+        VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
+        si.commandBufferCount = 1;
+        si.pCommandBuffers = &g_rtCmd;
+        vr = g_rt.queueSubmit(queue, 1, &si, g_rtFence);
+    }
+    interop->ReleaseSubmissionQueue();
+    interop->Release();
+
+    if (vr != VK_SUCCESS) {
+        sprintf_s(buf, "%s: recording/submission failed (VkResult=%d).", what, static_cast<int>(vr));
+        LogRt(buf);
+        return RtSubmitResultX64::Failed;
+    }
+
+    vr = g_rt.waitForFences(g_rt.device, 1, &g_rtFence, VK_TRUE,
+        static_cast<uint64_t>(timeoutMs) * 1000000ULL);
+    if (vr == VK_TIMEOUT) {
+        g_rtFenceBusy = true;
+        sprintf_s(buf, "%s: GPU did not finish within %u ms. Its resources are kept alive.", what, timeoutMs);
+        LogRt(buf);
+        return RtSubmitResultX64::TimedOut;
+    }
+    if (vr != VK_SUCCESS) {
+        g_rtFenceBusy = true;
+        sprintf_s(buf, "%s: vkWaitForFences failed (VkResult=%d).", what, static_cast<int>(vr));
+        LogRt(buf);
+        return RtSubmitResultX64::TimedOut;
+    }
+    g_rt.resetFences(g_rt.device, 1, &g_rtFence);
+    return RtSubmitResultX64::Ok;
 }

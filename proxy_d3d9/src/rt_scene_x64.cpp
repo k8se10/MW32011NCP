@@ -1,0 +1,722 @@
+// Ray-traced lighting, step 2: the scene (world BLAS, static-model BLASes,
+// TLAS). See rt_scene_x64.h for the overview.
+#include "rt_scene_x64.h"
+
+#include <windows.h>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <unordered_map>
+#include <vector>
+
+#include "rt_device_x64.h"
+#include "signature_scan.h"
+
+extern void LogFromController(const char* msg);              // dllmain.cpp
+extern "C" bool TryGetInLevelFlagX64(int* outValue);         // analog_input_hooks_x64.cpp
+
+namespace {
+
+// ---- Engine layout (x64 iw5sp.exe; iw5oat IW5_Assets.h, offsets printed from
+// the real struct definitions and matched against the binary's drawers) ----
+//
+// The loaded GfxWorld pointer lives in a global the static-model drawer reads:
+//   FUN_1401b3b80+0x120:  mov rax,[rip+disp32]   ; the GfxWorld*
+//                         xor ebx,ebx
+//                         mov rsi,[rax+0x340]    ; dpvs.smodelDrawInsts
+//                         movzx ecx,word [r14+rbx*2+0xa]
+//                         mov rdx,r13
+//                         imul rcx,rcx,0x58      ; sizeof(GfxStaticModelDrawInst)
+// One match in iw5sp.exe (and in iw5mp.exe, which RT doesn't use).
+constexpr const char* kWorldPtrSig =
+    "48 8B 05 ?? ?? ?? ?? 33 DB 48 8B B0 40 03 00 00 41 0F B7 4C 5E 0A 49 8B D5 48 6B C9 58";
+
+// GfxWorld
+constexpr size_t kWorldName = 0x000;
+constexpr size_t kWorldDraw = 0x078;          // GfxWorldDraw (embedded)
+constexpr size_t kWorldChecksum = 0x1A0;
+constexpr size_t kWorldDpvs = 0x2B8;          // GfxWorldDpvsStatic (embedded)
+// GfxWorldDraw
+constexpr size_t kDrawVertexCount = 0x068;    // u32
+constexpr size_t kDrawVertices = 0x070;       // GfxWorldVertex*
+constexpr size_t kDrawIndexCount = 0x098;     // u32
+constexpr size_t kDrawIndices = 0x0A0;        // u16*
+constexpr size_t kWorldVertexStride = 44;     // xyz at +0
+// GfxWorldDpvsStatic
+constexpr size_t kDpvsSmodelCount = 0x000;    // u32
+constexpr size_t kDpvsLitOpaqueBegin = 0x00C; // u32, index into surfaces
+constexpr size_t kDpvsLitOpaqueEnd = 0x010;
+constexpr size_t kDpvsSurfaces = 0x078;       // GfxSurface*
+constexpr size_t kDpvsSmodelDrawInsts = 0x088; // GfxStaticModelDrawInst*
+// GfxSurface (0x20): srfTriangles_t at +0
+constexpr size_t kSurfaceStride = 0x20;
+constexpr size_t kTrisFirstVertex = 0x04;     // u32
+constexpr size_t kTrisVertexCount = 0x08;     // u16
+constexpr size_t kTrisTriCount = 0x0A;        // u16
+constexpr size_t kTrisBaseIndex = 0x0C;       // u32
+// GfxStaticModelDrawInst (0x58): placement {origin[3], axis[3][3], scale} at +0
+constexpr size_t kSmodelStride = 0x58;
+constexpr size_t kSmodelModel = 0x38;         // XModel*
+// XModel
+constexpr size_t kXModelName = 0x000;
+constexpr size_t kXModelLodInfo = 0x060;      // XModelLodInfo[], stride 0x38
+constexpr size_t kLodNumSurfs = 0x04;         // u16
+constexpr size_t kLodSurfs = 0x28;            // XSurface*
+// XSurface (0x58)
+constexpr size_t kXSurfaceStride = 0x58;
+constexpr size_t kXSurfVertCount = 0x02;      // u16
+constexpr size_t kXSurfTriCount = 0x04;       // u16
+constexpr size_t kXSurfTriIndices = 0x10;     // u16[3]*
+constexpr size_t kXSurfVerts0 = 0x28;         // GfxPackedVertex* (32 bytes, xyz at +0, model space)
+constexpr size_t kPackedVertexStride = 32;
+
+// Sanity caps: anything beyond these is treated as bad data, not a level.
+constexpr uint32_t kMaxWorldVerts = 8u * 1024 * 1024;
+constexpr uint32_t kMaxWorldIndices = 24u * 1024 * 1024;
+constexpr uint32_t kMaxSmodels = 65536;
+constexpr uint32_t kMaxModelSurfs = 64;
+constexpr uint32_t kMaxModels = 8192;
+
+void LogScene(const char* msg)
+{
+    char buf[700];
+    sprintf_s(buf, "[rt-scene] %s", msg);
+    LogFromController(buf);
+}
+
+// SEH-guarded copy out of game memory (no C++ objects in this frame).
+bool SafeCopy(void* dst, const void* src, size_t n)
+{
+    if (!src) return false;
+    __try {
+        memcpy(dst, src, n);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+template <typename T>
+bool SafeRead(uintptr_t addr, T& out)
+{
+    return SafeCopy(&out, reinterpret_cast<const void*>(addr), sizeof(T));
+}
+
+// ---- Resolved once ----------------------------------------------------------
+bool g_sigTried = false;
+uintptr_t g_worldSlot = 0; // address of the GfxWorld* global
+
+bool ResolveWorldSlot()
+{
+    if (g_sigTried) return g_worldSlot != 0;
+    g_sigTried = true;
+    SigScan::Result r = SigScan::FindPatternInMainModule(kWorldPtrSig);
+    char buf[300];
+    if (!r.found) {
+        LogScene("World pointer signature not found in this build; ray tracing has no scene this session.");
+        return false;
+    }
+    g_worldSlot = SigScan::ResolveRipRelative(r.address, 7);
+    sprintf_s(buf, "World pointer resolved: instruction at %p, global at %p.",
+        reinterpret_cast<void*>(r.address), reinterpret_cast<void*>(g_worldSlot));
+    LogScene(buf);
+    return g_worldSlot != 0;
+}
+
+// ---- Scene state ------------------------------------------------------------
+struct AccelX64
+{
+    VkAccelerationStructureKHR handle = VK_NULL_HANDLE;
+    VkDeviceAddress address = 0;
+    VkDeviceSize offset = 0; // in the shared storage buffer
+    VkDeviceSize size = 0;
+};
+
+struct SceneX64
+{
+    bool built = false;
+    VkDevice device = VK_NULL_HANDLE;
+    RtBufferX64 blasStorage;   // all BLASes, sub-allocated
+    RtBufferX64 tlasStorage;
+    RtBufferX64 instances;     // host-visible, kept for later per-frame updates
+    AccelX64 worldBlas;
+    std::vector<AccelX64> modelBlas;
+    AccelX64 tlas;
+    uint32_t instanceCount = 0;
+};
+
+SceneX64 g_scene;
+
+struct WorldIdentity
+{
+    uintptr_t world = 0;
+    uintptr_t name = 0;
+    uint32_t checksum = 0;
+    bool operator==(const WorldIdentity& o) const
+    {
+        return world == o.world && name == o.name && checksum == o.checksum;
+    }
+};
+
+WorldIdentity g_builtFor;
+WorldIdentity g_failedFor; // don't retry a level that failed until it changes
+bool g_deviceMismatchLogged = false;
+
+void DestroyAccel(AccelX64& a)
+{
+    const RtVulkanX64& vk = GetRtVulkanX64();
+    if (a.handle && IsRayTracingAvailableX64())
+        vk.destroyAccelerationStructure(vk.device, a.handle, nullptr);
+    a = AccelX64{};
+}
+
+// Nothing reads the scene on the GPU yet (no RT passes), and every build waits
+// for its own fence, so freeing immediately is safe. Once passes exist they
+// must be idle before this runs.
+void TeardownScene(const char* reason)
+{
+    if (!g_scene.built && !g_scene.blasStorage.buffer && !g_scene.tlasStorage.buffer) return;
+    if (g_scene.device == GetRtVulkanX64().device) {
+        DestroyAccel(g_scene.tlas);
+        for (AccelX64& a : g_scene.modelBlas) DestroyAccel(a);
+        DestroyAccel(g_scene.worldBlas);
+        RtDestroyBufferX64(g_scene.instances);
+        RtDestroyBufferX64(g_scene.tlasStorage);
+        RtDestroyBufferX64(g_scene.blasStorage);
+    }
+    // else: the device that owned them is gone, and its objects with it.
+    g_scene = SceneX64{};
+    g_builtFor = WorldIdentity{};
+    char buf[200];
+    sprintf_s(buf, "Scene released (%s).", reason);
+    LogScene(buf);
+}
+
+// ---- Gather (CPU copies of zone data) ---------------------------------------
+struct GeomX64
+{
+    std::vector<float> positions; // xyz
+    std::vector<uint32_t> indices;
+    uint32_t VertexCount() const { return static_cast<uint32_t>(positions.size() / 3); }
+    uint32_t TriCount() const { return static_cast<uint32_t>(indices.size() / 3); }
+};
+
+// World: every surface in the lit-opaque range, one geometry, u32 indices into
+// a copy of the whole world vertex array. Index base is checked, not assumed:
+// the BSP drawer binds a per-surface vertex window at &vertices[firstVertex],
+// so indices should be relative to firstVertex; if they all fit as absolute
+// indices instead, that interpretation is used and logged.
+bool GatherWorld(uintptr_t world, GeomX64& out, char* report, size_t reportSize)
+{
+    const uintptr_t draw = world + kWorldDraw;
+    const uintptr_t dpvs = world + kWorldDpvs;
+    uint32_t vertexCount = 0, indexCount = 0, opaqueBegin = 0, opaqueEnd = 0;
+    uintptr_t vertices = 0, indices = 0, surfaces = 0;
+    if (!SafeRead(draw + kDrawVertexCount, vertexCount) || !SafeRead(draw + kDrawVertices, vertices) ||
+        !SafeRead(draw + kDrawIndexCount, indexCount) || !SafeRead(draw + kDrawIndices, indices) ||
+        !SafeRead(dpvs + kDpvsLitOpaqueBegin, opaqueBegin) || !SafeRead(dpvs + kDpvsLitOpaqueEnd, opaqueEnd) ||
+        !SafeRead(dpvs + kDpvsSurfaces, surfaces)) {
+        sprintf_s(report, reportSize, "world header unreadable");
+        return false;
+    }
+    if (!vertices || !indices || !surfaces || vertexCount == 0 || vertexCount > kMaxWorldVerts ||
+        indexCount == 0 || indexCount > kMaxWorldIndices || opaqueEnd <= opaqueBegin ||
+        opaqueEnd - opaqueBegin > 1000000) {
+        sprintf_s(report, reportSize, "world header implausible (verts %u, indices %u, opaque surfaces %u..%u)",
+            vertexCount, indexCount, opaqueBegin, opaqueEnd);
+        return false;
+    }
+
+    std::vector<uint8_t> rawVerts(static_cast<size_t>(vertexCount) * kWorldVertexStride);
+    std::vector<uint16_t> rawIndices(indexCount);
+    const uint32_t surfaceCount = opaqueEnd - opaqueBegin;
+    std::vector<uint8_t> rawSurfaces(static_cast<size_t>(surfaceCount) * kSurfaceStride);
+    if (!SafeCopy(rawVerts.data(), reinterpret_cast<const void*>(vertices), rawVerts.size()) ||
+        !SafeCopy(rawIndices.data(), reinterpret_cast<const void*>(indices), rawIndices.size() * 2) ||
+        !SafeCopy(rawSurfaces.data(), reinterpret_cast<const void*>(surfaces + opaqueBegin * kSurfaceStride),
+                  rawSurfaces.size())) {
+        sprintf_s(report, reportSize, "world vertex/index/surface data unreadable");
+        return false;
+    }
+
+    // Decide the index base over all surfaces first.
+    uint64_t relativeBad = 0, absoluteBad = 0, skipped = 0;
+    for (uint32_t s = 0; s < surfaceCount; ++s) {
+        const uint8_t* srf = rawSurfaces.data() + static_cast<size_t>(s) * kSurfaceStride;
+        uint32_t firstVertex, baseIndex;
+        uint16_t vcount, tcount;
+        memcpy(&firstVertex, srf + kTrisFirstVertex, 4);
+        memcpy(&vcount, srf + kTrisVertexCount, 2);
+        memcpy(&tcount, srf + kTrisTriCount, 2);
+        memcpy(&baseIndex, srf + kTrisBaseIndex, 4);
+        if (static_cast<uint64_t>(firstVertex) + vcount > vertexCount ||
+            static_cast<uint64_t>(baseIndex) + tcount * 3ull > indexCount) {
+            ++skipped;
+            continue;
+        }
+        for (uint32_t i = 0; i < tcount * 3u; ++i) {
+            uint16_t idx = rawIndices[baseIndex + i];
+            if (idx >= vcount) ++relativeBad;
+            if (idx < firstVertex || idx >= firstVertex + vcount) ++absoluteBad;
+        }
+    }
+    bool relative;
+    if (relativeBad == 0) relative = true;
+    else if (absoluteBad == 0) relative = false;
+    else {
+        sprintf_s(report, reportSize, "world indices fit neither base (%llu bad as relative, %llu as absolute)",
+            static_cast<unsigned long long>(relativeBad), static_cast<unsigned long long>(absoluteBad));
+        return false;
+    }
+
+    out.positions.resize(static_cast<size_t>(vertexCount) * 3);
+    for (uint32_t v = 0; v < vertexCount; ++v)
+        memcpy(&out.positions[static_cast<size_t>(v) * 3], rawVerts.data() + static_cast<size_t>(v) * kWorldVertexStride, 12);
+
+    for (uint32_t s = 0; s < surfaceCount; ++s) {
+        const uint8_t* srf = rawSurfaces.data() + static_cast<size_t>(s) * kSurfaceStride;
+        uint32_t firstVertex, baseIndex;
+        uint16_t vcount, tcount;
+        memcpy(&firstVertex, srf + kTrisFirstVertex, 4);
+        memcpy(&vcount, srf + kTrisVertexCount, 2);
+        memcpy(&tcount, srf + kTrisTriCount, 2);
+        memcpy(&baseIndex, srf + kTrisBaseIndex, 4);
+        if (static_cast<uint64_t>(firstVertex) + vcount > vertexCount ||
+            static_cast<uint64_t>(baseIndex) + tcount * 3ull > indexCount)
+            continue;
+        const uint32_t add = relative ? firstVertex : 0;
+        for (uint32_t i = 0; i < tcount * 3u; ++i)
+            out.indices.push_back(add + rawIndices[baseIndex + i]);
+    }
+    sprintf_s(report, reportSize, "%u opaque surfaces (%llu skipped), %u vertices, %u triangles, indices %s "
+        "to firstVertex", surfaceCount, static_cast<unsigned long long>(skipped), vertexCount, out.TriCount(),
+        relative ? "relative" : "absolute");
+    return out.TriCount() > 0;
+}
+
+// One static model at LOD 0: all surfaces concatenated into one geometry.
+bool GatherModel(uintptr_t xmodel, GeomX64& out)
+{
+    uint16_t numSurfs = 0;
+    uintptr_t surfs = 0;
+    if (!SafeRead(xmodel + kXModelLodInfo + kLodNumSurfs, numSurfs) ||
+        !SafeRead(xmodel + kXModelLodInfo + kLodSurfs, surfs) ||
+        !surfs || numSurfs == 0 || numSurfs > kMaxModelSurfs)
+        return false;
+    for (uint32_t s = 0; s < numSurfs; ++s) {
+        const uintptr_t surf = surfs + static_cast<uintptr_t>(s) * kXSurfaceStride;
+        uint16_t vcount = 0, tcount = 0;
+        uintptr_t tris = 0, verts = 0;
+        if (!SafeRead(surf + kXSurfVertCount, vcount) || !SafeRead(surf + kXSurfTriCount, tcount) ||
+            !SafeRead(surf + kXSurfTriIndices, tris) || !SafeRead(surf + kXSurfVerts0, verts))
+            return false;
+        if (!vcount || !tcount || !tris || !verts) continue;
+        std::vector<uint8_t> rawVerts(static_cast<size_t>(vcount) * kPackedVertexStride);
+        std::vector<uint16_t> rawTris(static_cast<size_t>(tcount) * 3);
+        if (!SafeCopy(rawVerts.data(), reinterpret_cast<const void*>(verts), rawVerts.size()) ||
+            !SafeCopy(rawTris.data(), reinterpret_cast<const void*>(tris), rawTris.size() * 2))
+            return false;
+        for (uint16_t idx : rawTris)
+            if (idx >= vcount) return false; // bad data: skip the model
+        const uint32_t base = out.VertexCount();
+        for (uint32_t v = 0; v < vcount; ++v) {
+            float p[3];
+            memcpy(p, rawVerts.data() + static_cast<size_t>(v) * kPackedVertexStride, 12);
+            out.positions.insert(out.positions.end(), p, p + 3);
+        }
+        for (uint16_t idx : rawTris) out.indices.push_back(base + idx);
+    }
+    return out.TriCount() > 0;
+}
+
+struct SmodelInst
+{
+    float origin[3];
+    float axis[3][3];
+    float scale;
+    uint32_t modelSlot;
+};
+
+// ---- Build ------------------------------------------------------------------
+VkDeviceSize AlignUp(VkDeviceSize v, VkDeviceSize a) { return (v + a - 1) & ~(a - 1); }
+
+struct BlasBuild
+{
+    VkAccelerationStructureGeometryKHR geometry;
+    VkAccelerationStructureBuildGeometryInfoKHR info;
+    VkAccelerationStructureBuildRangeInfoKHR range;
+    AccelX64* target;
+};
+
+struct RecordCtx
+{
+    std::vector<BlasBuild>* blas;
+    VkAccelerationStructureBuildGeometryInfoKHR* tlasInfo;
+    VkAccelerationStructureBuildRangeInfoKHR* tlasRange;
+};
+
+void RecordBuilds(VkCommandBuffer cmd, void* p)
+{
+    const RtVulkanX64& vk = GetRtVulkanX64();
+    RecordCtx* c = static_cast<RecordCtx*>(p);
+    VkMemoryBarrier asBarrier = { VK_STRUCTURE_TYPE_MEMORY_BARRIER };
+    asBarrier.srcAccessMask = VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
+    asBarrier.dstAccessMask = VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR |
+                              VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
+    // One shared scratch buffer, so builds run one after another.
+    for (BlasBuild& b : *c->blas) {
+        b.info.pGeometries = &b.geometry;
+        const VkAccelerationStructureBuildRangeInfoKHR* ranges = &b.range;
+        vk.cmdBuildAccelerationStructures(cmd, 1, &b.info, &ranges);
+        vk.cmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
+            VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, 0, 1, &asBarrier, 0, nullptr, 0, nullptr);
+    }
+    const VkAccelerationStructureBuildRangeInfoKHR* tlasRanges = c->tlasRange;
+    vk.cmdBuildAccelerationStructures(cmd, 1, c->tlasInfo, &tlasRanges);
+}
+
+bool CreateAccel(const RtBufferX64& storage, VkDeviceSize offset, VkDeviceSize size,
+                 VkAccelerationStructureTypeKHR type, AccelX64& out)
+{
+    const RtVulkanX64& vk = GetRtVulkanX64();
+    VkAccelerationStructureCreateInfoKHR ci = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR };
+    ci.buffer = storage.buffer;
+    ci.offset = offset;
+    ci.size = size;
+    ci.type = type;
+    if (vk.createAccelerationStructure(vk.device, &ci, nullptr, &out.handle) != VK_SUCCESS) {
+        out.handle = VK_NULL_HANDLE;
+        return false;
+    }
+    VkAccelerationStructureDeviceAddressInfoKHR ai = {
+        VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR };
+    ai.accelerationStructure = out.handle;
+    out.address = vk.getAccelerationStructureDeviceAddress(vk.device, &ai);
+    out.offset = offset;
+    out.size = size;
+    return true;
+}
+
+VkAccelerationStructureGeometryKHR TriangleGeometry(VkDeviceAddress verts, uint32_t vertexCount,
+                                                    VkDeviceAddress indices)
+{
+    VkAccelerationStructureGeometryKHR g = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR };
+    g.geometryType = VK_GEOMETRY_TYPE_TRIANGLES_KHR;
+    g.flags = VK_GEOMETRY_OPAQUE_BIT_KHR; // alpha-tested surfaces: later step (design 6.3)
+    VkAccelerationStructureGeometryTrianglesDataKHR& t = g.geometry.triangles;
+    t.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR;
+    t.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
+    t.vertexData.deviceAddress = verts;
+    t.vertexStride = 12;
+    t.maxVertex = vertexCount ? vertexCount - 1 : 0;
+    t.indexType = VK_INDEX_TYPE_UINT32;
+    t.indexData.deviceAddress = indices;
+    return g;
+}
+
+bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
+{
+    const RtVulkanX64& vk = GetRtVulkanX64();
+    LARGE_INTEGER freq, t0, t1, t2;
+    QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&t0);
+    char buf[700];
+    char report[300] = {};
+
+    char levelName[64] = "?";
+    uintptr_t namePtr = 0;
+    if (SafeRead(world + kWorldName, namePtr) && namePtr) {
+        SafeCopy(levelName, reinterpret_cast<const void*>(namePtr), sizeof(levelName) - 1);
+        levelName[sizeof(levelName) - 1] = 0;
+    }
+
+    // World geometry.
+    GeomX64 worldGeom;
+    if (!GatherWorld(world, worldGeom, report, sizeof(report))) {
+        sprintf_s(buf, "Level '%s': %s. No scene for this level.", levelName, report);
+        LogScene(buf);
+        return false;
+    }
+
+    // Static models: one BLAS per XModel, one instance per placement.
+    std::vector<GeomX64> modelGeoms;
+    std::vector<SmodelInst> insts;
+    std::unordered_map<uintptr_t, int> modelSlot; // XModel* -> index in modelGeoms, -1 = unusable
+    uint32_t smodelCount = 0;
+    uintptr_t drawInsts = 0;
+    uint32_t smodelSkipped = 0;
+    if (SafeRead(world + kWorldDpvs + kDpvsSmodelCount, smodelCount) &&
+        SafeRead(world + kWorldDpvs + kDpvsSmodelDrawInsts, drawInsts) &&
+        drawInsts && smodelCount > 0 && smodelCount <= kMaxSmodels) {
+        std::vector<uint8_t> rawInsts(static_cast<size_t>(smodelCount) * kSmodelStride);
+        if (SafeCopy(rawInsts.data(), reinterpret_cast<const void*>(drawInsts), rawInsts.size())) {
+            for (uint32_t i = 0; i < smodelCount; ++i) {
+                const uint8_t* in = rawInsts.data() + static_cast<size_t>(i) * kSmodelStride;
+                uintptr_t model;
+                memcpy(&model, in + kSmodelModel, sizeof(model));
+                if (!model) { ++smodelSkipped; continue; }
+                auto it = modelSlot.find(model);
+                int slot;
+                if (it == modelSlot.end()) {
+                    GeomX64 g;
+                    if (modelGeoms.size() < kMaxModels && GatherModel(model, g)) {
+                        slot = static_cast<int>(modelGeoms.size());
+                        modelGeoms.push_back(std::move(g));
+                    } else {
+                        slot = -1;
+                    }
+                    modelSlot.emplace(model, slot);
+                } else {
+                    slot = it->second;
+                }
+                if (slot < 0) { ++smodelSkipped; continue; }
+                SmodelInst si;
+                memcpy(si.origin, in, sizeof(float) * 3);
+                memcpy(si.axis, in + 12, sizeof(float) * 9);
+                memcpy(&si.scale, in + 48, sizeof(float));
+                si.modelSlot = static_cast<uint32_t>(slot);
+                insts.push_back(si);
+            }
+        }
+    }
+    QueryPerformanceCounter(&t1);
+
+    const uint32_t instanceCount = 1 + static_cast<uint32_t>(insts.size());
+    if (instanceCount > vk.maxInstanceCount || worldGeom.TriCount() > vk.maxPrimitiveCount) {
+        sprintf_s(buf, "Level '%s': %u instances / %u world triangles exceed the GPU's limits. No scene.",
+            levelName, instanceCount, worldGeom.TriCount());
+        LogScene(buf);
+        return false;
+    }
+
+    // Upload all geometry into one host-visible input buffer.
+    std::vector<GeomX64*> geoms;
+    geoms.push_back(&worldGeom);
+    for (GeomX64& g : modelGeoms) geoms.push_back(&g);
+    std::vector<VkDeviceSize> vtxOff(geoms.size()), idxOff(geoms.size());
+    VkDeviceSize inputSize = 0;
+    for (size_t i = 0; i < geoms.size(); ++i) {
+        vtxOff[i] = inputSize;
+        inputSize = AlignUp(inputSize + geoms[i]->positions.size() * sizeof(float), 16);
+        idxOff[i] = inputSize;
+        inputSize = AlignUp(inputSize + geoms[i]->indices.size() * sizeof(uint32_t), 16);
+    }
+    RtBufferX64 input;
+    const VkBufferUsageFlags inputUsage = VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
+                                          VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    if (!RtCreateBufferX64(inputSize, inputUsage, true, input, "RT geometry input")) return false;
+    for (size_t i = 0; i < geoms.size(); ++i) {
+        memcpy(static_cast<uint8_t*>(input.mapped) + vtxOff[i], geoms[i]->positions.data(),
+            geoms[i]->positions.size() * sizeof(float));
+        memcpy(static_cast<uint8_t*>(input.mapped) + idxOff[i], geoms[i]->indices.data(),
+            geoms[i]->indices.size() * sizeof(uint32_t));
+    }
+
+    // Size every BLAS.
+    std::vector<BlasBuild> builds(geoms.size());
+    SceneX64 scene;
+    scene.device = vk.device;
+    scene.modelBlas.resize(modelGeoms.size());
+    VkDeviceSize storageSize = 0, scratchSize = 0;
+    std::vector<VkDeviceSize> blasSize(geoms.size());
+    for (size_t i = 0; i < geoms.size(); ++i) {
+        BlasBuild& b = builds[i];
+        b.geometry = TriangleGeometry(input.address + vtxOff[i], geoms[i]->VertexCount(), input.address + idxOff[i]);
+        b.info = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR };
+        b.info.type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR;
+        b.info.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR;
+        b.info.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
+        b.info.geometryCount = 1;
+        b.info.pGeometries = &b.geometry;
+        b.range = {};
+        b.range.primitiveCount = geoms[i]->TriCount();
+        b.target = (i == 0) ? &scene.worldBlas : &scene.modelBlas[i - 1];
+        VkAccelerationStructureBuildSizesInfoKHR sz = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR };
+        vk.getAccelerationStructureBuildSizes(vk.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR,
+            &b.info, &b.range.primitiveCount, &sz);
+        blasSize[i] = sz.accelerationStructureSize;
+        storageSize = AlignUp(storageSize, 256) + sz.accelerationStructureSize;
+        if (sz.buildScratchSize > scratchSize) scratchSize = sz.buildScratchSize;
+    }
+
+    const VkBufferUsageFlags storageUsage = VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR |
+                                            VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    if (!RtCreateBufferX64(storageSize, storageUsage, false, scene.blasStorage, "RT BLAS storage")) {
+        RtDestroyBufferX64(input);
+        return false;
+    }
+    VkDeviceSize off = 0;
+    bool ok = true;
+    for (size_t i = 0; i < geoms.size() && ok; ++i) {
+        off = AlignUp(off, 256);
+        ok = CreateAccel(scene.blasStorage, off, blasSize[i], VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
+            *builds[i].target);
+        builds[i].info.dstAccelerationStructure = builds[i].target->handle;
+        off += blasSize[i];
+    }
+
+    // Instances: the world, then every static model placement.
+    const VkBufferUsageFlags instUsage = VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
+                                         VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    if (ok) ok = RtCreateBufferX64(sizeof(VkAccelerationStructureInstanceKHR) * instanceCount, instUsage, true,
+        scene.instances, "RT instances");
+    if (ok) {
+        auto* out = static_cast<VkAccelerationStructureInstanceKHR*>(scene.instances.mapped);
+        VkAccelerationStructureInstanceKHR w = {};
+        w.transform.matrix[0][0] = w.transform.matrix[1][1] = w.transform.matrix[2][2] = 1.0f;
+        w.instanceCustomIndex = 0;
+        w.mask = kRtMaskWorld;
+        w.flags = VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR;
+        w.accelerationStructureReference = scene.worldBlas.address;
+        out[0] = w;
+        for (size_t i = 0; i < insts.size(); ++i) {
+            const SmodelInst& s = insts[i];
+            VkAccelerationStructureInstanceKHR m = {};
+            // world = origin + scale * (x*axis[0] + y*axis[1] + z*axis[2])
+            for (int r = 0; r < 3; ++r) {
+                m.transform.matrix[r][0] = s.axis[0][r] * s.scale;
+                m.transform.matrix[r][1] = s.axis[1][r] * s.scale;
+                m.transform.matrix[r][2] = s.axis[2][r] * s.scale;
+                m.transform.matrix[r][3] = s.origin[r];
+            }
+            m.instanceCustomIndex = static_cast<uint32_t>(i + 1) & 0xFFFFFF;
+            m.mask = kRtMaskStaticModel;
+            m.flags = VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR;
+            m.accelerationStructureReference = scene.modelBlas[s.modelSlot].address;
+            out[i + 1] = m;
+        }
+    }
+
+    // TLAS sizing.
+    VkAccelerationStructureGeometryKHR tlasGeom = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR };
+    tlasGeom.geometryType = VK_GEOMETRY_TYPE_INSTANCES_KHR;
+    tlasGeom.geometry.instances.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_INSTANCES_DATA_KHR;
+    tlasGeom.geometry.instances.arrayOfPointers = VK_FALSE;
+    tlasGeom.geometry.instances.data.deviceAddress = scene.instances.address;
+    VkAccelerationStructureBuildGeometryInfoKHR tlasInfo = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR };
+    tlasInfo.type = VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR;
+    tlasInfo.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR |
+                     VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR;
+    tlasInfo.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
+    tlasInfo.geometryCount = 1;
+    tlasInfo.pGeometries = &tlasGeom;
+    VkAccelerationStructureBuildRangeInfoKHR tlasRange = {};
+    tlasRange.primitiveCount = instanceCount;
+    VkAccelerationStructureBuildSizesInfoKHR tlasSz = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR };
+    if (ok) {
+        vk.getAccelerationStructureBuildSizes(vk.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR,
+            &tlasInfo, &instanceCount, &tlasSz);
+        if (tlasSz.buildScratchSize > scratchSize) scratchSize = tlasSz.buildScratchSize;
+        ok = RtCreateBufferX64(tlasSz.accelerationStructureSize, storageUsage, false, scene.tlasStorage,
+            "RT TLAS storage") &&
+             CreateAccel(scene.tlasStorage, 0, tlasSz.accelerationStructureSize,
+                 VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR, scene.tlas);
+        tlasInfo.dstAccelerationStructure = scene.tlas.handle;
+    }
+
+    // One scratch buffer (largest build), aligned per the device's minimum.
+    RtBufferX64 scratch;
+    const VkDeviceSize scratchAlign = vk.minScratchOffsetAlignment ? vk.minScratchOffsetAlignment : 256;
+    if (ok) ok = RtCreateBufferX64(scratchSize + scratchAlign,
+        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, false, scratch, "RT scratch");
+    if (ok) {
+        const VkDeviceAddress scratchAddr = AlignUp(scratch.address, scratchAlign);
+        for (BlasBuild& b : builds) b.info.scratchData.deviceAddress = scratchAddr;
+        tlasInfo.scratchData.deviceAddress = scratchAddr;
+    }
+
+    RtSubmitResultX64 result = RtSubmitResultX64::Failed;
+    if (ok) {
+        RecordCtx ctx = { &builds, &tlasInfo, &tlasRange };
+        result = RtSubmitAndWaitX64(d3d9Device, RecordBuilds, &ctx, "Scene build", 10000);
+    }
+    QueryPerformanceCounter(&t2);
+
+    if (result == RtSubmitResultX64::TimedOut) {
+        // The GPU may still be reading the input/scratch buffers: leak them
+        // rather than free memory in use. The scene itself is not used.
+        sprintf_s(buf, "Level '%s': scene build did not finish in time. Ray tracing has no scene for this level.",
+            levelName);
+        LogScene(buf);
+        g_scene = SceneX64{};
+        return false;
+    }
+    RtDestroyBufferX64(scratch);
+    RtDestroyBufferX64(input);
+    if (result != RtSubmitResultX64::Ok) {
+        g_scene = std::move(scene);
+        g_scene.built = false;
+        TeardownScene("build failed");
+        sprintf_s(buf, "Level '%s': scene build failed (see the lines above).", levelName);
+        LogScene(buf);
+        return false;
+    }
+
+    scene.built = true;
+    scene.instanceCount = instanceCount;
+    g_scene = std::move(scene);
+    g_builtFor = id;
+
+    auto ms = [&](LARGE_INTEGER a, LARGE_INTEGER b) {
+        return static_cast<double>(b.QuadPart - a.QuadPart) * 1000.0 / static_cast<double>(freq.QuadPart);
+    };
+    uint64_t modelTris = 0;
+    for (const GeomX64& g : modelGeoms) modelTris += g.TriCount();
+    sprintf_s(buf, "Level '%s' scene built. World: %s. Static models: %u placements (%u skipped), %zu unique "
+        "models, %llu triangles. BLAS storage %.1f MB, TLAS %.1f MB, input %.1f MB (freed). Gather %.1f ms, "
+        "GPU build %.1f ms.", levelName, report, static_cast<unsigned>(insts.size()), smodelSkipped,
+        modelGeoms.size(), static_cast<unsigned long long>(modelTris),
+        static_cast<double>(storageSize) / 1048576.0, static_cast<double>(tlasSz.accelerationStructureSize) / 1048576.0,
+        static_cast<double>(inputSize) / 1048576.0, ms(t0, t1), ms(t1, t2));
+    LogScene(buf);
+    return true;
+}
+
+} // namespace
+
+extern "C" void RtSceneFrameTickX64(void* d3d9Device)
+{
+    if (!IsRayTracingAvailableX64() || !d3d9Device) return;
+    if (!ResolveWorldSlot()) return;
+
+    int inLevel = 0;
+    if (!TryGetInLevelFlagX64(&inLevel) || !inLevel) {
+        if (g_scene.built) TeardownScene("left the level");
+        return;
+    }
+    uintptr_t world = 0;
+    if (!SafeRead(g_worldSlot, world) || !world) {
+        if (g_scene.built) TeardownScene("no world loaded");
+        return;
+    }
+    WorldIdentity id;
+    id.world = world;
+    SafeRead(world + kWorldName, id.name);
+    SafeRead(world + kWorldChecksum, id.checksum);
+
+    if (g_scene.built && id == g_builtFor) return;
+    if (id == g_failedFor) return;
+    if (g_scene.built) TeardownScene("level changed");
+
+    // The handles cached at the first CreateDevice are not refreshed if the
+    // game recreates its device; never build on a device that's gone.
+    if (RtQueryVkDeviceOfD3D9X64(d3d9Device) != GetRtVulkanX64().device) {
+        if (!g_deviceMismatchLogged) {
+            g_deviceMismatchLogged = true;
+            LogScene("The game recreated its device after ray tracing started; restart the game to use "
+                "ray tracing again.");
+        }
+        g_failedFor = id;
+        return;
+    }
+
+    if (!BuildScene(d3d9Device, world, id)) g_failedFor = id;
+}
+
+bool RtGetSceneTlasX64(VkAccelerationStructureKHR* outTlas, VkDeviceAddress* outAddress)
+{
+    if (!g_scene.built) return false;
+    if (outTlas) *outTlas = g_scene.tlas.handle;
+    if (outAddress) *outAddress = g_scene.tlas.address;
+    return true;
+}
