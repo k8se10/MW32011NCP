@@ -31,13 +31,14 @@ void main()
     if (p.x >= size.x || p.y >= size.y) return;
     uint idx = uint(p.y * size.x + p.x);
 
-    // Mode 5 (rt_ao_x64.cpp): the output is the engine's SSAO target, grey
-    // visibility with 1 = unoccluded (the apply pass multiplies the scene by it).
+    // Mode 5 (rt_ao_x64.cpp): the output is the engine's SSAO target. The engine's own image reads
+    // 0 everywhere it adds no occlusion (measured, rt_ao_x64.cpp's readback), so the value is the
+    // occlusion amount: 0 = open, larger = darker.
     // pc.params.w: bit 0 = filter on (else the traced value passes through), bits 8+ = strength in percent.
     const bool forTarget = pc.dims.z == 5u;
 
     vec4 c = g[2u * idx];
-    if (c.w < 0.0) { pixels[idx] = forTarget ? 0xFFFFFFFFu : 0u; return; } // sky: nothing to darken
+    if (c.w < 0.0) { pixels[idx] = 0u; return; } // sky: nothing to darken
 
     float sum = 0.0, wsum = 0.0;
     const int R = 4;
@@ -58,13 +59,11 @@ void main()
     float ao = wsum > 1.0e-4 ? sum / wsum : g[2u * idx + 1u].x;
     if (forTarget) {
         if ((pc.params.w & 1u) == 0u) ao = g[2u * idx + 1u].x;
-        // Visibility 1 = open. The apply pass multiplies the scene by this, so a full-strength
-        // hemisphere test (open fraction is often 0.5-0.7 on ordinary surfaces) darkens everything.
-        // Only a fraction of the occlusion is applied.
+        // Only a fraction of the traced occlusion is applied: the baked lightmaps already carry most of it.
         const float kStrength = float(pc.params.w >> 8) / 100.0;
-        ao = 1.0 - kStrength * (1.0 - clamp(ao, 0.0, 1.0));
-        uint v = uint(clamp(ao, 0.0, 1.0) * 255.0 + 0.5);
-        pixels[idx] = 0xFF000000u | (v << 16) | (v << 8) | v;
+        float occ = kStrength * (1.0 - clamp(ao, 0.0, 1.0));
+        uint v = uint(clamp(occ, 0.0, 1.0) * 255.0 + 0.5);
+        pixels[idx] = (v << 16) | (v << 8) | v; // alpha 0, like the engine's own image
         return;
     }
     float a = clamp((1.0 - ao) * 0.9, 0.0, 1.0);
