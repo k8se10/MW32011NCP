@@ -14868,6 +14868,17 @@ long long __fastcall Hook_ImageFileLoadInnerX64(long long param_1, void* param_2
         }
     }
 
+    // Dust investigation (2026-12-09): one line per load of any wind/dust/smoke/fog sprite, saying
+    // whether a custom_assets override or an upscaled cache copy replaced it, so a run's log shows
+    // which sheet the wind dust really uses (names repeat only per level load, so no cap needed).
+    if (name && (strstr(name, "wind_") || strstr(name, "dust") || strstr(name, "smoke_trail") ||
+                 strstr(name, "fog_wisp") || strstr(name, "atmos_") || strstr(name, "sand_"))) {
+        char dd[300];
+        sprintf_s(dd, "[dust-diag] image \"%.200s\" loading: custom_assets override %s, upscaled cache copy %s.", name,
+            cacheBufferIsCustomAsset ? "SERVED" : "no", (cacheBuffer && !cacheBufferIsCustomAsset) ? "SERVED" : "no");
+        LogFromController(dd);
+    }
+
     // Real cache-population capture (2026-09-28) -- a genuine miss (no
     // cache/custom_assets entry exists yet) on an upscaling-enabled name:
     // arm the capture buffer so Hook_ReadBytesSubstitutionX64's real
