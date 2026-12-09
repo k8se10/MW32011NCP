@@ -43,6 +43,7 @@ constexpr size_t kWorldDpvs = 0x2B8;          // GfxWorldDpvsStatic (embedded)
 // GfxWorldDraw
 constexpr size_t kDrawLightmapCount = 0x038;  // int
 constexpr size_t kDrawLightmapPrimaryTextures = 0x048; // GfxTexture* (one D3D9 texture pointer each)
+constexpr size_t kDrawLightmapSecondaryTextures = 0x050; // same, the secondary lightmaps
 constexpr size_t kDrawVertexCount = 0x068;    // u32
 constexpr size_t kDrawVertices = 0x070;       // GfxWorldVertex*
 constexpr size_t kDrawIndexCount = 0x098;     // u32
@@ -483,6 +484,7 @@ size_t LightmapRowBytes(DWORD fmt, UINT w)
     case D3DFMT_DXT5: return static_cast<size_t>((w + 3) / 4) * 16;
     case D3DFMT_A8R8G8B8:
     case D3DFMT_X8R8G8B8: return static_cast<size_t>(w) * 4;
+    case D3DFMT_L8: return static_cast<size_t>(w); // one grey channel
     case D3DFMT_A16B16G16R16F: return static_cast<size_t>(w) * 8;
     default: return 0;
     }
@@ -555,6 +557,8 @@ bool DecodeLightmap(DWORD fmt, UINT w, UINT h, const uint8_t* bytes, LightmapPix
             uint16_t hv[4];
             memcpy(hv, bytes + i * 8, 8);
             r = HalfToFloat(hv[0]); g = HalfToFloat(hv[1]); b = HalfToFloat(hv[2]); a = HalfToFloat(hv[3]);
+        } else if (fmt == D3DFMT_L8) {
+            r = g = b = bytes[i] / 255.0f;
         } else { // A8R8G8B8 / X8R8G8B8: bytes are B, G, R, A
             b = bytes[i * 4] / 255.0f; g = bytes[i * 4 + 1] / 255.0f; r = bytes[i * 4 + 2] / 255.0f;
             a = bytes[i * 4 + 3] / 255.0f;
@@ -571,6 +575,20 @@ bool DecodeLightmap(DWORD fmt, UINT w, UINT h, const uint8_t* bytes, LightmapPix
     return true;
 }
 
+// Format and size of a texture's top mip without locking it; false if unreadable.
+bool DescribeTexture(void* tex, UINT& w, UINT& h, DWORD& fmt)
+{
+    __try {
+        void** vt = *reinterpret_cast<void***>(tex);
+        D3DSURFACE_DESC d = {};
+        if (FAILED(reinterpret_cast<GetLevelDescFn>(vt[17])(tex, 0, &d))) return false;
+        w = d.Width; h = d.Height; fmt = d.Format;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
 bool BuildGiData(uintptr_t world, const GeomX64& g, RtBufferX64& outBuf, char* report, size_t reportSize)
 {
     if (g.lmUV.empty() || g.triLm.size() != g.TriCount()) {
@@ -584,6 +602,24 @@ bool BuildGiData(uintptr_t world, const GeomX64& g, RtBufferX64& outBuf, char* r
         count > kMaxLightmaps) {
         sprintf_s(report, reportSize, "lightmap list unreadable or implausible (count %d)", count);
         return false;
+    }
+
+    {   // What the secondary lightmaps are (the primary may be a single grey channel).
+        uintptr_t secArray = 0;
+        if (SafeRead(world + kWorldDraw + kDrawLightmapSecondaryTextures, secArray) && secArray) {
+            for (int i = 0; i < count && i < 3; ++i) {
+                uintptr_t st = 0;
+                UINT sw = 0, sh = 0;
+                DWORD sf = 0;
+                char sb[200];
+                if (SafeRead(secArray + static_cast<uintptr_t>(i) * sizeof(uintptr_t), st) && st &&
+                    DescribeTexture(reinterpret_cast<void*>(st), sw, sh, sf))
+                    sprintf_s(sb, "Lightmap %d secondary: %ux%u, D3D format %lu.", i, sw, sh, static_cast<unsigned long>(sf));
+                else
+                    sprintf_s(sb, "Lightmap %d secondary: not readable.", i);
+                LogScene(sb);
+            }
+        }
     }
 
     std::vector<LightmapPixels> maps(static_cast<size_t>(count));
