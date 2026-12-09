@@ -8721,11 +8721,16 @@ void Hook_DrawTextX64(
                             static int s_posLogCount = 0;
                             if (s_posLogCount < 40) {
                                 ++s_posLogCount;
-                                char posBuf[256];
+                                char posBuf[400];
+                                int vpW = 0, vpH = 0;
+                                GetRealScreenSize(GetLastKnownRenderDevice(), vpW, vpH);
+                                RECT wr = {};
+                                GetClientRect(GetGameWindow(), &wr);
                                 sprintf_s(posBuf, "[x64-hint-pos] kind=%s raw=(%.1f, %.1f) designStart=(%.1f, %.1f) "
-                                    "scale=%.3f", isMantleHint ? "Mantle" : isThrowbackHint ? "Throwback" : "Pickup",
+                                    "scale=%.3f viewport=%dx%d window=%ldx%ld", isMantleHint ? "Mantle" : isThrowbackHint ? "Throwback" : "Pickup",
                                     static_cast<double>(x), static_cast<double>(y), static_cast<double>(startX),
-                                    static_cast<double>(startY), static_cast<double>(scale));
+                                    static_cast<double>(startY), static_cast<double>(scale), vpW, vpH,
+                                    wr.right - wr.left, wr.bottom - wr.top);
                                 LogFromController(posBuf);
                             }
                         }
@@ -9241,8 +9246,13 @@ void Hook_DrawTextX64(
                 for (int i = 0; isNewBackNative && i < s_seenBackNativeCount; ++i) if (s_seenBackNative[i] == hh) isNewBackNative = false;
                 if (isNewBackNative) {
                     s_seenBackNative[s_seenBackNativeCount++] = hh;
-                    char bn[220];
-                    sprintf_s(bn, "[x64-back-native] menu=\"%.60s\" native Back draw at design (%.1f, %.1f) rowY=%.1f", nm, dsx, dsy, designRowY);
+                    char bn[400];
+                    int bvw = 0, bvh = 0;
+                    GetRealScreenSize(GetLastKnownRenderDevice(), bvw, bvh);
+                    RECT bwr = {};
+                    GetClientRect(GetGameWindow(), &bwr);
+                    sprintf_s(bn, "[x64-back-native] menu=\"%.40s\" real=(%.1f, %.1f) design (%.1f, %.1f) rowY=%.1f viewport=%dx%d window=%ldx%ld",
+                              nm, rsx, rsy, dsx, dsy, designRowY, bvw, bvh, bwr.right - bwr.left, bwr.bottom - bwr.top);
                     LogFromController(bn);
                 }
             }
