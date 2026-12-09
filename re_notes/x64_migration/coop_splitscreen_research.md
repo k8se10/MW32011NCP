@@ -305,3 +305,23 @@ size of the client state is.
    the console during a mission and see whether the view is cropped to the left
    half. That confirms the crop path works on PC.
 3. Decide between swapping and world-only before writing any hook.
+
+### Requirement added 2026-12-09 (user): multi-monitor play
+
+Local co-op must support one player per monitor, and ideally four players over
+two monitors.
+
+- **Player count.** Everything found in the co-op code is sized for exactly two
+  players: the client array has two slots in every mode, the co-op packet
+  handlers reject a client number above 1 (`Invalid co-op packet - references
+  invalid clientNum`), and the peer table has two entries. Four local players
+  would mean raising the engine's player limit in the simulation, not just
+  adding views, and is not something this pass found any support for. Treat
+  two players as the ceiling for Spec Ops and Survival until shown otherwise.
+- **Monitors.** The renderer draws into one D3D9 device and one window. The
+  simplest mapping is a borderless window spanning both monitors (a
+  custom-resolution override, related to GitHub issue #3), with each player's
+  view rectangle covering one monitor. A second swap chain or window per
+  monitor would be cleaner but is a bigger change, and mixed refresh rates or
+  resolutions would need handling either way. The per-view rectangle in the
+  scene call (see above) is what would carry the monitor split.
