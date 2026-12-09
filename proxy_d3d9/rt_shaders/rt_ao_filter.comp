@@ -19,6 +19,7 @@ layout(set = 0, binding = 2, std430) readonly buffer GBuf { vec4 g[]; };
 
 layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer HistIn { vec2 h[]; };
 layout(buffer_reference, std430, buffer_reference_align = 8) buffer HistOut { vec2 h[]; };
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer GiBuf { uint u[]; };
 // Same block as rt_debug.comp (only the fields this pass reads matter).
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer FrameConsts {
     vec4 prevOrigin;
@@ -27,6 +28,8 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Fr
     vec4 prevFwd;
     uvec4 hdr;
     uvec4 hist;
+    uvec4 dptr;
+    uvec4 cnt;   // zw = address of the GI buffers (0 = coloured GI off)
 };
 
 layout(push_constant) uniform PC
@@ -58,6 +61,11 @@ void main()
     FrameConsts fcb = FrameConsts(pc.fc.xy);
     HistOut histOut = HistOut(haveFc ? fcb.hist.xy : uvec2(0u));
 
+    GiBuf giBuf = GiBuf(haveFc && forTarget ? fcb.cnt.zw : uvec2(0u));
+    const bool giOn = haveFc && forTarget && (fcb.cnt.z != 0u || fcb.cnt.w != 0u);
+    const uint giOutBase = pc.dims.x * pc.dims.y;
+    if (giOn) giBuf.u[giOutBase + idx] = 0u;
+
     vec4 c = g[2u * idx];
     // Sky, or a pixel the depth test gave to a moving object: nothing to darken, no history to keep.
     if (c.w < 0.0 || g[2u * idx + 1u].y > 0.5) {
@@ -67,6 +75,7 @@ void main()
     }
 
     float sum = 0.0, wsum = 0.0;
+    vec3 giSum = vec3(0.0);
     const int R = 4;
     for (int dy = -R; dy <= R; ++dy) {
         for (int dx = -R; dx <= R; ++dx) {
@@ -79,10 +88,20 @@ void main()
             float wn = pow(max(dot(s.xyz, c.xyz), 0.0), 16.0);
             float w = exp(-dz * dz) * wn;
             sum += g[2u * qi + 1u].x * w;
+            if (giOn) {
+                uint gw = giBuf.u[qi];
+                giSum += vec3(float(gw & 1023u), float((gw >> 10) & 1023u), float((gw >> 20) & 1023u)) * (2.0 / 1023.0) * w;
+            }
             wsum += w;
         }
     }
     float ao = wsum > 1.0e-4 ? sum / wsum : g[2u * idx + 1u].x;
+    if (giOn && wsum > 1.0e-4) {
+        // Stored as sqrt for 8-bit precision; the composite squares it back. Written as D3DFMT_A8R8G8B8.
+        vec3 gc = sqrt(clamp(giSum / wsum, 0.0, 1.0));
+        uvec3 q = uvec3(gc * 255.0 + 0.5);
+        giBuf.u[giOutBase + idx] = 0xFF000000u | (q.r << 16) | (q.g << 8) | q.b;
+    }
     if (forTarget) {
         if ((pc.params.w & 1u) == 0u) ao = g[2u * idx + 1u].x;
 

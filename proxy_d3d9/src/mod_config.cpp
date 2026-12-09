@@ -450,7 +450,7 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 59; // v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
+constexpr unsigned long kCurrentConfigVersion = 60; // v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
                                                     // v53->v54: [Video] RayTracing* settings (ray-traced lighting, in development).
                                                     // v50->v51: [General] CheckForUpdates (loader update checker).
                                                     // v49->v50: master-sequencer skip reset (see above).
@@ -1164,6 +1164,10 @@ void WriteDefaultConfig(const char* path)
         "; occlusion ray sends back some of the light baked into its lightmap, so corners next to lit\n"
         "; walls stay brighter instead of going black. Raise it if the picture is still too dark.\n"
         "RayTracingGIBounce=%d\n"
+        "; Coloured bounce light added to the lit picture, 0-300 (default 0 = off). Light from sunlit walls and\n"
+        "; floors tints nearby surfaces (the baked lightmap colours, traced from every pixel). Needs RayTracing,\n"
+        "; RayTracedAO and RayTracedGI on. 100 is the natural amount; higher exaggerates the colour bleed.\n"
+        "RayTracingGIStrength=%d\n"
         "; Replace a map's sprite sandstorm with a depth-aware dust pass: wind-driven wisps and flying grains\n"
         "; that stop at walls and stay out of sheltered areas (0 or 1, default 0). Needs RayTracing for the\n"
         "; shelter map. Dome is built in; dust_maps.txt beside the exe adds other maps. Game files are untouched.\n"
@@ -1342,6 +1346,7 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.rayTracingAOStrength,
         g_modConfig.rayTracingAORadius,
         g_modConfig.rayTracingGIBounce,
+        g_modConfig.rayTracingGIStrength,
         g_modConfig.modernizeSandstormFx ? 1 : 0,
         g_modConfig.unboundedDevLog ? 1 : 0,
         g_modConfig.devHotkeys ? 1 : 0,
@@ -1760,6 +1765,9 @@ void LoadModConfig()
         v = GetPrivateProfileIntA("Video", "RayTracingGIBounce", g_modConfig.rayTracingGIBounce, path);
         ClampIntSetting("Video", "RayTracingGIBounce", v, 0, 200, 50);
         g_modConfig.rayTracingGIBounce = v;
+        v = GetPrivateProfileIntA("Video", "RayTracingGIStrength", g_modConfig.rayTracingGIStrength, path);
+        ClampIntSetting("Video", "RayTracingGIStrength", v, 0, 300, 0);
+        g_modConfig.rayTracingGIStrength = v;
         v = GetPrivateProfileIntA("Developer", "RayTracingDebugView", g_modConfig.rayTracingDebugView, path);
         ClampIntSetting("Developer", "RayTracingDebugView", v, 0, 4, 0);
         g_modConfig.rayTracingDebugView = v;

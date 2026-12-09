@@ -70,7 +70,7 @@ struct FrameConstsGpu
     uint32_t hdr[4];    // flags (1 depth image, 2 depth scale calibrated, 4 history valid), size, scale bits, blend bits
     uint32_t hist[4];   // xy = history written this frame, zw = history from last frame
     uint32_t dptr[4];   // xy = engine depth copy
-    uint32_t foreignCount, testedCount, pad0, pad1;
+    uint32_t foreignCount, testedCount, giLo, giHi; // gi* = address of the coloured GI buffers (0 = off)
     uint32_t ratio[256];
 };
 static_assert(sizeof(FrameConstsGpu) == 1152, "must match the shader block");
@@ -92,6 +92,7 @@ struct Gpu
     RtBufferX64 fc;       // FrameConstsGpu, host-visible (the shaders add to its counters)
     RtBufferX64 hist[2];  // temporal history, vec2 (filtered occlusion, view z) per pixel; ping-pong
     RtBufferX64 depth;    // copy of the engine's linear depth image (float per pixel)
+    RtBufferX64 gi;       // coloured GI: per pixel one raw word (trace), then one filtered A8R8G8B8 word (copied to the GI texture)
     VkQueryPool timing = VK_NULL_HANDLE; // 4 GPU timestamps around the passes, diagnostic (null if unsupported)
     int depthW = 0, depthH = 0;
     int width = 0, height = 0;
@@ -218,6 +219,7 @@ bool EnsureGpu(int width, int height)
         // The previous frame's work has finished (every submission is waited on), so the old
         // buffers are free to go.
         RtDestroyBufferX64(g_gpu.readback);
+        RtDestroyBufferX64(g_gpu.gi);
         RtDestroyBufferX64(g_gpu.hist[0]);
         RtDestroyBufferX64(g_gpu.hist[1]);
         g_prevValid = false;
@@ -303,6 +305,8 @@ struct RecordCtx
     VkImage depthImage = VK_NULL_HANDLE; // the engine's linear depth image, copied into g_gpu.depth first
     VkImageLayout depthLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     uint32_t depthW = 0, depthH = 0;
+    VkImage giImage = VK_NULL_HANDLE;    // the coloured GI texture the filtered result is copied into (null = GI off)
+    VkImageLayout giLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 };
 
 void ImageBarrier(const RtVulkanX64& rt, VkCommandBuffer cmd, VkImage image, VkImageLayout from, VkImageLayout to,
@@ -406,6 +410,21 @@ void Record(VkCommandBuffer cmd, void* ctxPtr)
     ImageBarrier(rt, cmd, ctx->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, ctx->layout, VK_ACCESS_TRANSFER_WRITE_BIT,
         VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
         VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+
+    if (ctx->giImage) {
+        // Filtered coloured GI (second half of the GI buffer) into its own texture.
+        ImageBarrier(rt, cmd, ctx->giImage, ctx->giLayout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_MEMORY_WRITE_BIT,
+            VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+        VkBufferImageCopy gr = {};
+        gr.bufferOffset = static_cast<VkDeviceSize>(ctx->pc.dims[0]) * ctx->pc.dims[1] * 4;
+        gr.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        gr.imageSubresource.layerCount = 1;
+        gr.imageExtent = { ctx->pc.dims[0], ctx->pc.dims[1], 1 };
+        rt.cmdCopyBufferToImage(cmd, g_gpu.gi.buffer, ctx->giImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &gr);
+        ImageBarrier(rt, cmd, ctx->giImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, ctx->giLayout, VK_ACCESS_TRANSFER_WRITE_BIT,
+            VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+    }
     if (ctx->timed) rt.cmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, g_gpu.timing, 3);
 }
 
@@ -454,6 +473,58 @@ bool GetEngineDepthImage(VkImage* image, VkImageLayout* layout, uint32_t* w, uin
     *w = info.extent.width;
     *h = info.extent.height;
     return true;
+}
+
+// ---- Coloured GI texture --------------------------------------------------------------------------
+// The filtered bounce light is copied each frame into a D3D9 texture of our own (same size as the SSAO
+// target), which the composite pass in overlay_hud.cpp samples and adds to the lit picture.
+IDirect3DTexture9* g_giTex = nullptr;
+IDirect3DDevice9* g_giDevice = nullptr;
+int g_giTexW = 0, g_giTexH = 0;
+ULONGLONG g_giStampMs = 0;
+
+bool EnsureGiBuffer(int width, int height)
+{
+    if (g_gpu.gi.buffer) return true;
+    return RtCreateBufferX64(static_cast<VkDeviceSize>(width) * height * 8,
+        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+        false, g_gpu.gi, "RTGI buffer");
+}
+
+bool EnsureGiTexture(IDirect3DDevice9* device, int width, int height, VkImage* image, VkImageLayout* layout)
+{
+    if (!g_giTex || g_giDevice != device || g_giTexW != width || g_giTexH != height) {
+        if (g_giTex) { g_giTex->Release(); g_giTex = nullptr; }
+        IDirect3DTexture9* tex = nullptr;
+        if (FAILED(device->CreateTexture(width, height, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &tex, nullptr)) || !tex) {
+            LogAo("Could not create the coloured GI texture; coloured GI is off this frame.");
+            return false;
+        }
+        g_giTex = tex;
+        g_giDevice = device;
+        g_giTexW = width;
+        g_giTexH = height;
+        IDirect3DSurface9* s0 = nullptr;
+        if (SUCCEEDED(tex->GetSurfaceLevel(0, &s0)) && s0) {
+            device->ColorFill(s0, nullptr, 0); // a defined image before the first copy
+            s0->Release();
+        }
+        char buf[120];
+        sprintf_s(buf, "Coloured GI texture created: %dx%d.", width, height);
+        LogAo(buf);
+    }
+    IDirect3DSurface9* surf = nullptr;
+    if (FAILED(g_giTex->GetSurfaceLevel(0, &surf)) || !surf) return false;
+    ID3D9VkInteropTextureX64* interop = nullptr;
+    HRESULT hr = surf->QueryInterface(IID_ID3D9VkInteropTexture_X64, reinterpret_cast<void**>(&interop));
+    surf->Release();
+    if (FAILED(hr) || !interop) return false;
+    VkImageCreateInfo info = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+    hr = interop->GetVulkanImageInfo(image, layout, &info);
+    interop->Release();
+    if (FAILED(hr) || *image == VK_NULL_HANDLE) return false;
+    return info.samples == VK_SAMPLE_COUNT_1_BIT && info.mipLevels == 1 && info.arrayLayers == 1 &&
+           (info.usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT) && IsFourByteUnorm(info.format);
 }
 
 // Runs right after the engine's SSAO calc + blur: whatever render target is bound now is the
@@ -601,6 +672,18 @@ void RunRtAo()
         }
     }
     ctx.pc.params[3] = (g_modConfig.rayTracingDenoiser ? 1u : 0u) | (static_cast<uint32_t>(g_modConfig.rayTracingAOStrength) << 8);
+    bool giOn = false;
+    if (g_modConfig.rayTracingGIStrength > 0 && (ctx.pc.gi[0] || ctx.pc.gi[1]) && EnsureGiBuffer(width, height)) {
+        VkImage gimg = VK_NULL_HANDLE;
+        VkImageLayout glay = VK_IMAGE_LAYOUT_UNDEFINED;
+        if (EnsureGiTexture(device, width, height, &gimg, &glay)) {
+            ctx.giImage = gimg;
+            ctx.giLayout = glay;
+            fcp->giLo = static_cast<uint32_t>(g_gpu.gi.address);
+            fcp->giHi = static_cast<uint32_t>(g_gpu.gi.address >> 32);
+            giOn = true;
+        }
+    }
 
     LARGE_INTEGER f, t0, t1;
     QueryPerformanceFrequency(&f);
@@ -613,6 +696,8 @@ void RunRtAo()
                                                 : "The AO pass submission failed; RTAO off for this session.");
         return;
     }
+
+    if (giOn) g_giStampMs = GetTickCount64();
 
     // This frame's statistics -> next frame's depth calibration; this frame's camera and history -> next frame.
     {
@@ -723,6 +808,13 @@ extern "C" void* AcquireEngineFloatZTextureX64()
         return nullptr;
     }
     return tex;
+}
+
+// The coloured GI texture for the composite pass, or null when GI is off or this frame's result is stale.
+extern "C" void* RtGetGiTextureX64()
+{
+    if (!g_giTex || g_giStampMs == 0 || GetTickCount64() - g_giStampMs > 500) return nullptr;
+    return g_giTex;
 }
 
 extern "C" void InstallRtAoHookX64()

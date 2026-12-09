@@ -870,6 +870,7 @@ struct ModConfig
     int rayTracingRaysPerPixel = 1;        // Custom: 1..8
     int rayTracingMaxDistance = 2000;      // Custom: game units, 100..20000
     int rayTracingAOStrength = 30;         // percent of the traced occlusion applied, 0..100 (baked lightmaps already carry occlusion)
+    int rayTracingGIStrength = 0;          // percent of the traced coloured bounce light added to the lit scene, 0 = off, 0..300
     int rayTracingGIBounce = 50;           // percent of light a blocking surface sends back, 0 = off, 0..200 (read from the baked lightmaps)
     bool modernizeSandstormFx = false;     // [Video] ModernizeSandstormFx: Dome's wind streaks become soft dust clouds (in-memory edit of the loaded effect)
     int rayTracingAORadius = 24;           // game units, 8..200

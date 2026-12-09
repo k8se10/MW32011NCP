@@ -121,6 +121,7 @@ void InstallDepthStencilHookX64(void* realDevice); // streamline_resources_x64.c
 #include "smaa_area_tex.h"
 #include "smaa_search_tex.h"
 #include "motion_blur_ps.h" // Phase E visual-suite -- see that file's own header comment
+#include "rt_gi_composite_ps.h" // ray-traced coloured bounce light, see re_notes/shaders/rt_gi_composite.hlsl
 #include "dust_volume_ps.h"  // Dome's depth-aware wind-blown dust, see re_notes/shaders/dust_volume.hlsl
 #include "mw3ncp_plugin_api.h" // MW3NCP_ColorOverrideFn -- see this file's own g_pluginTextGlyphColorOverride comment
 
@@ -253,6 +254,7 @@ extern "C" void* RtGetDustExposureTextureX64(void* d3d9Device, float* origin3, f
 extern "C" void InstallRtDiagX64(void* realDevice);          // rt_diag_x64.cpp (dev-only, needs dump_shaders.txt)
 extern "C" void RtDiagOnFrameEndX64();                       // rt_diag_x64.cpp
 extern "C" bool GetDustSceneCameraX64(RtCameraX64* out);   // rt_ao_x64.cpp: main scene camera from this frame's SSAO pass
+extern "C" void* RtGetGiTextureX64();                        // rt_ao_x64.cpp: the coloured GI texture (null when off or stale)
 extern "C" void* AcquireEngineFloatZTextureX64();           // rt_ao_x64.cpp: engine linear depth as a texture (AddRef'd)
 // Custom mouse cursor overlay (2026-09-13 port), defined in analog_input_hooks_x64.cpp
 // -- see that file's own "Custom mouse cursor overlay" section for the full discovery
@@ -4848,6 +4850,72 @@ bool RunDustPassIfWanted(void* device)
 }
 
 bool g_motionBlurRanThisFrame = false;
+bool g_rtGiRanThisFrame = false;
+
+// ---- Ray-traced coloured GI composite (2026-12-09) ---------------------------------------------------
+// Adds the bounce light traced in rt_ao_x64.cpp to the lit scene. Runs BEFORE the DLSS composite so DLAA's
+// temporal filtering also smooths its noise (the dust and motion blur passes run after it).
+void* g_rtGiPixelShader = nullptr;
+float g_rtGiStrength = 1.0f;
+
+bool EnsureRtGiShader(void* device)
+{
+    if (g_rtGiPixelShader) return true;
+    static bool s_failed = false;
+    if (s_failed) return false;
+    void** deviceVtbl = *reinterpret_cast<void***>(device);
+    auto createPixelShader = reinterpret_cast<CreatePixelShader_t>(deviceVtbl[kCreatePixelShaderVtableIndex]);
+    HRESULT hr = createPixelShader(device, reinterpret_cast<const DWORD*>(g_rtGiCompositePixelShaderBytecode), &g_rtGiPixelShader);
+    if (FAILED(hr) || !g_rtGiPixelShader) {
+        g_rtGiPixelShader = nullptr; s_failed = true;
+        char b[120]; sprintf_s(b, "[rt-gi] CreatePixelShader FAILED, hr=0x%08lX -- coloured GI composite off this session.", hr);
+        LogFromController(b);
+        return false;
+    }
+    LogFromController("[rt-gi] composite shader created.");
+    return true;
+}
+
+void RtGiShaderSetupCallback(void* device, float, float)
+{
+    void** deviceVtbl = *reinterpret_cast<void***>(device);
+    auto setC = reinterpret_cast<SetPixelShaderConstantF_t>(deviceVtbl[kSetPixelShaderConstantFVtableIndex]);
+    const float c0[4] = { g_rtGiStrength, 0.0f, 0.0f, 0.0f };
+    setC(device, 0, c0, 1);
+}
+
+// True if the pass ran: strength set, a fresh GI texture from this/last frame's trace, shader ok.
+bool RunRtGiCompositeIfWanted(void* device)
+{
+    if (g_modConfig.rayTracingGIStrength <= 0 || !g_modConfig.rayTracingEnabled) return false;
+    void* giTex = RtGetGiTextureX64();
+    if (!giTex) return false;
+    if (!EnsureRtGiShader(device)) return false;
+    static bool s_logged = false;
+    if (!s_logged) { s_logged = true; LogFromController("[rt-gi] first coloured GI composite drawn this session."); }
+    g_rtGiStrength = static_cast<float>(g_modConfig.rayTracingGIStrength) * 0.01f;
+    g_fsTex1 = giTex;
+    g_fsFilter1 = kD3DTEXF_LINEAR;
+    g_fullScreenPassLinear = false;
+    DrawFullScreenPass(device, g_rtGiPixelShader, RtGiShaderSetupCallback);
+    g_fsTex1 = nullptr;
+    g_fsFilter1 = kD3DTEXF_POINT;
+    return true;
+}
+
+// The pre-DLSS half of the per-frame pass trigger: same menu/level/clcState gates as the post passes.
+void RunPreDlssRtGiPassIfEnabled(void* device)
+{
+    if (g_modConfig.rayTracingGIStrength <= 0 || g_rtGiRanThisFrame) return;
+#if defined(_M_X64) || defined(_WIN64)
+    if (IsMenuActiveX64_Exported()) return;
+    int inLevel = 0;
+    if (!TryGetInLevelFlagX64(&inLevel) || inLevel <= 0) return;
+    int clcState = 0;
+    if (!TryGetClcStateX64(&clcState) || clcState == 0) return;
+#endif
+    if (RunRtGiCompositeIfWanted(device)) g_rtGiRanThisFrame = true;
+}
 
 // Scene-only passes (run BEFORE the HUD/menus/our overlay are drawn, so AA never touches UI text):
 // SMAA first, then motion blur. (An FXAA pass was tried 2026-09-21 and removed -- it blurred the whole frame.)
@@ -5037,6 +5105,7 @@ extern "C" void TriggerMotionBlurFromEngineHook()
     // Ray tracing debug view (2026-12-09): remember this frame's 3D camera for the EndScene-time
     // trace. No-op unless [Video] RayTracingDebugView is on.
     RtDebugCaptureCameraX64();
+    RunPreDlssRtGiPassIfEnabled(device);
     RunDlssEvaluateAndCompositeX64(device);
     // 2026-12-09: the dust and motion blur passes run AFTER the DLSS composite, on the upscaled image. DLSS
     // replaces the scene target with its own output, so a pass drawn before it was overwritten (the dust
@@ -8796,6 +8865,7 @@ HRESULT WINAPI Hook_EndScene(void* device)
     // it here correctly re-arms the guard for the NEXT frame's call(s), not
     // this one.
     g_motionBlurRanThisFrame = false;
+    g_rtGiRanThisFrame = false;
 
     ++g_endSceneFireCount;
     if (g_endSceneFireCount == 1) {

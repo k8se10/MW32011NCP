@@ -44,10 +44,13 @@ layout(buffer_reference, std430, buffer_reference_align = 16) buffer FrameConsts
     uvec4 dptr;       // xy = address of the engine's linear depth copy (float per pixel)
     uint foreignCount;
     uint testedCount;
-    uint pad0;
-    uint pad1;
+    uint giLo;        // address of the GI buffers (0 = coloured GI off): per pixel one raw word, then one filtered word
+    uint giHi;
     uint ratio[256];  // histogram of engine depth / traced depth, 16 bins per octave around 1.0 (bin 128)
 };
+
+// Coloured bounce light, one word per pixel: 10 bits per channel, value / 2.
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer GiBuf { uint u[]; };
 
 layout(push_constant) uniform PC
 {
@@ -129,11 +132,11 @@ vec3 unpackRgb9e5(uint v)
 // How much light a surface that blocked an occlusion ray sends back, 0..1. World surfaces read
 // their baked lightmap (the level's own lighting, shadows included) at the hit; static models
 // have no usable lightmap here and get a constant. Gain = pc.gi.z percent.
-float bounceAt(rayQueryEXT q)
+vec3 bounceRgbAt(rayQueryEXT q)
 {
     float gain = float(pc.gi.z) * 0.01;
     uint cidx = uint(rayQueryGetIntersectionInstanceCustomIndexEXT(q, true));
-    if (cidx != 0u) return clamp(0.5 * gain, 0.0, 1.0);
+    if (cidx != 0u) return vec3(clamp(0.5 * gain, 0.0, 1.0));
 
     uint prim = uint(rayQueryGetIntersectionPrimitiveIndexEXT(q, true));
     GeomTable tab = GeomTable(pc.params.yz);
@@ -147,9 +150,9 @@ float bounceAt(rayQueryEXT q)
     UintBuf  pix = UintBuf(hd.h[1].zw);    // RGB9E5 pixels
 
     uint lmIdx = (tlm.u[prim >> 2u] >> ((prim & 3u) * 8u)) & 255u;
-    if (lmIdx >= hd.h[2].x) return clamp(0.5 * gain, 0.0, 1.0);
+    if (lmIdx >= hd.h[2].x) return vec3(clamp(0.5 * gain, 0.0, 1.0));
     uvec4 mt = meta.m[lmIdx];
-    if (mt.w == 0u) return clamp(0.5 * gain, 0.0, 1.0);
+    if (mt.w == 0u) return vec3(clamp(0.5 * gain, 0.0, 1.0));
 
     vec2 bc = rayQueryGetIntersectionBarycentricsEXT(q, true);
     vec3 w = vec3(1.0 - bc.x - bc.y, bc.x, bc.y);
@@ -169,10 +172,30 @@ float bounceAt(rayQueryEXT q)
     vec3 c01 = unpackRgb9e5(pix.u[mt.x + uint(b.y) * mt.y + uint(a.x)]);
     vec3 c11 = unpackRgb9e5(pix.u[mt.x + uint(b.y) * mt.y + uint(b.x)]);
     vec3 c = mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
-    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    return clamp(luma * gain, 0.0, 1.0);
+    return clamp(c * gain, 0.0, 2.0);
 }
 
+float bounceAt(rayQueryEXT q)
+{
+    return clamp(dot(bounceRgbAt(q), vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+}
+
+uint packGi(vec3 c)
+{
+    uvec3 u = uvec3(clamp(c * 0.5, 0.0, 1.0) * 1023.0 + 0.5);
+    return u.r | (u.g << 10) | (u.b << 20);
+}
+
+// This pixel's slot in the raw GI buffer, or a null-ish result when coloured GI is off.
+bool giSlot(out GiBuf buf)
+{
+    buf = GiBuf(uvec2(0u));
+    if (pc.fc.x == 0u && pc.fc.y == 0u) return false;
+    FrameConsts fc = FrameConsts(pc.fc.xy);
+    if (fc.giLo == 0u && fc.giHi == 0u) return false;
+    buf = GiBuf(uvec2(fc.giLo, fc.giHi));
+    return true;
+}
 void main()
 {
     uvec2 p = gl_GlobalInvocationID.xy;
@@ -191,6 +214,9 @@ void main()
     bool hit = rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionNoneEXT;
 
     if (mode == 4u || mode == 5u) {
+        GiBuf giRaw;
+        const bool giOn = giSlot(giRaw);
+        if (giOn) giRaw.u[pixelIndex] = 0u;
         if (!hit) {
             g[2u * pixelIndex] = vec4(0.0, 0.0, 0.0, -1.0);
             g[2u * pixelIndex + 1u] = vec4(1.0, 0.0, 0.0, 0.0);
@@ -251,6 +277,7 @@ void main()
         uint seed = pcgHash(pixelIndex ^ (pc.dims.w * 9781u));
         uint rays = max(pc.params.x, 1u);
         float open = 0.0; // open rays count 1; a blocked ray counts the light its surface sends back
+        vec3 giSum = vec3(0.0);
         const bool bounceOn = pc.gi.x != 0u || pc.gi.y != 0u;
         for (uint i = 0u; i < rays; ++i) {
             float u1 = rand01(seed), u2 = rand01(seed);
@@ -261,8 +288,13 @@ void main()
                                   d, pc.fwd.w);
             while (rayQueryProceedEXT(aq)) { }
             if (rayQueryGetIntersectionTypeEXT(aq, true) == gl_RayQueryCommittedIntersectionNoneEXT) open += 1.0;
-            else if (bounceOn) open += bounceAt(aq);
+            else if (bounceOn) {
+                vec3 b = bounceRgbAt(aq);
+                open += clamp(dot(b, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+                giSum += b;
+            }
         }
+        if (giOn) giRaw.u[pixelIndex] = packGi(giSum / float(rays));
         g[2u * pixelIndex] = vec4(n, t);
         g[2u * pixelIndex + 1u] = vec4(open / float(rays), 0.0, viewZ, 0.0);
         return;
