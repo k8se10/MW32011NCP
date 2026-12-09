@@ -12550,6 +12550,78 @@ void ModernizeSandstormEffectX64(void* fx)
     }
 }
 
+// ---- Effect bisect tool (2026-12-09, developer only) -----------------------------------
+// Logs every effect the game looks up (name, element counts and each element's type) and,
+// if a file fx_disable.txt sits next to the game exe, switches off matching effects by making
+// their elements never spawn. One line per effect, "substring" (whole effect) or
+// "substring:N" (only element N). Lets one restart show which effect draws a given visual.
+// Write-only edits of the loaded effect (spawn fields at +4/+8 of each 288-byte element).
+struct FxDisableRule { char text[96]; int elem; };
+FxDisableRule g_fxDisableRules[32];
+int g_fxDisableRuleCount = -1; // -1 = file not read yet
+
+void LoadFxDisableRulesX64()
+{
+    g_fxDisableRuleCount = 0;
+    FILE* f = nullptr;
+    if (fopen_s(&f, "fx_disable.txt", "r") != 0 || !f) return;
+    char line[160];
+    while (g_fxDisableRuleCount < 32 && fgets(line, sizeof(line), f)) {
+        size_t n = strlen(line);
+        while (n && (line[n - 1] == '\n' || line[n - 1] == '\r' || line[n - 1] == ' ')) line[--n] = 0;
+        if (!n || line[0] == '#') continue;
+        FxDisableRule& r = g_fxDisableRules[g_fxDisableRuleCount];
+        r.elem = -1;
+        char* colon = strrchr(line, ':');
+        if (colon && colon[1] >= '0' && colon[1] <= '9') { r.elem = atoi(colon + 1); *colon = 0; }
+        strncpy_s(r.text, line, _TRUNCATE);
+        ++g_fxDisableRuleCount;
+    }
+    fclose(f);
+    char buf[120];
+    sprintf_s(buf, "[fx-bisect] fx_disable.txt: %d rule(s) loaded.", g_fxDisableRuleCount);
+    LogFromController(buf);
+}
+
+void InspectAndDisableFxX64(void* fx, const char* name)
+{
+    if (g_fxDisableRuleCount < 0) LoadFxDisableRulesX64();
+    __try {
+        const uint8_t* b = static_cast<const uint8_t*>(fx);
+        const int looping = *reinterpret_cast<const int*>(b + 20);
+        const int oneShot = *reinterpret_cast<const int*>(b + 24);
+        const int emission = *reinterpret_cast<const int*>(b + 28);
+        uint8_t* elems = *reinterpret_cast<uint8_t* const*>(b + 56);
+        const int total = looping + oneShot + emission;
+        if (!elems || total < 0 || total > 32) return;
+        char types[100] = {0};
+        for (int i = 0; i < total && i < 24; ++i) {
+            char t[8]; sprintf_s(t, "%s%d", i ? "," : "", elems[static_cast<size_t>(i) * 288 + 176]);
+            strcat_s(types, t);
+        }
+        static LONG s_n = 0;
+        if (InterlockedIncrement(&s_n) <= 3000) {
+            char lb[300];
+            sprintf_s(lb, "[fx-lookup] \"%.120s\" looping=%d oneShot=%d emission=%d elemTypes=%s", name, looping, oneShot, emission, types);
+            LogFromController(lb);
+        }
+        for (int r = 0; r < g_fxDisableRuleCount; ++r) {
+            if (!strstr(name, g_fxDisableRules[r].text)) continue;
+            for (int i = 0; i < total; ++i) {
+                if (g_fxDisableRules[r].elem >= 0 && g_fxDisableRules[r].elem != i) continue;
+                uint8_t* e = elems + static_cast<size_t>(i) * 288;
+                *reinterpret_cast<int*>(e + 4) = (i < looping) ? 0x7FFFFFFF : 0;
+                *reinterpret_cast<int*>(e + 8) = 0;
+            }
+            char lb[240];
+            sprintf_s(lb, "[fx-bisect] switched off %s of \"%.100s\" (rule \"%s\").",
+                      g_fxDisableRules[r].elem >= 0 ? "one element" : "all elements", name, g_fxDisableRules[r].text);
+            LogFromController(lb);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
+
 void* __fastcall Hook_FindOrLoadAssetX64(int assetType, const char* name, int flag)
 {
     void* result = g_realFindOrLoadAssetX64(assetType, name, flag);
@@ -12565,6 +12637,8 @@ void* __fastcall Hook_FindOrLoadAssetX64(int assetType, const char* name, int fl
         if (result && g_modConfig.modernizeSandstormFx && assetType == kFindOrLoadAssetFxTypeX64)
             ModernizeSandstormEffectX64(result);
     }
+
+    if (result && name && assetType == kFindOrLoadAssetFxTypeX64) InspectAndDisableFxX64(result, name);
 
     if (assetType == kFindOrLoadAssetImageTypeX64) {
         // Unbounded, 2026-09-28, direct instruction ("the logging it must be unbounded
