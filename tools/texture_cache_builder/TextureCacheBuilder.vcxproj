@@ -139,7 +139,8 @@
     </ItemGroup>
     <MakeDir Directories="$(OutDir)realesrgan_models" Condition="!Exists('$(OutDir)realesrgan_models')" />
     <Copy SourceFiles="@(RealesrganModelFiles)" DestinationFolder="$(OutDir)realesrgan_models\" Condition="'@(RealesrganModelFiles)' != ''" />
-    <Copy SourceFiles="$(OutDir)TextureCacheBuilder.exe" DestinationFolder="$(GameInstallDir)" SkipUnchangedFiles="true" Condition="Exists('$(GameInstallDir)')" />
+    <MakeDir Directories="$(GameInstallDir)tools" Condition="Exists('$(GameInstallDir)') AND !Exists('$(GameInstallDir)tools')" />
+    <Copy SourceFiles="$(OutDir)TextureCacheBuilder.exe" DestinationFolder="$(GameInstallDir)tools\" SkipUnchangedFiles="true" Condition="Exists('$(GameInstallDir)')" />
     <MakeDir Directories="$(GameInstallDir)realesrgan_models" Condition="Exists('$(GameInstallDir)') AND !Exists('$(GameInstallDir)realesrgan_models')" />
     <Copy SourceFiles="@(RealesrganModelFiles)" DestinationFolder="$(GameInstallDir)realesrgan_models\" SkipUnchangedFiles="true" Condition="'@(RealesrganModelFiles)' != '' AND Exists('$(GameInstallDir)')" />
   </Target>

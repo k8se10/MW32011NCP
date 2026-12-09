@@ -426,11 +426,31 @@ namespace
         return stored;
     }
 
+    // The game folder this tool works on. The release zip ships the tool as
+    // <game>\tools\TextureCacheBuilder.exe, so when the exe sits in a folder with no
+    // iw5sp.exe beside it but the PARENT folder has one, the parent is the game folder
+    // (staging, cache and main\*.iwd all live there). Dev builds copied next to the
+    // game exe keep working unchanged.
     void GetExeDir(char* out, size_t outSize)
     {
         GetModuleFileNameA(nullptr, out, static_cast<DWORD>(outSize));
         char* lastSlash = strrchr(out, '\\');
         if (lastSlash) *(lastSlash + 1) = '\0';
+
+        char probe[MAX_PATH];
+        sprintf_s(probe, "%siw5sp.exe", out);
+        if (GetFileAttributesA(probe) != INVALID_FILE_ATTRIBUTES) return;
+
+        // Strip one trailing folder ("...\\tools\\" -> "...\\") and test the parent.
+        char parent[MAX_PATH];
+        strcpy_s(parent, out);
+        size_t len = strlen(parent);
+        if (len > 1 && parent[len - 1] == '\\') parent[len - 1] = '\0';
+        char* cut = strrchr(parent, '\\');
+        if (!cut) return;
+        *(cut + 1) = '\0';
+        sprintf_s(probe, "%siw5sp.exe", parent);
+        if (GetFileAttributesA(probe) != INVALID_FILE_ATTRIBUTES) strcpy_s(out, outSize, parent);
     }
 
     // Self-extracts this exe's own embedded Real-ESRGAN model weights to a
@@ -518,101 +538,172 @@ namespace
     // construction (WriteRawCapture never creates subdirectories), but
     // walked recursively anyway as a cheap safety net, same defensive shape
     // as the prior Unlinker-output walk this replaces.
-    int WalkAndProcessStagingDir(const char* dirPath, int scaleMultiplier)
+    // Processes ONE staged .iwi end to end (see ProcessOneTexture). Thread-safe:
+    // all shared counters are Interlocked and every cache write goes through a
+    // per-asset temp file. Returns 1 when a texture was newly cached.
+    int ProcessStagedFile(const char* fullPath, const char* fileName, int scaleMultiplier)
     {
-        int processedCount = 0;
+        int processed = 0;
+        const char* ext = strrchr(fileName, '.');
+        if (!ext || _stricmp(ext, ".iwi") != 0) return 0;
+
+        char assetName[256];
+        strncpy_s(assetName, fileName, _TRUNCATE);
+        char* dot = strrchr(assetName, '.');
+        if (dot) *dot = '\0';
+
+        // 2026-12-07: load (which validates, and deletes an invalid entry)
+        // rather than just checking existence -- an invalid cached file must
+        // not cause a fresh capture to be thrown away.
+        uint32_t existingSize = 0;
+        uint8_t* existing = TextureUpscaleCache::TryLoadCachedUpscaledIwi(assetName, scaleMultiplier, &existingSize);
+        const bool haveValidEntry = existing != nullptr;
+        free(existing);
+        if (haveValidEntry) {
+            InterlockedIncrement(&g_totalSkippedExisting);
+            DeleteFileA(fullPath);
+            InterlockedIncrement(&g_totalProcessed);
+            PostProgress();
+            return 0;
+        }
+
+        bool keepStagedFile = false;
+        FILE* f = nullptr;
+        if (fopen_s(&f, fullPath, "rb") == 0 && f) {
+            fseek(f, 0, SEEK_END);
+            long size = ftell(f);
+            fseek(f, 0, SEEK_SET);
+            if (size > 0) {
+                uint8_t* buf = static_cast<uint8_t*>(malloc(static_cast<size_t>(size)));
+                if (buf) {
+                    size_t readBytes = fread(buf, 1, static_cast<size_t>(size), f);
+                    if (readBytes == static_cast<size_t>(size)) {
+                        int format = 0, sourceMipCount = 0;
+                        uint32_t sourceFlags = 0;
+                        uint16_t width = 0, height = 0;
+                        const uint8_t* baseMipData = nullptr;
+                        uint32_t baseMipSize = 0;
+                        const bool parsed = ParseIwiHeader(buf, static_cast<uint32_t>(size), &format, &width, &height,
+                                            &sourceMipCount, &baseMipData, &baseMipSize, &sourceFlags);
+                        if (parsed && !TextureUpscaleIwi::ShouldEsrganSource(sourceFlags, assetName)) {
+                            // Normal map: not colour data, never run through the model.
+                            char buf2[300];
+                            sprintf_s(buf2, "[builder] '%.200s': %s, skipped (original texture stays)", assetName,
+                                TextureUpscaleIwi::IsMiplessWrappingSprite(sourceFlags) ? "effect sprite without mipmaps" : "normal map");
+                            LogFromController(buf2);
+                        } else if (parsed) {
+                            const LONG upscaleFailuresBefore = g_totalUpscaleFailures;
+                            bool ok = ProcessOneTexture(assetName, format, width, height, sourceMipCount,
+                                                         baseMipData, baseMipSize, scaleMultiplier, sourceFlags);
+                            if (ok) {
+                                processed = 1;
+                            } else {
+                                InterlockedIncrement(&g_totalFailed);
+                                // A GPU-side failure is worth retrying: keep the staged file
+                                if (g_totalUpscaleFailures != upscaleFailuresBefore)
+                                    keepStagedFile = true;
+                            }
+                        } else {
+                            char buf2[300];
+                            sprintf_s(buf2, "[builder] '%.200s': staged file failed to parse as a valid IWI -- skipping", assetName);
+                            LogFromController(buf2);
+                            InterlockedIncrement(&g_totalFailed);
+                        }
+                    }
+                    free(buf);
+                }
+            }
+            fclose(f);
+        }
+        if (!keepStagedFile)
+            DeleteFileA(fullPath);
+        InterlockedIncrement(&g_totalProcessed);
+        PostProgress();
+        return processed;
+    }
+
+    // Gathers every .iwi under dirPath (recursive, same defensive shape as before).
+    void CollectStagedFiles(const char* dirPath, std::vector<std::string>& out)
+    {
         char searchPattern[MAX_PATH];
         sprintf_s(searchPattern, "%s\\*", dirPath);
         WIN32_FIND_DATAA findData;
         HANDLE h = FindFirstFileA(searchPattern, &findData);
-        if (h == INVALID_HANDLE_VALUE) return 0;
+        if (h == INVALID_HANDLE_VALUE) return;
         do {
-            if (g_cancelRequested) break;
             if (strcmp(findData.cFileName, ".") == 0 || strcmp(findData.cFileName, "..") == 0) continue;
             char fullPath[MAX_PATH];
             sprintf_s(fullPath, "%s\\%s", dirPath, findData.cFileName);
             if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-                processedCount += WalkAndProcessStagingDir(fullPath, scaleMultiplier);
+                CollectStagedFiles(fullPath, out);
                 continue;
             }
-            const char* ext = strrchr(findData.cFileName, '.');
-            if (!ext || _stricmp(ext, ".iwi") != 0) continue;
-
-            char assetName[256];
-            strncpy_s(assetName, findData.cFileName, _TRUNCATE);
-            char* dot = strrchr(assetName, '.');
-            if (dot) *dot = '\0';
-
-            // 2026-12-07: load (which validates, and deletes an invalid entry)
-            // rather than just checking existence -- an invalid cached file must
-            // not cause a fresh capture to be thrown away.
-            uint32_t existingSize = 0;
-            uint8_t* existing = TextureUpscaleCache::TryLoadCachedUpscaledIwi(assetName, scaleMultiplier, &existingSize);
-            const bool haveValidEntry = existing != nullptr;
-            free(existing);
-            if (haveValidEntry) {
-                InterlockedIncrement(&g_totalSkippedExisting);
-                DeleteFileA(fullPath);
-                InterlockedIncrement(&g_totalProcessed);
-                PostProgress();
-                continue;
-            }
-
-            bool keepStagedFile = false;
-            FILE* f = nullptr;
-            if (fopen_s(&f, fullPath, "rb") == 0 && f) {
-                fseek(f, 0, SEEK_END);
-                long size = ftell(f);
-                fseek(f, 0, SEEK_SET);
-                if (size > 0) {
-                    uint8_t* buf = static_cast<uint8_t*>(malloc(static_cast<size_t>(size)));
-                    if (buf) {
-                        size_t readBytes = fread(buf, 1, static_cast<size_t>(size), f);
-                        if (readBytes == static_cast<size_t>(size)) {
-                            int format = 0, sourceMipCount = 0;
-                            uint32_t sourceFlags = 0;
-                            uint16_t width = 0, height = 0;
-                            const uint8_t* baseMipData = nullptr;
-                            uint32_t baseMipSize = 0;
-                            const bool parsed = ParseIwiHeader(buf, static_cast<uint32_t>(size), &format, &width, &height,
-                                                &sourceMipCount, &baseMipData, &baseMipSize, &sourceFlags);
-                            if (parsed && !TextureUpscaleIwi::ShouldEsrganSource(sourceFlags, assetName)) {
-                                // Normal map: not colour data, never run through the model.
-                                char buf2[300];
-                                sprintf_s(buf2, "[builder] '%.200s': %s, skipped (original texture stays)", assetName,
-                                    TextureUpscaleIwi::IsMiplessWrappingSprite(sourceFlags) ? "effect sprite without mipmaps" : "normal map");
-                                LogFromController(buf2);
-                            } else if (parsed) {
-                                const LONG upscaleFailuresBefore = g_totalUpscaleFailures;
-                                bool ok = ProcessOneTexture(assetName, format, width, height, sourceMipCount,
-                                                             baseMipData, baseMipSize, scaleMultiplier, sourceFlags);
-                                if (ok) {
-                                    ++processedCount;
-                                } else {
-                                    InterlockedIncrement(&g_totalFailed);
-                                    // A GPU-side failure is worth retrying: keep the staged file
-                                    if (g_totalUpscaleFailures != upscaleFailuresBefore)
-                                        keepStagedFile = true;
-                                }
-                            } else {
-                                char buf2[300];
-                                sprintf_s(buf2, "[builder] '%.200s': staged file failed to parse as a valid IWI -- skipping", assetName);
-                                LogFromController(buf2);
-                                InterlockedIncrement(&g_totalFailed);
-                            }
-                        }
-                        free(buf);
-                    }
-                }
-                fclose(f);
-            }
-            if (!keepStagedFile)
-                DeleteFileA(fullPath);
-            InterlockedIncrement(&g_totalProcessed);
-            PostProgress();
+            out.push_back(fullPath);
         } while (FindNextFileA(h, &findData));
         FindClose(h);
-        return processedCount;
+    }
+
+    struct WorkerShared
+    {
+        const std::vector<std::string>* files;
+        volatile LONG next;
+        volatile LONG processed;
+        int scaleMultiplier;
+    };
+
+    DWORD WINAPI StagedWorkerProc(LPVOID param)
+    {
+        WorkerShared* sh = static_cast<WorkerShared*>(param);
+        const LONG count = static_cast<LONG>(sh->files->size());
+        for (;;) {
+            if (g_cancelRequested || g_stoppedForGpuFailure) break;
+            const LONG i = InterlockedIncrement(&sh->next) - 1;
+            if (i >= count) break;
+            const std::string& path = (*sh->files)[static_cast<size_t>(i)];
+            const char* name = strrchr(path.c_str(), '\\');
+            name = name ? name + 1 : path.c_str();
+            const int n = ProcessStagedFile(path.c_str(), name, sh->scaleMultiplier);
+            if (n) InterlockedAdd(&sh->processed, n);
+        }
+        return 0;
+    }
+
+    // Full-power mode (2026-12-09): this tool owns the machine while it runs, so it
+    // uses a worker pool. GPU submission is still serialized inside
+    // TextureUpscaleNcnn (ncnn's Vulkan backend needs that), but decode, mip
+    // generation, DXT encoding and file I/O now overlap with the GPU instead of
+    // waiting for it, and the GPU never sits idle between textures.
+    int WalkAndProcessStagingDir(const char* dirPath, int scaleMultiplier)
+    {
+        std::vector<std::string> files;
+        CollectStagedFiles(dirPath, files);
+        if (files.empty()) return 0;
+
+        SYSTEM_INFO si{};
+        GetSystemInfo(&si);
+        int workers = static_cast<int>(si.dwNumberOfProcessors) / 2;
+        if (workers < 2) workers = 2;
+        if (workers > 8) workers = 8;
+        if (static_cast<int>(files.size()) < workers) workers = static_cast<int>(files.size());
+
+        WorkerShared shared{};
+        shared.files = &files;
+        shared.next = 0;
+        shared.processed = 0;
+        shared.scaleMultiplier = scaleMultiplier;
+
+        std::vector<HANDLE> threads;
+        for (int t = 0; t < workers; ++t) {
+            HANDLE th = CreateThread(nullptr, 0, StagedWorkerProc, &shared, 0, nullptr);
+            if (th) threads.push_back(th);
+        }
+        if (threads.empty()) { // could not create any thread: run inline
+            StagedWorkerProc(&shared);
+        } else {
+            WaitForMultipleObjects(static_cast<DWORD>(threads.size()), threads.data(), TRUE, INFINITE);
+            for (HANDLE th : threads) CloseHandle(th);
+        }
+        return static_cast<int>(shared.processed);
     }
 
     // Real coverage-progress baseline against the bundled ~17,000-name
@@ -820,7 +911,20 @@ namespace
 
     DWORD WINAPI BuildThreadProc(LPVOID)
     {
-        LogFromController("[builder] TextureCacheBuilder starting.");
+        LogFromController("[builder] TextureCacheBuilder starting (full power: worker pool, high priority).");
+
+        // Full-power mode: this tool owns the machine while it runs. Raise the process
+        // priority, keep the PC awake, and opt out of Windows' background power
+        // throttling (EcoQoS) so a long build is not slowed when the window is idle.
+        SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
+        SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
+        {
+            PROCESS_POWER_THROTTLING_STATE pt{};
+            pt.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+            pt.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+            pt.StateMask = 0; // 0 = throttling explicitly disabled
+            SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &pt, sizeof(pt));
+        }
 
         if (!TextureUpscaleCache::EnsureCacheDir()) {
             LogFromController("[builder] FATAL: could not create/access texture_upscale_cache\\ -- "
@@ -901,6 +1005,7 @@ namespace
             LogFromController(buf);
         }
 
+        SetThreadExecutionState(ES_CONTINUOUS);
         PostMessageA(g_mainWnd, WM_APP_DONE, 0, 0);
         return 0;
     }

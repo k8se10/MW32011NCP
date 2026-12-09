@@ -396,7 +396,7 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 55; // v54->v55: [Video] RayTracingDebugView (ray tracing debug overlay).
+constexpr unsigned long kCurrentConfigVersion = 56; // v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file).
                                                     // v53->v54: [Video] RayTracing* settings (ray-traced lighting, in development).
                                                     // v50->v51: [General] CheckForUpdates (loader update checker).
                                                     // v49->v50: master-sequencer skip reset (see above).
@@ -1044,45 +1044,25 @@ void WriteDefaultConfig(const char* path)
         "; Multiplayer. Raise it in steps and test each mode you play (see the\n"
         "; README's Known gaps).\n"
         "InternalRenderScalePercent=%d\n"
-        "; TextureRenderRes (2026-09-28) -- runtime AI texture-upscale-cache feature,\n"
-        "; re_notes/x64_migration/texture_upscale_cache_research.md. STRICTLY OPT-IN,\n"
-        "; '1x' (disabled, cache never consulted) by default. A multiplier of each\n"
-        "; real texture's OWN original resolution (e.g. '4x'), not a fixed target --\n"
-        "; GfxImage assets span everything from 1x1 utility textures to large world\n"
-        "; diffuse maps, so a single absolute target would be wrong for most of them.\n"
-        "; GPU INTENSITY NOTE (2026-10-01): this is the real master switch for this\n"
-        "; project's whole runtime AI (real-ESRGAN) texture-upscale pipeline -- any\n"
-        "; value above '1x' is genuinely, significantly GPU-intensive. Only\n"
-        "; recommended at '4x' on an RTX 2080 or better; on weaker GPUs expect real\n"
-        "; hitching while a session is actively caching, and consider a lower\n"
-        "; multiplier or leaving this at '1x' entirely.\n"
+        "; TextureRenderRes -- AI texture upscaling (Real-ESRGAN), a multiple of each\n"
+        "; texture's own resolution: 1x (off, default), 2x, 3x or 4x. One setting turns\n"
+        "; the whole feature on: the larger image pool, the bigger loading buffer,\n"
+        "; level texture preloading, the first-run cache pass and custom asset\n"
+        "; overrides are all switched on automatically with any value above 1x, and\n"
+        "; there are no separate switches for them. Restart the game after changing it.\n"
+        "; IMPORTANT: building the cache takes a VERY long time on any hardware, however\n"
+        "; fast. It is paced on purpose so the game stays smooth while it works, and\n"
+        "; textures show up upscaled as they finish (usually from the next launch).\n"
+        "; For the fastest build, run tools\\TextureCacheBuilder.exe (in the game folder)\n"
+        "; with the game closed: it runs at full power. Every texture is upscaled once and\n"
+        "; kept, so this cost is paid once per resolution setting. Needs a strong\n"
+        "; GPU (RTX 2080 or better recommended at 4x); on weaker GPUs use 2x or 1x.\n"
         "TextureRenderRes=%s\n"
-        "; CustomAssetOverrides (2026-09-28) -- real, general, zero-code-change\n"
-        "; custom asset substitution: drop a real .iwi file into custom_assets\\\n"
-        "; named after the real engine asset it should replace, and it substitutes\n"
-        "; automatically. Real community texture-pack support, not just this mod's\n"
-        "; own bundled branding -- the shipped background_image.iwi (the real MW3\n"
-        "; 2011 NCP main menu background) is just the first, default content using\n"
-        "; this same mechanism. Genuinely optional -- disable to see every real\n"
-        "; native asset unmodified. ON by default (1), unlike most experimental\n"
-        "; features in this project, since the one thing it enables out of the box\n"
-        "; is cosmetic branding, not a risk-bearing feature.\n"
+        "; CustomAssetOverrides -- drop a .iwi file into custom_assets\\ named after the\n"
+        "; engine asset it replaces and it is used instead (texture packs, and this\n"
+        "; mod's own menu logo and background). 1 = on (default). Always on while\n"
+        "; TextureRenderRes is above 1x.\n"
         "CustomAssetOverrides=%d\n"
-        "; BulkTexturePrecache -- currently has no effect. The in-process bulk\n"
-        "; pre-cache pass was disabled on 2026-10-01 (it stalled the game when video\n"
-        "; settings were applied); texture caching now runs out of process in\n"
-        "; TextureCacheBuilder.exe. Kept so existing configs stay valid.\n"
-        "BulkTexturePrecache=%d\n"
-        "; ProactiveLevelTexturePreload (2026-09-29) -- real, experimental \"hijack\n"
-        "; the level load itself\" mechanism: on every real map change, walks the\n"
-        "; game's own native asset table and proactively forces each not-yet-loaded\n"
-        "; image through this project's real texture-capture pipeline, instead of\n"
-        "; waiting for organic play to demand-load each one. OFF by default for its\n"
-        "; first real live test -- see re_notes/x64_migration/\n"
-        "; level_asset_pool_hijack_research.md for the full finding and why this one\n"
-        "; specifically ships opt-in rather than on by default like the other\n"
-        "; texture-cache mechanisms above.\n"
-        "ProactiveLevelTexturePreload=%d\n"
         "; --- Recommended companion settings for everything below (FSR/motion blur/\n"
         "; render-scale) -- confirmed live 2026-08-27, known_issues.md issue #99: this\n"
         "; engine's own camera-look pacing gets visibly worse under vsync (a real,\n"
@@ -1458,17 +1438,6 @@ void WriteDefaultConfig(const char* path)
         "; auto-switches to DLAA for that session only, with an on-screen notice, and\n"
         "; never rewrites this value itself.\n"
         "DLSSModeX64=%d\n"
-        "[Video]\n"
-        "; Real, load-bearing part of the runtime AI texture-upscale pipeline, not an\n"
-        "; experimental/dev-only knob (promoted from [Experimental] 2026-10-01) -- real,\n"
-        "; root-cause fix (2026-09-29) for the native engine's own fixed 26MB\n"
-        "; \"loose-image scratch\" pool (memory_ceiling_analysis.md limit #2), sized for\n"
-        "; vanilla asset dimensions -- a single 4x-upscaled world texture (e.g. ~32MB)\n"
-        "; already exceeds it, triggering the native \"Needed to allocate at least %%.1f\n"
-        "; MB to load images\" fatal error. Widens the real pool via a signature-scanned\n"
-        "; replacement of the real allocator function. Default 256 (vanilla is 26,\n"
-        "; clamped 26..2048).\n"
-        "ImageScratchMB=%d\n"
         "[Experimental]\n"
         "; Real, hardware-scalable worker-thread count for the texture-upscale-cache\n"
         "; background pipeline (2026-09-29). Largely made redundant by a later change\n"
@@ -1488,23 +1457,6 @@ void WriteDefaultConfig(const char* path)
         "; nothing left to do. 0 = off (default -- forcibly closing the game should\n"
         "; never surprise an ordinary player), 1 = on.\n"
         "AutoExitOnCacheComplete=%d\n"
-        "; REPLACES the removed ImagePoolOverflowFallback (2026-09-29) after that\n"
-        "; mechanism caused a real, confirmed FULL SYSTEM CRASH live (Kernel-Power\n"
-        "; Event 41, hard power-cycle required -- known_issues_x64.md issue #13).\n"
-        "; Real static RE found the native 4448-image pool is a genuinely contiguous\n"
-        "; 40-byte-stride array, NOT an unconfirmed large struct -- the old fallback\n"
-        "; handed the engine an out-of-range heap pointer, which is the real danger,\n"
-        "; not undersizing. This hooks the pool's own one-time initializer and\n"
-        "; REPLACES it with a bigger array built the identical contiguous way.\n"
-        "; Default OFF: the hook always logs a firing confirmation regardless of\n"
-        "; this setting -- watch [x64-image-pool-expand] on an ordinary launch\n"
-        "; before ever relying on the extra capacity in play.\n"
-        "ImagePoolRealExpansion=%d\n"
-        "; How many EXTRA image-pool objects to add on top of the real native count\n"
-        "; (4448) when ImagePoolRealExpansion is on. 40 real bytes per extra object,\n"
-        "; committed once via VirtualAlloc at startup. Default more than doubles\n"
-        "; real capacity for a trivial one-time ~174KB.\n"
-        "ImagePoolExtraCapacity=%d\n"
         "[Video]\n"
         "; Real, load-bearing safety ceiling for the runtime texture-upscale pipeline,\n"
         "; not an experimental/dev-only knob (promoted from [Experimental] 2026-10-01) --\n"
@@ -1616,8 +1568,6 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.internalRenderScalePercent,
         textureRenderResBuf,
         g_modConfig.customAssetOverridesEnabled ? 1 : 0,
-        g_modConfig.bulkTexturePrecacheEnabled ? 1 : 0,
-        g_modConfig.proactiveLevelTexturePreloadEnabled ? 1 : 0,
         g_modConfig.fsrSharpenEnabled ? 1 : 0,
         g_modConfig.fsrSharpenStrength,
         g_modConfig.smaaEnabled ? 1 : 0,
@@ -1674,11 +1624,8 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.liveBlurStepCapX64,
         g_modConfig.occlusionLodScaleFixX64 ? 1 : 0,
         g_modConfig.dlssModeX64,
-        g_modConfig.imageScratchMB,
         g_modConfig.textureUpscaleWorkerThreads,
         g_modConfig.autoExitOnCacheCompleteEnabled ? 1 : 0,
-        g_modConfig.imagePoolRealExpansionEnabled ? 1 : 0,
-        g_modConfig.imagePoolExtraCapacity,
         g_modConfig.maxMemoryUsagePercentForProactiveFeatures,
         g_modConfig.dlssNeuralRenderingEnabledX64 ? 1 : 0,
         g_modConfig.gpuCaptureEnabled ? 1 : 0,
@@ -2082,24 +2029,24 @@ void LoadModConfig()
     }
     ReadTextureRenderRes(path, g_modConfig.textureRenderRes);
     ReadBool(path, "Video", "CustomAssetOverrides", g_modConfig.customAssetOverridesEnabled);
-    ReadBool(path, "Video", "BulkTexturePrecache", g_modConfig.bulkTexturePrecacheEnabled);
-    ReadBool(path, "Video", "ProactiveLevelTexturePreload", g_modConfig.proactiveLevelTexturePreloadEnabled);
-    {
-        int v = GetPrivateProfileIntA("Video", "ImageScratchMB", g_modConfig.imageScratchMB, path);
-        ClampIntSetting("Video", "ImageScratchMB", v, 26, 2048, 256);
-        g_modConfig.imageScratchMB = v;
-    }
     {
         int v = GetPrivateProfileIntA("Experimental", "TextureUpscaleWorkerThreads", g_modConfig.textureUpscaleWorkerThreads, path);
         ClampIntSetting("Experimental", "TextureUpscaleWorkerThreads", v, 1, 16, 3);
         g_modConfig.textureUpscaleWorkerThreads = v;
     }
     ReadBool(path, "Experimental", "AutoExitOnCacheComplete", g_modConfig.autoExitOnCacheCompleteEnabled);
-    ReadBool(path, "Experimental", "ImagePoolRealExpansion", g_modConfig.imagePoolRealExpansionEnabled);
+    // Everything the texture pipeline needs is derived from TextureRenderRes (2026-12-09):
+    // the old ImagePoolRealExpansion / ImagePoolExtraCapacity / ImageScratchMB /
+    // ProactiveLevelTexturePreload / BulkTexturePrecache keys are no longer read, so a
+    // stale value left in an old file can never switch a needed safeguard off.
     {
-        int v = GetPrivateProfileIntA("Experimental", "ImagePoolExtraCapacity", g_modConfig.imagePoolExtraCapacity, path);
-        ClampIntSetting("Experimental", "ImagePoolExtraCapacity", v, 0, 100000, 100000);
-        g_modConfig.imagePoolExtraCapacity = v;
+        const bool upscale = g_modConfig.textureRenderRes > 1;
+        g_modConfig.imagePoolRealExpansionEnabled = upscale;
+        g_modConfig.imagePoolExtraCapacity = 100000;
+        g_modConfig.imageScratchMB = 256;
+        g_modConfig.proactiveLevelTexturePreloadEnabled = upscale;
+        g_modConfig.bulkTexturePrecacheEnabled = upscale;
+        if (upscale) g_modConfig.customAssetOverridesEnabled = true;
     }
     {
         int v = GetPrivateProfileIntA("Video", "MaxMemoryUsagePercentForProactiveFeatures", g_modConfig.maxMemoryUsagePercentForProactiveFeatures, path);

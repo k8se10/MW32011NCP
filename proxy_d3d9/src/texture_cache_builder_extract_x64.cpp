@@ -1,3 +1,7 @@
+// 2026-12-09: LEGACY. TextureCacheBuilder.exe is no longer embedded in the mod DLL;
+// the release zip ships it as tools\TextureCacheBuilder.exe. This function stays as an
+// inert no-op for builds that still embed it (it returns when the resource is absent).
+//
 // Extracts the embedded TextureCacheBuilder.exe (the standalone, offline,
 // out-of-process texture-upscale cache generator -- see
 // tools/texture_cache_builder/main.cpp's own header comment for the full

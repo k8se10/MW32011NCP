@@ -117,7 +117,8 @@
     </ClCompile>
     <ResourceCompile>
       <PreprocessorDefinitions Condition="'$(HaveEmbeddedNvidiaDxvkBinaries)'=='true'">MW3NCP_EMBED_NVIDIA_DXVK=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <PreprocessorDefinitions Condition="'$(HaveTextureCacheBuilderExe)'=='true'">MW3NCP_EMBED_TEXTURE_CACHE_BUILDER=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <!-- 2026-12-09: TextureCacheBuilder.exe is no longer embedded in the mod DLL (that added
+           ~47 MB). It ships as tools\TextureCacheBuilder.exe in the release zip instead. -->
     </ResourceCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
