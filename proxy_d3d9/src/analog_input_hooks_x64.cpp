@@ -12559,9 +12559,10 @@ void ModernizeSandstormEffectX64(void* fx)
 // (new puffs follow the edit within a second or two). Every effect's original spawn values
 // are remembered, so deleting a rule or the file restores it. Write-only edits of the loaded
 // effect (spawn fields at +4/+8 of each 288-byte element).
-struct FxDisableRule { char text[96]; int elem; };
+struct FxDisableRule { char text[96]; int elem; bool tune; float size, rate, alpha; };
 struct FxRecord {
     void* fx; char name[100]; int looping; int total; int orig[16][2];
+    int visN[4]; float osz[4][6][2]; unsigned char oal[4][6]; // first 4 elements: sizes and alpha of the first 6 samples
 };
 constexpr int kFxRecordMax = 640;
 FxRecord g_fxRecords[kFxRecordMax];
@@ -12583,14 +12584,48 @@ void ApplyFxRulesToRecordX64(FxRecord& r, bool logSwitchOff)
             uint8_t* e = elems + static_cast<size_t>(i) * 288;
             *reinterpret_cast<int*>(e + 4) = r.orig[i][0];
             *reinterpret_cast<int*>(e + 8) = r.orig[i][1];
+            if (i < 4) {
+                uint8_t* vis = *reinterpret_cast<uint8_t**>(e + 192);
+                for (int k = 0; vis && k < r.visN[i]; ++k) {
+                    float* base = reinterpret_cast<float*>(vis + k * 48);
+                    base[3] = r.osz[i][k][0]; base[4] = r.osz[i][k][1];
+                    vis[k * 48 + 0 + 3] = r.oal[i][k];       // color[3] = alpha
+                }
+            }
         }
         for (int k = 0; k < g_fxDisableRuleCount; ++k) {
             if (!strstr(r.name, g_fxDisableRules[k].text)) continue;
             for (int i = 0; i < n; ++i) {
                 if (g_fxDisableRules[k].elem >= 0 && g_fxDisableRules[k].elem != i) continue;
                 uint8_t* e = elems + static_cast<size_t>(i) * 288;
+                if (g_fxDisableRules[k].tune) {
+                    const FxDisableRule& t = g_fxDisableRules[k];
+                    if (i < r.looping && t.rate > 0.0f) {
+                        int iv = static_cast<int>(static_cast<float>(r.orig[i][0]) / t.rate);
+                        *reinterpret_cast<int*>(e + 4) = iv < 1 ? 1 : iv;
+                    }
+                    if (i < 4) {
+                        uint8_t* vis = *reinterpret_cast<uint8_t**>(e + 192);
+                        for (int q = 0; vis && q < r.visN[i]; ++q) {
+                            float* base = reinterpret_cast<float*>(vis + q * 48);
+                            base[3] *= t.size; base[4] *= t.size;
+                            float a = static_cast<float>(vis[q * 48 + 3]) * t.alpha;
+                            vis[q * 48 + 3] = static_cast<uint8_t>(a > 255.0f ? 255.0f : a);
+                        }
+                    }
+                    continue;
+                }
                 *reinterpret_cast<int*>(e + 4) = (i < r.looping) ? 0x7FFFFFFF : 0;
                 *reinterpret_cast<int*>(e + 8) = 0;
+            }
+            if (g_fxDisableRules[k].tune) {
+                if (logSwitchOff) {
+                    char lb[260];
+                    sprintf_s(lb, "[fx-bisect] tuned \"%.100s\" (rule \"%s\" size x%.2f rate x%.2f alpha x%.2f).",
+                              r.name, g_fxDisableRules[k].text, g_fxDisableRules[k].size, g_fxDisableRules[k].rate, g_fxDisableRules[k].alpha);
+                    LogFromController(lb);
+                }
+                continue;
             }
             if (logSwitchOff) {
                 char lb[240];
@@ -12615,7 +12650,18 @@ void ReloadFxRulesX64()
             while (n && (line[n - 1] == '\n' || line[n - 1] == '\r' || line[n - 1] == ' ')) line[--n] = 0;
             if (!n || line[0] == '#') continue;
             FxDisableRule& r = g_fxDisableRules[g_fxDisableRuleCount];
-            r.elem = -1;
+            r.elem = -1; r.tune = false; r.size = r.rate = r.alpha = 1.0f;
+            char* sp = strchr(line, ' ');                 // optional "size=.. rate=.. alpha=.." after the target
+            if (sp) {
+                *sp = 0;
+                for (char* tok = sp + 1; *tok; ) {
+                    while (*tok == ' ') ++tok;
+                    if (!strncmp(tok, "size=", 5)) { r.size = static_cast<float>(atof(tok + 5)); r.tune = true; }
+                    else if (!strncmp(tok, "rate=", 5)) { r.rate = static_cast<float>(atof(tok + 5)); r.tune = true; }
+                    else if (!strncmp(tok, "alpha=", 6)) { r.alpha = static_cast<float>(atof(tok + 6)); r.tune = true; }
+                    while (*tok && *tok != ' ') ++tok;
+                }
+            }
             char* colon = strrchr(line, ':');
             if (colon && colon[1] >= '0' && colon[1] <= '9') { r.elem = atoi(colon + 1); *colon = 0; }
             strncpy_s(r.text, line, _TRUNCATE);
@@ -12670,6 +12716,15 @@ void InspectAndDisableFxX64(void* fx, const char* name)
         for (int i = 0; i < total && i < 24; ++i) {
             const uint8_t* e = elems + static_cast<size_t>(i) * 288;
             if (i < 16) { r.orig[i][0] = *reinterpret_cast<const int*>(e + 4); r.orig[i][1] = *reinterpret_cast<const int*>(e + 8); }
+            if (i < 4) {
+                const uint8_t* vis = *reinterpret_cast<uint8_t* const*>(e + 192);
+                int vc = e[179] + 1; if (vc > 6) vc = 6;
+                r.visN[i] = (vis && e[179] <= 32) ? vc : 0;
+                for (int k = 0; k < r.visN[i]; ++k) {
+                    const float* base = reinterpret_cast<const float*>(vis + k * 48);
+                    r.osz[i][k][0] = base[3]; r.osz[i][k][1] = base[4]; r.oal[i][k] = vis[k * 48 + 3];
+                }
+            }
             char t[8]; sprintf_s(t, "%s%d", i ? "," : "", e[176]);
             strcat_s(types, t);
         }
