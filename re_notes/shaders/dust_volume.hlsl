@@ -89,7 +89,7 @@ float particles(float3 dir, float t, float time)
         float3 dd = (fr - center * 0.7) * float3(1.0 / 0.30, 1.0 / 0.10, 1.0 / 0.30);
         float speck = (h > grain.z) ? saturate(1.6 - length(dd) * 1.6) : 0.0;   // hard edge, one to two pixels wide
         speck *= exposureAt(p);
-        float seen = saturate((t - dL) / (dL * 0.05));
+        float seen = saturate((t - dL - 50.0) / (dL * 0.05 + 25.0));   // a grain must be clearly in front of the surface
         acc += speck * seen * (1.0 - L * 0.15);
     }
     return acc;
@@ -126,8 +126,11 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0
     [loop]
     for (int k = 0; k < 14; k++)
     {
-        float3 p = camOrigin.xyz + dir * ((k + jitter) * stepLen);
-        tau += density(p, camOrigin.w) * stepLen;
+        float sd = (k + jitter) * stepLen;
+        float3 p = camOrigin.xyz + dir * sd;
+        // Dust thins out over the last ~100 units before a surface instead of piling up against it.
+        float nearSurface = (validDepth > 0.5) ? smoothstep(0.0, 100.0, t - sd) : 1.0;
+        tau += density(p, camOrigin.w) * stepLen * nearSurface;
     }
     tau *= camRight.w;
     if (misc.z > 1.5) return float4(saturate(tau).xxx, 1.0);     // debug 2: dust amount only
