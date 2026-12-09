@@ -112,3 +112,109 @@ antilag". `coop_debugPackets` is a ready-made trace switch for the exchange.
   where `forcesplitscreencontrol` is consumed; check whether the client/view
   arrays used by the renderer have a second entry on PC. A live test (setting
   `splitscreen` and `coop_debugPackets`) needs the game and the user at the PC.
+
+## Second pass (2026-12-09): the lockstep model confirmed, with the checksum and role plumbing
+
+Static only (headless Ghidra on `iw5sp.exe` x64). Function names are the
+decompiler's `FUN_` addresses; roles are inferred from what they read and write.
+
+### Mode and role globals
+
+| Global | Meaning | Written by |
+|---|---|---|
+| `DAT_1406446ac` | co-op session active | set to 1 by the host start (`FUN_140082ac0`, tagged `CL_StartLobbySessionAndListenServer`) and by the client connect request (`FUN_14007fe50`, tagged `CL_CoOpSendConnectRequest`); cleared by the co-op teardown functions (`FUN_140265200`, `FUN_140265370`, `FUN_140265ee0`) |
+| `DAT_14247add3` | this machine is the co-op host | 1 in the host start and in `FUN_140264b90` (the host-side accept path); 0 in `FUN_140264160` (the client-side accept handler) and on every teardown |
+| `DAT_1404d1b60` | number of players in the game (not "local players") | `FUN_140135420` (game init) sets it to 1, or to `DAT_14248ee58` when co-op is active; the host seeds `DAT_14248ee58 = 1`; the client takes the count out of the host's accept packet (`FUN_140264160`) |
+| `DAT_14248ee58` | co-op player count at game init | host start (1), `FUN_140264b90` (grows it as clients are accepted) |
+
+`FUN_1402659a0(i)` and the same inline test in `FUN_140263900`, `FUN_140265e50`,
+`FUN_140269d30`, `FUN_140266ae0` all read as "is player `i` an established
+player": `i < DAT_1404d1b60` outside co-op, `peerTable[i].state == 2` in co-op
+(peer table at `0x140647a00`, 0x99c dwords per entry, two entries).
+
+### Both machines run the full game
+
+- `FUN_140135420` (the game-init function, with `g_main.cpp` asserts at lines
+  0x7a7 and 0x7fc-0x7fe) always sizes the client array for **two** slots
+  (`DAT_141140c80 = 2`, 0xb0d8 bytes each), in every mode. The second slot
+  exists even in a solo game.
+- In co-op it forces the per-frame time to a fixed 10 instead of reading the
+  dvar (`DAT_141140c9c = 10`), and turns on the determinism checksum.
+- Each peer registers **itself as slot 0 over loopback** (127.0.0.1 is built
+  into the address passed to `FUN_140249a50(0, ...)` on both host and client)
+  and the other machine as the remote entry. The exchange code is therefore
+  symmetric: a machine does not special-case "my own commands".
+- Handshake commands seen in the OOB handler (`FUN_140267f40`): `coopInvitation`
+  /`coopLaunch` (via the `coopLaunch` function table), `coopConnect`,
+  `coopAccept`/`coopReject`, `coopLoaded` (marks a peer slot loaded: state 2),
+  `coopRestart` (triggers `fast_restart`), `coopDis`, `stats`/`statsAck`
+  (profile and loadout data blobs, resent every 200 ms until acknowledged,
+  `FUN_140269b10`), plus the two checker messages below.
+
+### Determinism is actively checked
+
+- `FUN_1402654e0(value, file, line)` is a checksum accumulator:
+  `DAT_1424a2e8c += value * 0xae7 + 0xae7`, active only after
+  `FUN_1402654c0()` sets `DAT_1424ab478`. It is fed from game init (the player
+  and level setup values) and from the per-entity think function
+  (`FUN_1401383c0`, `g_main.cpp` lines 0xcee-0xcf2: entity state byte, a
+  16-bit field, a 32-bit field, two vectors) for entity types 1, 9 and 13.
+- `FUN_140267d70` snapshots that checksum once per frame into a 20-entry ring
+  (index `DAT_1424a2e80`, entries of 0x30 bytes holding the frame number
+  `DAT_14252b5c4`, the checksum, and a message buffer) and writes it, the frame
+  id and the validate mode into the outgoing packet. The receiver
+  (`FUN_1402688b0`) matches it against its own history.
+- `FUN_140266ae0(maxBehind)` walks that ring and returns "the slowest
+  established peer is at least `maxBehind` frames behind". It is the pause and
+  unpause test for the `coop_maxFramesClientCanBeBehind` (default 10) and
+  `coop_minFramesClientCanBeBehind` (default 5) dvars. `FUN_140269d30` is the
+  host's per-frame driver: it re-sends on a backoff (`coop_backoffScheme`),
+  gives up after `coop_hosttimeout` (10 s), and waits up to
+  `coop_maxServerLoadWaitTime` (90 s) for everyone to finish loading.
+- `coop_validateData` (0 off, 1, 2; default 0; described by the game as the
+  "network-crippling validation") makes the peers exchange `chkint` and
+  `chkfloat` messages. The receiver compares the sender's value to its own and
+  on a mismatch calls `FUN_140265e50`, which raises an error event (0x815) from
+  the peer table. A companion dvar, `coop_dvarWarnings` (default 1), warns when
+  the simulation reads a dvar that is not flagged as affecting determinism.
+  Together these are the developers' own desync finders.
+
+### What this means
+
+1. **Model, final:** Spec Ops co-op is deterministic lockstep. Both machines
+   run the whole simulation; the wire carries usercmds, reliable commands
+   (sequenced, with a hard error on loss) and a per-frame checksum. It is not
+   host-authoritative state replication, and my first reply on Discussion
+   #354 got that wrong.
+2. **A Nucleus-style pair desyncs when the two simulations are not
+   bit-identical**, not because a server is missing. Everything the
+   simulation reads must match on both instances: map and start state, the
+   `stats` blobs (profile, loadout), dvars flagged as determinism-affecting,
+   files and mods (an extra `.iwd`, different weapon files, a mod that changes
+   game logic on one side only), the fixed 10 ms frame time, and the usercmd
+   stream. A solo launch (co-op flag 0) never creates the second peer at all,
+   so the second instance would be an independent game.
+3. **The quickest definitive test** is on the user's side: set
+   `coop_validateData 2` (and `coop_debugPackets 1`) on both instances before
+   the match starts. The game will then report the first mismatching value
+   itself, and the checksum ring shows the first frame where the two sides
+   differ. That turns "they desync" into "the first divergence is X".
+
+### Splitscreen implications (open items answered where possible)
+
+- Answered: the second client slot always exists (see above), so a local
+  second player does not need a new array. The "established player" test is
+  `i < DAT_1404d1b60` outside co-op, which is exactly the shape of a
+  local-players count.
+- Answered: the two `force*splitscreencontrol` strings are console commands with
+  a caller tag. The host start sends `forcenosplitscreencontrol` and the client
+  connect request sends both (net effect: off). Network co-op therefore
+  explicitly turns the single-controller-two-players control mode **off**, so
+  that mode is a separate switch from the co-op machinery. (Inference from the
+  call sites; the command handler itself is not decompiled yet.)
+- Still open: the consumer of the `splitscreen` dvar and of those two
+  commands (input routing and the second view), and whether the renderer's
+  per-client viewport arrays have a second populated entry on PC outside the
+  co-op path. Pairing local-only mode (`DAT_1406446ac = 0`, `DAT_1404d1b60 = 2`)
+  with an in-process feed for slot 1 is the cheapest candidate design, because
+  everything downstream of the usercmd buffers already supports two clients.
