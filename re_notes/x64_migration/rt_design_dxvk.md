@@ -428,6 +428,17 @@ Missing, in order of work:
 5. **Composite.** AO is multiplicative into the SSAO target. Indirect light is additive, so it
    needs its own full-screen pass blended into the scene target, from the same insertion
    point as AO (after the lit lists, before post-FX), or folded into the apply pass.
+*Status 2026-12-09 (first slice, `20ad7390b`, build-verified, not tested in game): items 2-4 are done in a cheaper form
+than planned. Lightmaps are read on the CPU (LockRect of each `lightmapPrimaryTextures[i]` top mip), decoded to RGB9E5 and
+stored in one device-address buffer beside per-vertex `lmapCoord` and a per-triangle lightmap index
+(`rt_scene_x64.cpp` `BuildGiData`); no VkImage array or descriptor indexing needed. The AO trace uses it as
+**bounce-compensated occlusion**: a blocked ray counts the hit surface's lightmap luminance times `RayTracingGIBounce`
+percent instead of 0, static models a constant. That removes the double-darkening but cannot add light or colour: the
+engine's apply pass multiplies by an image capped at 1. Item 5 (additive composite) and item 1 (the real lightmap
+encoding) are still open: 8-bit maps are assumed to be value squared, and `[rt-scene]` logs each map's format, size and
+mean raw/radiance/alpha so the assumption can be checked. If LockRect fails on the lightmaps (DEFAULT pool under DXVK),
+the log says so and the fallback is `vkCmdCopyImageToBuffer` through `ID3D9VkInteropTexture`.*
+
 Acceptance: indirect light visibly colours shadowed areas from nearby lit surfaces (a red wall
 tints the floor beside it), without brightening direct-lit areas twice.
 
