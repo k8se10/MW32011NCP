@@ -218,3 +218,90 @@ player": `i < DAT_1404d1b60` outside co-op, `peerTable[i].state == 2` in co-op
   co-op path. Pairing local-only mode (`DAT_1406446ac = 0`, `DAT_1404d1b60 = 2`)
   with an in-process feed for slot 1 is the cheapest candidate design, because
   everything downstream of the usercmd buffers already supports two clients.
+
+## Splitscreen feasibility pass (2026-12-09, third pass, static only)
+
+Question: could one process run two local players with two views (native local
+co-op splitscreen)? Headless Ghidra on `iw5sp.exe` x64; nothing run in game.
+Addresses are for orientation only (x64 rule: anything we hook is sig-scanned).
+
+### What is compiled out or dead on PC
+
+- **The local-client draw loop is gone.** The per-frame screen function
+  (`FUN_140083700`) calls the cgame frame, `FUN_140068ed0` (this is
+  `CG_DrawActiveFrame(localClientNum, ...)`), **once, with a literal 0**. There is
+  no loop over local clients.
+- **A controller-to-client mapping is stubbed.** `FUN_140009eb0` and
+  `FUN_140009ea0` are bodies that just return 0. They are called wherever the
+  console build asked "which client does this controller drive / is this
+  splitscreen" (for example `-(FUN_140009eb0() != 0) & 2` in the screen
+  function, and the per-client key-binding reset `FUN_14008bd20`).
+- **The four splitscreen-control commands are no-ops.** `incnosplitscreencontrol`,
+  `decnosplitscreencontrol`, `forcenosplitscreencontrol` and
+  `forcesplitscreencontrol` are registered (`FUN_14008df50`) with the same
+  one-instruction `ret` handler (`0x1400045f0`). The flag they would set
+  (`DAT_140717484`, "splitscreen controls") and the client index next to it
+  (`DAT_140717488`) have **no writer anywhere**; they are only read, so both are
+  always 0. That also means the "Difficulty values cannot be saved ... when
+  splitscreen controls are enabled" branch can never trigger.
+- **The `splitscreen` dvar is never read.** It is registered once
+  (`FUN_1402ec450`, session-type group next to `systemlink`) and has exactly one
+  reference in the whole binary, the registration.
+- **cgame state is a single instance.** `FUN_14003a4d0` passes a fixed
+  global address for the refdef (`&DAT_140534e48`), not an array element indexed
+  by local client, and the cg and cgs state live at fixed addresses in a region
+  of roughly 300 KB (`0x140500000` to `0x140550000`; rough estimate from the
+  addresses seen, not measured). `CG_DrawActiveFrame` still takes
+  `localClientNum`, but most of what it touches is not indexed by it.
+
+### What is still there and would help
+
+- `CG_DrawActiveFrame` is still written for `localClientNum != 0`: client 0 does
+  the once-per-frame world work (`if (param_1 == 0) { ... }`) and any other
+  client takes a shorter `else` branch. The structure is the console's.
+- The scene call takes a per-view rectangle. `FUN_140078f80`
+  (`R_RenderScene(localClientNum, refdef, ...)`) hands the refdef to `FUN_1401d83a0`,
+  which reads x, y, width and height from it and scales them into render pixels.
+  Only client 0 stores the audio listener position (`if (param_1 == 0)`).
+- The view builder `FUN_1401d8ca0` already crops the projection to a sub-window
+  (`r_subwindow`: left, right, top, bottom, default 0, 1, 0, 1). That is the
+  frustum-crop mechanism a splitscreen view needs.
+- The game side already holds two players (co-op): the client array is sized for
+  two slots in every mode, and the co-op code executes the second player's
+  usercmds from a buffer.
+- A few arrays are indexed by local client (stride `0x717c` for per-player
+  settings and bindings, `0x54` and `0x88` for others). Their length on PC is
+  not known; they may only hold one entry.
+
+### Reading
+
+The renderer can draw a rectangle and crop the frustum, and the game already
+simulates two players, so a second view of the world is not far-fetched. The
+hard part is the client side: cgame, the client input state (kbuttons, view
+angles, `clientActive_t`), the HUD and the weapon viewmodel are all single
+instance. Making that two-instance means one of:
+
+1. **State swapping.** Around a second `CG_DrawActiveFrame(1, ...)` call, copy
+   the single-instance cg and client state in and out for each local client, and
+   feed player 2's usercmds locally (from a second controller) in place of the
+   ones co-op would receive. Cheap in bytes (a few MB per swap at most, if the
+   state is contiguous) but unknown in reach: any pointer, static or cache that
+   is not in the swapped region will leak between players. Best guess is weeks of
+   work with a real crash risk. It cannot be validated statically.
+2. **A world-only second view** (render the scene again from player 2's
+   entity position into the second rectangle). Much smaller, but player 2 would
+   have no weapon, no HUD and no cgame effects of their own.
+
+Neither is a small, safe change. Not shown by this pass: whether the console
+code path for local client 1 would run correctly if forced, and what the real
+size of the client state is.
+
+### Suggested next steps (only if splitscreen stays on the plan)
+
+1. Measure the state: find the writers of the fixed cg and client globals and
+   size the region, plus the other per-client arrays (are the `0x717c`, `0x54`
+   and `0x88` arrays two entries long?).
+2. A cheap live probe, with the user at the PC: set `r_subwindow 0 0.5 0 1` in
+   the console during a mission and see whether the view is cropped to the left
+   half. That confirms the crop path works on PC.
+3. Decide between swapping and world-only before writing any hook.
