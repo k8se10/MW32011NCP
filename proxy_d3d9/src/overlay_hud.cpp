@@ -5019,7 +5019,9 @@ extern "C" void TriggerMotionBlurFromEngineHook()
 {
     void* device = GetLastKnownRenderDevice();
     if (!device) return;
+#if !(defined(_M_X64) || defined(_WIN64))
     RunPreOverlayMotionBlurPassIfEnabled(device);
+#endif
     // 2026-09-27: DLSS's own real final-composite step shares this exact same
     // real per-viewport boundary (FUN_14018def0 on x64) -- see
     // RunDlssEvaluateAndCompositeX64's own header comment (streamline_evaluate_x64.cpp)
@@ -5036,6 +5038,10 @@ extern "C" void TriggerMotionBlurFromEngineHook()
     // trace. No-op unless [Video] RayTracingDebugView is on.
     RtDebugCaptureCameraX64();
     RunDlssEvaluateAndCompositeX64(device);
+    // 2026-12-09: the dust and motion blur passes run AFTER the DLSS composite, on the upscaled image. DLSS
+    // replaces the scene target with its own output, so a pass drawn before it was overwritten (the dust
+    // disappeared the moment DLAA started working) and DLSS would also have treated the effect as scene detail.
+    RunPreOverlayMotionBlurPassIfEnabled(device);
     // 2026-09-27: the main-menu warm-up experiment (Option #1) shares the same real
     // per-viewport boundary -- mutually exclusive with the call above (menu-active vs.
     // in-level), and independently one-shot-latched inside, so calling it every frame
