@@ -12551,41 +12551,105 @@ void ModernizeSandstormEffectX64(void* fx)
 }
 
 // ---- Effect bisect tool (2026-12-09, developer only) -----------------------------------
-// Logs every effect the game looks up (name, element counts and each element's type) and,
-// if a file fx_disable.txt sits next to the game exe, switches off matching effects by making
-// their elements never spawn. One line per effect, "substring" (whole effect) or
-// "substring:N" (only element N). Lets one restart show which effect draws a given visual.
-// Write-only edits of the loaded effect (spawn fields at +4/+8 of each 288-byte element).
+// Logs every distinct effect the game looks up (name, element counts, each element's type)
+// and, while a file fx_disable.txt sits next to the game exe, switches matching effects off by
+// making their elements never spawn. One rule per line: "substring" (whole effect) or
+// "substring:N" (only element N); lines starting with # are ignored. The file is re-read
+// whenever it changes, so effects and elements can be switched on and off live during play
+// (new puffs follow the edit within a second or two). Every effect's original spawn values
+// are remembered, so deleting a rule or the file restores it. Write-only edits of the loaded
+// effect (spawn fields at +4/+8 of each 288-byte element).
 struct FxDisableRule { char text[96]; int elem; };
+struct FxRecord {
+    void* fx; char name[100]; int looping; int total; int orig[16][2];
+};
+constexpr int kFxRecordMax = 640;
+FxRecord g_fxRecords[kFxRecordMax];
+int g_fxRecordCount = 0;
 FxDisableRule g_fxDisableRules[32];
-int g_fxDisableRuleCount = -1; // -1 = file not read yet
+int g_fxDisableRuleCount = 0;
+SRWLOCK g_fxLock = SRWLOCK_INIT;
+bool g_fxThreadStarted = false;
 
-void LoadFxDisableRulesX64()
+// Caller holds g_fxLock exclusively.
+void ApplyFxRulesToRecordX64(FxRecord& r, bool logSwitchOff)
+{
+    __try {
+        uint8_t* b = static_cast<uint8_t*>(r.fx);
+        uint8_t* elems = *reinterpret_cast<uint8_t**>(b + 56);
+        if (!elems) return;
+        const int n = r.total < 16 ? r.total : 16;
+        for (int i = 0; i < n; ++i) {                       // restore the originals first
+            uint8_t* e = elems + static_cast<size_t>(i) * 288;
+            *reinterpret_cast<int*>(e + 4) = r.orig[i][0];
+            *reinterpret_cast<int*>(e + 8) = r.orig[i][1];
+        }
+        for (int k = 0; k < g_fxDisableRuleCount; ++k) {
+            if (!strstr(r.name, g_fxDisableRules[k].text)) continue;
+            for (int i = 0; i < n; ++i) {
+                if (g_fxDisableRules[k].elem >= 0 && g_fxDisableRules[k].elem != i) continue;
+                uint8_t* e = elems + static_cast<size_t>(i) * 288;
+                *reinterpret_cast<int*>(e + 4) = (i < r.looping) ? 0x7FFFFFFF : 0;
+                *reinterpret_cast<int*>(e + 8) = 0;
+            }
+            if (logSwitchOff) {
+                char lb[240];
+                sprintf_s(lb, "[fx-bisect] switched off %s of \"%.100s\" (rule \"%s\").",
+                          g_fxDisableRules[k].elem >= 0 ? "one element" : "all elements", r.name, g_fxDisableRules[k].text);
+                LogFromController(lb);
+            }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
+
+// Caller holds g_fxLock exclusively.
+void ReloadFxRulesX64()
 {
     g_fxDisableRuleCount = 0;
     FILE* f = nullptr;
-    if (fopen_s(&f, "fx_disable.txt", "r") != 0 || !f) return;
-    char line[160];
-    while (g_fxDisableRuleCount < 32 && fgets(line, sizeof(line), f)) {
-        size_t n = strlen(line);
-        while (n && (line[n - 1] == '\n' || line[n - 1] == '\r' || line[n - 1] == ' ')) line[--n] = 0;
-        if (!n || line[0] == '#') continue;
-        FxDisableRule& r = g_fxDisableRules[g_fxDisableRuleCount];
-        r.elem = -1;
-        char* colon = strrchr(line, ':');
-        if (colon && colon[1] >= '0' && colon[1] <= '9') { r.elem = atoi(colon + 1); *colon = 0; }
-        strncpy_s(r.text, line, _TRUNCATE);
-        ++g_fxDisableRuleCount;
+    if (fopen_s(&f, "fx_disable.txt", "r") == 0 && f) {
+        char line[160];
+        while (g_fxDisableRuleCount < 32 && fgets(line, sizeof(line), f)) {
+            size_t n = strlen(line);
+            while (n && (line[n - 1] == '\n' || line[n - 1] == '\r' || line[n - 1] == ' ')) line[--n] = 0;
+            if (!n || line[0] == '#') continue;
+            FxDisableRule& r = g_fxDisableRules[g_fxDisableRuleCount];
+            r.elem = -1;
+            char* colon = strrchr(line, ':');
+            if (colon && colon[1] >= '0' && colon[1] <= '9') { r.elem = atoi(colon + 1); *colon = 0; }
+            strncpy_s(r.text, line, _TRUNCATE);
+            ++g_fxDisableRuleCount;
+        }
+        fclose(f);
     }
-    fclose(f);
     char buf[120];
-    sprintf_s(buf, "[fx-bisect] fx_disable.txt: %d rule(s) loaded.", g_fxDisableRuleCount);
+    sprintf_s(buf, "[fx-bisect] fx_disable.txt: %d rule(s) active.", g_fxDisableRuleCount);
     LogFromController(buf);
+    for (int i = 0; i < g_fxRecordCount; ++i) ApplyFxRulesToRecordX64(g_fxRecords[i], true);
+}
+
+DWORD WINAPI FxBisectThreadX64(LPVOID)
+{
+    ULONGLONG lastWrite = 0;
+    bool first = true;
+    for (;;) {
+        WIN32_FILE_ATTRIBUTE_DATA d{};
+        ULONGLONG w = 0;
+        if (GetFileAttributesExA("fx_disable.txt", GetFileExInfoStandard, &d))
+            w = (static_cast<ULONGLONG>(d.ftLastWriteTime.dwHighDateTime) << 32) | d.ftLastWriteTime.dwLowDateTime;
+        if (first || w != lastWrite) {
+            first = false; lastWrite = w;
+            AcquireSRWLockExclusive(&g_fxLock);
+            ReloadFxRulesX64();
+            ReleaseSRWLockExclusive(&g_fxLock);
+        }
+        Sleep(400);
+    }
 }
 
 void InspectAndDisableFxX64(void* fx, const char* name)
 {
-    if (g_fxDisableRuleCount < 0) LoadFxDisableRulesX64();
     __try {
         const uint8_t* b = static_cast<const uint8_t*>(fx);
         const int looping = *reinterpret_cast<const int*>(b + 20);
@@ -12594,30 +12658,29 @@ void InspectAndDisableFxX64(void* fx, const char* name)
         uint8_t* elems = *reinterpret_cast<uint8_t* const*>(b + 56);
         const int total = looping + oneShot + emission;
         if (!elems || total < 0 || total > 32) return;
+
+        AcquireSRWLockExclusive(&g_fxLock);
+        for (int i = 0; i < g_fxRecordCount; ++i)
+            if (g_fxRecords[i].fx == fx) { ReleaseSRWLockExclusive(&g_fxLock); return; } // already known
+        if (g_fxRecordCount >= kFxRecordMax) { ReleaseSRWLockExclusive(&g_fxLock); return; }
+        FxRecord& r = g_fxRecords[g_fxRecordCount++];
+        r.fx = fx; r.looping = looping; r.total = total;
+        strncpy_s(r.name, name, _TRUNCATE);
         char types[100] = {0};
         for (int i = 0; i < total && i < 24; ++i) {
-            char t[8]; sprintf_s(t, "%s%d", i ? "," : "", elems[static_cast<size_t>(i) * 288 + 176]);
+            const uint8_t* e = elems + static_cast<size_t>(i) * 288;
+            if (i < 16) { r.orig[i][0] = *reinterpret_cast<const int*>(e + 4); r.orig[i][1] = *reinterpret_cast<const int*>(e + 8); }
+            char t[8]; sprintf_s(t, "%s%d", i ? "," : "", e[176]);
             strcat_s(types, t);
         }
-        static LONG s_n = 0;
-        if (InterlockedIncrement(&s_n) <= 3000) {
-            char lb[300];
-            sprintf_s(lb, "[fx-lookup] \"%.120s\" looping=%d oneShot=%d emission=%d elemTypes=%s", name, looping, oneShot, emission, types);
-            LogFromController(lb);
-        }
-        for (int r = 0; r < g_fxDisableRuleCount; ++r) {
-            if (!strstr(name, g_fxDisableRules[r].text)) continue;
-            for (int i = 0; i < total; ++i) {
-                if (g_fxDisableRules[r].elem >= 0 && g_fxDisableRules[r].elem != i) continue;
-                uint8_t* e = elems + static_cast<size_t>(i) * 288;
-                *reinterpret_cast<int*>(e + 4) = (i < looping) ? 0x7FFFFFFF : 0;
-                *reinterpret_cast<int*>(e + 8) = 0;
-            }
-            char lb[240];
-            sprintf_s(lb, "[fx-bisect] switched off %s of \"%.100s\" (rule \"%s\").",
-                      g_fxDisableRules[r].elem >= 0 ? "one element" : "all elements", name, g_fxDisableRules[r].text);
-            LogFromController(lb);
-        }
+        char lb[300];
+        sprintf_s(lb, "[fx-lookup] \"%.120s\" looping=%d oneShot=%d emission=%d elemTypes=%s", name, looping, oneShot, emission, types);
+        LogFromController(lb);
+        ApplyFxRulesToRecordX64(r, true);
+        const bool startThread = !g_fxThreadStarted;
+        g_fxThreadStarted = true;
+        ReleaseSRWLockExclusive(&g_fxLock);
+        if (startThread) CreateThread(nullptr, 0, FxBisectThreadX64, nullptr, 0, nullptr);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
 }
