@@ -58,6 +58,11 @@ void main()
     float ao = wsum > 1.0e-4 ? sum / wsum : g[2u * idx + 1u].x;
     if (forTarget) {
         if (pc.params.w == 0u) ao = g[2u * idx + 1u].x;
+        // Visibility 1 = open. The apply pass multiplies the scene by this, so a full-strength
+        // hemisphere test (open fraction is often 0.5-0.7 on ordinary surfaces) darkens everything.
+        // Only a fraction of the occlusion is applied.
+        const float kStrength = 0.6;
+        ao = 1.0 - kStrength * (1.0 - clamp(ao, 0.0, 1.0));
         uint v = uint(clamp(ao, 0.0, 1.0) * 255.0 + 0.5);
         pixels[idx] = 0xFF000000u | (v << 16) | (v << 8) | v;
         return;

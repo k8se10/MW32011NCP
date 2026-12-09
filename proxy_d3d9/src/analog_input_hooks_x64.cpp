@@ -8703,6 +8703,22 @@ void Hook_DrawTextX64(
                         g_awaitingHintContinuationSlotX64 = slotId;
                         g_awaitingHintContinuationX64 = true;
 
+                        // Hint position data for tuning the nudge (isMantleHint is off for the
+                        // centred pickup/throwback hints): raw hook x/y, then the converted
+                        // design-space start. First 40 fires only.
+                        {
+                            static int s_posLogCount = 0;
+                            if (s_posLogCount < 40) {
+                                ++s_posLogCount;
+                                char posBuf[256];
+                                sprintf_s(posBuf, "[x64-hint-pos] kind=%s raw=(%.1f, %.1f) designStart=(%.1f, %.1f) "
+                                    "scale=%.3f", isMantleHint ? "Mantle" : isThrowbackHint ? "Throwback" : "Pickup",
+                                    static_cast<double>(x), static_cast<double>(y), static_cast<double>(startX),
+                                    static_cast<double>(startY), static_cast<double>(scale));
+                                LogFromController(posBuf);
+                            }
+                        }
+
                         static bool s_loggedFirstSubstitution = false;
                         if (!s_loggedFirstSubstitution) {
                             s_loggedFirstSubstitution = true;

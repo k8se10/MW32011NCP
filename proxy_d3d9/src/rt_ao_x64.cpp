@@ -366,7 +366,7 @@ void RunRtAo()
     memcpy(ctx.pc.up, cam.up, sizeof(float) * 3);
     ctx.pc.up[3] = cam.tanY;
     memcpy(ctx.pc.fwd, cam.fwd, sizeof(float) * 3);
-    ctx.pc.fwd[3] = 150.0f; // AO radius, game units
+    ctx.pc.fwd[3] = 50.0f; // AO radius, game units (150 darkened open areas far too much)
     ctx.pc.dims[0] = static_cast<uint32_t>(width);
     ctx.pc.dims[1] = static_cast<uint32_t>(height);
     ctx.pc.dims[2] = 5;
