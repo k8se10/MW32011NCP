@@ -20,7 +20,7 @@ float4 coatA     : register(c8);     // x build-up ramp 0..1, y max coating opac
 float4 grain     : register(c10);    // x flying-grain strength, y grain size, z grain presence threshold (higher = fewer), w wisp edge softness
 float4 gridOrg   : register(c11);    // xyz shelter map origin, w 1 when a map is bound
 float4 gridInv   : register(c12);    // xyz 1 / shelter map extent, w how much dust leaks into sheltered air (0..1)
-float4 coatB     : register(c9);     // x coating height at full build-up (units), y diagonal slant of the drift lines
+float4 coatB     : register(c9);     // x coating height at full build-up (units), y diagonal slant of the drift lines, z pool radius on the ground (units)
 float4 misc      : register(c6);     // x ambient floor, y depth is distance (1) or view z (0), z debug, w invalid-depth cutoff
 
 float hash(float2 p)
@@ -113,6 +113,8 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0
     float3 nrm = cross(dPx, dPy);
     float3 n = nrm / max(length(nrm), 1e-5);
     n = (dot(n, dir) > 0.0) ? -n : n;
+    float2 uvStep = float2(abs(ddx(uv.x)), abs(ddy(uv.y)));
+    float pxWorld = max(length(dPy), 1e-3);
     float edgeOk = (length(dPx) < t * 0.03 && length(dPy) < t * 0.03) ? 1.0 : 0.0;   // reject depth discontinuities
 
     if (raw <= 0.0 || raw >= misc.w) return float4(col, 1.0);        // not a real distance (viewmodel, cleared depth): no dust
@@ -154,5 +156,34 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0
     float coat = cover * lowFade * windward * edgeOk * validDepth * coatA.y * exposureAt(P + n * 32.0);
     float grain = 0.85 + 0.3 * hash(floor(P.xy * 0.5) + P.z * 0.37);
     col = lerp(col, dustCol.rgb * lit * grain, saturate(coat));
+
+    // Sand pooled on the ground around the bases of anything that rises above it: look at the depth around this
+    // pixel, and where a raised surface is close by the floor here is sand, thickest against the base, with
+    // soft ripples across the wind.
+    float pool = 0.0;
+    [unroll]
+    for (int ring = 0; ring < 2; ring++)
+    {
+        [unroll]
+        for (int i = 0; i < 8; i++)
+        {
+            float ang = i * 0.785398;
+            float rr = coatB.z * (ring == 0 ? 1.0 : 0.4);
+            float2 uv2 = uv + float2(cos(ang), sin(ang)) * (rr / pxWorld) * uvStep;
+            float raw2 = tex2Dlod(depthTex, float4(uv2, 0.0, 0.0)).r;
+            float2 ndc2 = float2(uv2.x * 2.0 - 1.0, 1.0 - uv2.y * 2.0);
+            float3 dir2 = camFwd.xyz + camRight.xyz * ndc2.x + camUp.xyz * ndc2.y;
+            float t2 = (misc.y > 0.5) ? raw2 / length(dir2) : raw2;
+            float3 d3 = camOrigin.xyz + dir2 * t2 - P;
+            float hd = length(d3.xy);
+            float ok = (raw2 > 0.0 && raw2 < misc.w) ? 1.0 : 0.0;
+            float side = lerp(0.65, 1.0, saturate(dot(d3.xy, along) / max(hd, 1.0) * 0.5 + 0.5));
+            pool = max(pool, ok * side * saturate((d3.z - 25.0) / 80.0) * saturate(1.0 - hd / (coatB.z * 1.2)));
+        }
+    }
+    float ground = saturate((n.z - 0.6) * 4.0);
+    float ripple = 0.5 + 0.5 * sin(dot(P.xy, along) * 0.045 + vnoise(P.xy * 0.012) * 6.0);
+    float poolA = pow(pool, 0.7) * ground * edgeOk * validDepth * saturate(coatA.x * 1.4) * saturate(coatA.y * 1.15) * exposureAt(P + float3(0, 0, 40));
+    col = lerp(col, dustCol.rgb * lit * (0.82 + 0.3 * ripple) * grain, saturate(poolA));
     return float4(col, 1.0);
 }

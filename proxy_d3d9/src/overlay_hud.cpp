@@ -4603,7 +4603,7 @@ struct DustTune {
     bool windSet = false, colorSet = false;
     float maxDist = 3500.0f, ambient = 0.55f, invalid = 12000.0f, surge = 1.0f, surgeLen = 2500.0f, surgeSpeed = 0.7f,
         grain = 1.0f, grainSize = 1.0f, grainThreshold = 0.88f, sharp = 0.07f,
-        shelterLeak = 0.0f, coat = 0.45f, coatTime = 240.0f, coatScale = 1.0f / 110.0f, coatHeight = 110.0f, coatDiag = 0.6f, eye = 60.0f; int depthIsDist = 0, debug = 0, off = 0;
+        shelterLeak = 0.0f, coat = 0.8f, poolRadius = 260.0f, coatTime = 120.0f, coatScale = 1.0f / 110.0f, coatHeight = 110.0f, coatDiag = 0.6f, eye = 60.0f; int depthIsDist = 0, debug = 0, off = 0;
 };
 DustTune g_dustTune;
 ULONGLONG g_dustTuneStamp = ~0ULL;
@@ -4636,6 +4636,7 @@ void ReloadDustTune()
             else if (!strcmp(k, "sharp")) t.sharp = static_cast<float>(atof(v));
             else if (!strcmp(k, "shelter")) t.shelterLeak = static_cast<float>(atof(v));
             else if (!strcmp(k, "coat")) t.coat = static_cast<float>(atof(v));
+            else if (!strcmp(k, "poolradius")) t.poolRadius = static_cast<float>(atof(v));
             else if (!strcmp(k, "coattime")) t.coatTime = static_cast<float>(atof(v));
             else if (!strcmp(k, "coatscale")) { float q = static_cast<float>(atof(v)); if (q > 1.0f) t.coatScale = 1.0f / q; }
             else if (!strcmp(k, "coatheight")) t.coatHeight = static_cast<float>(atof(v));
@@ -4799,7 +4800,7 @@ void DustShaderSetupCallback(void* device, float, float)
     float ramp = static_cast<float>(nowMs - s_coatStart) / (1000.0f * (t.coatTime > 1.0f ? t.coatTime : 1.0f));
     if (ramp > 1.0f) ramp = 1.0f;
     const float c8[4] = { ramp, t.coat, t.coatScale, c.origin[2] - t.eye };
-    const float c9[4] = { t.coatHeight > 10.0f ? t.coatHeight : 10.0f, t.coatDiag, 0.0f, 0.0f };
+    const float c9[4] = { t.coatHeight > 10.0f ? t.coatHeight : 10.0f, t.coatDiag, t.poolRadius > 20.0f ? t.poolRadius : 20.0f, 0.0f };
     setC(device, 4, c4, 1); setC(device, 5, c5, 1); setC(device, 6, c6, 1); setC(device, 7, c7, 1);
     const float c10[4] = { t.grain, t.grainSize > 0.1f ? t.grainSize : 0.1f, t.grainThreshold, t.sharp > 0.005f ? t.sharp : 0.005f };
     setC(device, 8, c8, 1); setC(device, 9, c9, 1); setC(device, 10, c10, 1);

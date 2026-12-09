@@ -797,13 +797,23 @@ void BuildExposureGrid(const GeomX64& world, const std::vector<GeomX64>& models,
     QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&t0);
 
-    float mn[3] = { 1e30f, 1e30f, 1e30f }, mx[3] = { -1e30f, -1e30f, -1e30f };
-    for (size_t i = 0; i + 2 < world.positions.size(); i += 3)
-        for (int k = 0; k < 3; ++k) { mn[k] = (std::min)(mn[k], world.positions[i + k]); mx[k] = (std::max)(mx[k], world.positions[i + k]); }
+    // Bounds from the 1st to 99th percentile of the vertices, so far-off sky and backdrop geometry doesn't
+    // stretch the grid and make every voxel huge. Anything outside the grid counts as open air.
+    float mn[3], mx[3];
+    for (int k = 0; k < 3; ++k) {
+        std::vector<float> vals;
+        for (size_t i = k; i < world.positions.size(); i += 3 * 7) vals.push_back(world.positions[i]);
+        if (vals.size() < 16) return;
+        const size_t lo = vals.size() / 100, hi = vals.size() - 1 - vals.size() / 100;
+        std::nth_element(vals.begin(), vals.begin() + lo, vals.end());
+        mn[k] = vals[lo];
+        std::nth_element(vals.begin(), vals.begin() + hi, vals.end());
+        mx[k] = vals[hi];
+    }
     if (!(mx[0] > mn[0]) || !(mx[1] > mn[1]) || !(mx[2] > mn[2])) return;
     mx[2] += 256.0f; // headroom above the highest surface
 
-    float cell = 64.0f;
+    float cell = 96.0f;
     int n[3];
     auto dims = [&](float c) { for (int k = 0; k < 3; ++k) n[k] = static_cast<int>(std::ceil((mx[k] - mn[k]) / c)) + 1; };
     dims(cell);
@@ -864,12 +874,13 @@ void BuildExposureGrid(const GeomX64& world, const std::vector<GeomX64>& models,
                 // right behind it; the calm pocket fills back in over about twelve voxels downwind.
                 float lee = 1.0f;
                 if (open) {
-                    for (int k = 1; k <= 24; ++k) {
+                    const int leeSteps = static_cast<int>(std::ceil(600.0f / cell)) + 1;
+                    for (int k = 1; k <= leeSteps; ++k) {
                         const int xx = static_cast<int>(std::lround(x - wx * k)), yy = static_cast<int>(std::lround(y - wy * k));
                         const int zz = z + k / 4;
                         if (xx < 0 || yy < 0 || xx >= n[0] || yy >= n[1] || zz >= n[2]) break;
                         if (solid[at(xx, yy, zz)]) {
-                            const float t = (std::min)(1.0f, (std::max)(0.0f, (static_cast<float>(k) - 1.0f) / 12.0f));
+                            const float t = (std::min)(1.0f, (std::max)(0.0f, (static_cast<float>(k) - 1.0f) * cell / 500.0f));
                             lee = t * t * (3.0f - 2.0f * t);
                             break;
                         }
