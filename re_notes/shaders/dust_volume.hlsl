@@ -16,6 +16,7 @@ float4 wind      : register(c4);     // xy unit wind direction, z speed (units/s
 float4 dustCol   : register(c5);     // rgb dust colour, w max opacity
 float4 surgeP    : register(c7);     // x surge strength, y surge length (units), z front speed as a fraction of wind speed
 float4 coatA     : register(c8);     // x build-up ramp 0..1, y max coating opacity, z pattern scale (1/unit), w ground height (world z)
+float4 grain     : register(c10);    // x flying-grain strength, y grain size, z grain presence threshold (higher = fewer), w wisp edge softness
 float4 coatB     : register(c9);     // x coating height at full build-up (units), y diagonal slant of the drift lines
 float4 misc      : register(c6);     // x ambient floor, y depth is distance (1) or view z (0), z debug, w invalid-depth cutoff
 
@@ -42,14 +43,41 @@ float density(float3 p, float time)
     float2 perp = float2(-along.y, along.x);
     float2 q = p.xy - along * (wind.z * time);                  // advect with the wind
     float2 c = float2(dot(q, along) / wind.w, dot(q, perp)) * camFwd.w; // stretch the gusts along the wind
-    float n = vnoise(c) * 0.6 + vnoise(c * 2.3 + 7.7) * 0.4;
+    float n = vnoise(c) * 0.55 + vnoise(c * 2.3 + 7.7) * 0.3 + vnoise(c * 6.1 + 3.1) * 0.15;
     float layer = vnoise(float2(p.z * camFwd.w * 2.0, dot(q, along) * camFwd.w * 0.2));
     n = n * (0.6 + 0.8 * layer);
-    float gust = saturate((n - 0.30) * 1.6);                      // gaps between gusts
+    float gust = smoothstep(0.46 - grain.w, 0.46 + grain.w, n);   // defined wisps with clear air between them
     // Surge fronts: bands of much denser dust that sweep along with the wind, with calmer stretches between them.
     float front = vnoise(float2((dot(p.xy, along) - wind.z * surgeP.z * time) / surgeP.y, 17.0));
     float surge = pow(saturate((front - 0.42) * 2.4), 2.0);
     return gust * (0.35 + surgeP.x * 3.0 * surge);
+}
+
+// Flying grains: four layers of sparse specks at growing distances, stretched along the wind and sweeping
+// past; a speck is hidden when a surface is nearer than its layer, so nothing shows through walls.
+float particles(float3 dir, float t, float time)
+{
+    float2 along = wind.xy;
+    float2 perp = float2(-along.y, along.x);
+    float acc = 0.0;
+    [unroll]
+    for (int L = 0; L < 4; L++)
+    {
+        float dL = 90.0 * pow(2.2, L);
+        float sL = dL * 0.12 * grain.y;
+        float3 p = camOrigin.xyz + dir * dL;
+        float2 q = p.xy - along * (wind.z * time * (0.8 + 0.2 * L));
+        float3 f = float3(dot(q, along) / (sL * wind.w * 0.5), dot(q, perp) / sL, p.z / sL);
+        float3 cell = floor(f);
+        float3 fr = frac(f) - 0.5;
+        float h = hash(cell.xy + cell.z * 37.1 + L * 11.0);
+        float3 center = float3(hash(cell.xy + 3.3 + cell.z), hash(cell.xy + 7.9), hash(cell.yx + 1.1 + cell.z)) - 0.5;
+        float r = length((fr - center * 0.6) * float3(1.0, 2.2, 2.2));
+        float speck = (h > grain.z) ? saturate(1.0 - r / 0.35) : 0.0;
+        float seen = saturate((t - dL) / (dL * 0.2));
+        acc += speck * speck * seen * (1.0 - L * 0.18);
+    }
+    return acc;
 }
 
 float4 main(float2 uv : TEXCOORD0) : COLOR0
@@ -90,7 +118,9 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0
     float opacity = (1.0 - exp(-tau)) * dustCol.w;
     float luma = dot(col, float3(0.299, 0.587, 0.114));
     float lit = misc.x + (1.0 - misc.x) * saturate(luma * 1.5);   // dust is darker in dark rooms
-    col = lerp(col, dustCol.rgb * lit, opacity);
+    float shade = lerp(1.3, 0.7, saturate(tau * 1.6));            // thick wisps read darker, thin edges catch the light
+    col = lerp(col, dustCol.rgb * lit * shade, opacity);
+    col = lerp(col, dustCol.rgb * (0.55 + 0.8 * lit) + 0.04, saturate(particles(dir, t, camOrigin.w) * grain.x));
 
     // Sand drifts against wind-facing walls: thin diagonal streaks, thickest near the base, building up
     // over time to a cap (coatA.x ramps 0..1, coatA.y is the cap).
