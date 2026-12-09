@@ -83,7 +83,9 @@ navigation in Multiplayer. Full list: [`PATCHNOTES.md`](PATCHNOTES.md).
 
 **x86 Legacy (`v0.3.5-x86`):** the final build of the original 32-bit line, published exactly as built on 2026-08-29.
 It gets **no updates, fixes or support**, and bug reports against it are not investigated. Its documentation is
-preserved in [`legacy-x86-docs/`](legacy-x86-docs/).
+preserved in [`legacy-x86-docs/`](legacy-x86-docs/). Anyone is welcome to fork the x86 source (tag
+[`v0.3.5`](https://github.com/k8se10/MW32011NCP/tree/v0.3.5)) and maintain it under the license; this project
+won't.
 
 ---
 
