@@ -328,3 +328,42 @@ two monitors.
   monitor would be cleaner but is a bigger change, and mixed refresh rates or
   resolutions would need handling either way. The per-view rectangle in the
   scene call (see above) is what would carry the monitor split.
+
+## Splitscreen check on `iw5mp.exe` (2026-12-09, fourth pass, static only)
+
+Headless Ghidra on the MP analyzed project. Same method as the SP pass. These
+are `iw5mp.exe` addresses; none of them are the SP ones.
+
+- **The local-client abstraction is stubbed to exactly one client.**
+  `FUN_1400bb8d0()` ("how many local clients are active") returns the constant 1.
+  `FUN_1400bb900(i)` ("is local client i active") returns `i < 1`. The same
+  `i < 1` stub exists in `iw5sp.exe` (`FUN_14008df40`).
+- **The four splitscreen-control commands are no-ops here too.**
+  `incnosplitscreencontrol`, `decnosplitscreencontrol`,
+  `forcenosplitscreencontrol` and `forcesplitscreencontrol` are registered
+  (`FUN_1400bb940`) with the same one-instruction `ret` handler (`0x14001e110`).
+- **The engine still treats more than one local client as an error.**
+  `FUN_1400d62d0` (the local connect path) calls the client-count stub and, when
+  the count is above 1, raises `Too many active clients.  You may be missing a
+  "nosplitscreen" in a menu.` With the stub fixed at 1 this can never fire. The
+  message shows the original design: several active local clients were legal,
+  and menus had to opt out with a "nosplitscreen" tag.
+- **Per-client state array is one entry.** The same function scans a client-state
+  array in 0x1e0-byte steps from `0x140e1dd81` and stops past `0x140e1df60`, so it
+  visits one element. (Read from the loop bounds; not checked against other
+  users of the array.)
+- **The `splitscreen` dvar is used, but for matchmaking naming.** It is read by
+  name in `FUN_1402f0760` (and registered in `FUN_140349f10`) next to
+  `onlinegame` to pick a `_splitscreen` playlist or map-rule suffix. It does not
+  control local input or views.
+- **The view crop exists here too.** `r_subwindow` is consumed by
+  `FUN_1401dac30` (MP's view builder, called from `FUN_1401e1ad0` and
+  `FUN_1401e2120`).
+
+Reading: MP matches SP. The renderer-side crop and the original local-client
+design are still there, and the local-client count has been compiled down to one
+by stubs and a one-entry state array. Nothing in this pass shows MP's local-client
+limit being 4 (the user states Multiplayer supports four players; that may be the
+console feature, but on PC the count is fixed at one in this binary). Not checked
+for MP: how large the single-instance client and cgame state is, and the
+cgame-frame function that would run per local client.
