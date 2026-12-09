@@ -318,6 +318,11 @@ times at level load; per-frame GPU timings through the existing
    distance to a debug target. **Acceptance:** the debug view lines up
    exactly with the rasterised world (this validates the vertex data, the
    index offsets and the camera matrices).
+   *Status 2026-12-09: implemented as `[Video] RayTracingDebugView`
+   (`rt_debug_x64.cpp`, `rt_shaders/rt_debug.comp`): a 640x360 primary-ray
+   trace drawn over the frame in EndScene, camera from the engine's
+   GfxViewParms captured at the 3D boundary. Build-verified; awaiting the
+   in-game alignment check.*
 4. **Static model and entity instances** added to the TLAS. Same debug-view
    acceptance, with props present and correctly placed.
 5. **RTAO → SSAO target** plus the denoiser. **Acceptance:** stable,

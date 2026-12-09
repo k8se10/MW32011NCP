@@ -11859,7 +11859,9 @@ void InstallAnalogInputHooksX64()
     // same "install itself must be conditional on what actually needs it"
     // reasoning the 2026-09-22 isolation test already established, just with
     // a third real consumer added to the condition.
-    if (g_modConfig.motionBlurEnabled || g_modConfig.fsrSharpenEnabled || g_modConfig.streamlineEnabled) {
+    // Widened 2026-12-09: the ray tracing debug view captures its camera at this same boundary.
+    if (g_modConfig.motionBlurEnabled || g_modConfig.fsrSharpenEnabled || g_modConfig.streamlineEnabled ||
+        (g_modConfig.rayTracingEnabled && g_modConfig.rayTracingDebugView > 0)) {
         SigScan::Result r = SigScan::FindPatternInMainModule(kMotionBlurTriggerSignature);
         if (!r.found) {
             LogFromController("[x64-motionblur] FATAL: motion-blur trigger signature did not resolve -- "

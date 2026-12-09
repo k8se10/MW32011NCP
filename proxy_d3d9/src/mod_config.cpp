@@ -396,7 +396,8 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 54; // v53->v54: [Video] RayTracing* settings (ray-traced lighting, in development).
+constexpr unsigned long kCurrentConfigVersion = 55; // v54->v55: [Video] RayTracingDebugView (ray tracing debug overlay).
+                                                    // v53->v54: [Video] RayTracing* settings (ray-traced lighting, in development).
                                                     // v50->v51: [General] CheckForUpdates (loader update checker).
                                                     // v49->v50: master-sequencer skip reset (see above).
                                                     // v48->v49: [Experimental] DevHotkeys (gates F9/F10).
@@ -1021,6 +1022,11 @@ void WriteDefaultConfig(const char* path)
         "RayTracingMaxDistance=%d\n"
         "; Smooth out ray noise over space and time. 1 = on (default), 0 = off.\n"
         "RayTracingDenoiser=%d\n"
+        "; Developer tool, needs RayTracing=1. Draws what the ray tracer sees over the game so\n"
+        "; it can be checked against the real scene: 0 = off (default), 1 = distance heat map\n"
+        "; with a dark contour every 100 units, 2 = geometry map (world blue, each prop its own\n"
+        "; colour). Restart the game after turning it on.\n"
+        "RayTracingDebugView=%d\n"
         "; Issue #88: fixes a real engine behavior where the actual 3D scene renders\n"
         "; smaller than your real display, which looks visibly soft/dated (\"2005 bad\")\n"
         "; above 1080p. Set to 100 to render the scene at your real native resolution;\n"
@@ -1605,6 +1611,7 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.rayTracingRaysPerPixel,
         g_modConfig.rayTracingMaxDistance,
         g_modConfig.rayTracingDenoiser ? 1 : 0,
+        g_modConfig.rayTracingDebugView,
         g_modConfig.internalRenderScalePercent,
         textureRenderResBuf,
         g_modConfig.customAssetOverridesEnabled ? 1 : 0,
@@ -2057,6 +2064,9 @@ void LoadModConfig()
         v = GetPrivateProfileIntA("Video", "RayTracingMaxDistance", g_modConfig.rayTracingMaxDistance, path);
         ClampIntSetting("Video", "RayTracingMaxDistance", v, 100, 20000, 2000);
         g_modConfig.rayTracingMaxDistance = v;
+        v = GetPrivateProfileIntA("Video", "RayTracingDebugView", g_modConfig.rayTracingDebugView, path);
+        ClampIntSetting("Video", "RayTracingDebugView", v, 0, 2, 0);
+        g_modConfig.rayTracingDebugView = v;
     }
     {
         int v = GetPrivateProfileIntA("Experimental", "DLSSModeX64", g_modConfig.dlssModeX64, path);

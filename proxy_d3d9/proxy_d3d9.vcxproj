@@ -260,6 +260,7 @@
     <!-- x64-only, 2026-12-08: ray-traced lighting, device capability probe
          (re_notes/x64_migration/rt_design_dxvk.md). -->
     <ClCompile Include="src\rt_scene_x64.cpp" Condition="'$(Platform)'=='x64'" />
+    <ClCompile Include="src\rt_debug_x64.cpp" Condition="'$(Platform)'=='x64'" />
     <ClCompile Include="src\rt_device_x64.cpp" Condition="'$(Platform)'=='x64'">
       <ExcludedFromBuild Condition="'$(Platform)'!='x64'">true</ExcludedFromBuild>
     </ClCompile>

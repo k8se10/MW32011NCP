@@ -768,3 +768,41 @@ extern "C" bool IsRealEngineViewActiveX64(void* engineState)
     return ReadEngineViewMatricesRawX64(engineState, rawView, rawProj) && ValidateEngineViewX64(rawView, rawProj);
 }
 
+// 2026-12-09, ray tracing: the validated view and projection of the current 3D
+// view (row-major, row-vector convention) plus the view origin the engine keeps
+// next to them (GfxViewParms +0x100), for the ray-tracing debug view. Returns
+// false whenever the current view is not a real perspective view (menus, 2D
+// passes, shadow views). Pure query; same reads as IsRealEngineViewActiveX64.
+extern "C" void* GetEngineMainCmdBufStateX64(); // analog_input_hooks_x64.cpp
+
+namespace {
+bool ReadEngineViewOriginRawX64(const void* engineState, float outOrigin[3])
+{
+    if (!engineState) return false;
+    __try {
+        const unsigned char* viewParms =
+            *reinterpret_cast<const unsigned char* const*>(static_cast<const unsigned char*>(engineState) + 0x1790);
+        if (!viewParms) return false;
+        const float* o = reinterpret_cast<const float*>(viewParms + 0x100);
+        for (int i = 0; i < 3; ++i) outOrigin[i] = o[i];
+        return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+} // namespace
+
+extern "C" bool GetEngineViewMatricesX64(float outView[16], float outProj[16], float outOrigin[3])
+{
+    void* engineState = GetEngineMainCmdBufStateX64();
+    if (!engineState) return false;
+    float v[16] = {}, p[16] = {};
+    if (!ReadEngineViewMatricesRawX64(engineState, v, p) || !ValidateEngineViewX64(v, p)) return false;
+    for (int i = 0; i < 16; ++i) { outView[i] = v[i]; outProj[i] = p[i]; }
+    float o[3] = {};
+    if (!ReadEngineViewOriginRawX64(engineState, o)) { o[0] = o[1] = o[2] = 0.0f; }
+    for (int i = 0; i < 3; ++i) outOrigin[i] = o[i];
+    return true;
+}
+

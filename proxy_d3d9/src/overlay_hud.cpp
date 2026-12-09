@@ -51,6 +51,7 @@ extern "C" void LogMaterialPoolSummaryOnMapChangeX64(); // analog_input_hooks_x6
 #if defined(_M_X64) || defined(_WIN64)
 #include "frame_pacing_x64.h"
 extern "C" void RtSceneFrameTickX64(void* d3d9Device); // rt_scene_x64.cpp (2026-12-09)
+#include "rt_debug_x64.h" // 2026-12-09, ray tracing debug view
 void StreamlineFrameTick(); // streamline_integration_x64.cpp, 2026-09-24 -- real
     // per-frame slGetNewFrameToken() call, the next unstarted step after
     // slSetVulkanInfo. Called from Hook_EndScene below, the one confirmed
@@ -4765,6 +4766,9 @@ extern "C" void TriggerMotionBlurFromEngineHook()
     // soon as it landed. Fixed alongside the [Overlay] TestShowAllModals feature, found while
     // build-verifying it against Win32.
 #if defined(_M_X64) || defined(_WIN64)
+    // Ray tracing debug view (2026-12-09): remember this frame's 3D camera for the EndScene-time
+    // trace. No-op unless [Video] RayTracingDebugView is on.
+    RtDebugCaptureCameraX64();
     RunDlssEvaluateAndCompositeX64(device);
     // 2026-09-27: the main-menu warm-up experiment (Option #1) shares the same real
     // per-viewport boundary -- mutually exclusive with the call above (menu-active vs.
@@ -7576,6 +7580,63 @@ extern void* g_textureCacheStatusBarTexture;
 extern char g_textureCacheStatusBarRenderedFor[256];
 extern int g_textureCacheStatusBarLastFontHeight;
 
+// Ray tracing debug view (2026-12-09): the traced image (rt_debug_x64.cpp) uploaded to a
+// texture and drawn over the whole frame. Released with the other cached textures so a
+// recreated device never sees a stale pointer.
+void* g_rtDebugTexture = nullptr;
+int g_rtDebugTextureW = 0;
+int g_rtDebugTextureH = 0;
+
+void DrawRtDebugOverlay(void* device)
+{
+#if defined(_M_X64) || defined(_WIN64)
+    const uint32_t* pixels = nullptr;
+    int w = 0, h = 0;
+    if (!device || !RtDebugGetImageX64(&pixels, &w, &h)) return;
+    void** deviceVtbl = *reinterpret_cast<void***>(device);
+    if (g_rtDebugTexture && (g_rtDebugTextureW != w || g_rtDebugTextureH != h)) {
+        void** vtbl = *reinterpret_cast<void***>(g_rtDebugTexture);
+        reinterpret_cast<Release_t>(vtbl[kSurfaceReleaseVtableIndex])(g_rtDebugTexture);
+        g_rtDebugTexture = nullptr;
+    }
+    if (!g_rtDebugTexture) {
+        auto createTexture = reinterpret_cast<CreateTexture_t>(deviceVtbl[kCreateTextureVtableIndex]);
+        if (FAILED(createTexture(device, static_cast<UINT>(w), static_cast<UINT>(h), 1, 0, kD3DFMT_A8R8G8B8,
+                                 kD3DPOOL_MANAGED, &g_rtDebugTexture, nullptr)) || !g_rtDebugTexture) {
+            g_rtDebugTexture = nullptr;
+            return;
+        }
+        g_rtDebugTextureW = w;
+        g_rtDebugTextureH = h;
+    }
+    void** texVtbl = *reinterpret_cast<void***>(g_rtDebugTexture);
+    auto getSurfaceLevel = reinterpret_cast<GetSurfaceLevel_t>(texVtbl[kGetSurfaceLevelVtableIndex]);
+    void* surface = nullptr;
+    if (FAILED(getSurfaceLevel(g_rtDebugTexture, 0, &surface)) || !surface) return;
+    void** surfaceVtbl = *reinterpret_cast<void***>(surface);
+    auto lockRect = reinterpret_cast<SurfaceLockRect_t>(surfaceVtbl[kSurfaceLockRectVtableIndex]);
+    auto unlockRect = reinterpret_cast<SurfaceUnlockRect_t>(surfaceVtbl[kSurfaceUnlockRectVtableIndex]);
+    auto releaseSurface = reinterpret_cast<Release_t>(surfaceVtbl[kSurfaceReleaseVtableIndex]);
+    LockedRect locked = {};
+    bool uploaded = false;
+    if (SUCCEEDED(lockRect(surface, &locked, nullptr, 0)) && locked.pBits) {
+        const size_t rowBytes = static_cast<size_t>(w) * 4;
+        for (int row = 0; row < h; ++row)
+            memcpy(static_cast<BYTE*>(locked.pBits) + static_cast<size_t>(row) * locked.Pitch,
+                   pixels + static_cast<size_t>(row) * w, rowBytes);
+        unlockRect(surface);
+        uploaded = true;
+    }
+    releaseSurface(surface);
+    if (!uploaded) return;
+    float scaleX = 1.0f, scaleY = 1.0f;
+    GetResolutionScale(device, scaleX, scaleY);
+    DrawGenericTexturedQuad(device, g_rtDebugTexture, 0.0f, 0.0f, 1920.0f * scaleX, 1080.0f * scaleY);
+#else
+    (void)device;
+#endif
+}
+
 void ReleaseAllCachedTextures()
 {
     auto releaseIfSet = [](void*& tex) {
@@ -7708,6 +7769,8 @@ void ReleaseAllCachedTextures()
     releaseIfSet(g_textureCacheStatusBarTexture);
     g_textureCacheStatusBarRenderedFor[0] = '\0';
     g_textureCacheStatusBarLastFontHeight = 0;
+    releaseIfSet(g_rtDebugTexture);
+    g_rtDebugTextureW = g_rtDebugTextureH = 0;
 }
 
 } // namespace -- closes the file-wide anonymous namespace (see the matching close's
@@ -8295,6 +8358,8 @@ HRESULT WINAPI Hook_EndScene(void* device)
     // Ray tracing (2026-12-09): builds/releases the level's acceleration
     // structures. No-op unless [Video] RayTracing=1 and ray queries are available.
     RtSceneFrameTickX64(device);
+    RtDebugFrameTickX64(device);
+    DrawRtDebugOverlay(device);
     // Real, direct QueryPerformanceCounter timing (2026-09-24) -- NOT wrapped
     // by ourOwnTotalMs (frame_benchmark.cpp's own hardcoded 6-category sum,
     // which predates every one of these calls and doesn't include any of

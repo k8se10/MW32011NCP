@@ -110,6 +110,22 @@ extern "C" void InitRayTracingForDeviceX64()
     coreOk &= LoadDeviceFn(g_rt.waitForFences, "vkWaitForFences");
     coreOk &= LoadDeviceFn(g_rt.resetFences, "vkResetFences");
     coreOk &= LoadDeviceFn(g_rt.cmdPipelineBarrier, "vkCmdPipelineBarrier");
+    coreOk &= LoadDeviceFn(g_rt.createShaderModule, "vkCreateShaderModule");
+    coreOk &= LoadDeviceFn(g_rt.destroyShaderModule, "vkDestroyShaderModule");
+    coreOk &= LoadDeviceFn(g_rt.createDescriptorSetLayout, "vkCreateDescriptorSetLayout");
+    coreOk &= LoadDeviceFn(g_rt.destroyDescriptorSetLayout, "vkDestroyDescriptorSetLayout");
+    coreOk &= LoadDeviceFn(g_rt.createPipelineLayout, "vkCreatePipelineLayout");
+    coreOk &= LoadDeviceFn(g_rt.destroyPipelineLayout, "vkDestroyPipelineLayout");
+    coreOk &= LoadDeviceFn(g_rt.createComputePipelines, "vkCreateComputePipelines");
+    coreOk &= LoadDeviceFn(g_rt.destroyPipeline, "vkDestroyPipeline");
+    coreOk &= LoadDeviceFn(g_rt.createDescriptorPool, "vkCreateDescriptorPool");
+    coreOk &= LoadDeviceFn(g_rt.destroyDescriptorPool, "vkDestroyDescriptorPool");
+    coreOk &= LoadDeviceFn(g_rt.allocateDescriptorSets, "vkAllocateDescriptorSets");
+    coreOk &= LoadDeviceFn(g_rt.updateDescriptorSets, "vkUpdateDescriptorSets");
+    coreOk &= LoadDeviceFn(g_rt.cmdBindPipeline, "vkCmdBindPipeline");
+    coreOk &= LoadDeviceFn(g_rt.cmdBindDescriptorSets, "vkCmdBindDescriptorSets");
+    coreOk &= LoadDeviceFn(g_rt.cmdDispatch, "vkCmdDispatch");
+    coreOk &= LoadDeviceFn(g_rt.cmdPushConstants, "vkCmdPushConstants");
     auto getMemProps = reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties>(
         getInstanceProcAddr(instance, "vkGetPhysicalDeviceMemoryProperties"));
     if (getMemProps) getMemProps(phys, &g_rt.memoryProperties);
