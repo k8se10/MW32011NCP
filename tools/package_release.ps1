@@ -4,12 +4,13 @@
 #     d3d9.dll, d3d9.pdb                       loader (loader/ncp_loader.vcxproj)
 #     plugins\mw32011ncp.dll, .pdb             core mod (proxy_d3d9/proxy_d3d9.vcxproj)
 #     plugins\mw32011nsp_security.dll          netcode security plugin (security/tools/ncp_plugin_netcode_fixes)
+#     NCPConfigurator.exe                      settings window for mw3ncp_config.ini (configurator/ncp_configurator.vcxproj)
 #     tools\TextureCacheBuilder.exe            standalone full-power texture cache builder (tools/texture_cache_builder)
 #     LICENSE, PATCHNOTES.md, README.txt
 #
 # The updater (loader/src/update_checker.cpp) only installs an asset named exactly MW32011NCP-<tag>.zip that
 # contains an x64 d3d9.dll and plugins\mw32011ncp.dll, so keep the name and layout. Upload it to the GitHub release
-# as-is: GitHub records the SHA-256 digest the updater checks. Build all three projects (Release|x64) first.
+# as-is: GitHub records the SHA-256 digest the updater checks. Build all four projects (loader, core, NSP, configurator) (Release|x64) first.
 #
 # Update flags go in the release notes, not here -- see update_checker.cpp's header comment.
 #
@@ -32,6 +33,7 @@ $nspDll = Join-Path $repo "security\tools\ncp_plugin_netcode_fixes\bin\x64\Relea
 $files = @(
     @{ From = Join-Path $GameDir "d3d9.dll"; To = "d3d9.dll" },
     @{ From = Join-Path $GameDir "d3d9.pdb"; To = "d3d9.pdb" },
+    @{ From = Join-Path $GameDir "NCPConfigurator.exe"; To = "NCPConfigurator.exe" },
     @{ From = Join-Path $GameDir "plugins\mw32011ncp.dll"; To = "plugins\mw32011ncp.dll" },
     @{ From = Join-Path $GameDir "plugins\mw32011ncp.pdb"; To = "plugins\mw32011ncp.pdb" },
     @{ From = $nspDll; To = "plugins\mw32011nsp_security.dll" },
