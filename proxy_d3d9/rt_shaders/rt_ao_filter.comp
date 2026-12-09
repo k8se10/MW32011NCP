@@ -11,8 +11,23 @@
 
 layout(local_size_x = 8, local_size_y = 8) in;
 
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
+
 layout(set = 0, binding = 1, std430) buffer OutPixels { uint pixels[]; };
 layout(set = 0, binding = 2, std430) readonly buffer GBuf { vec4 g[]; };
+
+layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer HistIn { vec2 h[]; };
+layout(buffer_reference, std430, buffer_reference_align = 8) buffer HistOut { vec2 h[]; };
+// Same block as rt_debug.comp (only the fields this pass reads matter).
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer FrameConsts {
+    vec4 prevOrigin;
+    vec4 prevRight;
+    vec4 prevUp;
+    vec4 prevFwd;
+    uvec4 hdr;
+    uvec4 hist;
+};
 
 layout(push_constant) uniform PC
 {
@@ -22,6 +37,8 @@ layout(push_constant) uniform PC
     vec4 fwd;
     uvec4 dims;   // x = width, y = height
     uvec4 params;
+    uvec4 gi;
+    uvec4 fc;     // xy = FrameConsts address (0 = no temporal history)
 } pc;
 
 void main()
@@ -37,8 +54,17 @@ void main()
     // pc.params.w: bit 0 = filter on (else the traced value passes through), bits 8+ = strength in percent.
     const bool forTarget = pc.dims.z == 5u;
 
+    const bool haveFc = pc.fc.x != 0u || pc.fc.y != 0u;
+    FrameConsts fcb = FrameConsts(pc.fc.xy);
+    HistOut histOut = HistOut(haveFc ? fcb.hist.xy : uvec2(0u));
+
     vec4 c = g[2u * idx];
-    if (c.w < 0.0) { pixels[idx] = 0u; return; } // sky: nothing to darken
+    // Sky, or a pixel the depth test gave to a moving object: nothing to darken, no history to keep.
+    if (c.w < 0.0 || g[2u * idx + 1u].y > 0.5) {
+        if (haveFc && forTarget) histOut.h[idx] = vec2(1.0, 0.0);
+        pixels[idx] = 0u;
+        return;
+    }
 
     float sum = 0.0, wsum = 0.0;
     const int R = 4;
@@ -48,7 +74,7 @@ void main()
             if (q.x < 0 || q.y < 0 || q.x >= size.x || q.y >= size.y) continue;
             uint qi = uint(q.y * size.x + q.x);
             vec4 s = g[2u * qi];
-            if (s.w < 0.0) continue;
+            if (s.w < 0.0 || g[2u * qi + 1u].y > 0.5) continue;
             float dz = abs(s.w - c.w) / (0.05 * c.w + 1.0);
             float wn = pow(max(dot(s.xyz, c.xyz), 0.0), 16.0);
             float w = exp(-dz * dz) * wn;
@@ -59,6 +85,44 @@ void main()
     float ao = wsum > 1.0e-4 ? sum / wsum : g[2u * idx + 1u].x;
     if (forTarget) {
         if ((pc.params.w & 1u) == 0u) ao = g[2u * idx + 1u].x;
+
+        // Temporal accumulation: reproject this surface point into last frame's camera, take the
+        // history there if it was the same surface (view z agrees), and blend. History holds the
+        // already filtered value, so noise averages out over time as well as space.
+        if (haveFc) {
+            float viewZ = g[2u * idx + 1u].z;
+            float histAo = ao;
+            float histW = 0.0;
+            if ((fcb.hdr.x & 4u) != 0u && (pc.params.w & 1u) != 0u) {
+                vec2 ndc = vec2((float(p.x) + 0.5) / float(size.x) * 2.0 - 1.0,
+                                1.0 - (float(p.y) + 0.5) / float(size.y) * 2.0);
+                vec3 dir = normalize(pc.fwd.xyz + pc.right.xyz * (ndc.x * pc.right.w) + pc.up.xyz * (ndc.y * pc.up.w));
+                vec3 v = pc.origin.xyz + dir * c.w - fcb.prevOrigin.xyz;
+                float zp = dot(v, fcb.prevFwd.xyz);
+                if (zp > 1.0) {
+                    vec2 nd = vec2(dot(v, fcb.prevRight.xyz) / (zp * fcb.prevRight.w),
+                                   dot(v, fcb.prevUp.xyz) / (zp * fcb.prevUp.w));
+                    vec2 fp = vec2(nd.x * 0.5 + 0.5, 0.5 - nd.y * 0.5) * vec2(size) - 0.5;
+                    ivec2 q0 = ivec2(floor(fp));
+                    vec2 f = fp - vec2(q0);
+                    HistIn prev = HistIn(fcb.hist.zw);
+                    float sumA = 0.0, sumW = 0.0;
+                    for (int k = 0; k < 4; ++k) {
+                        ivec2 q = q0 + ivec2(k & 1, k >> 1);
+                        if (q.x < 0 || q.y < 0 || q.x >= size.x || q.y >= size.y) continue;
+                        vec2 hv = prev.h[uint(q.y * size.x + q.x)];
+                        if (hv.y <= 0.0 || abs(hv.y - zp) > 0.05 * zp + 1.0) continue; // another surface
+                        float w = ((k & 1) != 0 ? f.x : 1.0 - f.x) * ((k >> 1) != 0 ? f.y : 1.0 - f.y);
+                        sumA += hv.x * w;
+                        sumW += w;
+                    }
+                    if (sumW > 0.05) { histAo = sumA / sumW; histW = sumW; }
+                }
+            }
+            float alpha = histW > 0.0 ? mix(0.5, uintBitsToFloat(fcb.hdr.w), clamp(histW, 0.0, 1.0)) : 1.0;
+            ao = mix(histAo, ao, alpha);
+            histOut.h[idx] = vec2(ao, viewZ);
+        }
         // Only a fraction of the traced occlusion is applied: the baked lightmaps already carry most of it.
         const float kStrength = float(pc.params.w >> 8) / 100.0;
         float occ = kStrength * (1.0 - clamp(ao, 0.0, 1.0));

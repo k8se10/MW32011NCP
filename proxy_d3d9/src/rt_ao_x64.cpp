@@ -5,6 +5,7 @@
 #include <d3d9.h>
 #include <cstdio>
 #include <cstring>
+#include <cmath>
 
 #include "dxvk_interop_x64.h"
 #include "../third_party/minhook/include/MinHook.h"
@@ -18,6 +19,7 @@
 #include "signature_scan.h"
 
 extern void LogFromController(const char* msg); // dllmain.cpp
+extern "C" void* GetEngineFloatZSurfaceX64();   // streamline_resources_x64.cpp: the engine's linear depth surface
 
 namespace {
 
@@ -50,7 +52,24 @@ struct PushConstants
     uint32_t dims[4];   // x = width, y = height, z = mode (5), w = frame number
     uint32_t params[4]; // x = rays per pixel, yz = geometry table address, w = denoise on
     uint32_t gi[4];     // xy = lightmap data address (0 = no bounce), z = bounce gain in percent
+    uint32_t fc[4];     // xy = FrameConstsGpu address
 };
+
+// Per-frame constants and scratch shared with the shaders (std430 layout, see rt_debug.comp).
+struct FrameConstsGpu
+{
+    float prevOrigin[4];
+    float prevRight[4]; // w = tan(fovX / 2)
+    float prevUp[4];    // w = tan(fovY / 2)
+    float prevFwd[4];
+    uint32_t hdr[4];    // flags (1 depth image, 2 depth scale calibrated, 4 history valid), size, scale bits, blend bits
+    uint32_t hist[4];   // xy = history written this frame, zw = history from last frame
+    uint32_t dptr[4];   // xy = engine depth copy
+    uint32_t foreignCount, testedCount, pad0, pad1;
+    uint32_t ratio[256];
+};
+static_assert(sizeof(FrameConstsGpu) == 1152, "must match the shader block");
+constexpr uint32_t kFlagDepth = 1, kFlagScale = 2, kFlagHistory = 4;
 
 struct Gpu
 {
@@ -65,12 +84,26 @@ struct Gpu
     RtBufferX64 out;   // per pixel A8R8G8B8-ordered grey, copied into the engine's image
     RtBufferX64 gbuf;  // per pixel: normal+distance, then occlusion
     RtBufferX64 readback; // host-visible copy of the engine's own AO image (first few frames only)
+    RtBufferX64 fc;       // FrameConstsGpu, host-visible (the shaders add to its counters)
+    RtBufferX64 hist[2];  // temporal history, vec2 (filtered occlusion, view z) per pixel; ping-pong
+    RtBufferX64 depth;    // copy of the engine's linear depth image (float per pixel)
+    int depthW = 0, depthH = 0;
     int width = 0, height = 0;
     bool ready = false;
 };
 Gpu g_gpu;
 bool g_disabled = false; // a failure or timeout: stay off for the rest of the session
 long long g_tickCount = 0;
+
+// Temporal state carried between frames.
+RtCameraX64 g_prevCam = {};
+bool g_prevValid = false;
+VkAccelerationStructureKHR g_prevTlas = VK_NULL_HANDLE;
+int g_histCur = 0;          // which hist buffer this frame writes
+long long g_histFrames = 0; // frames in a row the history was usable
+float g_depthScale = 0.0f;  // engine depth / traced depth, calibrated from last frame's histogram; 0 = unknown
+float g_foreignFraction = 0.0f;
+float g_calibConfidence = 0.0f;
 
 bool CreatePipelines()
 {
@@ -179,6 +212,9 @@ bool EnsureGpu(int width, int height)
         // The previous frame's work has finished (every submission is waited on), so the old
         // buffers are free to go.
         RtDestroyBufferX64(g_gpu.readback);
+        RtDestroyBufferX64(g_gpu.hist[0]);
+        RtDestroyBufferX64(g_gpu.hist[1]);
+        g_prevValid = false;
         RtDestroyBufferX64(g_gpu.gbuf);
         RtDestroyBufferX64(g_gpu.out);
         const VkDeviceSize px = static_cast<VkDeviceSize>(width) * height;
@@ -189,10 +225,35 @@ bool EnsureGpu(int width, int height)
             return false;
         if (!RtCreateBufferX64(px * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, g_gpu.readback, "RTAO readback"))
             return false;
+        for (int i = 0; i < 2; ++i) {
+            if (!RtCreateBufferX64(px * 8, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+                    false, g_gpu.hist[i], "RTAO history"))
+                return false;
+        }
         g_gpu.width = width;
         g_gpu.height = height;
     }
     (void)rt;
+    if (!g_gpu.fc.buffer) {
+        if (!RtCreateBufferX64(sizeof(FrameConstsGpu), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+                true, g_gpu.fc, "RTAO frame constants"))
+            return false;
+    }
+    return true;
+}
+
+// (Re)creates the depth copy buffer to match the engine's depth image.
+bool EnsureDepthBuffer(int w, int h)
+{
+    if (g_gpu.depth.buffer && g_gpu.depthW == w && g_gpu.depthH == h) return true;
+    RtDestroyBufferX64(g_gpu.depth);
+    g_gpu.depthW = g_gpu.depthH = 0;
+    if (!RtCreateBufferX64(static_cast<VkDeviceSize>(w) * h * 4,
+            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+            false, g_gpu.depth, "RTAO depth copy"))
+        return false;
+    g_gpu.depthW = w;
+    g_gpu.depthH = h;
     return true;
 }
 
@@ -232,6 +293,9 @@ struct RecordCtx
     VkImage image;
     VkImageLayout layout; // the layout the engine expects the image in before and after
     bool readBack;        // copy the engine's image out before overwriting it (diagnostic)
+    VkImage depthImage = VK_NULL_HANDLE; // the engine's linear depth image, copied into g_gpu.depth first
+    VkImageLayout depthLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    uint32_t depthW = 0, depthH = 0;
 };
 
 void ImageBarrier(const RtVulkanX64& rt, VkCommandBuffer cmd, VkImage image, VkImageLayout from, VkImageLayout to,
@@ -271,6 +335,24 @@ void Record(VkCommandBuffer cmd, void* ctxPtr)
         ImageBarrier(rt, cmd, ctx->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, ctx->layout, VK_ACCESS_TRANSFER_READ_BIT,
             VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
             VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+    }
+    if (ctx->depthImage) {
+        ImageBarrier(rt, cmd, ctx->depthImage, ctx->depthLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+            VK_PIPELINE_STAGE_TRANSFER_BIT);
+        VkBufferImageCopy dc = {};
+        dc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        dc.imageSubresource.layerCount = 1;
+        dc.imageExtent = { ctx->depthW, ctx->depthH, 1 };
+        rt.cmdCopyImageToBuffer(cmd, ctx->depthImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_gpu.depth.buffer, 1, &dc);
+        ImageBarrier(rt, cmd, ctx->depthImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, ctx->depthLayout,
+            VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
+            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+        VkMemoryBarrier db = { VK_STRUCTURE_TYPE_MEMORY_BARRIER };
+        db.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        db.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        rt.cmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &db,
+            0, nullptr, 0, nullptr);
     }
     rt.cmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_gpu.pipeLayout, 0, 1, &g_gpu.set, 0, nullptr);
     rt.cmdPushConstants(cmd, g_gpu.pipeLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(PushConstants), &ctx->pc);
@@ -316,6 +398,48 @@ void Record(VkCommandBuffer cmd, void* ctxPtr)
 bool IsFourByteUnorm(VkFormat f)
 {
     return f == VK_FORMAT_B8G8R8A8_UNORM || f == VK_FORMAT_R8G8B8A8_UNORM;
+}
+
+// The engine's FLOAT_Z surface is a raw pointer captured earlier; a device reset in between could have
+// freed it, so the interface query is guarded.
+bool QueryInteropGuarded(void* surface, ID3D9VkInteropTextureX64** out)
+{
+    __try {
+        return SUCCEEDED(static_cast<IDirect3DSurface9*>(surface)->QueryInterface(IID_ID3D9VkInteropTexture_X64,
+            reinterpret_cast<void**>(out))) && *out;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        *out = nullptr;
+        return false;
+    }
+}
+
+// The Vulkan image behind the engine's linear depth target, if it is a plain 1-sample R32F image we can copy from.
+bool GetEngineDepthImage(VkImage* image, VkImageLayout* layout, uint32_t* w, uint32_t* h)
+{
+    void* surf = GetEngineFloatZSurfaceX64();
+    if (!surf) return false;
+    ID3D9VkInteropTextureX64* interop = nullptr;
+    if (!QueryInteropGuarded(surf, &interop)) return false;
+    VkImageCreateInfo info = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+    HRESULT hr = interop->GetVulkanImageInfo(image, layout, &info);
+    interop->Release();
+    if (FAILED(hr) || *image == VK_NULL_HANDLE) return false;
+    static int s_logged = 0;
+    if (s_logged < 2) {
+        ++s_logged;
+        char buf[240];
+        sprintf_s(buf, "engine depth image: %ux%u, VkFormat %d, samples %d, mips %u, usage 0x%X.", info.extent.width,
+            info.extent.height, static_cast<int>(info.format), static_cast<int>(info.samples), info.mipLevels,
+            static_cast<unsigned>(info.usage));
+        LogAo(buf);
+    }
+    if (info.format != VK_FORMAT_R32_SFLOAT || info.samples != VK_SAMPLE_COUNT_1_BIT || info.mipLevels != 1 ||
+        info.arrayLayers != 1 || !(info.usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) || info.extent.width < 64 ||
+        info.extent.height < 64 || info.extent.width > 8192 || info.extent.height > 8192)
+        return false;
+    *w = info.extent.width;
+    *h = info.extent.height;
+    return true;
 }
 
 // Runs right after the engine's SSAO calc + blur: whatever render target is bound now is the
@@ -377,6 +501,58 @@ void RunRtAo()
     RecordCtx ctx = {};
     ctx.image = image;
     ctx.layout = layout;
+
+    // Depth image for the "is a moving object in front" test.
+    bool haveDepth = false;
+    {
+        VkImage dimg = VK_NULL_HANDLE;
+        VkImageLayout dlay = VK_IMAGE_LAYOUT_UNDEFINED;
+        uint32_t dw = 0, dh = 0;
+        if (GetEngineDepthImage(&dimg, &dlay, &dw, &dh) && EnsureDepthBuffer(static_cast<int>(dw), static_cast<int>(dh))) {
+            ctx.depthImage = dimg;
+            ctx.depthLayout = dlay;
+            ctx.depthW = dw;
+            ctx.depthH = dh;
+            haveDepth = true;
+        }
+    }
+    const bool temporal = g_modConfig.rayTracingDenoiser;
+    if (g_prevTlas != tlas) { g_prevValid = false; g_prevTlas = tlas; g_depthScale = 0.0f; }
+
+    FrameConstsGpu* fcp = static_cast<FrameConstsGpu*>(g_gpu.fc.mapped);
+    memset(fcp, 0, sizeof(*fcp));
+    if (g_prevValid) {
+        memcpy(fcp->prevOrigin, g_prevCam.origin, sizeof(float) * 3);
+        memcpy(fcp->prevRight, g_prevCam.right, sizeof(float) * 3);
+        fcp->prevRight[3] = g_prevCam.tanX;
+        memcpy(fcp->prevUp, g_prevCam.up, sizeof(float) * 3);
+        fcp->prevUp[3] = g_prevCam.tanY;
+        memcpy(fcp->prevFwd, g_prevCam.fwd, sizeof(float) * 3);
+    }
+    {
+        uint32_t flags = 0;
+        if (haveDepth) {
+            flags |= kFlagDepth;
+            if (g_depthScale > 0.0f) flags |= kFlagScale;
+        }
+        if (temporal && g_prevValid) flags |= kFlagHistory;
+        fcp->hdr[0] = flags;
+        fcp->hdr[1] = static_cast<uint32_t>(g_gpu.depthW) | (static_cast<uint32_t>(g_gpu.depthH) << 16);
+        const float scale = g_depthScale > 0.0f ? g_depthScale : 1.0f;
+        const float blend = 0.2f; // weight of this frame's value once a history exists
+        memcpy(&fcp->hdr[2], &scale, 4);
+        memcpy(&fcp->hdr[3], &blend, 4);
+        const VkDeviceAddress wr = g_gpu.hist[g_histCur].address, rd = g_gpu.hist[g_histCur ^ 1].address;
+        fcp->hist[0] = static_cast<uint32_t>(wr);
+        fcp->hist[1] = static_cast<uint32_t>(wr >> 32);
+        fcp->hist[2] = static_cast<uint32_t>(rd);
+        fcp->hist[3] = static_cast<uint32_t>(rd >> 32);
+        const VkDeviceAddress da = g_gpu.depth.address;
+        fcp->dptr[0] = static_cast<uint32_t>(da);
+        fcp->dptr[1] = static_cast<uint32_t>(da >> 32);
+        ctx.pc.fc[0] = static_cast<uint32_t>(g_gpu.fc.address);
+        ctx.pc.fc[1] = static_cast<uint32_t>(g_gpu.fc.address >> 32);
+    }
     ctx.readBack = g_tickCount < 6 || (g_tickCount % 1800) == 0;
     memcpy(ctx.pc.origin, cam.origin, sizeof(float) * 3);
     ctx.pc.origin[3] = static_cast<float>(scaling.maxDistance);
@@ -415,6 +591,32 @@ void RunRtAo()
         return;
     }
 
+    // This frame's statistics -> next frame's depth calibration; this frame's camera and history -> next frame.
+    {
+        const FrameConstsGpu* fr = fcp;
+        uint32_t total = 0, peak = 0;
+        int peakBin = 0;
+        for (int b = 0; b < 256; ++b) total += fr->ratio[b];
+        for (int b = 1; b < 255; ++b) {
+            const uint32_t sum3 = fr->ratio[b - 1] + fr->ratio[b] + fr->ratio[b + 1];
+            if (sum3 > peak) { peak = sum3; peakBin = b; }
+        }
+        g_calibConfidence = total ? static_cast<float>(peak) / static_cast<float>(total) : 0.0f;
+        if (haveDepth && total >= 300 && g_calibConfidence >= 0.35f) {
+            // Weighted centre of the three peak bins, in octaves.
+            const double w0 = fr->ratio[peakBin - 1], w1 = fr->ratio[peakBin], w2 = fr->ratio[peakBin + 1];
+            const double centre = ((peakBin - 1) * w0 + peakBin * w1 + (peakBin + 1) * w2) / (w0 + w1 + w2);
+            g_depthScale = static_cast<float>(exp2((centre + 0.5 - 128.0) / 16.0));
+        } else if (!haveDepth || g_calibConfidence < 0.2f) {
+            g_depthScale = 0.0f; // not trustworthy: no foreign-object test until it is
+        }
+        g_foreignFraction = fr->testedCount ? static_cast<float>(fr->foreignCount) / static_cast<float>(fr->testedCount) : 0.0f;
+        g_prevCam = cam;
+        g_prevValid = true;
+        g_histCur ^= 1;
+        g_histFrames = temporal ? g_histFrames + 1 : 0;
+    }
+
     if (ctx.readBack && g_gpu.readback.mapped) {
         // What the engine's own SSAO calc+blur left in the image (BGRA bytes). Tells whether this is the
         // AO target and what value means "unoccluded".
@@ -440,11 +642,16 @@ void RunRtAo()
     }
 
     ++g_tickCount;
-    if (g_tickCount <= 3 || (g_tickCount % 1800) == 0) {
+    if (g_tickCount <= 3 || g_tickCount == 60 || g_tickCount == 240 || (g_tickCount % 1800) == 0) {
         const double ms = static_cast<double>(t1.QuadPart - t0.QuadPart) * 1000.0 / static_cast<double>(f.QuadPart);
         char buf[300];
         sprintf_s(buf, "frame %lld: %dx%d, %d ray(s)/pixel, %s, trace+filter+copy+wait %.2f ms.", g_tickCount, width,
             height, scaling.raysPerPixel, g_modConfig.rayTracingDenoiser ? "filtered" : "unfiltered", ms);
+        LogAo(buf);
+        sprintf_s(buf, "depth test: %s, engine/traced depth scale %.4f (peak share %.2f), %.1f%% of sampled pixels "
+            "belong to moving objects; temporal history %lld frame(s).", haveDepth ? "depth image ok" : "NO depth image",
+            static_cast<double>(g_depthScale), static_cast<double>(g_calibConfidence),
+            static_cast<double>(g_foreignFraction) * 100.0, g_histFrames);
         LogAo(buf);
     }
 }

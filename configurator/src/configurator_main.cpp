@@ -554,7 +554,7 @@ bool SaveAll()
 
 void Revert()
 {
-    for (Row& r : g_rows) r.cur = r.orig;
+    for (Row& r : g_rows) { r.cur = r.orig; r.ctl = nullptr; } // no control: BuildPage must not read the old values back
     BuildPage();
     SetWindowTextA(g_status, "Reverted to the last saved values.");
 }

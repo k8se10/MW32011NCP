@@ -32,6 +32,22 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Uin
 // Lightmap data written by rt_scene_x64.cpp (BuildGiData). Header: four addresses.
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer GiHeader { uvec4 h[]; };
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer MetaBuf { uvec4 m[]; };
+// Per-frame constants and scratch written by rt_ao_x64.cpp (layout must match FrameConstsGpu there).
+layout(buffer_reference, std430, buffer_reference_align = 16) buffer FrameConsts {
+    vec4 prevOrigin;  // previous frame's camera, for reprojecting the temporal history
+    vec4 prevRight;   // w = tan(fovX / 2)
+    vec4 prevUp;      // w = tan(fovY / 2)
+    vec4 prevFwd;
+    uvec4 hdr;        // x = flags (1 depth image, 2 depth scale calibrated, 4 temporal history valid),
+                      // y = depth width | depth height << 16, z = depth scale (float bits), w = history blend (float bits)
+    uvec4 hist;       // xy = history written this frame, zw = history from last frame (vec2 per pixel: ao, view z)
+    uvec4 dptr;       // xy = address of the engine's linear depth copy (float per pixel)
+    uint foreignCount;
+    uint testedCount;
+    uint pad0;
+    uint pad1;
+    uint ratio[256];  // histogram of engine depth / traced depth, 16 bins per octave around 1.0 (bin 128)
+};
 
 layout(push_constant) uniform PC
 {
@@ -42,6 +58,7 @@ layout(push_constant) uniform PC
     uvec4 dims;   // x = width, y = height, z = mode, w = frame number
     uvec4 params; // x = AO rays per pixel, yz = geometry table address, w = unused
     uvec4 gi;     // xy = lightmap data address (0 = bounce off), z = bounce gain in percent
+    uvec4 fc;     // xy = FrameConsts address (0 = no depth test, no temporal history)
 } pc;
 
 uint pack(vec3 c, float a)
@@ -181,6 +198,47 @@ void main()
         }
         float t = rayQueryGetIntersectionTEXT(rq, true);
         vec3 n = hitNormal(rq, dir);
+        float viewZ = t * dot(dir, pc.fwd.xyz);
+
+        // Depth test: the traced scene has the world and static props only. Where the engine's own depth
+        // says something nearer is on screen (a character, the viewmodel, a dropped weapon), the traced
+        // wall behind it must not darken it. The engine's depth units are calibrated every frame from
+        // the histogram of engine depth / traced depth (most pixels are scene geometry, so its peak is
+        // the unit scale); the test only runs once a calibration exists.
+        bool foreign = false;
+        if (pc.fc.x != 0u || pc.fc.y != 0u) {
+            FrameConsts fc = FrameConsts(pc.fc.xy);
+            uint flags = fc.hdr.x;
+            if ((flags & 1u) != 0u) {
+                uint dw = fc.hdr.y & 0xFFFFu, dh = fc.hdr.y >> 16;
+                vec2 uv = (vec2(p) + 0.5) / vec2(pc.dims.xy);
+                uvec2 dp = min(uvec2(uv * vec2(float(dw), float(dh))), uvec2(dw - 1u, dh - 1u));
+                float ez = FloatBuf(fc.dptr.xy).f[dp.y * dw + dp.x];
+                if (ez > 0.0 && !isinf(ez) && !isnan(ez) && viewZ > 0.0) {
+                    // The statistics come from every 8th pixel in each direction only: atomics on one small
+                    // buffer from every pixel would serialise the whole dispatch.
+                    bool sampled = ((p.x | p.y) & 7) == 0;
+                    if (sampled) {
+                        int bin = clamp(int(floor(log2(ez / viewZ) * 16.0)) + 128, 0, 255);
+                        atomicAdd(fc.ratio[bin], 1u);
+                    }
+                    if ((flags & 2u) != 0u) {
+                        float scale = uintBitsToFloat(fc.hdr.z);
+                        bool nearer = ez / scale < viewZ * 0.9 - 8.0;
+                        foreign = nearer;
+                        if (sampled) {
+                            atomicAdd(fc.testedCount, 1u);
+                            if (nearer) atomicAdd(fc.foreignCount, 1u);
+                        }
+                    }
+                }
+            }
+        }
+        if (foreign) {
+            g[2u * pixelIndex] = vec4(n, t);
+            g[2u * pixelIndex + 1u] = vec4(1.0, 1.0, viewZ, 0.0); // fully open, flagged
+            return;
+        }
         vec3 pos = pc.origin.xyz + dir * t + n * 0.5; // lift off the surface
 
         // Orthonormal basis around n (Duff et al.).
@@ -206,7 +264,7 @@ void main()
             else if (bounceOn) open += bounceAt(aq);
         }
         g[2u * pixelIndex] = vec4(n, t);
-        g[2u * pixelIndex + 1u] = vec4(open / float(rays), 0.0, 0.0, 0.0);
+        g[2u * pixelIndex + 1u] = vec4(open / float(rays), 0.0, viewZ, 0.0);
         return;
     }
 

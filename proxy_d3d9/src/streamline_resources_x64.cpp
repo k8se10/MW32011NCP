@@ -1095,6 +1095,18 @@ bool ResolveAndTagCurrentImageX64(void* surface, sl::BufferType bufferType, VkIm
     return StreamlineSetTagForFrameX64(&tag, 1);
 }
 
+// Ray-traced AO's depth test (2026-12-09): the engine's linear-depth target (FLOAT_Z, render target id 5)
+// is remembered when the engine binds it, so rt_ao_x64.cpp can compare it with the traced scene and
+// leave pixels that show moving objects (not in the ray-traced scene) unoccluded. Weak pointer, no
+// reference held (a held reference would block a device reset); only handed out while fresh.
+void* g_floatZSurfaceX64 = nullptr;
+ULONGLONG g_floatZStampMsX64 = 0;
+
+bool RtWantsFloatZX64()
+{
+    return g_modConfig.rayTracingEnabled && g_modConfig.rayTracedAO;
+}
+
 HRESULT STDMETHODCALLTYPE Hook_SetDepthStencilSurfaceX64(void* device, void* pNewZStencil)
 {
     // Real bug fix (2026-09-29) -- see SetLastKnownRenderDevice's own header
@@ -1105,7 +1117,7 @@ HRESULT STDMETHODCALLTYPE Hook_SetDepthStencilSurfaceX64(void* device, void* pNe
     // OLD, already-destroyed device that g_lastKnownRenderDevice still
     // pointed at.
     SetLastKnownRenderDevice(device);
-    if (pNewZStencil) TagDepthResourceForFrame(pNewZStencil);
+    if (pNewZStencil && IsStreamlineInitializedX64()) TagDepthResourceForFrame(pNewZStencil);
     return g_origSetDepthStencilSurface(device, pNewZStencil);
 }
 
@@ -1128,11 +1140,28 @@ HRESULT STDMETHODCALLTYPE Hook_SetRenderTargetX64(void* device, DWORD renderTarg
     // scaling input -- other indices are MRT slots (normals, velocity
     // buffers the game's own renderer might use internally, etc.), not the
     // final composited scene color.
-    if (renderTargetIndex == 0 && pRenderTarget) TagColorResourceForFrame(pRenderTarget);
+    if (renderTargetIndex == 0 && pRenderTarget) {
+        int engineId = -1;
+        if (RtWantsFloatZX64() && TryGetEngineRenderTargetSelectX64(&engineId) && engineId == 5 /* FLOAT_Z */) {
+            g_floatZSurfaceX64 = pRenderTarget;
+            g_floatZStampMsX64 = GetTickCount64();
+        }
+        // Backend gate (2026-09-26 rule): DLSS tagging only when Streamline is really running; this hook
+        // can also be installed just for the ray-traced AO's depth capture above.
+        if (IsStreamlineInitializedX64()) TagColorResourceForFrame(pRenderTarget);
+    }
     return g_origSetRenderTarget(device, renderTargetIndex, pRenderTarget);
 }
 
 } // namespace
+
+// The engine's FLOAT_Z render target surface if the engine bound it within the last half second
+// (so this frame's float-Z pass has run), else null. Render thread only.
+extern "C" void* GetEngineFloatZSurfaceX64()
+{
+    if (!g_floatZSurfaceX64) return nullptr;
+    return (GetTickCount64() - g_floatZStampMsX64 < 500) ? g_floatZSurfaceX64 : nullptr;
+}
 
 // Called once per real frame from Hook_EndScene (overlay_hud.cpp) -- unlike
 // depth/color input, this isn't hooked off a real game call (the game never
@@ -1373,7 +1402,7 @@ void InstallDepthStencilHookX64(void* realDevice)
     // always runs before this -- see IsStreamlineInitializedX64's own
     // comment (streamline_integration_x64.cpp) for the full ordering
     // guarantee this relies on.
-    if (!IsStreamlineInitializedX64()) return;
+    if (!IsStreamlineInitializedX64() && !RtWantsFloatZX64()) return;
     if (!realDevice || g_origSetDepthStencilSurface) return;
 
     void** deviceVtbl = *reinterpret_cast<void***>(realDevice);
