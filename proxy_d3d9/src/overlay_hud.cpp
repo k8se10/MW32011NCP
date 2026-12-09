@@ -4600,6 +4600,7 @@ void* g_dustPixelShader = nullptr;
 struct DustTune {
     float density = 0.0013f, strength = 0.65f, color[3] = { 0.80f, 0.66f, 0.46f };
     float speed = 2600.0f, scale = 1.0f / 300.0f, stretch = 7.0f, wind[2] = { 1.0f, 0.25f };
+    bool windSet = false, colorSet = false;
     float maxDist = 3500.0f, ambient = 0.55f, invalid = 12000.0f, surge = 1.0f, surgeLen = 2500.0f, surgeSpeed = 0.7f,
         grain = 1.0f, grainSize = 1.0f, grainThreshold = 0.88f, sharp = 0.07f,
         shelterLeak = 0.0f, coat = 0.45f, coatTime = 240.0f, coatScale = 1.0f / 110.0f, coatHeight = 110.0f, coatDiag = 0.6f, eye = 60.0f; int depthIsDist = 0, debug = 0, off = 0;
@@ -4621,11 +4622,11 @@ void ReloadDustTune()
             DustTune& t = g_dustTune;
             if (!strcmp(k, "density")) t.density = static_cast<float>(atof(v));
             else if (!strcmp(k, "strength")) t.strength = static_cast<float>(atof(v));
-            else if (!strcmp(k, "color")) sscanf_s(v, "%f,%f,%f", &t.color[0], &t.color[1], &t.color[2]);
+            else if (!strcmp(k, "color")) t.colorSet = sscanf_s(v, "%f,%f,%f", &t.color[0], &t.color[1], &t.color[2]) == 3;
             else if (!strcmp(k, "speed")) t.speed = static_cast<float>(atof(v));
             else if (!strcmp(k, "scale")) { float s = static_cast<float>(atof(v)); if (s > 1.0f) t.scale = 1.0f / s; else if (s > 0.0f) t.scale = s; }
             else if (!strcmp(k, "stretch")) t.stretch = static_cast<float>(atof(v));
-            else if (!strcmp(k, "wind")) sscanf_s(v, "%f,%f", &t.wind[0], &t.wind[1]);
+            else if (!strcmp(k, "wind")) t.windSet = sscanf_s(v, "%f,%f", &t.wind[0], &t.wind[1]) == 2;
             else if (!strcmp(k, "maxdist")) t.maxDist = static_cast<float>(atof(v));
             else if (!strcmp(k, "ambient")) t.ambient = static_cast<float>(atof(v));
             else if (!strcmp(k, "invalid")) t.invalid = static_cast<float>(atof(v));
@@ -4670,16 +4671,81 @@ void MaybeReloadDustTune()
     if (w != g_dustTuneStamp) { g_dustTuneStamp = w; ReloadDustTune(); }
 }
 
-bool IsDomeMapForDust()
+// Per-map dust profiles: which maps get the dust pass, which native effects it replaces, and the map's wind
+// and colour. Dome is built in; dust_maps.txt adds more, one profile per "map=" line, e.g.
+//   map=dome fx=weather/sand_storm_mp_dome wind=1,0.25 color=0.8,0.66,0.46
+// (map= matches part of the level name, each fx= part of an effect name, wind and color are optional).
+struct DustProfile {
+    char map[40]; char fx[4][72]; int fxCount = 0;
+    float wind[2] = { 0, 0 }; bool hasWind = false;
+    float color[3] = { 0, 0, 0 }; bool hasColor = false;
+};
+constexpr int kMaxDustProfiles = 16;
+DustProfile g_dustProfiles[kMaxDustProfiles];
+int g_dustProfileCount = 0;
+const DustProfile* g_dustActiveProfile = nullptr;
+INIT_ONCE g_dustProfilesOnce = INIT_ONCE_STATIC_INIT;
+
+BOOL CALLBACK LoadDustProfilesOnce(PINIT_ONCE, PVOID, PVOID*)
 {
-    static bool s_dome = false;
+    DustProfile& d = g_dustProfiles[g_dustProfileCount++];
+    strcpy_s(d.map, "dome");
+    strcpy_s(d.fx[0], "weather/sand_storm_mp_dome");
+    d.fxCount = 1;
+    d.wind[0] = 1.0f; d.wind[1] = 0.25f; d.hasWind = true;
+    FILE* f = nullptr;
+    if (fopen_s(&f, "dust_maps.txt", "r") == 0 && f) {
+        char line[300];
+        DustProfile* cur = nullptr;
+        while (fgets(line, sizeof(line), f)) {
+            if (line[0] == '#') continue;
+            char* ctx = nullptr;
+            for (char* tok = strtok_s(line, " \t\r\n", &ctx); tok; tok = strtok_s(nullptr, " \t\r\n", &ctx)) {
+                char* eq = strchr(tok, '=');
+                if (!eq) continue;
+                *eq = 0; const char* k = tok; const char* v = eq + 1;
+                if (!strcmp(k, "map")) {
+                    if (g_dustProfileCount >= kMaxDustProfiles) { cur = nullptr; continue; }
+                    cur = &g_dustProfiles[g_dustProfileCount++];
+                    *cur = DustProfile();
+                    strncpy_s(cur->map, v, _TRUNCATE);
+                    for (char* c = cur->map; *c; ++c) *c = static_cast<char>(tolower(static_cast<unsigned char>(*c)));
+                } else if (!cur) {
+                    continue;
+                } else if (!strcmp(k, "fx") && cur->fxCount < 4) {
+                    strncpy_s(cur->fx[cur->fxCount++], v, _TRUNCATE);
+                } else if (!strcmp(k, "wind")) {
+                    cur->hasWind = sscanf_s(v, "%f,%f", &cur->wind[0], &cur->wind[1]) == 2;
+                } else if (!strcmp(k, "color")) {
+                    cur->hasColor = sscanf_s(v, "%f,%f,%f", &cur->color[0], &cur->color[1], &cur->color[2]) == 3;
+                }
+            }
+        }
+        fclose(f);
+    }
+    char b[160];
+    sprintf_s(b, "[dust] %d map profile(s) loaded (dome built in, more from dust_maps.txt).", g_dustProfileCount);
+    LogFromController(b);
+    return TRUE;
+}
+
+void EnsureDustProfiles() { InitOnceExecuteOnce(&g_dustProfilesOnce, LoadDustProfilesOnce, nullptr, nullptr); }
+
+// Sets g_dustActiveProfile for the current level; true when the level has a profile.
+bool UpdateDustProfileForMap()
+{
+    static bool s_has = false;
     static int s_frames = 1000000;
-    if (++s_frames < 90) return s_dome;       // the dvar lookup is a table walk: refresh every ~1.5 s
+    if (++s_frames < 90) return s_has;       // the dvar lookup is a table walk: refresh every ~1.5 s
     s_frames = 0;
+    EnsureDustProfiles();
     const char* a = GetDvarStringX64_Exported("coop_mapName");
     const char* b = GetDvarStringX64_Exported("mapname");
-    s_dome = (a && strstr(a, "dome")) || (b && strstr(b, "dome"));
-    return s_dome;
+    g_dustActiveProfile = nullptr;
+    for (int i = 0; i < g_dustProfileCount && !g_dustActiveProfile; ++i)
+        if ((a && strstr(a, g_dustProfiles[i].map)) || (b && strstr(b, g_dustProfiles[i].map))) g_dustActiveProfile = &g_dustProfiles[i];
+    s_has = g_dustActiveProfile != nullptr;
+    return s_has;
 }
 
 bool EnsureDustShader(void* device)
@@ -4710,14 +4776,17 @@ void DustShaderSetupCallback(void* device, float, float)
     const DustTune& t = g_dustTune;
     const RtCameraX64& c = g_dustPassCam;
     const float time = static_cast<float>(GetTickCount64() % 3600000ULL) * 0.001f;
-    float wl = sqrtf(t.wind[0] * t.wind[0] + t.wind[1] * t.wind[1]);
+    const DustProfile* prof = g_dustActiveProfile;
+    const float* windXY = (!t.windSet && prof && prof->hasWind) ? prof->wind : t.wind;
+    const float* colRGB = (!t.colorSet && prof && prof->hasColor) ? prof->color : t.color;
+    float wl = sqrtf(windXY[0] * windXY[0] + windXY[1] * windXY[1]);
     if (wl < 1e-4f) wl = 1.0f;
     const float c0[4] = { c.origin[0], c.origin[1], c.origin[2], time };
     const float c1[4] = { c.right[0] * c.tanX, c.right[1] * c.tanX, c.right[2] * c.tanX, t.density };
     const float c2[4] = { c.up[0] * c.tanY, c.up[1] * c.tanY, c.up[2] * c.tanY, t.maxDist };
     const float c3[4] = { c.fwd[0], c.fwd[1], c.fwd[2], t.scale };
-    const float c4[4] = { t.wind[0] / wl, t.wind[1] / wl, t.speed, t.stretch > 0.1f ? t.stretch : 0.1f };
-    const float c5[4] = { t.color[0], t.color[1], t.color[2], t.strength };
+    const float c4[4] = { windXY[0] / wl, windXY[1] / wl, t.speed, t.stretch > 0.1f ? t.stretch : 0.1f };
+    const float c5[4] = { colRGB[0], colRGB[1], colRGB[2], t.strength };
     const float c6[4] = { t.ambient, static_cast<float>(t.depthIsDist), static_cast<float>(t.debug), t.invalid };
     setC(device, 0, c0, 1); setC(device, 1, c1, 1); setC(device, 2, c2, 1); setC(device, 3, c3, 1);
     const float c7[4] = { t.surge, t.surgeLen > 100.0f ? t.surgeLen : 100.0f, t.surgeSpeed, 0.0f };
@@ -4743,7 +4812,7 @@ bool RunDustPassIfWanted(void* device)
 {
     if (!g_modConfig.modernizeSandstormFx) return false;
     MaybeReloadDustTune();
-    if (g_dustTune.off || !IsDomeMapForDust()) return false;
+    if (g_dustTune.off || !UpdateDustProfileForMap()) return false;
     if (!GetDustSceneCameraX64(&g_dustPassCam)) return false;
     if (!EnsureDustShader(device)) return false;
     void* depthTex = AcquireEngineFloatZTextureX64();
@@ -9621,4 +9690,16 @@ void TickOverlayTestCycle()
     // scheduled call simply overwrites it exactly when the interval elapses.
     ShowOverlayMessage(v.text, kTestVariantHoldMs, v.style);
     g_testCycleNextAdvanceMs = now + kTestVariantHoldMs;
+}
+
+// True if an effect with this name is one a dust map profile replaces (see DustProfile). Called from the
+// asset-load hook, so it only touches the lazily loaded profile list.
+extern "C" bool DustProfileMatchesFxX64(const char* name)
+{
+    if (!name) return false;
+    EnsureDustProfiles();
+    for (int i = 0; i < g_dustProfileCount; ++i)
+        for (int k = 0; k < g_dustProfiles[i].fxCount; ++k)
+            if (strstr(name, g_dustProfiles[i].fx[k])) return true;
+    return false;
 }

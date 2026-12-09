@@ -12498,6 +12498,7 @@ constexpr int kFindOrLoadAssetImageTypeX64 = 0xa; // confirmed via the dumped
     // assetType->name table, texture_upscale_cache_research.md's third RE round.
 
 // ---- Effect bisect tool (2026-12-09, developer only) -----------------------------------
+extern "C" bool DustProfileMatchesFxX64(const char* name); // overlay_hud.cpp: effects a dust map profile replaces
 constexpr int kFindOrLoadAssetFxTypeX64 = 0x1F; // ASSET_TYPE_FX, iw5oat IW5 enum (image = 0xA matches)
 
 // Logs every distinct effect the game looks up (name, element counts, each element's type)
@@ -12542,7 +12543,7 @@ void ApplyFxRulesToRecordX64(FxRecord& r, bool logSwitchOff)
                 }
             }
         }
-        if (g_modConfig.modernizeSandstormFx && strstr(r.name, "weather/sand_storm_mp_dome")) {
+        if (g_modConfig.modernizeSandstormFx && DustProfileMatchesFxX64(r.name)) {
             for (int i = 0; i < n; ++i) {                       // the depth-aware dust pass replaces these sprites
                 uint8_t* e = elems + static_cast<size_t>(i) * 288;
                 *reinterpret_cast<int*>(e + 4) = (i < r.looping) ? 0x7FFFFFFF : 0;
