@@ -26,8 +26,8 @@ together.
 
 ## Status
 
-**Four vulnerabilities confirmed via original reverse engineering; all four
-are resolved (three fixed, one confirmed already safe).** All four were
+**Five findings from original reverse engineering; all five are resolved
+(four fixed, one confirmed already safe).** All four were
 independently re-verified present, byte-for-byte unpatched, in MW3's own
 2026-09-03 binary update (its first-ever, a 32-bit to 64-bit recompile) —
 the update was a real opportunity to fix them and didn't. These are real

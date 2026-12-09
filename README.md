@@ -116,14 +116,14 @@ won't.
 
 MW3 (2011) shipped on PC with **no working controller support at all**: neither game binary imports XInput or
 DirectInput, and there is no hidden setting to unlock. MW32011NCP adds it natively by hooking the game's own engine
-functions, the same way the console versions drive input, rather than mapping buttons to keyboard keys. Every control,
-visual option and security fix was found through reverse engineering and verified against the running game.
+functions, the same way the console versions drive input, rather than mapping buttons to keyboard keys. Every feature is found through
+reverse engineering and tested against the running game; anything not yet confirmed live is marked as such below.
 
 | Area | What it does | Status in `v0.0.4-x64` |
 |---|---|---|
 | 🎮 **Controller support** | Analog movement and look, every button, controller button prompts, vibration, native menu navigation, Predator Missile and mounted-weapon aiming | ✅ **Survival: complete**, every core control live-confirmed<br>🟡 **Campaign: best-effort**, playable but not held to Survival's test bar<br>🟡 **Multiplayer: menus, Sprint, Hold Breath** only |
 | 🖼️ **Graphics and performance** | Vulkan renderer, NVIDIA DLSS/DLAA, internal render scale, motion blur, FSR sharpening, forced texture filtering and lighting, frame pacing, and fixes for the 64-bit update's own performance problems | ✅ Vulkan, DLSS/DLAA, render scale, motion blur, frame pacing and the performance fixes live-confirmed<br>🟡 FSR sharpening and forced shadows built, not yet live-confirmed |
-| 🛡️ **Netcode security** | Fixes real, exploitable vulnerabilities in the base game's network code, in every mode | ✅ All 4 tracked vulnerabilities resolved (3 fixed, 1 already safe) |
+| 🛡️ **Netcode security** | Fixes real, exploitable vulnerabilities in the base game's network code, in every mode | ✅ 4 vulnerabilities fixed; a fifth (Steam-Auth) checked and already safe |
 | 🔌 **Plugin API** | Lets anyone build add-ons for the mod, or independent MW3 sub-mods, without touching this repo | ✅ Shipped; the security fixes themselves load as a plugin |
 
 **Survival is the recommended way to play with the mod.** It reached Gameplay Complete on 2026-09-22: every core
@@ -304,7 +304,7 @@ If you play with keyboard and mouse and want the visual features without any con
 | Motion blur | `[Video] MotionBlurEnabled` | `0` (off) | 🔁 To turn on; strength applies live |
 | FSR sharpening | `[Video] FsrSharpenEnabled` | `0` (off) | 🔁 To turn on; strength applies live |
 | Forced texture filtering / lighting / shadows | `[Video] ForceAnisotropicFiltering` / `ForceHighQualityLighting` / `ForceHighQualityShadows` | `0` (off) | No |
-| Frame pacing, wait coalescing, `.iwd` read cache | `[Video] FramePacingEnabled` / `WaitCoalescingEnabled` / `IwdReadAccelEnabled` | `1` (on) | Leave on |
+| Frame pacing, wait coalescing, `.iwd` read cache | `[Video] FramePacingEnabled` / `WaitCoalescingEnabled` / `IwdReadAccelEnabled` | `1` (on) | No |
 | Blur-step performance caps | `[Video] PauseBlurStepCap`, `[Experimental] LiveBlurStepCap` | on (`3` live) | No |
 | AI texture upscaling | `[Video] TextureRenderRes` | `1x` (off) | Leave off: unfinished |
 
@@ -347,7 +347,8 @@ The game draws its 3D scene smaller than your screen, which looks soft above 108
    (default), `4` Ultra Performance, `5` Ultra Quality, `6` DLAA (anti-aliasing at full resolution).
 4. Save and **restart the game**.
 
-DLSS works with render scale above 100% too. It does nothing on non-NVIDIA GPUs.
+Above 100% render scale, DLSS's upscaling modes can't run, so the mod switches to DLAA automatically. DLSS does
+nothing on non-NVIDIA GPUs.
 
 </details>
 
@@ -447,10 +448,10 @@ co-op**. A malicious server, peer or lobby host could crash the game or worse. T
 game's most recent update (September 2026), so updating the game doesn't fix them. Steam's VAC anti-cheat doesn't
 protect against this kind of attack.
 
-**This mod closes all four tracked vulnerabilities** (3 fixed, 1 confirmed already safe), by patching the running game
-in memory before the vulnerable code can run. Two of the three fixes are confirmed active against real Multiplayer
-traffic; the Spec-Ops/Survival co-op fix loads correctly but hasn't yet been seen handling a real co-op session. None
-can safely be tested against a real attack.
+**This mod fixes four vulnerabilities** (a fifth, Steam-Auth, was checked and is already safe), by patching the
+running game in memory before the vulnerable code can run. Two of the four fixes are confirmed active against real
+Multiplayer traffic; the other two (Spec-Ops/Survival co-op and the Multiplayer party-join fix) load correctly but
+haven't yet been seen handling real traffic. None can safely be tested against a real attack.
 
 - **Protection only applies with the mod installed.** A vanilla Steam install is exactly as vulnerable as before.
 - **Without the mod,** be careful joining Multiplayer lobbies or co-op sessions with people you don't trust.
@@ -515,21 +516,21 @@ as it's touched. Multiplayer and the security work never hold a release back.
 - Predator Missile launch and guidance; DPV (Hunter Killer), Goalpost mortar and M2 turret aiming; AC-130 zoom-aware
   sensitivity.
 - Campaign scripted button prompts (for example the "Dust to Dust" chopper jump).
-- Controller button icons for interact, buy, pickup, swap, throwback, reload, mantle and menu hints.
+- Controller button icons for interact, pickup, swap, throwback, reload, mantle and menu hints.
 - Motion blur, render scale, Vulkan, DLSS/DLAA, frame pacing and the performance fixes.
 - No more "needs a click at launch" before controls work.
 
-Not yet confirmed live: the plugin API's hook and memory access, DualSense gyro, FSR sharpening, keyboard/mouse safe
-mode. Full breakdown: [wiki Known Issues](https://github.com/k8se10/MW32011NCP/wiki/Known-Issues).
+Not yet confirmed live: the Survival buy-station prompt icons, the plugin API's hook and memory access, DualSense
+gyro, FSR sharpening, forced shadows, keyboard/mouse safe mode. Full breakdown: [wiki Known Issues](https://github.com/k8se10/MW32011NCP/wiki/Known-Issues).
 
 </details>
 
 | Known gap | Impact | Notes |
 |---|---|---|
-| Rare black screen or crash at launch or around a display-mode change | 🔴 High | **Restart the game, up to twice.** Saves and settings aren't affected. Under investigation (`known_issues_x64.md` issue #12) |
+| Rare black screen or crash at launch or around a display-mode change | 🔴 High | **Restart the game, up to twice.** Saves and settings aren't affected. A root cause was fixed in `v0.0.4-x64`; report it if it still happens (`known_issues_x64.md` issue #12) |
 | Render scale above 100% can stutter on some maps and modes | 🟠 Medium | See the [render scale caution](#graphics-and-performance) |
 | Tapping X near a dropped weapon swaps it instantly (`v0.0.4-x64`) | 🟠 Medium | Fixed for the next release |
-| Pause-menu Back icon flickers | 🟡 Low | Cosmetic; Back still works |
+| Pause-menu Back icon may flicker | 🟡 Low | Cosmetic; Back still works. A fix shipped in `v0.0.3-x64` but isn't confirmed yet |
 | Sentry placement and Campaign QTE prompts still show keyboard text | 🟡 Low | The buttons work; only the prompt text is native |
 | AC-130 gun switching (105/40/25mm) | 🟡 Low | No native hook point found; left alone rather than guessed at |
 | Custom Options screen: 7 of 9 tabs don't save vanilla settings | 🟡 Low | Off by default and deferred; use `mw3ncp_config.ini` |
@@ -648,12 +649,12 @@ More: [wiki Troubleshooting](https://github.com/k8se10/MW32011NCP/wiki/Troublesh
 Coming in the next release (not yet released, details may change):
 
 - 🔄 **In-game updates.** The game checks for a newer release when it starts and shows your version's status (Latest,
-  LTS, Supported, Archived). Press A / Enter to download an update while you play; it installs the next time you start
+  LTS, LTS candidate, Supported, Archived, Legacy). Press A / Enter to download an update while you play; it installs the next time you start
   the game. B / Esc skips that version. Your settings are never replaced. Turn it off with
   `[General] CheckForUpdates=0`. This arrives with a new file layout (`d3d9.dll` as a small loader, the mod in
   `plugins\mw32011ncp.dll`), so updating *to* that release is still a manual copy.
-- 🟢 **Curved surfaces (preview).** Rounds the edges of low-poly models (and optionally world geometry) on the GPU.
-  Off by default; Campaign/Survival with Vulkan. Once released: `[Video] CurvedSurfaces=1`, then restart.
+- 🟢 **Curved surfaces (preview).** Rounds the edges of low-poly models and, by default, world geometry on the GPU
+  (`CurvedSurfacesWorld=0` limits it to models). Off by default; Campaign/Survival with Vulkan. Once released: `[Video] CurvedSurfaces=1`, then restart.
 - 🎯 **Fixes:** X-tap reload near dropped weapons, hold-Y ready-up that ignores keyboard rebinds, controller input no
   longer leaking into open menus, and vibration only for controller play.
 
