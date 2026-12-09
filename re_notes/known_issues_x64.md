@@ -12351,3 +12351,11 @@ A crash dump from the next crash. Windows keeps only 10 dumps in `%LOCALAPPDATA%
 ### Fix
 - **The pump looks up with the third argument = 0** (the engine's own find-only mode: on a miss it releases the lock and returns null, creating nothing). It still drives every image the current level owns, so it adds zero entries.
 - **All other names are fetched from the game's own archives, outside the game.** TextureCacheBuilder now runs an archive pass after staged captures. It unpacks each `main\*.iwd` (standard zip, `images\<name>.iwi`) with Windows' own `tar.exe`, highest archive name first so the overriding version is cached first. It runs the same pipeline as captures, deletes the unpacked files, and records finished archives in `texture_upscale_cache\iwd_done.txt`. That covers all 23,893 loose textures in the 24 archives, more than the 17,008-name list. The ~300 images embedded in zone files are still caught by in-game capture when a level loads them. Tested: `tar.exe` unpacks `localized_english_iw00.iwd` to 39 correctly named `.iwi` files, matching the zip's own count.
+
+## 29. Textures briefly flash dark, seen on the flapping tarps on Dome's fences (2026-12-09)
+
+**Status:** Open. Reported by the developer; very rare and random, long-standing (older than the dust pass). Not yet reproduced on demand and not yet checked against vanilla.
+
+What is known: it shows on the cloth tarps that flap on fences, a dark frame or two and then back to normal. Unknown so far: whether it also happens with `d3d9.dll` removed (vanilla), under `GraphicsApi=LegacyD3D9`, with `TextureRenderRes=1`, and whether the tarps are cloth-simulated models or animated textures.
+
+Next steps when it next shows: note the map, whether a pause or level change came just before, and the active `GraphicsApi`; then bisect with `TextureRenderRes=1`, `GraphicsApi=LegacyD3D9`, `InternalRenderScalePercent=100` and the dust pass off (each alone). Suspects to rule in or out: the image pool expansion, the texture cache substitution, and the shadow activation skip.
