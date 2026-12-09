@@ -1,6 +1,7 @@
 #include "ObjWriterIW5.h"
 
 #include "Game/IW5/GameAssetPoolIW5.h"
+#include "Fx/FxDumperIW5.h"
 #include "Game/IW5/Material/MaterialJsonDumperIW5.h"
 #include "Game/IW5/XModel/XModelDumperIW5.h"
 #include "Image/ImageDumperIW5.h"
@@ -59,7 +60,7 @@ bool ObjWriter::DumpZone(AssetDumpingContext& context) const
     REGISTER_DUMPER(localize::DumperIW5, m_localize)
     REGISTER_DUMPER(attachment::JsonDumperIW5, m_attachment)
     REGISTER_DUMPER(weapon::DumperIW5, m_weapon)
-    // REGISTER_DUMPER(AssetDumperFxEffectDef, m_fx)
+    REGISTER_DUMPER(fx::DumperIW5, m_fx)
     // REGISTER_DUMPER(AssetDumperFxImpactTable, m_fx_impact_table)
     // REGISTER_DUMPER(AssetDumperSurfaceFxTable, m_surface_fx_table)
     REGISTER_DUMPER(raw_file::DumperIW5, m_raw_file)
