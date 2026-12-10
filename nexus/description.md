@@ -13,10 +13,10 @@ real internal engine functions directly.
 
 ## Development hiatus: stability period until about 2026-12-17
 
-The maintainer is taking a 7-day break (ETA) to focus on other projects. `v0.0.5-x64` is the build to use. There are no
-planned releases or feature work in that time, and replies may be slow. Only a serious regression would change that. `v0.0.6-x64` is expected to be the last release of 2026.
+The maintainer is taking a 7-day break (ETA) to focus on other projects. `v0.0.6-x64` is the build to use. There are no
+planned releases or feature work in that time, and replies may be slow. Only a serious regression would change that. `v0.0.6-x64` is a hotfix released during it, and `v0.0.7-x64` is now expected to be the last release of 2026.
 
-## ⚠ Alpha-stage software — `v0.0.5-x64` is out now
+## ⚠ Alpha-stage software — `v0.0.6-x64` is out now
 
 This project hooks directly into a live game process. Expect bugs, rough
 edges, and unfinished features. The `-x64` line was rebuilt from scratch
@@ -43,7 +43,7 @@ candidate. See `LTS_POLICY.md`. Also re-released due to very high demand: the fr
 unsupported Legacy 32-bit build `v0.3.5-x86`, for the pre-2026-09-03 game
 only.)
 
-**Game won't start with `v0.0.3-x64`? Update to `v0.0.5-x64`, or reset your config:** rename
+**Game won't start with `v0.0.3-x64`? Update to `v0.0.6-x64`, or reset your config:** rename
 `mw3ncp_config.ini` in your MW3 folder (e.g. to `mw3ncp_config.backup.ini`,
 so you keep a backup) and launch. The mod writes a fresh default config and
 boots. The cause is a `sprintf_s` buffer overflow at launch: the mod's
@@ -139,7 +139,7 @@ anisotropic filtering and lighting, frame pacing, wait coalescing and the
 (`TextureRenderRes`, opt-in), depth-aware dust on Dome (beta, off by
 default), curved surfaces (preview, off by default) and the
 `NCPConfigurator.exe` settings window with presets. Ray-traced lighting is
-planned for `v0.0.6-x64` and stays off.
+planned for `v0.0.7-x64` and stays off.
 
 **Built, not yet confirmed live**: the plugin API's hook and memory access on
 x64, DualSense gyro-aim (preview), FSR sharpening, forced shadows, and

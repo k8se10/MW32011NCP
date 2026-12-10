@@ -28,7 +28,7 @@ automatically on the date (`archiveOn` in `release_policy.json`). Players on
 it should move to a newer release.
 <!-- scheduled-archival:v0.0.3-x64:end -->
 
-**`v0.0.5-x64` is not an LTS candidate (decision 2026-12-10).** It ships with a known issue, hangs at launch and level load and a rare black screen with every visual enhancement switched on (`re_notes/known_issues_x64.md` issue #30), so `v0.0.4-x64` keeps the `0.0.x` LTS candidacy and its 2027-01-04 eligibility date. A later release can take the candidacy only once it is free of that issue and starts its own clean 4-week window.
+**`v0.0.5-x64` and its hotfix `v0.0.6-x64` are not LTS candidates (decision 2026-12-10).** It ships with a known issue, hangs at launch and level load and a rare black screen with every visual enhancement switched on (`re_notes/known_issues_x64.md` issue #30), so `v0.0.4-x64` keeps the `0.0.x` LTS candidacy and its 2027-01-04 eligibility date. A later release can take the candidacy only once it is free of that issue and starts its own clean 4-week window.
 
 **LTS candidate: `v0.0.4-x64` (released 2026-12-07). Eligible for
 promotion 2027-01-04**, if its 4-week window closes without a confirmed

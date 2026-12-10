@@ -1,3 +1,5 @@
+[b]v0.0.6-x64[/b] (2026-12-10) — Hotfix: the texture cache builder now writes its cache to the game folder instead of tools\texture_upscale_cache. v0.0.5-x64 is archived. Not an LTS candidate.
+
 [b]v0.0.5-x64[/b] (2026-12-10) — Major release completing the graphics suite: Vulkan + DLSS/DLAA at any render scale, opt-in AI texture upscaling, curved surfaces (preview), depth-aware dust (beta), the NCPConfigurator.exe settings window with presets, in-game updates with version status, and a large crash/freeze/stutter hardening pass. Not an LTS candidate.
 
 [b]v0.0.4-x64[/b] (2026-12-07) — Stability release and LTS candidate. The recurring launch-crash bug class (log lines overflowing their buffer at boot) is fixed structurally; close-up shadows are fixed for everyone, existing configs included; the netcode security plugin ships in the download for the first time on x64 (copy the plugins folder too); Multiplayer gets controller Sprint/Hold Breath (not yet live-tested). AI texture upscaling is unfinished and stays off. Also: the Legacy 32-bit v0.3.5-x86 was re-released due to very high demand (frozen, no updates).

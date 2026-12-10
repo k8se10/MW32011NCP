@@ -2,9 +2,13 @@
 
 Condensed from [font=Courier New]PATCHNOTES.md[/font] in the source repo — see there for the full, itemized detail behind each entry.
 
+[size=4][b]v0.0.6-x64 — Alpha (2026-12-10) — Hotfix for v0.0.5-x64[/b][/size]
+
+Hotfix for the texture cache builder: tools\TextureCacheBuilder.exe wrote its cache to tools\texture_upscale_cache\, a folder the mod never reads. It now uses the game folder. v0.0.5-x64 is archived.
+
 [size=4][b]v0.0.5-x64 — Alpha (2026-12-10) — The graphics suite release[/b][/size]
 
-[b]A major release and the biggest graphical improvement to date, completing the graphical enhancement suite.[/b] Vulkan with NVIDIA DLSS/DLAA at any render scale, render scale, FSR sharpening and motion blur, [b]AI texture upscaling[/b] (opt-in, [font=Courier New]TextureRenderRes[/font]) with a parallel-loading cache, [b]curved surfaces[/b] (preview) and a [b]depth-aware dust pass[/b] (beta, Dome). Ray-traced lighting is parked for v0.0.6-x64 and stays off.
+[b]A major release and the biggest graphical improvement to date, completing the graphical enhancement suite.[/b] Vulkan with NVIDIA DLSS/DLAA at any render scale, render scale, FSR sharpening and motion blur, [b]AI texture upscaling[/b] (opt-in, [font=Courier New]TextureRenderRes[/font]) with a parallel-loading cache, [b]curved surfaces[/b] (preview) and a [b]depth-aware dust pass[/b] (beta, Dome). Ray-traced lighting is parked for v0.0.7-x64 and stays off.
 
 [b]NCPConfigurator.exe[/b] is a settings window with a Visual Enhancements page and Off/Light/Balanced/High/Ultra presets.
 

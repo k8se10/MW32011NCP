@@ -10,11 +10,18 @@ patch history is preserved in
 
 ## Unreleased
 
+---
+
+## v0.0.6-x64 — Alpha (2026-12-10) — Hotfix for v0.0.5-x64
+
+**Summary:** Hotfix for the texture cache builder: `tools\TextureCacheBuilder.exe` wrote its cache to `tools\texture_upscale_cache\`, a folder the mod never reads. It now uses the game folder. `v0.0.5-x64` is archived. See the itemized sections below, and `v0.0.5-x64` for the rest of the graphics suite.
+
+
 ### Fixed
 1. **The standalone texture cache builder wrote its cache to the wrong folder.** ([Git issue #372](https://github.com/k8se10/MW32011NCP/issues/372)) `tools\TextureCacheBuilder.exe` resolved `texture_upscale_cache\` relative to its own folder, so it wrote to `tools\texture_upscale_cache\`, which the mod never reads. It now uses the game folder, the same one the mod uses. See `re_notes/known_issues_x64.md` issue #33.
 
 ### Documentation
-1. **Development hiatus and stability period announced.** 2026-12-10 to about 2026-12-17 (7-day ETA). No planned releases or feature work; the maintainer is on other projects. Only a serious regression would interrupt it. `v0.0.6-x64` is expected to be the last release of 2026. Notice added to the README and the Nexus description.
+1. **Development hiatus and stability period announced.** 2026-12-10 to about 2026-12-17 (7-day ETA). No planned releases or feature work; the maintainer is on other projects. Only a serious regression would interrupt it. `v0.0.6-x64` is a hotfix released during it, and `v0.0.7-x64` is now expected to be the last release of 2026. Notice added to the README and the Nexus description.
 2. **README screenshots of the v0.0.5-x64 look.** Two in-game Survival screenshots with every graphical enhancement on are shown in the "What's in" section.
 
 ### Investigated, Not Yet Resolved
@@ -57,7 +64,7 @@ patch history is preserved in
 11. **README rewritten for a clean, current layout.** It now opens with the release table, the x86/x64 check and the `v0.0.3-x64` deprecation notice, followed by a contents list. Every feature has a short, plain-language how-to (the exact `[Section] Key=value` to set, and whether a restart is needed): install, update, uninstall, resetting settings, controller layout, sensitivity, vibration, button icons, gyro, keyboard/mouse safe mode, the renderer, render scale, DLSS/DLAA, motion blur, FSR sharpening, forced filtering/lighting/shadows, the netcode security plugin and third-party plugins. Long investigation detail moved out to the wiki, `re_notes/known_issues_x64.md` and this file; the known-gaps list, the render-scale caution, the VAC statement, credits and license are kept. Credits now also name ncnn, the Real-ESRGAN model and AMD's FSR reference source.
 12. **x86 stays frozen; forks welcome.** The README now says anyone may fork the `v0.3.5-x86` source and maintain it under the license, while this project won't update it. x86-only code will be removed from the main branch before `v0.1.0-x64` as a cleanup; the `v0.3.5` tag keeps it.
 13. **README accuracy pass after the refactor.** Every setting, default and status claim in `README.md` was checked against the code and the trackers. Corrected: the frame-pacing, wait-coalescing and `.iwd` read-cache options apply live (no restart); DLSS switches to DLAA above 100% render scale instead of "working" there; the netcode security count is four fixes plus one finding already safe (Steam-Auth), with two of the four seen on real traffic (`security/README.md` headline fixed the same way); the launch black-screen/crash entry reflects the `v0.0.4-x64` root-cause fix; the pause-menu Back flicker entry notes the shipped fix; Survival buy-station prompt icons and forced shadows are listed as not yet confirmed live; curved surfaces cover world geometry by default; the blanket "every control... verified" sentence was reworded.
-14. **Ray-traced lighting is planned for `v0.0.6-x64`.** `RayTracing` stays off by default and the effects are unfinished, so leave it off. The README's roadmap entry no longer says only a debug view is drawn.
+14. **Ray-traced lighting is planned for `v0.0.7-x64`.** `RayTracing` stays off by default and the effects are unfinished, so leave it off. The README's roadmap entry no longer says only a debug view is drawn.
 
 ### Fixed
 1. **Tapping X near a dropped weapon swapped it instantly instead of reloading, ignoring `[Interact] HoldThresholdMs` (x64-only regression, reported on Nexus against v0.0.3-x64; also present in v0.0.4-x64).** ([Git issue #334](https://github.com/k8se10/MW32011NCP/issues/334)) Controller Reload on x64 was driving the wrong native button: `+usereload`, the game's combined use-or-reload button, instead of `+reload`. Near anything usable, `+usereload` performs Use the moment it is pressed, so the swap happened before this mod's own hold check ever ran. Proven from the game's own bind-name table (dispatcher case = table index + 1, cross-checked against three cases already confirmed live: Fire, ADS and weapon switch). Reload now drives the real `+reload` button (dispatcher case 0x35/0x36), matching the original 32-bit version. Tapping X reloads; holding it past `HoldThresholdMs` interacts or swaps, as intended. Build-verified, not yet live-tested. See `re_notes/known_issues_x64.md` issue #21.

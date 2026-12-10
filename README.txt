@@ -1,5 +1,5 @@
 MW32011NCP -- Native Community Patches for MW3 (2011)
-v0.0.5-x64
+v0.0.6-x64
 
 WHAT THIS IS
 ------------
@@ -18,11 +18,13 @@ Multiplayer has controller menu navigation (D-pad + A/B, B back), Sprint
 and Hold Breath, but no in-game controller movement/aiming yet; render scale
 and the performance fixes work there too.
 
-NEW IN v0.0.5-x64 (major release: the graphics suite)
+NEW IN v0.0.6-x64: hotfix. tools\TextureCacheBuilder.exe now writes its cache to the game's
+texture_upscale_cache folder (it wrote to tools\texture_upscale_cache, which the mod never reads).
+Everything else is as in v0.0.5-x64 (major release: the graphics suite)
 -----------------------------------------------------
 This is the biggest graphical improvement so far and completes the graphical
 enhancement suite (polish continues). Ray-traced lighting is planned for
-v0.0.6-x64 and stays off.
+v0.0.7-x64 and stays off.
 - Vulkan + NVIDIA DLSS/DLAA at any render scale (StreamlineEnabled=1 for DLSS).
 - AI texture upscaling (opt-in, TextureRenderRes=2x/3x/4x): Real-ESRGAN
   upscales the game's textures and caches them; the cache fills as you play,
@@ -40,7 +42,7 @@ v0.0.6-x64 and stays off.
   rebinding, no input leaking into menus, vibration only for controller play.
 - A large crash, freeze and stutter hardening pass. All diagnostics and
   developer tools are now off by default ([Developer] keys).
-v0.0.5-x64 is not an LTS candidate; v0.0.4-x64 keeps that.
+v0.0.6-x64 is not an LTS candidate; v0.0.4-x64 keeps that.
 
 Still here from v0.0.4-x64: no launch crashes from long log lines, the
 close-up shadow fix, the netcode security plugin, and Multiplayer controller

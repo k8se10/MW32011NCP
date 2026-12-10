@@ -32,20 +32,20 @@ There are two current releases, one per **game generation**. Pick the one that m
 
 | | 🚀 **x64 (64-bit)**: current, actively developed | 🗄️ **x86 (32-bit)**: Legacy, frozen |
 |---|---|---|
-| **Release** | [`v0.0.5-x64`](https://github.com/k8se10/MW32011NCP/releases/latest) | [`v0.3.5-x86`](https://github.com/k8se10/MW32011NCP/releases/tag/v0.3.5) (also on [Nexus](https://www.nexusmods.com/callofdutymodernwarfare3/mods/29?tab=files), under older files) |
+| **Release** | [`v0.0.6-x64`](https://github.com/k8se10/MW32011NCP/releases/latest) | [`v0.3.5-x86`](https://github.com/k8se10/MW32011NCP/releases/tag/v0.3.5) (also on [Nexus](https://www.nexusmods.com/callofdutymodernwarfare3/mods/29?tab=files), under older files) |
 | **For** | MW3 as Steam ships it **today** (updated 2026-09-03) | Only a copy kept on the **older, pre-2026-09-03** game version |
-| **Status** | ![Release v0.0.5-x64](https://img.shields.io/badge/release-v0.0.5--x64-2ea44f) ![LTS candidate v0.0.4-x64](https://img.shields.io/badge/LTS%20candidate-v0.0.4--x64-blue) | ![Legacy](https://img.shields.io/badge/legacy-frozen%2C%20no%20updates-lightgrey) |
+| **Status** | ![Release v0.0.6-x64](https://img.shields.io/badge/release-v0.0.6--x64-2ea44f) ![LTS candidate v0.0.4-x64](https://img.shields.io/badge/LTS%20candidate-v0.0.4--x64-blue) | ![Legacy](https://img.shields.io/badge/legacy-frozen%2C%20no%20updates-lightgrey) |
 | **Updates & support** | Yes, all development happens here | None. Re-released due to very high demand, as-is |
 
-Older x64 releases `v0.0.1-x64` and `v0.0.2-x64` are archived (2026-12-07) and no longer offered. If you're on one,
-update to `v0.0.5-x64`.
+Older x64 releases `v0.0.1-x64` and `v0.0.2-x64` (archived 2026-12-07) and `v0.0.5-x64` (archived 2026-12-10, replaced by the `v0.0.6-x64` hotfix) and no longer offered. If you're on one,
+update to `v0.0.6-x64`.
 
 <!-- scheduled-archival:v0.0.3-x64:start -->
 > [!NOTE]
 > **Development hiatus and stability period: 2026-12-10 to about 2026-12-17 (ETA, 7 days).** The maintainer is
-> focusing on other projects. `v0.0.5-x64` is the build to use and the repo and mod are in a stability period: no
+> focusing on other projects. `v0.0.6-x64` is the build to use and the repo and mod are in a stability period: no
 > planned releases or feature work, and issues and messages may go unanswered until work resumes. Only a serious
-> regression would change that. `v0.0.6-x64` is expected to be the last release of 2026.
+> regression would change that. `v0.0.6-x64` is a hotfix released during it, and `v0.0.7-x64` is now expected to be the last release of 2026.
 
 > **Interested in my reverse-engineering projects?** Check out my others, like
 > [FUT13Enhanced](https://github.com/k8se10/FUT13Enhanced) (a FIFA 13 Ultimate Team revival project) and
@@ -53,7 +53,7 @@ update to `v0.0.5-x64`.
 
 > [!WARNING]
 > **`v0.0.3-x64` is deprecated and will be archived on 2026-12-15.** From that date it is no longer offered or
-> supported. If you're on it, move to a newer release now (currently `v0.0.5-x64`). The newer release also fixes
+> supported. If you're on it, move to a newer release now (currently `v0.0.6-x64`). The newer release also fixes
 > `v0.0.3-x64`'s launch crash and includes the netcode security plugin, which `v0.0.3-x64`'s download never had.
 <!-- scheduled-archival:v0.0.3-x64:end -->
 
@@ -67,6 +67,10 @@ update to `v0.0.5-x64`.
 > ends in **"(32 bit)"**, you're on the old game and need x86. If it doesn't, you need x64. The wrong one won't work:
 > the mod's `d3d9.dll` must match the game's generation, and a mismatched one can stop the game from starting.
 
+### What's in `v0.0.6-x64`
+
+**A hotfix for `v0.0.5-x64`, which is archived.** `tools\TextureCacheBuilder.exe` resolved its `texture_upscale_cache\` folder relative to itself, so it wrote the cache to `tools\texture_upscale_cache\`, which the mod never reads. It now uses the game folder. Everything else is the same as `v0.0.5-x64`, described below. If you ran the builder from `v0.0.5-x64`, move or delete the stray `tools\texture_upscale_cache\` folder. Updating from `v0.0.5-x64` is a copy of the zip over the game folder (the in-game updater can offer it).
+
 ### What's in `v0.0.5-x64`
 
 **A major release, and the biggest graphical upgrade the mod has had. It completes the graphical enhancement suite**
@@ -79,7 +83,7 @@ update to `v0.0.5-x64`.
 - 🌀 **Curved surfaces (preview).** GPU tessellation rounds the edges of models and world geometry.
 - 🏜️ **Depth-aware dust (beta).** Dome's clipping sprite sandstorm becomes wind-driven dust that respects walls.
 - 🎛️ **`NCPConfigurator.exe`**: a settings window with a Visual Enhancements page and Off/Light/Balanced/High/Ultra
-  presets. Ray-traced lighting is planned for `v0.0.6-x64` and stays off.
+  presets. Ray-traced lighting is planned for `v0.0.7-x64` and stays off.
 
 **The new look, with every enhancement on** (in-game, Survival on Wall Street):
 
@@ -100,7 +104,7 @@ security plugin, 🏃 Multiplayer controller Sprint and Hold Breath. Full list: 
 > **LTS:** `v0.0.4-x64` is the **LTS candidate** for the `0.0.x` line, eligible for promotion 2027-01-04 after a clean
 > 4-week window. It is the first x64 release that ships the netcode security plugin, and it carries the structural
 > fix for the launch-crash class. See [`LTS_POLICY.md`](LTS_POLICY.md).
-> `v0.0.5-x64` is the latest release but not an LTS candidate.
+> `v0.0.6-x64` is the latest release but not an LTS candidate.
 
 > [!WARNING]
 > **Still early software.** Expect some bugs and unfinished features. Known gaps are listed
@@ -144,7 +148,7 @@ DirectInput, and there is no hidden setting to unlock. MW32011NCP adds it native
 functions, the same way the console versions drive input, rather than mapping buttons to keyboard keys. Every feature is found through
 reverse engineering and tested against the running game; anything not yet confirmed live is marked as such below.
 
-| Area | What it does | Status in `v0.0.5-x64` |
+| Area | What it does | Status in `v0.0.6-x64` |
 |---|---|---|
 | 🎮 **Controller support** | Analog movement and look, every button, controller button prompts, vibration, native menu navigation, Predator Missile and mounted-weapon aiming | ✅ **Survival: complete**, every core control live-confirmed<br>🟡 **Campaign: best-effort**, playable but not held to Survival's test bar<br>🟡 **Multiplayer: menus, Sprint, Hold Breath** only |
 | 🖼️ **Graphics and performance** | Vulkan renderer, NVIDIA DLSS/DLAA, internal render scale, motion blur, FSR sharpening, forced texture filtering and lighting, frame pacing, and fixes for the 64-bit update's own performance problems | ✅ Vulkan, DLSS/DLAA, render scale, motion blur, frame pacing and the performance fixes live-confirmed<br>🟡 FSR sharpening and forced shadows built, not yet live-confirmed |
@@ -167,7 +171,7 @@ control, Predator Missile guidance included, is confirmed working live.
 
 ### Install
 
-1. Download `v0.0.5-x64` from the [Releases page](https://github.com/k8se10/MW32011NCP/releases/latest) or
+1. Download `v0.0.6-x64` from the [Releases page](https://github.com/k8se10/MW32011NCP/releases/latest) or
    [Nexus Mods](https://www.nexusmods.com/callofdutymodernwarfare3/mods/29). Both ship the same zip.
 2. Open the zip and copy **`d3d9.dll`** and the **`plugins` folder** into your game folder, next to `iw5sp.exe`.
 3. Plug in your controller and launch the game normally from Steam. There is no injector or launcher to run.
@@ -594,7 +598,7 @@ the most useful thing to attach to a bug report.
 <details>
 <summary><b>The game won't start</b></summary>
 
-- **On `v0.0.3-x64`?** Update to `v0.0.5-x64`, or [reset your settings](#reset-your-settings). `v0.0.3-x64` had a known
+- **On `v0.0.3-x64`?** Update to `v0.0.6-x64`, or [reset your settings](#reset-your-settings). `v0.0.3-x64` had a known
   bug where a long config made the mod's startup log line overflow, which deliberately stops the game. `v0.0.4-x64`
   fixes it for good.
 - **Wrong download?** A `-x64` release only works on the current game, and `v0.3.5-x86` only on the old 32-bit game.
