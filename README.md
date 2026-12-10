@@ -661,7 +661,8 @@ Coming in the next release (not yet released, details may change):
 Further out:
 
 - ☀️ **Ray-traced lighting** (ambient occlusion, sun shadows, global illumination, reflections) through the project's
-  own DXVK fork. Early groundwork only; the only thing drawn so far is a developer debug view.
+  own DXVK fork. Planned for `v0.0.6-x64`. The settings exist but `RayTracing` is off by default and the effects are
+  unfinished, so leave it off.
 - 🧠 **AI texture upscaling**, being reworked before release.
 - 🌐 **More Multiplayer controller support** (movement, aiming, firing) and killstreak controls.
 
