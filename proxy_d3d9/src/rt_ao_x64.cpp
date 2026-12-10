@@ -811,6 +811,18 @@ extern "C" void* AcquireEngineFloatZTextureX64()
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return nullptr;
     }
+    // 2026-12-10: one-time size log, for the dust pass depth-line artifact (the shader samples this by screen UV).
+    static bool s_sizeLogged = false;
+    if (tex && !s_sizeLogged) {
+        s_sizeLogged = true;
+        D3DSURFACE_DESC d = {};
+        if (SUCCEEDED(tex->GetLevelDesc(0, &d))) {
+            char b[160];
+            sprintf_s(b, "[dust] engine float-Z texture is %ux%u (format %u, pool %u).", d.Width, d.Height,
+                      static_cast<unsigned>(d.Format), static_cast<unsigned>(d.Pool));
+            LogFromController(b);
+        }
+    }
     return tex;
 }
 

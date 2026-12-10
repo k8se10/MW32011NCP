@@ -4835,7 +4835,10 @@ bool RunDustPassIfWanted(void* device)
     static bool s_logged = false;
     if (!s_logged) { s_logged = true; LogFromController("[dust] first dust pass drawn this session (camera, depth and shader all ready)."); }
     g_fsTex1 = depthTex;
-    g_fsFilter1 = kD3DTEXF_POINT;
+    // 2026-12-10: LINEAR, not POINT. Above 100% render scale the engine's float-Z is larger than the screen
+    // (3840x2160 vs 2560x1440 at 150%); point sampling skips depth rows, and the dust is integrated up to that
+    // depth, so each skipped row stepped the dust density and drew thin lines across flat ground.
+    g_fsFilter1 = kD3DTEXF_LINEAR;
     float shelterWind[2] = { g_dustTune.wind[0], g_dustTune.wind[1] };
     if (!g_dustTune.windSet && g_dustActiveProfile && g_dustActiveProfile->hasWind) { shelterWind[0] = g_dustActiveProfile->wind[0]; shelterWind[1] = g_dustActiveProfile->wind[1]; }
     void* shelter = RtGetDustExposureTextureX64(device, g_dustGridOrg, g_dustGridInv, shelterWind[0], shelterWind[1]);
@@ -4844,6 +4847,7 @@ bool RunDustPassIfWanted(void* device)
     g_fullScreenPassLinear = false;
     DrawFullScreenPass(device, g_dustPixelShader, DustShaderSetupCallback);
     g_fsTex1 = nullptr;
+    g_fsFilter1 = kD3DTEXF_POINT;
     if (shelter) { g_fsTex2 = nullptr; g_fsFilter2 = kD3DTEXF_POINT; }
     reinterpret_cast<Release_t>((*reinterpret_cast<void***>(depthTex))[kSurfaceReleaseVtableIndex])(depthTex);
     return true;
