@@ -11,7 +11,7 @@ patch history is preserved in
 ## Unreleased
 
 ### Fixed
-1. **The standalone texture cache builder wrote its cache to the wrong folder.** `tools\TextureCacheBuilder.exe` resolved `texture_upscale_cache\` relative to its own folder, so it wrote to `tools\texture_upscale_cache\`, which the mod never reads. It now uses the game folder, the same one the mod uses. See `re_notes/known_issues_x64.md` issue #33.
+1. **The standalone texture cache builder wrote its cache to the wrong folder.** ([Git issue #372](https://github.com/k8se10/MW32011NCP/issues/372)) `tools\TextureCacheBuilder.exe` resolved `texture_upscale_cache\` relative to its own folder, so it wrote to `tools\texture_upscale_cache\`, which the mod never reads. It now uses the game folder, the same one the mod uses. See `re_notes/known_issues_x64.md` issue #33.
 
 ### Documentation
 1. **Development hiatus and stability period announced.** 2026-12-10 to about 2026-12-17 (7-day ETA). No planned releases or feature work; the maintainer is on other projects. Only a serious regression would interrupt it. `v0.0.6-x64` is expected to be the last release of 2026. Notice added to the README and the Nexus description.
