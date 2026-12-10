@@ -306,6 +306,7 @@
     <ClCompile Include="src\asset_capture.cpp" />
     <ClCompile Include="src\texture_upscale_iwi_writer.cpp" />
     <ClCompile Include="src\texture_upscale_cache.cpp" />
+    <ClCompile Include="src\texture_cache_prefetch.cpp" />
     <ClCompile Include="src\texture_upscale_compress.cpp" />
     <ClCompile Include="src\native_config_backup.cpp" />
     <ClCompile Include="src\texture_upscale_dxt_codec.cpp" />
@@ -378,6 +379,7 @@
     <ClInclude Include="src\texture_upscale_ncnn.h" />
     <ClInclude Include="src\texture_upscale_worker.h" />
     <ClInclude Include="src\texture_precache_orchestrator.h" />
+    <ClInclude Include="src\texture_cache_prefetch.h" />
     <ClInclude Include="src\texture_viewport_capture.h" />
     <ClInclude Include="src\texture_capture_staging.h" />
     <ClInclude Include="src\vram_diag.h" />

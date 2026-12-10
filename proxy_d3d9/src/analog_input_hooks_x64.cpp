@@ -98,6 +98,7 @@
                      // MP anchor signature depending on which real exe loaded this DLL.
 #include "texture_upscale_cache.h" // TryLoadCachedUpscaledIwi -- 2026-09-28, texture-upscale-
                      // cache feature, see Hook_ImageFileLoadX64/Hook_ReadBytesSubstitutionX64.
+#include "texture_cache_prefetch.h" // LoadForEngine -- parallel read-ahead, 2026-12-10
 #include "texture_upscale_worker.h" // QueueUpscaleJobFromIwiFile -- 2026-09-28, real
                      // cache-population wiring, see the capture logic in the same two hooks.
 #include "texture_viewport_capture.h" // SetCurrentlyLoadingName/ClearCurrentlyLoadingName --
@@ -15081,7 +15082,7 @@ long long __fastcall Hook_ImageFileLoadInnerX64(long long param_1, void* param_2
         // texture bytes instead -- same "fall through to vanilla behavior"
         // shape IsMemorySafeToContinueX64's other two call sites already use.
         if (IsMemorySafeToContinueX64()) {
-            cacheBuffer = TextureUpscaleCache::TryLoadCachedUpscaledIwi(name, g_modConfig.textureRenderRes, &cacheSize);
+            cacheBuffer = TextureCachePrefetch::LoadForEngine(name, g_modConfig.textureRenderRes, &cacheSize); // parallel read-ahead, 2026-12-10
         }
     }
 
