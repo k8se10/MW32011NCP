@@ -38,6 +38,32 @@ namespace
     // source for and can't patch directly.
     constexpr int kMaxCompressThreads = 2;
 
+    // Decompression gets its OWN, larger budget (2026-12-10). It runs on the
+    // engine's image-loader thread (TryLoadCachedUpscaledIwi, inside
+    // Hook_ImageFileLoadX64), NOT inside one of the upscale worker threads, so
+    // the oversubscription reasoning above does not apply to it -- and the
+    // game's loader is blocked until it finishes. Live hang dumps taken at boot
+    // and mid-level (hangdump_20261210_000456 / _000513) both caught the loader
+    // thread waiting here with one cabinet!LzmsDecompress thread working: a
+    // level pulling hundreds of 4x-8x cached textures (22-90 MB each) through
+    // only 2 threads is the boot/level-load hitch. The actual count is scaled to
+    // the CPU at run time (see DecompressThreadCount).
+    constexpr int kMaxDecompressThreads = 8;
+    constexpr int kMaxChunkThreads = kMaxDecompressThreads; // size of the handle array
+
+    int DecompressThreadCount()
+    {
+        static const int count = [] {
+            SYSTEM_INFO si{};
+            GetSystemInfo(&si);
+            int n = static_cast<int>(si.dwNumberOfProcessors) / 2; // leave half for the game
+            if (n < 2) n = 2;
+            if (n > kMaxDecompressThreads) n = kMaxDecompressThreads;
+            return n;
+        }();
+        return count;
+    }
+
     // "Middle-out" chunk processing order (2026-10-01, direct request --
     // acknowledged up front as inspired by a fictional reference, but
     // implemented as something real and honest about what it does: this
@@ -193,13 +219,14 @@ namespace
     // threads and waits for all of them -- shared by both CompressBuffer and
     // DecompressBuffer below, the only difference between the two is which
     // thread proc and context type gets passed in.
-    void RunChunkThreads(LPTHREAD_START_ROUTINE threadProc, LPVOID context, uint32_t chunkCount)
+    void RunChunkThreads(LPTHREAD_START_ROUTINE threadProc, LPVOID context, uint32_t chunkCount, int maxThreads)
     {
-        int threadCount = static_cast<int>(chunkCount) < kMaxCompressThreads
-            ? static_cast<int>(chunkCount) : kMaxCompressThreads;
+        if (maxThreads > kMaxChunkThreads) maxThreads = kMaxChunkThreads;
+        int threadCount = static_cast<int>(chunkCount) < maxThreads
+            ? static_cast<int>(chunkCount) : maxThreads;
         if (threadCount < 1) threadCount = 1;
 
-        HANDLE handles[kMaxCompressThreads];
+        HANDLE handles[kMaxChunkThreads];
         for (int i = 0; i < threadCount; ++i) {
             handles[i] = CreateThread(nullptr, 0, threadProc, context, 0, nullptr);
         }
@@ -233,7 +260,7 @@ uint8_t* CompressBuffer(const uint8_t* data, uint32_t size, uint32_t* outCompres
     ctx.anyFailure = 0;
     ctx.results = results;
 
-    RunChunkThreads(CompressChunkThreadProc, &ctx, chunkCount);
+    RunChunkThreads(CompressChunkThreadProc, &ctx, chunkCount, kMaxCompressThreads);
     free(order);
 
     if (ctx.anyFailure) {
@@ -330,7 +357,7 @@ uint8_t* DecompressBuffer(const uint8_t* data, uint32_t compressedSize, uint32_t
     ctx.nextChunk = 0;
     ctx.anyFailure = 0;
 
-    RunChunkThreads(DecompressChunkThreadProc, &ctx, chunkCount);
+    RunChunkThreads(DecompressChunkThreadProc, &ctx, chunkCount, DecompressThreadCount());
     free(chunkCompressedOffsets);
     free(order);
 
