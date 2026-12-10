@@ -14,6 +14,10 @@ patch history is preserved in
 1. **Development hiatus and stability period announced.** 2026-12-10 to about 2026-12-17 (7-day ETA). No planned releases or feature work; the maintainer is on other projects. Only a serious regression would interrupt it. `v0.0.6-x64` is expected to be the last release of 2026. Notice added to the README and the Nexus description.
 2. **README screenshots of the v0.0.5-x64 look.** Two in-game Survival screenshots with every graphical enhancement on are shown in the "What's in" section.
 
+### Investigated, Not Yet Resolved
+1. **Corner overlay text is unreadable below 1440p.** The build watermark, status line and caching bar are drawn at a fixed 13-14 px on a 1080p design grid, so they shrink too far at low resolutions. Cosmetic. Planned fix: a minimum on-screen text height and slightly higher opacity. See `re_notes/known_issues_x64.md` issue #31.
+2. **Rare crash in the game's Bink video decoder.** One crash dump shows a null read inside `bink2w64.dll` on a decode thread started by the game, with no mod code on the stack. Seen once, not reproduced. See `re_notes/known_issues_x64.md` issue #32.
+
 ---
 
 ## v0.0.5-x64 — Alpha (2026-12-10) — The graphics suite release
