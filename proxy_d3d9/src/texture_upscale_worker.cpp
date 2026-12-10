@@ -849,6 +849,8 @@ namespace
 
     DWORD WINAPI WorkerThreadProc(LPVOID)
     {
+        // Background work: never compete with the game's own threads for CPU time (2026-12-10).
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
         for (;;) {
             PendingJob job{};
             bool have = false;

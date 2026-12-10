@@ -17,6 +17,7 @@
 #include "mat.h"
 
 extern void LogFromController(const char* msg); // defined in dllmain.cpp
+extern "C" bool TryGetClcStateX64(int* outValue); // analog_input_hooks_x64.cpp
 
 namespace TextureUpscaleNcnn
 {
@@ -146,6 +147,9 @@ namespace
             // needed). Decode/tiling/compositing outside this block stay fully
             // parallel; only this section is single-threaded at a time.
             ScopedSrwLock gpuLock(&g_netLock);
+            LARGE_INTEGER t0, t1, freq;
+            QueryPerformanceFrequency(&freq);
+            QueryPerformanceCounter(&t0);
             ncnn::Extractor ex = g_net->create_extractor();
             if (ex.input(kInputBlobName, in) != 0) {
                 LogFromController("[texture-upscale-ncnn] FAILED: Extractor::input failed");
@@ -154,6 +158,23 @@ namespace
             if (ex.extract(kOutputBlobName, out) != 0) {
                 LogFromController("[texture-upscale-ncnn] FAILED: Extractor::extract failed");
                 return nullptr;
+            }
+            QueryPerformanceCounter(&t1);
+
+            // GPU share cap (2026-12-10). The inference shares the GPU with the game, and unpaced it ran
+            // back to back on every worker thread: full power, which showed up as in-game stutter. After
+            // each tile the GPU is now left idle for a fraction of the time the tile took, while still
+            // holding the submission lock so no other worker can fill the gap. No limit at menus (0),
+            // 25% of the GPU in a level (6), 10% in any loading state.
+            int clc = -1;
+            const bool haveClc = TryGetClcStateX64(&clc);
+            int sharePercent = 100;
+            if (haveClc && clc != 0) sharePercent = (clc == 6) ? 25 : 10;
+            if (sharePercent < 100) {
+                const double busyMs = 1000.0 * static_cast<double>(t1.QuadPart - t0.QuadPart) / static_cast<double>(freq.QuadPart);
+                double idleMs = busyMs * (100.0 - sharePercent) / sharePercent;
+                if (idleMs > 3000.0) idleMs = 3000.0;
+                if (idleMs >= 1.0) Sleep(static_cast<DWORD>(idleMs));
             }
         }
         if (out.w <= 0 || out.h <= 0) {
