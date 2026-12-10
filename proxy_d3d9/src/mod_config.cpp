@@ -450,7 +450,7 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 60; // v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
+constexpr unsigned long kCurrentConfigVersion = 61; // v60->v61: RayTracedAOComposite added. v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
                                                     // v53->v54: [Video] RayTracing* settings (ray-traced lighting, in development).
                                                     // v50->v51: [General] CheckForUpdates (loader update checker).
                                                     // v49->v50: master-sequencer skip reset (see above).
@@ -1164,6 +1164,10 @@ void WriteDefaultConfig(const char* path)
         "; occlusion ray sends back some of the light baked into its lightmap, so corners next to lit\n"
         "; walls stay brighter instead of going black. Raise it if the picture is still too dark.\n"
         "RayTracingGIBounce=%d\n"
+        "; Apply the traced occlusion to the finished picture (1, default) instead of writing it into the engine's own\n"
+        "; SSAO image (0). The engine only uses that image for a small part of its lighting, so 0 looks nearly\n"
+        "; unshaded; 1 darkens creases and contact points properly. RayTracingAOStrength sets how dark.\n"
+        "RayTracedAOComposite=%d\n"
         "; Coloured bounce light added to the lit picture, 0-300 (default 0 = off). Light from sunlit walls and\n"
         "; floors tints nearby surfaces (the baked lightmap colours, traced from every pixel). Needs RayTracing,\n"
         "; RayTracedAO and RayTracedGI on. 100 is the natural amount; higher exaggerates the colour bleed.\n"
@@ -1346,6 +1350,7 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.rayTracingAOStrength,
         g_modConfig.rayTracingAORadius,
         g_modConfig.rayTracingGIBounce,
+        g_modConfig.rayTracingAOComposite ? 1 : 0,
         g_modConfig.rayTracingGIStrength,
         g_modConfig.modernizeSandstormFx ? 1 : 0,
         g_modConfig.unboundedDevLog ? 1 : 0,
@@ -1740,6 +1745,7 @@ void LoadModConfig()
     ReadBool(path, "Video", "RayTracedAO", g_modConfig.rayTracedAO);
     ReadBool(path, "Video", "RayTracedSunShadows", g_modConfig.rayTracedSunShadows);
     ReadBool(path, "Video", "RayTracedGI", g_modConfig.rayTracedGI);
+    ReadBool(path, "Video", "RayTracedAOComposite", g_modConfig.rayTracingAOComposite);
     ReadBool(path, "Video", "RayTracedReflections", g_modConfig.rayTracedReflections);
     ReadBool(path, "Video", "RayTracingBakedLightmaps", g_modConfig.rayTracingBakedLightmaps);
     ReadBool(path, "Video", "RayTracingDenoiser", g_modConfig.rayTracingDenoiser);

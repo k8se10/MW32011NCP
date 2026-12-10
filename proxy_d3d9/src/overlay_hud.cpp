@@ -4856,7 +4856,7 @@ bool g_rtGiRanThisFrame = false;
 // Adds the bounce light traced in rt_ao_x64.cpp to the lit scene. Runs BEFORE the DLSS composite so DLAA's
 // temporal filtering also smooths its noise (the dust and motion blur passes run after it).
 void* g_rtGiPixelShader = nullptr;
-float g_rtGiStrength = 1.0f;
+float g_rtGiStrength = 1.0f, g_rtAoStrength = 0.0f;
 
 bool EnsureRtGiShader(void* device)
 {
@@ -4880,20 +4880,22 @@ void RtGiShaderSetupCallback(void* device, float, float)
 {
     void** deviceVtbl = *reinterpret_cast<void***>(device);
     auto setC = reinterpret_cast<SetPixelShaderConstantF_t>(deviceVtbl[kSetPixelShaderConstantFVtableIndex]);
-    const float c0[4] = { g_rtGiStrength, 0.0f, 0.0f, 0.0f };
+    const float c0[4] = { g_rtGiStrength, g_rtAoStrength, 0.0f, 0.0f };
     setC(device, 0, c0, 1);
 }
 
 // True if the pass ran: strength set, a fresh GI texture from this/last frame's trace, shader ok.
 bool RunRtGiCompositeIfWanted(void* device)
 {
-    if (g_modConfig.rayTracingGIStrength <= 0 || !g_modConfig.rayTracingEnabled) return false;
+    const bool aoComp = g_modConfig.rayTracingAOComposite && g_modConfig.rayTracingAOStrength > 0;
+    if ((g_modConfig.rayTracingGIStrength <= 0 && !aoComp) || !g_modConfig.rayTracingEnabled) return false;
     void* giTex = RtGetGiTextureX64();
     if (!giTex) return false;
     if (!EnsureRtGiShader(device)) return false;
     static bool s_logged = false;
     if (!s_logged) { s_logged = true; LogFromController("[rt-gi] first coloured GI composite drawn this session."); }
     g_rtGiStrength = static_cast<float>(g_modConfig.rayTracingGIStrength) * 0.01f;
+    g_rtAoStrength = aoComp ? static_cast<float>(g_modConfig.rayTracingAOStrength) * 0.01f : 0.0f;
     g_fsTex1 = giTex;
     g_fsFilter1 = kD3DTEXF_LINEAR;
     g_fullScreenPassLinear = false;
@@ -4906,7 +4908,8 @@ bool RunRtGiCompositeIfWanted(void* device)
 // The pre-DLSS half of the per-frame pass trigger: same menu/level/clcState gates as the post passes.
 void RunPreDlssRtGiPassIfEnabled(void* device)
 {
-    if (g_modConfig.rayTracingGIStrength <= 0 || g_rtGiRanThisFrame) return;
+    if ((g_modConfig.rayTracingGIStrength <= 0 && !(g_modConfig.rayTracingAOComposite && g_modConfig.rayTracingAOStrength > 0)) ||
+        g_rtGiRanThisFrame) return;
 #if defined(_M_X64) || defined(_WIN64)
     if (IsMenuActiveX64_Exported()) return;
     int inLevel = 0;

@@ -673,7 +673,9 @@ void RunRtAo()
     }
     ctx.pc.params[3] = (g_modConfig.rayTracingDenoiser ? 1u : 0u) | (static_cast<uint32_t>(g_modConfig.rayTracingAOStrength) << 8);
     bool giOn = false;
-    if (g_modConfig.rayTracingGIStrength > 0 && (ctx.pc.gi[0] || ctx.pc.gi[1]) && EnsureGiBuffer(width, height)) {
+    const bool aoComposite = g_modConfig.rayTracingAOComposite && g_modConfig.rayTracingAOStrength > 0;
+    if ((aoComposite || (g_modConfig.rayTracingGIStrength > 0 && (ctx.pc.gi[0] || ctx.pc.gi[1]))) &&
+        EnsureGiBuffer(width, height)) {
         VkImage gimg = VK_NULL_HANDLE;
         VkImageLayout glay = VK_IMAGE_LAYOUT_UNDEFINED;
         if (EnsureGiTexture(device, width, height, &gimg, &glay)) {
@@ -684,6 +686,8 @@ void RunRtAo()
             giOn = true;
         }
     }
+    // With the composite pass applying the occlusion, the engine's SSAO image stays empty (no double darkening).
+    if (giOn && aoComposite) ctx.pc.params[3] &= 0xFFu;
 
     LARGE_INTEGER f, t0, t1;
     QueryPerformanceFrequency(&f);
