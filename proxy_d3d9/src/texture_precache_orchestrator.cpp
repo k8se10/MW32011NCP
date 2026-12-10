@@ -170,10 +170,9 @@ namespace
     {
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
 
-        // Stay completely out of the boot sequence: two minutes of uptime first (this thread starts in
-        // DllMain), then the game must have sat at a menu or in play for 30 s without a load.
-        Sleep(120000);
-        WaitUntilSafe(30000);
+        // Stay out of the boot sequence: this thread starts in DllMain, so the game must first sit at a
+        // menu or in play, with no load, for 20 s.
+        WaitUntilSafe(20000);
 
         char exeDir[MAX_PATH];
         GetExeDir(exeDir, sizeof(exeDir));
@@ -228,7 +227,7 @@ namespace
             const std::string key = IwdDoneKey(a, scale);
             if (std::find(done.begin(), done.end(), key) != done.end()) continue;
 
-            WaitUntilSafe(15000); // not right after a level load either
+            WaitUntilSafe(20000); // not right after a level load either
             CreateDirectoryA(scratchRoot, nullptr);
             char iwdPath[MAX_PATH], tmpDir[MAX_PATH];
             sprintf_s(iwdPath, "%smain\\%s", exeDir, a.cFileName);
