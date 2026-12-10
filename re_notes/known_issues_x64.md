@@ -95,7 +95,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#27](#27-exceeded-limit-of-4704-material-assets-with-the-texture-preloader-on-2026-12-08) — "Exceeded limit of 4704 material assets" with the texture preloader on, plus texture corruption — **Investigating (diagnostic deployed)** ([Git issue #332](https://github.com/k8se10/MW32011NCP/issues/332))
 - [#28](#28-the-texture-preloader-filled-the-engines-42000-entry-asset-table-2026-12-08) — The texture preloader filled the engine's 42000-entry asset table; new assets then overwrote slot 0 (corruption, raw localized keys) — **Partially Resolved (build-verified, not live-tested)** ([Git issue #333](https://github.com/k8se10/MW32011NCP/issues/333))
 
-- [#30](#30-hangs-and-a-black-screen-with-every-visual-enhancement-on-2026-12-10) — Hangs (boot, level load) and a black screen with every visual enhancement on — **Investigating**
+- [#30](#30-hangs-and-a-black-screen-with-every-visual-enhancement-on-2026-12-10) — Hangs (boot, level load) and a black screen with every visual enhancement on — **Investigating** ([Git issue #369](https://github.com/k8se10/MW32011NCP/issues/369))
 ---
 
 ## 1. CRITICAL: MW3 (2011) recompiled to x64 -- mod completely broken, every hardcoded address invalidated
@@ -12365,6 +12365,8 @@ Next steps when it next shows: note the map, whether a pause or level change cam
 `DrawFullScreenPass` (motion blur, FSR, SMAA, dust) restored shader, textures, viewport, stream and several render states, but never the pixel shader constants it overwrote (c0-c1 for the older passes, c0-c12 for the dust pass). The engine tracks which constants it has uploaded and skips unchanged ones, so a surface drawn right after could use our values until the engine next changed them. That fits "momentary, random, hits whatever surface comes next" and flapping cloth, which has changing per-draw constants and is easy to notice. Fix: save c0-c15 before the pass and restore them after (`overlay_hud.cpp`). Built and deployed, not yet confirmed. If the flash still happens, the other overlay draws that set pixel shader state (the glyph and text passes) are the next suspects, then the texture cache.
 
 ## 30. Hangs and a black screen with every visual enhancement on (2026-12-10)
+
+([Git issue #369](https://github.com/k8se10/MW32011NCP/issues/369))
 
 **Status:** Investigating. Known issue in `v0.0.5-x64`: with all the visual enhancements switched on together (render scale above 100%, 4x texture upscaling, curved surfaces, DLSS, motion blur, FSR, ray-traced and dust passes) the game can freeze for several seconds at launch or during a level load, and in the worst case the GPU is lost and the screen goes black. Reported by the developer on an RTX 2080 Ti; "we have a lot of hangs in these newer builds." Not seen with the default settings.
 
