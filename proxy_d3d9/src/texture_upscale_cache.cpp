@@ -43,14 +43,37 @@ namespace
     }
 }
 
+// 2026-12-10: the folder holding the GAME (where texture_upscale_cache\ and custom_assets\ live). Inside the game
+// process this is simply the exe's own folder. The standalone TextureCacheBuilder ships as <game>\tools\
+// TextureCacheBuilder.exe and compiles this file, so there the exe folder has no iw5sp.exe/iw5mp.exe and the PARENT
+// is the game folder; resolving relative to the exe sent the builder's cache to tools\texture_upscale_cache\, which
+// the mod never reads.
+static void GetGameDirWithSlash(char* out, size_t outSize)
+{
+    GetModuleFileNameA(nullptr, out, static_cast<DWORD>(outSize));
+    char* lastSlash = strrchr(out, '\\');
+    if (lastSlash) *(lastSlash + 1) = '\0';
+    char probe[MAX_PATH];
+    sprintf_s(probe, "%siw5sp.exe", out);
+    if (GetFileAttributesA(probe) != INVALID_FILE_ATTRIBUTES) return;
+    sprintf_s(probe, "%siw5mp.exe", out);
+    if (GetFileAttributesA(probe) != INVALID_FILE_ATTRIBUTES) return;
+    char parent[MAX_PATH];
+    strcpy_s(parent, out);
+    size_t len = strlen(parent);
+    if (len > 1 && parent[len - 1] == '\\') parent[len - 1] = '\0';
+    char* cut = strrchr(parent, '\\');
+    if (!cut) return;
+    *(cut + 1) = '\0';
+    sprintf_s(probe, "%siw5sp.exe", parent);
+    if (GetFileAttributesA(probe) != INVALID_FILE_ATTRIBUTES) strcpy_s(out, outSize, parent);
+}
+
 bool EnsureCacheDir()
 {
     if (g_cacheDirReady) return true;
     char path[MAX_PATH];
-    GetModuleFileNameA(nullptr, path, MAX_PATH); // full path of the .exe that loaded us,
-        // same convention as asset_capture.cpp's own EnsureOutputDir
-    char* lastSlash = strrchr(path, '\\');
-    if (lastSlash) *(lastSlash + 1) = '\0';
+    GetGameDirWithSlash(path, MAX_PATH);
     strcat_s(path, "texture_upscale_cache");
     CreateDirectoryA(path, nullptr); // ignore failure -- ERROR_ALREADY_EXISTS is the
         // common/expected case across sessions; any other failure surfaces naturally
@@ -441,9 +464,7 @@ uint8_t* TryLoadCustomAsset(const char* imageName, uint32_t* outSize)
     // DeployDxvk target) -- never created/written by this project's own
     // runtime code, only ever read.
     char exeDir[MAX_PATH];
-    GetModuleFileNameA(nullptr, exeDir, MAX_PATH);
-    char* lastSlash = strrchr(exeDir, '\\');
-    if (lastSlash) *(lastSlash + 1) = '\0';
+    GetGameDirWithSlash(exeDir, MAX_PATH);
 
     char path[MAX_PATH];
     sprintf_s(path, "%scustom_assets\\%s.iwi", exeDir, safeName);

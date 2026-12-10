@@ -12402,3 +12402,13 @@ Planned fix: clamp the on-screen text height to a minimum of about 12-14 real pi
 A second dump from the same session, `iw5sp.exe.19700.dmp`, is a jump to address 0 inside the NVIDIA driver (`nvoglv64`) reached through the Vulkan loader from a call in `mw32011ncp.dll` (offset `+0x97047`). It was not symbolized because the build has since been replaced. The same session's log shows `slAllocateResources(feature=0) FAILED (result=25)` (a DLSS allocation failure), which may be related. This fits the rare device-loss class in issue #30.
 
 Next steps if it recurs: keep the dump before rebuilding so it symbolizes against the matching PDB, and note the map or video playing at the time.
+
+## 33. TextureCacheBuilder wrote its cache to `tools\texture_upscale_cache\`, not the game folder (2026-12-10)
+
+**Status:** Resolved (2026-12-10, build-verified, not yet run end to end). Found by the developer.
+
+Cause: the release zip places the builder at `<game>\tools\TextureCacheBuilder.exe`. Its staging folder and `main\*.iwd` scan already resolved the game folder correctly (`GetExeDir` falls back to the parent folder), but the shared `TextureUpscaleCache::EnsureCacheDir` (compiled into both the mod and the builder) used the exe's own folder. In the game that is the game folder; in the builder it was `tools\`. Everything the builder cached therefore landed in `tools\texture_upscale_cache\`, and the mod, which reads `<game>\texture_upscale_cache\`, never saw it.
+
+Fix: `texture_upscale_cache.cpp` now resolves the game folder with `GetGameDirWithSlash` (exe folder if it holds `iw5sp.exe` or `iw5mp.exe`, else the parent if that holds `iw5sp.exe`). The same helper is used for the `custom_assets\` lookup. Inside the game process behaviour is unchanged.
+
+Existing stray cache: a developer test left 6 files (7.5 MB) in `tools\texture_upscale_cache\`; entries there can be moved into the game-folder cache or deleted. Players on `v0.0.5-x64` who ran the builder have the same stray folder and an unchanged game-folder cache.
