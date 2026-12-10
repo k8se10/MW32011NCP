@@ -13668,11 +13668,22 @@ volatile LONG g_assetRegisterSpinObservedCountX64 = 0; // real count of calls wh
     // the reader actually saw an odd (writer-in-progress) generation at least once
     // before proceeding -- i.e. the race window was genuinely, observably live.
 
+// True on a thread that is itself inside the zone-load worker (2026-12-10). The generation counter
+// stays odd for that thread's WHOLE worker call, and the engine registers every asset from inside it,
+// so Hook_AssetRegisterX64 on that same thread used to spin its full 1000 Sleep(0) iterations on every
+// registration, waiting for a writer that was itself. Thousands of assets per zone made the boot load
+// stall (hang dumps frames 253-262, loader thread sitting in this spin). A thread cannot race its own
+// writes, so only OTHER threads need to wait.
+thread_local bool g_inZoneLoadWorkerX64 = false;
+
 long long __fastcall Hook_ZoneLoadWorkerX64(long long param1, uint32_t param2)
 {
     InterlockedIncrement(&g_zoneLoadWorkerCallCountX64);
     InterlockedIncrement(&g_zoneIndexGenerationX64); // -> odd: never blocks, never waits
+    const bool wasIn = g_inZoneLoadWorkerX64;
+    g_inZoneLoadWorkerX64 = true;
     long long result = g_realZoneLoadWorkerX64(param1, param2);
+    g_inZoneLoadWorkerX64 = wasIn;
     InterlockedIncrement(&g_zoneIndexGenerationX64); // -> even
     return result;
 }
@@ -13683,7 +13694,7 @@ void* __fastcall Hook_AssetRegisterX64(uint32_t param1, void* param2)
     // Bounded, non-blocking: delay entry only until the writer isn't actively
     // mid-update. Never retries the real call (see header comment for why), never
     // waits on anything the writer could itself be blocked on.
-    for (int i = 0; i < 1000; ++i) {
+    for (int i = 0; i < 1000 && !g_inZoneLoadWorkerX64; ++i) {
         if ((g_zoneIndexGenerationX64 & 1) == 0) break;
         if (i == 0) InterlockedIncrement(&g_assetRegisterSpinObservedCountX64);
         Sleep(0);
