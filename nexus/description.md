@@ -108,46 +108,47 @@ in this mod's download as its own plugin, on by default, and also builds as
 a standalone DLL for anyone who wants the protection without the rest of
 this mod.
 
-**From the next release, the download is three parts:** a small loader
+**The download is three parts** (since `v0.0.5-x64`): a small loader
 (`d3d9.dll`) that the game loads, which also checks for updates; the mod
 itself (`plugins\mw32011ncp.dll`); and the netcode security plugin
 (`plugins\mw32011nsp_security.dll`). The mod and the security plugin each
-work without the other. Installing stays the same: copy `d3d9.dll` and the
-`plugins` folder.
+work without the other. Install by copying everything in the zip into the
+game folder.
 
 ## Feature status
 
-**Confirmed working live**: analog movement and look, Fire, true
-hold-to-aim ADS, Reload, Melee, Lethal, Tactical, Jump, Interact,
-Crouch/Prone, Sprint, weapon switch, D-pad (actionslot and squadmate
-call-in), pause menu open/close, Hold Breath, Predator Missile launch and
-post-fire guidance, DPV/Goalpost mortar/Goalpost M2 turret aiming,
-cutscene-skip audio, Campaign QTE button presses, Survival ready-up (full
-on-screen glyph+text prompt, not just the mechanism), buy-station/use-prompt
-glyphs, native controller menu/UI navigation, motion blur, internal render
-scale, and the ported frame-pacing/wait-coalescing/IWD-read-cache
-performance techniques (all default-on). The real fix for the long-standing
-"needs a click/input at launch" bug is also shipped and live-confirmed.
+**Controller, confirmed working live**: analog movement and look, Fire,
+true hold-to-aim ADS, Reload, Melee, Lethal, Tactical, Jump, Interact,
+Crouch/Prone, Sprint, Hold Breath, weapon switch, D-pad (action slots and
+squadmate call-in), pause menu open/close and native menu navigation,
+Predator Missile launch and guidance, DPV/Goalpost mortar/M2 turret aiming,
+cutscene skip, Campaign scripted button prompts, Survival ready-up (full
+on-screen glyph prompt) and the interact/pickup/swap/throwback/reload/mantle
+and buy-station prompts as controller button icons, plus vibration. The
+"needs a click at launch" bug is fixed.
 
-**One known cosmetic bug**: the pause-menu Back glyph still flickers (Back
-itself still works).
+**Graphics suite, confirmed live**: Vulkan rendering with NVIDIA DLSS/DLAA
+(at any render scale), internal render scale, motion blur, forced
+anisotropic filtering and lighting, frame pacing, wait coalescing and the
+`.iwd` read cache. **New in `v0.0.5-x64`**: AI texture upscaling
+(`TextureRenderRes`, opt-in), depth-aware dust on Dome (beta, off by
+default), curved surfaces (preview, off by default) and the
+`NCPConfigurator.exe` settings window with presets. Ray-traced lighting is
+planned for `v0.0.6-x64` and stays off.
 
-**Build-verified, awaiting live confirmation**: the plugin API, DualSense
-gyro-aim (preview/WIP), FSR sharpening, and K+M safe mode (a toggle that
-disables all controller/mod-side input while keeping visual features).
+**Built, not yet confirmed live**: the plugin API's hook and memory access on
+x64, DualSense gyro-aim (preview), FSR sharpening, forced shadows, and
+keyboard/mouse safe mode (a toggle that disables all controller input while
+keeping the visual features).
 
-**Honestly not yet implemented / genuinely open**: sentry/turret-placement
-and Campaign QTE prompt *text* still render native (blocked on an
-unresolved native font offset — the mechanism works, only the on-screen
-text isn't replaced); the Custom Options screen's real vanilla-setting tabs
-(deliberately deferred — the INI config already covers everything this mod
-needs); AC-130 gun-type switching (confirmed GSC/data-driven, no native
-hook point to use); SMAA edge smoothing (implemented, parked off by
-default — a shared internal rendering path looked worse than off even
-without the SMAA math); and Back's `+scores` scoreboard (a real, cheap
-gap — but a confirmed no-op even on the prior line's own final build, since
-Campaign/Survival has no scoreboard UI at all; real value arrives once
-Back is wired up in Multiplayer).
+**Known gaps**: sentry placement and Campaign QTE prompts still show native
+keyboard text (the buttons work, only the prompt text isn't replaced);
+AC-130 gun switching has no native hook point; the Custom Options screen's
+vanilla-setting tabs are deferred (use `mw3ncp_config.ini` or the
+configurator); SMAA is parked and off; the pause-menu Back glyph can
+flicker (cosmetic). With every visual enhancement on at once, expect long
+first-load waits and, rarely, a GPU device loss and black screen (restart
+the game). Full list: the Source link's `re_notes/known_issues_x64.md`.
 
 **Multiplayer** (`iw5mp.exe`) is a separate binary, reverse-engineered on its
 own. It currently has controller menu navigation, Sprint, Hold Breath and
@@ -168,10 +169,12 @@ Supported: retail Steam Campaign/Survival only.
 
 ## Installation
 
-Download the file from this page, extract it, and copy `d3d9.dll` (plus its
-companion files) and the `plugins` folder (the netcode security fixes) into
-your MW3 install folder (the same folder as
-`iw5sp.exe`). Launch the game normally — no separate injector needed — and
+Download the file from this page, extract it, and copy everything in it
+(`d3d9.dll`, the `plugins` and `custom_assets` folders, `tools`, and
+`NCPConfigurator.exe`) into your MW3 install folder (the same folder as
+`iw5sp.exe`), overwriting. Keep your `mw3ncp_config.ini`. Updating from
+`v0.0.4-x64` is a manual copy; from `v0.0.5-x64` the game offers updates
+itself. Launch the game normally — no separate injector needed — and
 check `proxy_d3d9.log` in that folder if anything looks wrong. Uninstalling
 is just deleting `d3d9.dll` and the `plugins` folder — the base game files are never modified.
 
