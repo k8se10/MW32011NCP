@@ -1,5 +1,5 @@
 MW32011NCP -- Native Community Patches for MW3 (2011)
-v0.0.4-x64
+v0.0.5-x64
 
 WHAT THIS IS
 ------------
@@ -18,26 +18,35 @@ Multiplayer has controller menu navigation (D-pad + A/B, B back), Sprint
 and Hold Breath, but no in-game controller movement/aiming yet; render scale
 and the performance fixes work there too.
 
-NEW IN v0.0.4-x64 (stability release)
--------------------------------------
-- Launch crashes fixed for good: log lines that outgrew their buffer used to
-  kill the game at boot (the cause of most "game won't start" reports on
-  v0.0.3-x64). Every one now truncates instead of crashing.
-- Close-up shadows fixed. SkipRedundantShadowActivation is now off by
-  default, and existing configs are reset to 0 once. Set it back to 1 if you
-  prefer the extra FPS over close-up shadow quality.
-- The netcode security fixes are now actually in the download: the plugins
-  folder (plugins\mw32011nsp_security.dll) was missing from every earlier
-  x64 zip. Copy it into the game folder along with d3d9.dll.
-- Multiplayer: controller Sprint, Hold Breath and auto-stand-on-sprint
-  (new, not yet confirmed in live play).
-- AI texture upscaling (TextureRenderRes) is unfinished and stays off.
-  Leave it at 1.
+NEW IN v0.0.5-x64 (major release: the graphics suite)
+-----------------------------------------------------
+This is the biggest graphical improvement so far and completes the graphical
+enhancement suite (polish continues). Ray-traced lighting is planned for
+v0.0.6-x64 and stays off.
+- Vulkan + NVIDIA DLSS/DLAA at any render scale (StreamlineEnabled=1 for DLSS).
+- AI texture upscaling (opt-in, TextureRenderRes=2x/3x/4x): Real-ESRGAN
+  upscales the game's textures and caches them; the cache fills as you play,
+  with parallel loading and a GPU limit so it doesn't hurt play. The first
+  loads with it on are slow while the cache fills; those waits are normal.
+- Curved surfaces (preview, off by default, CurvedSurfaces=1): GPU tessellation
+  rounds model and world edges. Campaign/Survival with Vulkan.
+- Depth-aware dust (beta, off by default, ModernizeSandstormFx=1): replaces
+  Dome's clipping sandstorm sprites with wind-driven dust that respects walls.
+- NCPConfigurator.exe: a settings window with a Visual Enhancements page and
+  Off/Light/Balanced/High/Ultra presets.
+- In-game updates and version status (new loader + plugins layout). Updating
+  FROM v0.0.4-x64 is a manual copy; from here on the game offers updates.
+- Controller buttons press the game's real binds, hold-Y ready-up survives
+  rebinding, no input leaking into menus, vibration only for controller play.
+- A large crash, freeze and stutter hardening pass. All diagnostics and
+  developer tools are now off by default ([Developer] keys).
+v0.0.5-x64 is not an LTS candidate; v0.0.4-x64 keeps that.
 
-Still here from v0.0.3-x64: Vulkan rendering by default in
-Campaign/Survival (GraphicsApi=LegacyD3D9 to go back), opt-in NVIDIA
-DLSS/DLAA (StreamlineEnabled=1), major performance fixes, the small-room
-reverb fix, and controller menu navigation in Multiplayer.
+Still here from v0.0.4-x64: no launch crashes from long log lines, the
+close-up shadow fix, the netcode security plugin, and Multiplayer controller
+Sprint/Hold Breath. From v0.0.3-x64: Vulkan by default in Campaign/Survival
+(GraphicsApi=LegacyD3D9 to go back), major performance fixes, the small-room
+reverb fix and Multiplayer menu navigation.
 
 IMPORTANT -- render scale above 100%: this release fixed the main cause of
 render scale's disproportionate cost, but the safe ceiling is still not one
@@ -52,8 +61,8 @@ INSTALL
 -------
 1. Requires a legitimate Steam copy of Call of Duty: Modern Warfare 3 (2011),
    current (post-2026-09-03) 64-bit version.
-2. Copy d3d9.dll (and its companion .pdb) AND the plugins folder into your
-   MW3 install folder -- the same folder as iw5sp.exe. d3d9.dll is a small
+2. Copy everything in the zip (d3d9.dll and its .pdb, the plugins and custom_assets
+   folders, tools, NCPConfigurator.exe) into your MW3 install folder -- the same folder as iw5sp.exe. d3d9.dll is a small
    loader; the plugins folder holds the mod itself (mw32011ncp.dll) and the
    netcode security fixes (mw32011nsp_security.dll).
 3. Launch the game normally. No separate injector is needed; the game loads

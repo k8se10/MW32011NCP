@@ -101,6 +101,10 @@ namespace
     constexpr UINT WM_APP_DONE = WM_APP + 3;
 }
 
+// texture_upscale_ncnn.cpp paces its GPU use by the game's load state when run in-process. The standalone builder
+// has no game state and must run at full power, so it reports "unknown" (no pacing).
+extern "C" bool TryGetClcStateX64(int*) { return false; }
+
 void LogFromController(const char* msg)
 {
     EnterCriticalSection(&g_logLock);
