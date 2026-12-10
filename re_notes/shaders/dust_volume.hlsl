@@ -135,15 +135,21 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0
     tau *= camRight.w;
     if (misc.z > 1.5) return float4(saturate(tau).xxx, 1.0);     // debug 2: dust amount only
 
-    float opacity = min((1.0 - exp(-tau)) * dustCol.w, 0.62);   // never fully replaces the scene
+    // Beer-Lambert participating medium (how Frostbite and most modern games do haze and dust): the scene
+    // behind is attenuated by a transmittance T = exp(-tau * extinction) per colour channel, and light the
+    // dust scatters toward the eye is added in proportion to how much was removed. This replaces a lerp toward
+    // a flat dust colour, which pulled every pixel toward one brightness and washed the colours out. Sand
+    // absorbs blue more than red, so what shows through shifts warm instead of going grey, and the scene's own
+    // contrast and saturation survive because it is multiplied, not replaced.
     float luma = dot(col, float3(0.299, 0.587, 0.114));
     float lit = misc.x + (1.0 - misc.x) * saturate(luma * 1.5);   // dust is darker in dark rooms
     float shade = lerp(1.3, 0.7, saturate(tau * 1.6));            // thick wisps read darker, thin edges catch the light
-    // Keep the map's own colour under the dust: the dust tint is multiplied by the scene's chroma (colour
-    // relative to its brightness) instead of replacing it, so red walls stay red and grass stays green.
-    float3 chroma = clamp(col / max(luma, 0.06), 0.35, 1.9);
-    float3 dustLit = dustCol.rgb * lit * shade;
-    col = lerp(col, dustLit * lerp(float3(1, 1, 1), chroma, 0.6), opacity);
+    float3 ext = float3(0.85, 1.0, 1.35);
+    float3 T = max(exp(-tau * ext * (dustCol.w * 1.6)), 0.4);     // never fully replaces the scene
+    float3 scat = dustCol.rgb * lit * shade * 0.55;                // dust scatters less light than the surface it covers
+    float sc = 1.0 - dot(T, float3(0.3333, 0.3333, 0.3333));
+    float3 chroma = clamp(col / max(luma, 0.06), 0.35, 1.9);   // the scene's own colour, before the haze
+    col = col * T + scat * sc;
     col = lerp(col, (dustCol.rgb * (0.55 + 0.8 * lit) + 0.04) * lerp(float3(1, 1, 1), chroma, 0.6), saturate(particles(dir, t, camOrigin.w) * grain.x) * 0.85);
 
     // Sand drifts against wind-facing walls: thin diagonal streaks, thickest near the base, building up
