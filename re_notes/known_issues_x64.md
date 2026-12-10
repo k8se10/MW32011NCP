@@ -12412,3 +12412,25 @@ Cause: the release zip places the builder at `<game>\tools\TextureCacheBuilder.e
 Fix: `texture_upscale_cache.cpp` now resolves the game folder with `GetGameDirWithSlash` (exe folder if it holds `iw5sp.exe` or `iw5mp.exe`, else the parent if that holds `iw5sp.exe`). The same helper is used for the `custom_assets\` lookup. Inside the game process behaviour is unchanged.
 
 Existing stray cache: a developer test left 6 files (7.5 MB) in `tools\texture_upscale_cache\`; entries there can be moved into the game-folder cache or deleted. Players on `v0.0.5-x64` who ran the builder have the same stray folder and an unchanged game-folder cache.
+
+## 34. DXVK shader compiling on the fly stutters when texture upscaling is on, on a map not yet cached (2026-12-10)
+
+**Status:** Open. Reported by the developer after about 2 hours of live-streamed play on `v0.0.5-x64`.
+
+With `GraphicsApi=Vulkan` and AI texture upscaling on, a map whose textures are not yet cached stutters while DXVK compiles shaders as they are first used, on top of the upscaler's own GPU work. Not measured yet. To check: whether it is shader compiles (DXVK state cache, `DXVK_LOG_LEVEL`) or the upscaler, by testing the same uncached map with `TextureRenderRes=1x`, and a second visit to the same map.
+
+## 35. Severe slowdown on entering every map, then about a minute of stutter before it settles (2026-12-10)
+
+**Status:** Open. Same report. Every map: heavy slowdown on entry, stutter for roughly a minute, then normal play. Likely related to the load-time image pass and cache read-ahead in issue #30, and possibly to shader compiling (issue #34). Not yet separated. To check: time the slowdown with `TextureRenderRes=1x`, with the read-ahead off, and under `GraphicsApi=LegacyD3D9`.
+
+## 36. Controller glyphs need a complete audit across every screen (2026-12-10)
+
+**Status:** Open. Same report: many glyph fixes are needed across the game's screens (menus, Survival, Campaign, Spec Ops). Plan: walk each screen with a controller, list every prompt that still shows a keyboard key or sits in the wrong place, and fix them as one pass. Related earlier work: the x64 glyph substitution notes under issue #1 and `re_notes/x64_feature_parity_audit.md`.
+
+## 37. Survival ready-up prompt disappears when a teammate readies, though holding Y still works (2026-12-10)
+
+**Status:** Open. This is the same behaviour the Nucleus Co-op user reported (GitHub issue #3), now confirmed by the developer. In co-op, once a teammate has readied up, the native "Hold Y to ready up" prompt vanishes for the other player. Holding Y still readies them. Likely the native prompt is hidden by the game itself once a teammate is ready, so our glyph substitution has nothing to draw over. Related: the ready-up detection signals in issue #5/#1 (`survival_player_ready`, `survival_all_ready`).
+
+## 38. The crouch bug is back: crouch only works after another action such as a knife (2026-12-10)
+
+**Status:** Open (regression). Same report: crouch does nothing until something else is pressed first, for example a melee. This is the "needs an initial click" gap that was thought fixed twice (issue #1 and the stuck-kbutton sweep, `ForceReleaseStuckKbuttonsX64`). The trigger point or timing of that sweep may no longer fire in some situations on `v0.0.5-x64`. Not yet reproduced from logs.

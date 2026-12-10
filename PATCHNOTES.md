@@ -10,6 +10,13 @@ patch history is preserved in
 
 ## Unreleased
 
+
+### Investigated, Not Yet Resolved
+1. **Stutter from DXVK shader compiling with texture upscaling on an uncached map.** Reported after about 2 hours of play. See `re_notes/known_issues_x64.md` issue #34.
+2. **Severe slowdown on entering every map, then about a minute of stutter.** Issue #35.
+3. **Controller glyphs need a full audit across every screen.** Many fixes needed. Issue #36.
+4. **Survival ready-up prompt disappears once a teammate readies.** Holding Y still works. Issue #37.
+5. **Crouch regression: crouch only works after another action such as a knife.** Issue #38.
 ---
 
 ## v0.0.6-x64 — Alpha (2026-12-10) — Hotfix for v0.0.5-x64
