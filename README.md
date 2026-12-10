@@ -527,6 +527,7 @@ gyro, FSR sharpening, forced shadows, keyboard/mouse safe mode. Full breakdown: 
 
 | Known gap | Impact | Notes |
 |---|---|---|
+| **Hangs at launch or level load, rare black screen, with every visual enhancement on (`v0.0.5-x64`)** | 🔴 High | Several seconds of freeze while cached 4x textures load, and a GPU device loss after heavy curved-surface tessellation. **Use fewer enhancements** (`TextureRenderRes=1x`, `CurvedSurfaces=0`, or a lower preset); restart after a black screen. Mitigations are in; not yet confirmed. [Issue #30](re_notes/known_issues_x64.md) |
 | Rare black screen or crash at launch or around a display-mode change | 🔴 High | **Restart the game, up to twice.** Saves and settings aren't affected. A root cause was fixed in `v0.0.4-x64`; report it if it still happens (`known_issues_x64.md` issue #12) |
 | Render scale above 100% can stutter on some maps and modes | 🟠 Medium | See the [render scale caution](#graphics-and-performance) |
 | Tapping X near a dropped weapon swaps it instantly (`v0.0.4-x64`) | 🟠 Medium | Fixed for the next release |

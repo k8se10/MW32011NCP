@@ -25,6 +25,11 @@
     "v0.0.4-x64": {
       "status": "lts-candidate",
       "note": "LTS candidate since 2026-12-07; eligible for LTS promotion 2027-01-04 (LTS_POLICY.md)"
+    },
+    "v0.0.5-x64": {
+      "status": "latest",
+      "label": "Latest - not an LTS candidate",
+      "note": "Not an LTS candidate (decision 2026-12-10): known hangs with every visual enhancement on (known_issues_x64.md issue #30). v0.0.4-x64 stays the 0.0.x LTS candidate."
     }
   }
 }

@@ -95,6 +95,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#27](#27-exceeded-limit-of-4704-material-assets-with-the-texture-preloader-on-2026-12-08) — "Exceeded limit of 4704 material assets" with the texture preloader on, plus texture corruption — **Investigating (diagnostic deployed)** ([Git issue #332](https://github.com/k8se10/MW32011NCP/issues/332))
 - [#28](#28-the-texture-preloader-filled-the-engines-42000-entry-asset-table-2026-12-08) — The texture preloader filled the engine's 42000-entry asset table; new assets then overwrote slot 0 (corruption, raw localized keys) — **Partially Resolved (build-verified, not live-tested)** ([Git issue #333](https://github.com/k8se10/MW32011NCP/issues/333))
 
+- [#30](#30-hangs-and-a-black-screen-with-every-visual-enhancement-on-2026-12-10) — Hangs (boot, level load) and a black screen with every visual enhancement on — **Investigating**
 ---
 
 ## 1. CRITICAL: MW3 (2011) recompiled to x64 -- mod completely broken, every hardcoded address invalidated
@@ -12362,3 +12363,22 @@ Next steps when it next shows: note the map, whether a pause or level change cam
 
 ### Round 1 (2026-12-09): pixel shader constants were left overwritten
 `DrawFullScreenPass` (motion blur, FSR, SMAA, dust) restored shader, textures, viewport, stream and several render states, but never the pixel shader constants it overwrote (c0-c1 for the older passes, c0-c12 for the dust pass). The engine tracks which constants it has uploaded and skips unchanged ones, so a surface drawn right after could use our values until the engine next changed them. That fits "momentary, random, hits whatever surface comes next" and flapping cloth, which has changing per-draw constants and is easy to notice. Fix: save c0-c15 before the pass and restore them after (`overlay_hud.cpp`). Built and deployed, not yet confirmed. If the flash still happens, the other overlay draws that set pixel shader state (the glyph and text passes) are the next suspects, then the texture cache.
+
+## 30. Hangs and a black screen with every visual enhancement on (2026-12-10)
+
+**Status:** Investigating. Known issue in `v0.0.5-x64`: with all the visual enhancements switched on together (render scale above 100%, 4x texture upscaling, curved surfaces, DLSS, motion blur, FSR, ray-traced and dust passes) the game can freeze for several seconds at launch or during a level load, and in the worst case the GPU is lost and the screen goes black. Reported by the developer on an RTX 2080 Ti; "we have a lot of hangs in these newer builds." Not seen with the default settings.
+
+**What the 2026-12-10 hang dumps show** (`hangdump_*.dmp`, six of them, read with mcp-windbg against the matching PDB):
+- **Launch stall (frames 253-262, every session):** the engine's main thread waits on its single image-loader thread, which is opening, reading and decompressing cached 4x upscales one at a time (about 1,100 textures, 491 MB, by the time the 6 s watchdog fires). The game recovers on its own. Raw disk reads of the cache ran at about 970 MB/s, so the cost looks like per-file overhead (an open per texture through the read-cache hook and, probably, Windows Defender real-time scanning), not bandwidth. The cache is now 26 GB across 12,389 files.
+- **Level-load stall (frame ~14,543):** the same loader pattern, 1,411 textures and 2.2 GB served by then.
+- **Black screen:** DXVK logged `DxvkSubmissionQueue: Timeout occured, GPU likely hung` and then `VK_ERROR_DEVICE_LOST` right after crack-free tessellation (curved surfaces) had built 2.6 million triangles and 814,593 patched draws. The DLSS fence timeout in `proxy_d3d9.log` came after the device was already lost, so it is a consequence. The developer reports curved surfaces ran fine on earlier builds, so the trigger on this build is not yet pinned down.
+
+**Changes made so far (all 2026-12-10, none confirmed by a clean session yet):**
+1. The zone-load worker no longer spins on its own zone-index guard (it waited up to 1000 `Sleep(0)` calls per registered asset for a write that was its own).
+2. The texture list fetch waits for 20 s of stable menu or gameplay before it starts, and unpacks at idle priority.
+3. The upscaler's GPU work is capped at about 25% in a level and 10% during loads.
+4. A four-thread read-ahead (`texture_cache_prefetch.cpp`) loads cached upscales in the order the engine asked for them last session, so the single loader thread mostly finds them in memory. It needs one launch to learn the order.
+
+**Not yet tried:** a Windows Defender exclusion for `texture_upscale_cache` (needs an administrator), serving fewer or smaller upscales during loads, and `CurvedSurfaces=0` to separate the GPU hang from the loading stalls.
+
+**Workaround:** run with fewer enhancements. `TextureRenderRes=1x` and `CurvedSurfaces=0` remove the two heaviest loads; the Visual Enhancements page in `NCPConfigurator.exe` has presets.
