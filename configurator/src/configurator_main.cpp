@@ -79,7 +79,8 @@ int S(int v) { return MulDiv(v, g_dpi, 96); }
 enum : int
 {
     ID_NAV = 1, ID_SEARCH, ID_SAVE, ID_REVERT, ID_FOLDER, ID_LOG, ID_DEV, ID_LIVE,
-    ID_CTL_BASE = 1000, ID_HELP_BASE = 6000
+    ID_CTL_BASE = 1000, ID_HELP_BASE = 6000,
+    ID_PRESET_COMBO = 9000, ID_PRESET_APPLY = 9001
 };
 
 // ---- INI parsing -----------------------------------------------------------------------------------
@@ -673,9 +674,86 @@ int DirtyCount()
     return n;
 }
 
+// ---- Visual Enhancements page and presets ----------------------------------------------------------------
+// A dedicated page that gathers the visual-enhancement settings of [Video] (the groups below) in one place
+// and offers presets. It is a view over the same rows: nothing is stored twice, and a preset only edits row
+// values, which then save like any other change.
+const char* const kVesName = "Visual Enhancements";
+
+bool InSuite(const Row& r)
+{
+    if (r.section != "Video") return false;
+    static const char* const kGroups[] = { "Graphics API", "Resolution, sharpening", "Texture quality", "Motion blur",
+                                           "Image quality", "Curved surfaces", "Ray tracing" };
+    for (const char* g : kGroups) if (r.group.rfind(g, 0) == 0) return true;
+    return false;
+}
+
+constexpr int kPresetCount = 5;
+const char* const kPresetName[kPresetCount] = { "Off (original look)", "Light", "Balanced", "High", "Ultra" };
+const char* const kPresetInfo[kPresetCount] = {
+    "Turns the whole suite off: the game's original picture. Does not touch the graphics API or DLSS.",
+    "Sharpening and 16x anisotropic filtering only. Almost no performance cost.",
+    "125% render scale, sharpening, motion blur, better lighting and 2x AI textures. A good default for most GPUs.",
+    "150% render scale, 4x AI textures, high-quality shadows and lighting. Needs a strong GPU.",
+    "200% render scale plus curved surfaces (preview). Needs a very strong GPU; how far this stays smooth depends on the map and mode."
+};
+struct PresetVal { const char* key; const char* v[kPresetCount]; };
+// Ray tracing and the sandstorm replacement are experimental and are never switched on by a preset. The graphics API,
+// DLSS and the shadow-activation tweaks are left alone because they depend on the player's hardware.
+const PresetVal kPresetVals[] = {
+    { "InternalRenderScalePercent", { "100",  "100",  "125",  "150",  "200"  } },
+    { "FsrSharpenEnabled",          { "0",    "1",    "1",    "1",    "1"    } },
+    { "FsrSharpenStrength",         { "0.30", "0.30", "0.50", "0.70", "0.70" } },
+    { "SmaaEnabled",                { "0",    "0",    "0",    "0",    "0"    } },
+    { "TextureRenderRes",           { "1x",   "1x",   "2x",   "4x",   "4x"   } },
+    { "MotionBlurEnabled",          { "0",    "0",    "1",    "1",    "1"    } },
+    { "MotionBlurStrength",         { "0.60", "0.60", "0.60", "0.60", "0.60" } },
+    { "ForceAnisotropicFiltering",  { "0",    "1",    "1",    "1",    "1"    } },
+    { "ForceHighQualityShadows",    { "0",    "0",    "0",    "1",    "1"    } },
+    { "ForceHighQualityLighting",   { "0",    "0",    "1",    "1",    "1"    } },
+    { "CurvedSurfaces",             { "0",    "0",    "0",    "0",    "1"    } },
+    { "RayTracing",                 { "0",    "0",    "0",    "0",    "0"    } },
+    { "ModernizeSandstormFx",       { "0",    "0",    "0",    "0",    "0"    } },
+};
+
+int FindVideoRow(const char* key)
+{
+    for (size_t i = 0; i < g_rows.size(); ++i)
+        if (g_rows[i].section == "Video" && g_rows[i].key == key) return static_cast<int>(i);
+    return -1;
+}
+
+bool SameValue(const std::string& a, const std::string& b)
+{
+    if (EqNoCase(a, b)) return true;
+    char *ea = nullptr, *eb = nullptr;
+    const double x = strtod(a.c_str(), &ea), y = strtod(b.c_str(), &eb);
+    return !a.empty() && !b.empty() && *ea == '\0' && *eb == '\0' && std::fabs(x - y) < 1e-6;
+}
+
+// The preset whose values the rows currently match (every key the file has), or -1 for a custom mix.
+int MatchPreset()
+{
+    for (int p = 0; p < kPresetCount; ++p) {
+        bool all = true;
+        for (const PresetVal& pv : kPresetVals) {
+            const int i = FindVideoRow(pv.key);
+            if (i >= 0 && !SameValue(g_rows[static_cast<size_t>(i)].cur, pv.v[p])) { all = false; break; }
+        }
+        if (all) return p;
+    }
+    return -1;
+}
+
+int g_presetSel = 2; // the preset shown in the drop-down (Balanced until the player picks another)
+
 bool SectionDirty(const std::string& s)
 {
-    for (const Row& r : g_rows) if (r.section == s && r.Dirty()) return true;
+    for (const Row& r : g_rows) {
+        if (!r.Dirty()) continue;
+        if (s == kVesName ? InSuite(r) : r.section == s) return true;
+    }
     return false;
 }
 
@@ -756,6 +834,7 @@ struct Item
     int row = -1;
     int tagsW = 0;
     std::string text;
+    std::string text2; // type 3 (preset bar): the status and description lines
 };
 std::vector<Item> g_items;
 
@@ -853,11 +932,37 @@ void BuildPage()
     std::string lastGroup = "\x01";
     int shown = 0;
 
+    if (filter.empty() && section == kVesName) {   // preset bar
+        Item b;
+        b.type = 3;
+        const int match = MatchPreset();
+        b.text = "Preset";
+        const std::string now = match >= 0 ? std::string("These settings currently match: ") + kPresetName[match]
+                                           : std::string("These settings are a custom mix (no preset matches).");
+        const std::string info = std::string(kPresetInfo[g_presetSel]) + " Presets only change the settings on this page, never ray tracing or the experimental sand.";
+        const std::string note = now + "\n" + info;
+        const int top = y + S(12), innerL = pad + ip, innerW = cardW - 2 * ip, rowH = S(28);
+        b.label = { innerL, top, innerL + S(80), top + rowH };
+        const int comboX = innerL + S(88), comboW = S(220);
+        HWND combo = Make("COMBOBOX", "", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, comboX, top + S(1), comboW, S(220), ID_PRESET_COMBO);
+        SetWindowTheme(combo, L"CFD", nullptr);
+        SetWindowSubclass(combo, ComboSub, 2, 0);
+        for (int k = 0; k < kPresetCount; ++k) SendMessageA(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(kPresetName[k]));
+        SendMessageA(combo, CB_SETCURSEL, static_cast<WPARAM>(g_presetSel), 0);
+        Make("BUTTON", "Apply preset", BS_PUSHBUTTON | WS_TABSTOP, comboX + comboW + S(10), top, S(130), rowH, ID_PRESET_APPLY);
+        const int hh = MeasureText(g_font, note, innerW);
+        b.help = { innerL, top + rowH + S(6), innerL + innerW, top + rowH + S(6) + hh };
+        b.text2 = note;
+        b.card = { pad, y, pad + cardW, b.help.bottom + S(12) };
+        g_items.push_back(b);
+        y = b.card.bottom + S(10);
+    }
+
     for (size_t i = 0; i < g_rows.size(); ++i) {
         Row& r = g_rows[i];
         if (r.section == "Developer" && !showDev) continue;
         if (filter.empty()) {
-            if (r.section != section) continue;
+            if (section == kVesName ? !InSuite(r) : r.section != section) continue;
         } else if (Lower(r.key).find(filter) == std::string::npos && Lower(r.help).find(filter) == std::string::npos &&
                    Lower(r.section).find(filter) == std::string::npos) {
             continue;
@@ -950,6 +1055,11 @@ void RebuildNav()
     int sel = 0, idx = 0;
     for (const std::string& s : g_sections) {
         if (s == "Developer" && !showDev) continue;
+        if (s == "Video") {
+            SendMessageA(g_nav, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(kVesName));
+            if (keep == kVesName) sel = idx;
+            ++idx;
+        }
         SendMessageA(g_nav, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(s.c_str()));
         if (s == keep) sel = idx;
         ++idx;
@@ -1055,6 +1165,22 @@ void PaintPage(HDC dc, const RECT& clip)
         if (it.type == 2) {
             g.Flush(G::FlushIntentionSync);
             DrawTxt(m.dc, g_font, RGB(92, 115, 136), it.text, card, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+            continue;
+        }
+
+        if (it.type == 3) {
+            G::GraphicsPath cp;
+            RoundPath(cp, x + 0.5f, y + 0.5f, w - 1, h - 1, static_cast<float>(S(3)));
+            G::SolidBrush cb(A(255, 255, 255, 255));
+            g.FillPath(&cb, &cp);
+            G::Pen rim(A(255, 125, 162, 206), 1.0f);
+            g.DrawPath(&rim, &cp);
+            g.Flush(G::FlushIntentionSync);
+            RECT lr = it.label, hr = it.help;
+            OffsetRect(&lr, 0, -sc);
+            OffsetRect(&hr, 0, -sc);
+            DrawTxt(m.dc, g_fontBold, RGB(22, 62, 120), it.text, lr, DT_SINGLELINE | DT_VCENTER | DT_LEFT);
+            DrawTxt(m.dc, g_font, RGB(60, 80, 104), it.text2, hr, DT_WORDBREAK | DT_NOPREFIX);
             continue;
         }
 
@@ -1388,6 +1514,28 @@ void CommitOne(int idx)
     UpdateTitle();
 }
 
+// Applies preset `p` to the rows it covers (only keys the file has), saving them at once when "Apply changes instantly" is on.
+void ApplyPreset(int p)
+{
+    if (p < 0 || p >= kPresetCount) return;
+    SyncFromControls();
+    const bool live = SendMessageA(g_chkLive, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    int changed = 0;
+    for (const PresetVal& pv : kPresetVals) {
+        const int i = FindVideoRow(pv.key);
+        if (i < 0) continue;
+        Row& r = g_rows[static_cast<size_t>(i)];
+        if (!SameValue(r.cur, pv.v[p])) { r.cur = pv.v[p]; ++changed; }
+        r.ctl = nullptr; // BuildPage must not read the old control value back
+        if (live && r.Dirty() && !Invalid(r)) WriteRow(r);
+    }
+    const int pos = CurrentScroll();
+    BuildPage();
+    ScrollTo(pos);
+    SetStatus(std::string("Preset \"") + kPresetName[p] + "\": " + std::to_string(changed) + " setting(s) changed" +
+              (live ? " and applied." : ". Save to keep them."));
+}
+
 // "Set it" / "Reset to default": changes another (or this) setting from a link on a card.
 void ApplyLink(int rowIdx, const std::string& val)
 {
@@ -1449,6 +1597,12 @@ LRESULT CALLBACK PageProc(HWND h, UINT m, WPARAM w, LPARAM l)
         break;
     case WM_COMMAND: {
         const int id = LOWORD(w), code = HIWORD(w);
+        if (id == ID_PRESET_COMBO && code == CBN_SELCHANGE) {
+            const int sel = static_cast<int>(SendMessageA(reinterpret_cast<HWND>(l), CB_GETCURSEL, 0, 0));
+            if (sel >= 0 && sel < kPresetCount) { g_presetSel = sel; SyncFromControls(); const int pos = CurrentScroll(); BuildPage(); ScrollTo(pos); }
+            return 0;
+        }
+        if (id == ID_PRESET_APPLY && code == BN_CLICKED) { ApplyPreset(g_presetSel); return 0; }
         if (id >= ID_CTL_BASE && id < ID_HELP_BASE) {
             const Row& r = g_rows[static_cast<size_t>(id - ID_CTL_BASE)];
             const bool commit = (r.kind == Kind::Check && code == BN_CLICKED) || (r.kind == Kind::Combo && code == CBN_SELCHANGE) ||
