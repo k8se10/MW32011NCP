@@ -12384,3 +12384,21 @@ Next steps when it next shows: note the map, whether a pause or level change cam
 **Not yet tried:** a Windows Defender exclusion for `texture_upscale_cache` (needs an administrator), serving fewer or smaller upscales during loads, and `CurvedSurfaces=0` to separate the GPU hang from the loading stalls.
 
 **Workaround:** run with fewer enhancements. `TextureRenderRes=1x` and `CurvedSurfaces=0` remove the two heaviest loads; the Visual Enhancements page in `NCPConfigurator.exe` has presets.
+
+## 31. Corner overlay text (build watermark, status line, caching bar) is unreadable below 1440p (2026-12-10)
+
+**Status:** Open. Reported by the developer from `v0.0.5-x64` screenshots: the small dev/build text in the screen corners becomes too small to read below 1440p. Cosmetic only.
+
+Cause (read from the code, not yet changed): `DrawBuildWatermark` draws the watermark and the "Status:" line at a fixed 13 px, and `DrawTextureCacheStatusBar` draws the caching bar at 14 px, both on a 1920x1080 design grid scaled linearly with resolution (`overlay_hud.cpp`). That is about 17 px at 1440p, 13 px at 1080p and smaller below. The watermark is also drawn at about 25% opacity in dark grey, which makes it harder to read at low resolutions.
+
+Planned fix: clamp the on-screen text height to a minimum of about 12-14 real pixels and raise the opacity slightly. Not scheduled; the development hiatus runs to about 2026-12-17.
+
+## 32. Rare crash in the game's Bink video decoder (2026-12-10)
+
+**Status:** Investigating (one dump, not reproduced). Reported by the developer as uncommon. Seen once, in the first minute of a launch.
+
+`iw5sp.exe.18392.dmp` (Windows WER dump): a null read (`0x500`) inside `bink2w64.dll` on a decode thread started by the game's own code (`iw5sp+0x1a1bc0`, via `BinkGoto`/`BinkDoFramePlane`). No mod code is on the faulting stack. Whether the mod contributes (memory pressure, a hooked loader path) is unknown.
+
+A second dump from the same session, `iw5sp.exe.19700.dmp`, is a jump to address 0 inside the NVIDIA driver (`nvoglv64`) reached through the Vulkan loader from a call in `mw32011ncp.dll` (offset `+0x97047`). It was not symbolized because the build has since been replaced. The same session's log shows `slAllocateResources(feature=0) FAILED (result=25)` (a DLSS allocation failure), which may be related. This fits the rare device-loss class in issue #30.
+
+Next steps if it recurs: keep the dump before rebuilding so it symbolizes against the matching PDB, and note the map or video playing at the time.
