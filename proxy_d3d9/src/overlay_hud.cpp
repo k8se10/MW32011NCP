@@ -8379,7 +8379,9 @@ void CheckCacheBuildAutoPause()
     if (isActiveNow && (GetTickCount() - s_activeSinceMs) >= kAutoPauseDelayMs) {
         int inLevel = 0, clcState = 0;
         bool inActiveGameplay = TryGetInLevelFlagX64(&inLevel) && inLevel > 0
-            && TryGetClcStateX64(&clcState) && clcState != 0;
+            && TryGetClcStateX64(&clcState) && clcState == 6; // 6 = playing. "!= 0" also matched the
+            // loading states (1-4), so the synthetic ESC could land mid level load and hang the load
+            // (hang dumps 2026-12-10); it now waits until the player is actually in the level.
         if (!inActiveGameplay) return; // stay armed -- re-check next frame,
             // e.g. still sitting at the main menu once the timer elapses;
             // fires the first frame both the timer AND the gameplay gate
