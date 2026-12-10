@@ -8319,7 +8319,11 @@ void DrawBuildWatermark(void* device)
                                        g_buildStatusLastFontHeight, kWmFontHeightPx, FontRole::Default))
         return;
     const int statusWidthPx = MeasureTextWidthPx(statusLine, g_modConfig.overlayFontItalic, kWmFontHeightPx, FontRole::Default);
-    const float statusX = 1920.0f - kWmRightMarginPx - static_cast<float>(statusWidthPx);
+    // The quad is drawn scaled by wmScale, so a line's real drawn width is its measured width * wmScale. Right-align the
+    // status line to the watermark's actual drawn right edge (positioning from the unscaled width pushed the shorter
+    // status line past the screen edge).
+    const float watermarkRight = drawX + static_cast<float>(widthPx) * wmScale;
+    const float statusX = watermarkRight - static_cast<float>(statusWidthPx) * wmScale;
     const float statusY = drawY - static_cast<float>(kWmFontHeightPx) - 3.0f;
     DrawGenericTexturedQuad(device, g_buildStatusTexture, statusX * scaleX, statusY * scaleY,
                               static_cast<float>(kTextureWidth) * scaleX * wmScale,
