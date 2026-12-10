@@ -41,9 +41,22 @@ namespace
         return clc == 0 || clc == 6;
     }
 
-    void WaitUntilSafe()
+    // Waits until the game has been continuously at a menu or in play for stableMs. clcState 0 is also
+    // the state during boot, so "safe right now" alone is not enough: the boot-time asset load (zones,
+    // shaders, the cached upscales) is exactly when this must stay out of the way (hang dump 2026-12-10,
+    // frame 253, main thread waiting on the loader while this thread unpacked an archive).
+    void WaitUntilSafe(DWORD stableMs)
     {
-        while (!SafeToWorkNow()) Sleep(1000);
+        DWORD since = 0;
+        for (;;) {
+            if (SafeToWorkNow()) {
+                if (since == 0) since = GetTickCount();
+                if (GetTickCount() - since >= stableMs) return;
+            } else {
+                since = 0;
+            }
+            Sleep(1000);
+        }
     }
 
     uint32_t Backlog()
@@ -157,6 +170,11 @@ namespace
     {
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
 
+        // Stay completely out of the boot sequence: two minutes of uptime first (this thread starts in
+        // DllMain), then the game must have sat at a menu or in play for 30 s without a load.
+        Sleep(120000);
+        WaitUntilSafe(30000);
+
         char exeDir[MAX_PATH];
         GetExeDir(exeDir, sizeof(exeDir));
         const int scale = g_modConfig.textureRenderRes;
@@ -210,7 +228,7 @@ namespace
             const std::string key = IwdDoneKey(a, scale);
             if (std::find(done.begin(), done.end(), key) != done.end()) continue;
 
-            WaitUntilSafe();
+            WaitUntilSafe(15000); // not right after a level load either
             CreateDirectoryA(scratchRoot, nullptr);
             char iwdPath[MAX_PATH], tmpDir[MAX_PATH];
             sprintf_s(iwdPath, "%smain\\%s", exeDir, a.cFileName);
