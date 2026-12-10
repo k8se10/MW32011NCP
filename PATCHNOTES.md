@@ -12,6 +12,7 @@ patch history is preserved in
 
 ### Documentation
 1. **Development hiatus and stability period announced.** 2026-12-10 to about 2026-12-17 (7-day ETA). No planned releases or feature work; the maintainer is on other projects. Only a serious regression would interrupt it. `v0.0.6-x64` is expected to be the last release of 2026. Notice added to the README and the Nexus description.
+2. **README screenshots of the v0.0.5-x64 look.** Two in-game Survival screenshots with every graphical enhancement on are shown in the "What's in" section.
 
 ---
 

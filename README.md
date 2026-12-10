@@ -81,6 +81,13 @@ update to `v0.0.5-x64`.
 - 🎛️ **`NCPConfigurator.exe`**: a settings window with a Visual Enhancements page and Off/Light/Balanced/High/Ultra
   presets. Ray-traced lighting is planned for `v0.0.6-x64` and stays off.
 
+**The new look, with every enhancement on** (in-game, Survival on Wall Street):
+
+<p align="center">
+  <img src="showcases/v0.0.5/all-enhancements-1.png" alt="Survival on Wall Street with all graphical enhancements on" width="49%">
+  <img src="showcases/v0.0.5/all-enhancements-2.png" alt="Survival on Wall Street, a second view with all graphical enhancements on" width="49%">
+</p>
+
 Also new: 🔄 **in-game updates** with your version's support status (loader + plugins layout), controller buttons that
 press the game's real binds, hold-Y ready-up that survives rebinding, no more controller input leaking into menus, and
 a large crash, freeze and stutter hardening pass. Gameplay stutter from diagnostic logging is gone: all diagnostics and
