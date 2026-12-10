@@ -14,7 +14,7 @@ real internal engine functions directly.
 ## Development hiatus: stability period until about 2026-12-17
 
 The maintainer is taking a 7-day break (ETA) to focus on other projects. `v0.0.5-x64` is the build to use. There are no
-planned releases or feature work in that time, and replies may be slow. Only a serious regression would change that.
+planned releases or feature work in that time, and replies may be slow. Only a serious regression would change that. `v0.0.6-x64` is expected to be the last release of 2026.
 
 ## ⚠ Alpha-stage software — `v0.0.5-x64` is out now
 

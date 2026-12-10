@@ -45,7 +45,7 @@ update to `v0.0.5-x64`.
 > **Development hiatus and stability period: 2026-12-10 to about 2026-12-17 (ETA, 7 days).** The maintainer is
 > focusing on other projects. `v0.0.5-x64` is the build to use and the repo and mod are in a stability period: no
 > planned releases or feature work, and issues and messages may go unanswered until work resumes. Only a serious
-> regression would change that.
+> regression would change that. `v0.0.6-x64` is expected to be the last release of 2026.
 
 > [!WARNING]
 > **`v0.0.3-x64` is deprecated and will be archived on 2026-12-15.** From that date it is no longer offered or
