@@ -15247,19 +15247,12 @@ long long __fastcall Hook_ImageFileLoadInnerX64(long long param_1, void* param_2
                     }
                 }
             }
-            // Stage raw capture for the standalone TextureCacheBuilder tool
-            // (2026-10-01) -- REPLACES the prior live in-process ncnn
-            // hand-off (QueueUpscaleJobFromIwiFile). That hand-off drove
-            // real, heavy GPU/CPU upscale work inside the game process
-            // itself, which this session's own crash chain (pool
-            // exhaustion, OOM, native LockRect failures) traced back to as
-            // the real risk -- not the capture itself, which already uses
-            // the game's own real, correct asset loader. Writing the
-            // already-captured raw bytes to a plain staging folder is a
-            // small, synchronous, already-in-memory-to-disk copy; all real
-            // upscale/compress/cache work now happens fully out-of-process,
-            // on the player's own schedule, via TextureCacheBuilder.exe.
-            TextureCaptureStaging::WriteRawCapture(cap.name, cap.buffer, cap.size);
+            // Hand the captured IWI to the in-process upscale worker (restored 2026-12-10). The 2026-10-01
+            // change staged captures for the out-of-process builder instead, because pool exhaustion / OOM /
+            // LockRect failures were traced to live upscaling; those were image-asset bugs (since fixed:
+            // ImagePoolRealExpansion, the decode lock, the asset-table overflow), and nothing ever launched
+            // the builder, so the cache stopped growing. TextureCacheBuilder.exe still works for bulk runs.
+            TextureUpscaleWorker::QueueUpscaleJobFromIwiFile(cap.name, cap.buffer, cap.size, g_modConfig.textureRenderRes, "loadtime");
         }
         free(cap.buffer);
         cap.buffer = nullptr;

@@ -174,33 +174,12 @@ namespace
         unlockRect(texture, 0);
         if (!tightBuf) return;
 
-        // Stage, don't live-upscale (2026-10-01) -- same pivot as
-        // Hook_ImageFileLoadX64's own capture path (see
-        // texture_capture_staging.h's header comment for the full "why").
-        // This capture only ever has the single, currently-bound mip level
-        // (no original file to walk for a real mip count), so build a
-        // minimal, valid, single-mip-level real IWI-v8 file in memory and
-        // stage that -- TextureCacheBuilder's own normal mip-chain logic
-        // (sourceMipCount==1) handles a single-level source correctly.
-        TextureUpscaleIwi::MipLevel mip{ tightBuf, static_cast<uint32_t>(tightSize) };
-        uint32_t iwiSize = 0;
-        uint8_t* iwiBuf = TextureUpscaleIwi::EncodeIwi8(static_cast<uint16_t>(width), static_cast<uint16_t>(height),
-                                                         1, iwiFmt, &mip, 1, &iwiSize);
-        free(tightBuf);
-        if (iwiBuf) {
-            // 2026-12-07: a 1-level IWI is written with the no-mipmaps flag, which
-            // the builder would carry into the upscale (one level, no mipmaps at
-            // distance). If the live texture really has a mip chain, clear that
-            // bit so the builder produces the full native chain. Staging files
-            // are never served to the game, so this one doesn't have to meet the
-            // native load contract itself.
-            if (liveLevelCount > 1) {
-                uint32_t stagedFlags; memcpy(&stagedFlags, iwiBuf + 4, 4);
-                stagedFlags &= ~TextureUpscaleIwi::kIwiFlagNoMipMaps;
-                memcpy(iwiBuf + 4, &stagedFlags, 4);
-            }
-            TextureCaptureStaging::WriteRawCapture(name, iwiBuf, iwiSize);
-            free(iwiBuf);
+        // Hand the live-bound texture to the in-process upscale worker (restored 2026-12-10, see Hook_ImageFileLoadX64's
+        // capture hand-off). The live mip count is real here, so pass it instead of "unknown".
+        if (!TextureUpscaleWorker::QueueUpscaleJob(name, static_cast<int>(iwiFmt), width, height,
+                                                    tightBuf, static_cast<uint32_t>(tightSize), g_modConfig.textureRenderRes,
+                                                    static_cast<int>(liveLevelCount), "viewport")) {
+            free(tightBuf); // already in flight, queue full, or invalid -- QueueUpscaleJob logs the success case itself.
         }
     }
 
