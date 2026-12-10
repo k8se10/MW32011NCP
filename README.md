@@ -47,6 +47,11 @@ update to `v0.0.5-x64`.
 > planned releases or feature work, and issues and messages may go unanswered until work resumes. Only a serious
 > regression would change that. `v0.0.6-x64` is expected to be the last release of 2026.
 
+> [!NOTE]
+> **Interested in my reverse-engineering projects?** Check out my others, like
+> [FUT13Enhanced](https://github.com/k8se10/FUT13Enhanced) (a FIFA 13 Ultimate Team revival project) and
+> [TF3OpenAPI](https://github.com/k8se10/TF3OpenAPI) (an open native modding platform for Transport Fever 3).
+
 > [!WARNING]
 > **`v0.0.3-x64` is deprecated and will be archived on 2026-12-15.** From that date it is no longer offered or
 > supported. If you're on it, move to a newer release now (currently `v0.0.5-x64`). The newer release also fixes
