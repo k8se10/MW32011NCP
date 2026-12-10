@@ -77,6 +77,7 @@
 #include <cstring>
 #include <cstdint>
 #include <cmath>
+#include "mod_config.h"
 #include "../third_party/minhook/include/MinHook.h"
 #include "signature_scan.h"
 #include "dvar_write_x64.h"
@@ -511,5 +512,5 @@ void InstallDvarWriteX64()
     g_dvarWriteAvailable = true;
     LogFromController("[x64-dvarwrite] dvar write path live -- writes from any thread are queued and applied on the "
         "engine main thread at the top of the next Com_Frame body");
-    StartHangWatchdogX64(); // heartbeat source is now live
+    if (g_modConfig.hangWatchdog) StartHangWatchdogX64(); // dev tool: [Developer] HangWatchdog=1 (heartbeat source is now live)
 }

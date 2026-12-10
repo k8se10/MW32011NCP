@@ -797,6 +797,19 @@ bool ResolveRealExports()
 // thin forwarder so hook code can log without duplicating the log-file setup.
 void LogFromController(const char* msg)
 {
+    // 2026-12-10: every [..-diag] style line is off unless [Developer] DiagnosticLogging=1 (or UnboundedDevLog).
+    // The sound, render-view, sun-shadow and depth-view diagnostics wrote ~1M lines (200+ MB) per session
+    // during play. Errors and FATAL lines always pass.
+    if (msg && msg[0] == '[' && !g_modConfig.diagnosticLogging && !g_modConfig.unboundedDevLog) {
+        const char* end = strchr(msg, ']');
+        if (end) {
+            const size_t n = static_cast<size_t>(end - msg);
+            auto tagEnds = [&](const char* suf) { const size_t l = strlen(suf); return n >= l && strncmp(end - l, suf, l) == 0; };
+            const bool diagTag = tagEnds("-diag") || tagEnds("-diag-real") || tagEnds("-streamline-depth") ||
+                                 tagEnds("-renderview-rate") || tagEnds("-capture-outcome-ok");
+            if (diagTag && !strstr(msg, "FATAL") && !strstr(msg, "FAILED") && !strstr(msg, "failed")) return;
+        }
+    }
     Log(msg);
 }
 

@@ -10915,7 +10915,9 @@ void InstallAnalogInputHooksX64()
         // context (the 2026-09-26 native-audio-duplication investigation).
         // Read-only, log-and-call-through, zero behavior change.
         SigScan::Result r = SigScan::FindPatternInMainModule(kPlaySoundAliasSignature);
-        if (!r.found) {
+        if (!g_modConfig.diagnosticLogging) {
+            // diagnostic-only hook: not installed unless [Developer] DiagnosticLogging=1
+        } else if (!r.found) {
             LogFromController("[x64-sound-diag] FATAL: PlaySoundAlias signature did not resolve -- "
                 "native sound-duplication diagnostic hook not installed this session");
         } else {
@@ -10955,7 +10957,9 @@ void InstallAnalogInputHooksX64()
         // within the same match before installing the hook, per this
         // file's own established SigScan::ResolveRipRelative convention.
         SigScan::Result r = SigScan::FindPatternInMainModule(kSunShadowDispatchSignature);
-        if (!r.found) {
+        if (!g_modConfig.diagnosticLogging) {
+            // diagnostic-only hook: not installed unless [Developer] DiagnosticLogging=1
+        } else if (!r.found) {
             LogFromController("[x64-sunshadow-diag] FATAL: sun-shadow dispatcher signature did not resolve -- "
                 "diagnostic hook not installed this session");
         } else {

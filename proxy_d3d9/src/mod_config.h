@@ -527,6 +527,8 @@ struct ModConfig
     // 2026-09-21: dev-only. Lifts the caps/filters on the diagnostic logs (fontid-diag logs EVERY distinct
     // string; hudelem-draw, res-scale and automantle logs uncapped) so a capture session cannot miss data.
     // The log file is still truncated at every boot; leave off for normal play.
+    bool hangWatchdog = false; // 2026-12-10: dev tool, 6 s main-thread stall -> hangdump_*.dmp; off unless [Developer] HangWatchdog=1
+    bool diagnosticLogging = false; // 2026-12-10: master switch for every [*-diag] log line and the diagnostic-only hooks
     bool unboundedDevLog = false;
     // 2026-12-07 (system audit): F9 (full self memory dump, can be GBs and stalls the game
     // while it writes) and F10 (sampling profiler) were live for every player. Dev only now.

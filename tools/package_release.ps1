@@ -6,6 +6,10 @@
 #     plugins\mw32011nsp_security.dll          netcode security plugin (security/tools/ncp_plugin_netcode_fixes)
 #     NCPConfigurator.exe                      settings window for mw3ncp_config.ini (configurator/ncp_configurator.vcxproj)
 #     tools\TextureCacheBuilder.exe            standalone full-power texture cache builder (tools/texture_cache_builder)
+#     custom_assets\*.iwi                      menu logo/background substitutes read from disk (proxy_d3d9/custom_assets)
+#     realesrgan_models\*                      ONLY with -IncludeModels (33 MB, texture upscaling is off by default)
+#   Embedded inside plugins\mw32011ncp.dll (extracted at run time, NOT separate files): the MW32011DXVK fork d3d9.dll, the
+#   Streamline/DLSS DLLs and the cache builder. This script refuses a core DLL too small to contain them.
 #     LICENSE, PATCHNOTES.md, README.txt
 #
 # The updater (loader/src/update_checker.cpp) only installs an asset named exactly MW32011NCP-<tag>.zip that
@@ -19,7 +23,8 @@
 
 param(
     [string]$GameDir = "D:\SteamLibrary\steamapps\common\Call of Duty Modern Warfare 3",
-    [string]$OutDir = (Join-Path $PSScriptRoot "..\release_out")
+    [string]$OutDir = (Join-Path $PSScriptRoot "..\release_out"),
+    [switch]$IncludeModels
 )
 $ErrorActionPreference = "Stop"
 $repo = Resolve-Path (Join-Path $PSScriptRoot "..")
@@ -44,6 +49,11 @@ $files = @(
     @{ From = Join-Path $repo "README.txt"; To = "README.txt" }
 )
 
+# The core DLL embeds the DXVK fork, Streamline/DLSS binaries and the cache builder (resource.h) only when they
+# existed at build time; a core DLL without them silently loses Vulkan/DLSS. A good build is far above this size.
+$coreSize = (Get-Item (Join-Path $GameDir "plugins\mw32011ncp.dll")).Length
+if ($coreSize -lt 30MB) { throw "plugins\mw32011ncp.dll is only $([int]($coreSize/1MB)) MB -- embedded DXVK/Streamline/builder binaries are missing; build the DXVK fork and TextureCacheBuilder first (see proxy_d3d9.vcxproj HaveEmbedded*)" }
+
 $loaderBytes = [System.IO.File]::ReadAllBytes((Join-Path $GameDir "d3d9.dll"))
 if ([System.Text.Encoding]::ASCII.GetString($loaderBytes) -notmatch 'NCP_RELEASE_BUILD_OK') {
     throw "d3d9.dll was not built with -p:NcpReleaseBuild=true (no release marker) -- rebuild loader and core with that flag first"
@@ -56,6 +66,16 @@ try {
     foreach ($f in $files) {
         if (-not (Test-Path $f.From)) { throw "missing: $($f.From)" }
         Copy-Item $f.From (Join-Path $stage $f.To)
+    }
+    $ca = Join-Path $repo "proxy_d3d9\custom_assets"
+    New-Item -ItemType Directory -Force (Join-Path $stage "custom_assets") | Out-Null
+    $iwis = @(Get-ChildItem $ca -Filter *.iwi -ErrorAction SilentlyContinue)
+    if ($iwis.Count -eq 0) { throw "no custom_assets\*.iwi found in $ca" }
+    $iwis | Copy-Item -Destination (Join-Path $stage "custom_assets")
+    if ($IncludeModels) {
+        $md = Join-Path $GameDir "realesrgan_models"
+        if (-not (Test-Path $md)) { throw "-IncludeModels given but $md is missing" }
+        Copy-Item $md (Join-Path $stage "realesrgan_models") -Recurse
     }
     New-Item -ItemType Directory -Force $OutDir | Out-Null
     $zip = Join-Path (Resolve-Path $OutDir) "MW32011NCP-$tag.zip"

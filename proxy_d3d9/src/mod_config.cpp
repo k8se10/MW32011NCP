@@ -450,7 +450,7 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 61; // v60->v61: RayTracedAOComposite added. v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
+constexpr unsigned long kCurrentConfigVersion = 62; // v61->v62: [Developer] DiagnosticLogging and HangWatchdog added. v60->v61: RayTracedAOComposite added. v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
                                                     // v53->v54: [Video] RayTracing* settings (ray-traced lighting, in development).
                                                     // v50->v51: [General] CheckForUpdates (loader update checker).
                                                     // v49->v50: master-sequencer skip reset (see above).
@@ -1182,7 +1182,13 @@ void WriteDefaultConfig(const char* path)
         "; Diagnostics, logging and test switches. None are needed for normal play, and some\n"
         "; change behaviour or write large logs. Safe to leave alone.\n"
         "; ---- Logging and diagnostics -------------------------------------\n"
-        "; Removes the caps and filters on the diagnostic logs. The log is still reset every launch.\n"
+        "; Master switch for diagnostic logging (0 or 1, default 0). Off: the many [..-diag] lines (sound, render view,\n"
+        "; sun shadow, VM notify, texture capture, VRAM and others) are not written and the diagnostic-only hooks are not\n"
+        "; installed, which keeps the log small and avoids per-frame log writes. Turn on only to reproduce a bug for a report.\n"
+        "DiagnosticLogging=%d\n"
+        "; Hang watchdog (0 or 1, default 0): if the game stops drawing frames for 6 seconds, writes hangdump_*.dmp\n"
+        "; (a few MB-GB memory dump) next to the exe for a bug report. Off: no watchdog thread runs.\n"
+        "HangWatchdog=%d\n"        "; Removes the caps and filters on the diagnostic logs. The log is still reset every launch.\n"
         "UnboundedDevLog=%d\n"
         "; F9 writes a full memory dump of the game, F10 runs the sampling profiler.\n"
         "DevHotkeys=%d\n"
@@ -1354,6 +1360,8 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.rayTracingAOComposite ? 1 : 0,
         g_modConfig.rayTracingGIStrength,
         g_modConfig.modernizeSandstormFx ? 1 : 0,
+        g_modConfig.diagnosticLogging ? 1 : 0,
+        g_modConfig.hangWatchdog ? 1 : 0,
         g_modConfig.unboundedDevLog ? 1 : 0,
         g_modConfig.devHotkeys ? 1 : 0,
         g_modConfig.frametimeBenchmarkLogging ? 1 : 0,
@@ -1711,6 +1719,8 @@ void LoadModConfig()
     ReadBool(path, "Developer", "BindResolverGlyphSubstitution", g_modConfig.bindResolverGlyphSubstitution);
     ReadBool(path, "Developer", "HudFontIdLogging", g_modConfig.hudFontIdLogging);
     ReadBool(path, "Developer", "HudFontIdLoggingX64", g_modConfig.hudFontIdLoggingX64);
+    ReadBool(path, "Developer", "DiagnosticLogging", g_modConfig.diagnosticLogging);
+    ReadBool(path, "Developer", "HangWatchdog", g_modConfig.hangWatchdog);
     ReadBool(path, "Developer", "UnboundedDevLog", g_modConfig.unboundedDevLog);
     ReadBool(path, "Developer", "DevHotkeys", g_modConfig.devHotkeys);
     ReadBool(path, "Developer", "HudGlyphPositionLogging", g_modConfig.hudGlyphPositionLogging);
