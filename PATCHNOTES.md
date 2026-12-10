@@ -10,6 +10,9 @@ patch history is preserved in
 
 ## Unreleased
 
+### Documentation
+1. **Development hiatus and stability period announced.** 2026-12-10 to about 2026-12-17 (7-day ETA). No planned releases or feature work; the maintainer is on other projects. Only a serious regression would interrupt it. Notice added to the README and the Nexus description.
+
 ---
 
 ## v0.0.5-x64 — Alpha (2026-12-10) — The graphics suite release

@@ -11,6 +11,11 @@ and Multiplayer support (in active development). None of it works by faking
 keyboard/mouse input underneath a mapper — every piece hooks the game's own
 real internal engine functions directly.
 
+## Development hiatus: stability period until about 2026-12-17
+
+The maintainer is taking a 7-day break (ETA) to focus on other projects. `v0.0.5-x64` is the build to use. There are no
+planned releases or feature work in that time, and replies may be slow. Only a serious regression would change that.
+
 ## ⚠ Alpha-stage software — `v0.0.5-x64` is out now
 
 This project hooks directly into a live game process. Expect bugs, rough

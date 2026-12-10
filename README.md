@@ -41,6 +41,12 @@ Older x64 releases `v0.0.1-x64` and `v0.0.2-x64` are archived (2026-12-07) and n
 update to `v0.0.5-x64`.
 
 <!-- scheduled-archival:v0.0.3-x64:start -->
+> [!NOTE]
+> **Development hiatus and stability period: 2026-12-10 to about 2026-12-17 (ETA, 7 days).** The maintainer is
+> focusing on other projects. `v0.0.5-x64` is the build to use and the repo and mod are in a stability period: no
+> planned releases or feature work, and issues and messages may go unanswered until work resumes. Only a serious
+> regression would change that.
+
 > [!WARNING]
 > **`v0.0.3-x64` is deprecated and will be archived on 2026-12-15.** From that date it is no longer offered or
 > supported. If you're on it, move to a newer release now (currently `v0.0.5-x64`). The newer release also fixes
