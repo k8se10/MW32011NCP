@@ -459,17 +459,4 @@
     <MakeDir Directories="$(GameDir)texture_upscale_cache" Condition="!Exists('$(GameDir)texture_upscale_cache')" />
   </Target>
 
-  <!-- 2026-09-28: ships a real, already-built Unlinker.exe (tools/iw5oat's own
-       image-extraction-capable build) alongside d3d9.dll, for the bulk
-       first-run texture pre-cache feature (texture_precache_orchestrator.cpp).
-       Real policy reversal, direct instruction: tools/iw5oat was previously
-       dev-only, never shipped to players; this is the one deliberate
-       exception, invoked at runtime ONLY with the image-only asset filter,
-       never any other dumper. Condition guards against a dev machine that
-       hasn't built iw5oat at all (no Unlinker.exe yet), degrading to a
-       missing precache tool, logged, not a build failure. -->
-  <Target Name="DeployPrecacheTool" AfterTargets="Build" Condition="'$(Platform)'=='x64' And Exists('..\tools\iw5oat\build\bin\Release_x64\Unlinker.exe')">
-    <MakeDir Directories="$(GameDir)precache_tools" Condition="!Exists('$(GameDir)precache_tools')" />
-    <Copy SourceFiles="..\tools\iw5oat\build\bin\Release_x64\Unlinker.exe" DestinationFolder="$(GameDir)precache_tools\" SkipUnchangedFiles="true" />
-  </Target>
 </Project>

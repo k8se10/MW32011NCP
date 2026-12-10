@@ -4,18 +4,26 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <string>
+#include <vector>
+#include <algorithm>
 
 #include "mod_config.h"
 #include "texture_upscale_worker.h"
+#include "texture_upscale_cache.h"
 #include "overlay_hud.h"
 
-extern void LogFromController(const char* msg); // defined in dllmain.cpp
+extern void LogFromController(const char* msg);       // defined in dllmain.cpp
+extern "C" bool TryGetClcStateX64(int* outValue);     // analog_input_hooks_x64.cpp
 
 namespace TexturePrecacheOrchestrator
 {
 namespace
 {
     bool g_started = false;
+
+    // The worker queue holds every pending texture in memory, so never feed it faster than it drains.
+    constexpr uint32_t kMaxBacklog = 120;
 
     void GetExeDir(char* out, size_t outSize)
     {
@@ -24,289 +32,223 @@ namespace
         if (lastSlash) *(lastSlash + 1) = '\0';
     }
 
-    // Marker file -- real completeness record, keyed on the mod version and
-    // the configured scale, so a mod update or a TextureRenderRes change
-    // both naturally invalidate it and trigger a fresh pass. Deliberately a
-    // plain, human-readable text file (not a binary format) -- this is a
-    // one-line, infrequently-touched record, no reason to make it opaque.
-    void GetMarkerPath(char* out, size_t outSize)
+    // True while the game is at a menu (0) or actually playing (6). The loading states (1-4, 7) are
+    // never safe: a load is already the heaviest moment, and stalling it is what froze Dome.
+    bool SafeToWorkNow()
     {
-        char exeDir[MAX_PATH];
-        GetExeDir(exeDir, sizeof(exeDir));
-        sprintf_s(out, outSize, "%stexture_upscale_cache\\precache_marker.txt", exeDir);
+        int clc = 0;
+        if (!TryGetClcStateX64(&clc)) return false; // hooks not up yet
+        return clc == 0 || clc == 6;
     }
 
-    bool MarkerIsCurrent()
+    void WaitUntilSafe()
     {
-        char markerPath[MAX_PATH];
-        GetMarkerPath(markerPath, sizeof(markerPath));
-        FILE* f = nullptr;
-        if (fopen_s(&f, markerPath, "r") != 0 || !f) return false; // no marker
-            // yet -- real, expected first-run case, not an error.
-        char line[256] = {};
-        fgets(line, sizeof(line), f);
-        fclose(f);
-
-        char expected[256];
-        sprintf_s(expected, "%s|%dx", kModVersionString, g_modConfig.textureRenderRes);
-        // Trim trailing newline before comparing.
-        size_t len = strlen(line);
-        while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) line[--len] = '\0';
-        return strcmp(line, expected) == 0;
+        while (!SafeToWorkNow()) Sleep(1000);
     }
 
-    void WriteMarker()
+    uint32_t Backlog()
     {
-        char exeDir[MAX_PATH];
-        GetExeDir(exeDir, sizeof(exeDir));
-        char cacheDir[MAX_PATH];
-        sprintf_s(cacheDir, "%stexture_upscale_cache", exeDir);
-        CreateDirectoryA(cacheDir, nullptr); // ignore failure -- ERROR_ALREADY_EXISTS
-            // is the common/expected case, matching TextureUpscaleCache's own convention.
+        uint32_t queued = 0, processed = 0, failed = 0;
+        TextureUpscaleWorker::GetProgressSnapshot(&queued, &processed, &failed);
+        return queued > processed ? queued - processed : 0;
+    }
 
-        char markerPath[MAX_PATH];
-        GetMarkerPath(markerPath, sizeof(markerPath));
-        FILE* f = nullptr;
-        if (fopen_s(&f, markerPath, "w") == 0 && f) {
-            fprintf(f, "%s|%dx\n", kModVersionString, g_modConfig.textureRenderRes);
-            fclose(f);
+    void DeleteTree(const char* dir)
+    {
+        char pattern[MAX_PATH];
+        sprintf_s(pattern, "%s\\*", dir);
+        WIN32_FIND_DATAA fd;
+        HANDLE h = FindFirstFileA(pattern, &fd);
+        if (h != INVALID_HANDLE_VALUE) {
+            do {
+                if (strcmp(fd.cFileName, ".") == 0 || strcmp(fd.cFileName, "..") == 0) continue;
+                char path[MAX_PATH];
+                sprintf_s(path, "%s\\%s", dir, fd.cFileName);
+                if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) DeleteTree(path);
+                else DeleteFileA(path);
+            } while (FindNextFileA(h, &fd));
+            FindClose(h);
         }
+        RemoveDirectoryA(dir);
     }
 
-    // Real fixed-capacity zone list -- 256 covers this game's own real zone
-    // count with generous headroom (153 real files observed live in
-    // zone\english\ alone, per texture_upscale_cache_research.md). Fixed-
-    // size, non-STL, matching this project's own established shipped-code
-    // convention -- this orchestrator's own background thread is the only
-    // reader/writer, no locking needed.
-    constexpr int kMaxZones = 256;
-    char g_zonePaths[kMaxZones][MAX_PATH];
-    char g_zoneNames[kMaxZones][128];
-    int g_zoneCount = 0;
-
-    void AddZonesFromDir(const char* dirPath)
+    // Runs tar.exe (reads zip) to unpack the images\ folder of one archive, at idle priority.
+    bool ExtractIwdImages(const char* iwdPath, const char* destDir)
     {
-        char searchPattern[MAX_PATH];
-        sprintf_s(searchPattern, "%s\\*.ff", dirPath);
-        WIN32_FIND_DATAA findData;
-        HANDLE h = FindFirstFileA(searchPattern, &findData);
-        if (h == INVALID_HANDLE_VALUE) return; // dir doesn't exist or is
-            // empty -- real, expected (e.g. no dlc\ content) not an error.
-        do {
-            if (g_zoneCount >= kMaxZones) break; // degrade gracefully -- see
-                // this array's own header comment.
-            if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
-            sprintf_s(g_zonePaths[g_zoneCount], "%s\\%s", dirPath, findData.cFileName);
-            strncpy_s(g_zoneNames[g_zoneCount], findData.cFileName, _TRUNCATE);
-            char* dot = strrchr(g_zoneNames[g_zoneCount], '.');
-            if (dot) *dot = '\0'; // strip ".ff" for the real Unlinker
-                // ?zone? output-folder placeholder and for logging.
-            ++g_zoneCount;
-        } while (FindNextFileA(h, &findData));
-        FindClose(h);
+        char sysDir[MAX_PATH];
+        if (GetSystemDirectoryA(sysDir, MAX_PATH) == 0) return false;
+        char cmd[MAX_PATH * 3];
+        sprintf_s(cmd, "\"%s\\tar.exe\" -xf \"%s\" -C \"%s\" images", sysDir, iwdPath, destDir);
+        STARTUPINFOA si = { sizeof(si) };
+        PROCESS_INFORMATION pi = {};
+        if (!CreateProcessA(nullptr, cmd, nullptr, nullptr, FALSE, CREATE_NO_WINDOW | IDLE_PRIORITY_CLASS,
+                            nullptr, nullptr, &si, &pi)) {
+            return false;
+        }
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        return true;
     }
 
-    // Recursively walks a directory for real .iwi files, queueing each one
-    // via TextureUpscaleWorker::QueueUpscaleJobFromIwiFile, then deletes the
-    // file once queued (or once determined unusable) to keep the scratch
-    // dump's real disk footprint bounded to roughly one zone at a time
-    // rather than accumulating a second full copy of every extracted
-    // texture for the whole pass.
-    int WalkAndQueueIwiFiles(const char* dirPath, int scaleMultiplier)
+    // Same key format as TextureCacheBuilder.exe, so both tools share iwd_done.txt.
+    std::string IwdDoneKey(const WIN32_FIND_DATAA& fd, int scale)
+    {
+        char key[MAX_PATH + 64];
+        sprintf_s(key, "%s|%lu|%lu|%lu|%d", fd.cFileName, fd.nFileSizeLow, fd.ftLastWriteTime.dwLowDateTime,
+                  fd.ftLastWriteTime.dwHighDateTime, scale);
+        return key;
+    }
+
+    // Queues every .iwi under dirPath (deleting each file once handled). Returns how many were queued.
+    int WalkAndQueueIwiFiles(const char* dirPath, int scale)
     {
         int queuedCount = 0;
         char searchPattern[MAX_PATH];
         sprintf_s(searchPattern, "%s\\*", dirPath);
-        WIN32_FIND_DATAA findData;
-        HANDLE h = FindFirstFileA(searchPattern, &findData);
+        WIN32_FIND_DATAA fd;
+        HANDLE h = FindFirstFileA(searchPattern, &fd);
         if (h == INVALID_HANDLE_VALUE) return 0;
         do {
-            if (strcmp(findData.cFileName, ".") == 0 || strcmp(findData.cFileName, "..") == 0) continue;
+            if (strcmp(fd.cFileName, ".") == 0 || strcmp(fd.cFileName, "..") == 0) continue;
             char fullPath[MAX_PATH];
-            sprintf_s(fullPath, "%s\\%s", dirPath, findData.cFileName);
-            if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-                queuedCount += WalkAndQueueIwiFiles(fullPath, scaleMultiplier);
-                RemoveDirectoryA(fullPath); // best-effort cleanup, ignore failure
+            sprintf_s(fullPath, "%s\\%s", dirPath, fd.cFileName);
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                queuedCount += WalkAndQueueIwiFiles(fullPath, scale);
                 continue;
             }
-            const char* ext = strrchr(findData.cFileName, '.');
+            const char* ext = strrchr(fd.cFileName, '.');
             if (!ext || _stricmp(ext, ".iwi") != 0) continue;
 
-            FILE* f = nullptr;
-            if (fopen_s(&f, fullPath, "rb") == 0 && f) {
-                fseek(f, 0, SEEK_END);
-                long size = ftell(f);
-                fseek(f, 0, SEEK_SET);
-                if (size > 0) {
-                    uint8_t* buf = static_cast<uint8_t*>(malloc(static_cast<size_t>(size)));
-                    if (buf) {
-                        size_t readBytes = fread(buf, 1, static_cast<size_t>(size), f);
-                        if (readBytes == static_cast<size_t>(size)) {
-                            char assetName[256];
-                            strncpy_s(assetName, findData.cFileName, _TRUNCATE);
-                            char* dot = strrchr(assetName, '.');
-                            if (dot) *dot = '\0'; // real engine asset name, no ".iwi"
-                            // Bounded retry-with-backoff for a real "queue
-                            // temporarily full" condition (2026-09-28) --
-                            // this orchestrator is a much higher-volume
-                            // producer than organic per-load capture, and
-                            // can easily outpace TextureUpscaleWorker's own
-                            // bounded queue. Skips the retry entirely when
-                            // the name is already in flight (a real,
-                            // unretryable, and genuinely common case -- the
-                            // same shared texture appears across many real
-                            // zones) rather than wasting real wall-clock
-                            // time on a doomed retry loop.
-                            bool queued = false;
-                            if (!TextureUpscaleWorker::IsNameInFlight(assetName)) {
-                                for (int attempt = 0; attempt < 20 && !queued; ++attempt) {
-                                    if (attempt > 0) Sleep(250);
-                                    queued = TextureUpscaleWorker::QueueUpscaleJobFromIwiFile(
-                                        assetName, buf, static_cast<uint32_t>(size), scaleMultiplier, "precache");
-                                }
+            char assetName[256];
+            strncpy_s(assetName, fd.cFileName, _TRUNCATE);
+            char* dot = strrchr(assetName, '.');
+            if (dot) *dot = '\0';
+
+            // Already cached or already in the queue: nothing to read.
+            if (!TextureUpscaleCache::CacheEntryExists(assetName, scale) && !TextureUpscaleWorker::IsNameInFlight(assetName)) {
+                while (Backlog() > kMaxBacklog || !SafeToWorkNow()) Sleep(500);
+
+                FILE* f = nullptr;
+                if (fopen_s(&f, fullPath, "rb") == 0 && f) {
+                    fseek(f, 0, SEEK_END);
+                    const long size = ftell(f);
+                    fseek(f, 0, SEEK_SET);
+                    if (size > 0) {
+                        uint8_t* buf = static_cast<uint8_t*>(malloc(static_cast<size_t>(size)));
+                        if (buf) {
+                            if (fread(buf, 1, static_cast<size_t>(size), f) == static_cast<size_t>(size) &&
+                                TextureUpscaleWorker::QueueUpscaleJobFromIwiFile(assetName, buf, static_cast<uint32_t>(size), scale, "archive")) {
+                                ++queuedCount;
                             }
-                            if (queued) ++queuedCount;
+                            free(buf);
                         }
-                        free(buf);
                     }
+                    fclose(f);
                 }
-                fclose(f);
             }
             DeleteFileA(fullPath);
-        } while (FindNextFileA(h, &findData));
+        } while (FindNextFileA(h, &fd));
         FindClose(h);
         return queuedCount;
     }
 
-    // Runs Unlinker.exe as a real subprocess against one zone file,
-    // image-only mode, waiting up to a real timeout -- a hung or crashed
-    // Unlinker instance must never block the whole pass indefinitely.
-    // Returns true if the process completed (regardless of its own exit
-    // code -- a zone that fails to load still gets its own real error
-    // logged by Unlinker itself; this just confirms the subprocess didn't
-    // hang), false if it had to be force-killed on timeout.
-    bool RunUnlinkerForZone(const char* unlinkerPath, const char* zonePath, const char* outputFolderPattern)
-    {
-        char cmdLine[2048];
-        sprintf_s(cmdLine, "\"%s\" --include-assets image --image-format IWI --output-folder \"%s\" \"%s\"",
-            unlinkerPath, outputFolderPattern, zonePath);
-
-        STARTUPINFOA si{};
-        si.cb = sizeof(si);
-        // Real, deliberate: no window, no inherited stdio -- this runs
-        // silently in the background, its own real per-zone success/failure
-        // is confirmed by whether .iwi files land in its output folder, not
-        // by parsing its console output.
-        si.dwFlags = STARTF_USESHOWWINDOW;
-        si.wShowWindow = SW_HIDE;
-        PROCESS_INFORMATION pi{};
-
-        if (!CreateProcessA(nullptr, cmdLine, nullptr, nullptr, FALSE,
-                             CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-            return false;
-        }
-
-        constexpr DWORD kZoneTimeoutMs = 5 * 60 * 1000; // 5 minutes -- generous
-            // real headroom over any single zone this project has observed
-            // taking to load/dump, while still bounding a genuinely hung
-            // instance (e.g. an infinite loop in a not-yet-fixed parser bug).
-        DWORD waitResult = WaitForSingleObject(pi.hProcess, kZoneTimeoutMs);
-        bool completed = (waitResult == WAIT_OBJECT_0);
-        if (!completed) {
-            TerminateProcess(pi.hProcess, 1); // real, necessary force-kill --
-                // a hung subprocess must never block the whole precache pass.
-        }
-        CloseHandle(pi.hProcess);
-        CloseHandle(pi.hThread);
-        return completed;
-    }
-
     DWORD WINAPI PrecacheThreadProc(LPVOID)
     {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+
         char exeDir[MAX_PATH];
         GetExeDir(exeDir, sizeof(exeDir));
+        const int scale = g_modConfig.textureRenderRes;
 
-        char unlinkerPath[MAX_PATH];
-        sprintf_s(unlinkerPath, "%sprecache_tools\\Unlinker.exe", exeDir);
-        if (GetFileAttributesA(unlinkerPath) == INVALID_FILE_ATTRIBUTES) {
-            LogFromController("[texture-precache] Unlinker.exe not found -- bulk pre-cache unavailable this session "
-                "(dev machine without tools/iw5oat built, or a release package missing precache_tools\\). "
-                "The runtime capture path (organic per-load caching) still works normally.");
-            return 0;
-        }
+        char cacheDir[MAX_PATH], doneListPath[MAX_PATH], scratchRoot[MAX_PATH];
+        sprintf_s(cacheDir, "%stexture_upscale_cache", exeDir);
+        CreateDirectoryA(cacheDir, nullptr);
+        sprintf_s(doneListPath, "%s\\iwd_done.txt", cacheDir);
+        sprintf_s(scratchRoot, "%s\\_precache_scratch", cacheDir);
 
-        // Real, separate game install directory -- zones live at
-        // <gameDir>\zone\english\ and \zone\dlc\ (confirmed live,
-        // texture_upscale_cache_research.md). This mod's own deployed DLL
-        // already lives in <gameDir>, so exeDir IS the game install root.
-        char englishZoneDir[MAX_PATH], dlcZoneDir[MAX_PATH];
-        sprintf_s(englishZoneDir, "%szone\\english", exeDir);
-        sprintf_s(dlcZoneDir, "%szone\\dlc", exeDir);
-        AddZonesFromDir(englishZoneDir);
-        AddZonesFromDir(dlcZoneDir);
-
-        if (g_zoneCount == 0) {
-            LogFromController("[texture-precache] no zone files found -- bulk pre-cache skipped");
-            return 0;
-        }
-
-        char scratchRoot[MAX_PATH];
-        sprintf_s(scratchRoot, "%sprecache_scratch", exeDir);
-        CreateDirectoryA(scratchRoot, nullptr);
-
-        char startBuf[256];
-        sprintf_s(startBuf, "[NCP] First-run texture pre-cache starting: %d zones to scan...", g_zoneCount);
-        ShowOverlayMessage(startBuf, 5000);
-        char logBuf[300];
-        sprintf_s(logBuf, "[texture-precache] starting bulk pre-cache pass: %d real zone files found", g_zoneCount);
-        LogFromController(logBuf);
-
-        int zonesSucceeded = 0, zonesFailed = 0, totalQueued = 0;
-        DWORD lastProgressMs = GetTickCount();
-
-        for (int i = 0; i < g_zoneCount; ++i) {
-            char zoneScratchDir[MAX_PATH];
-            sprintf_s(zoneScratchDir, "%s\\%s", scratchRoot, g_zoneNames[i]);
-            char outputPattern[MAX_PATH];
-            sprintf_s(outputPattern, "%s\\?game?\\?zone?", zoneScratchDir);
-
-            bool ranOk = RunUnlinkerForZone(unlinkerPath, g_zonePaths[i], outputPattern);
-            if (ranOk) ++zonesSucceeded; else ++zonesFailed; // "ranOk" only
-                // means the subprocess didn't hang -- a zone that fails to
-                // LOAD (a real, currently-known limitation for many zones,
-                // see this file's own header comment) still counts as
-                // "ranOk" here; WalkAndQueueIwiFiles below simply finds zero
-                // .iwi files for it, which is the real, honest outcome.
-
-            int queuedThisZone = WalkAndQueueIwiFiles(zoneScratchDir, g_modConfig.textureRenderRes);
-            totalQueued += queuedThisZone;
-            RemoveDirectoryA(zoneScratchDir); // best-effort, ignore failure --
-                // WalkAndQueueIwiFiles already removed every file/subdir it
-                // found; this only cleans up the now-empty zone dir itself.
-
-            DWORD nowMs = GetTickCount();
-            if (nowMs - lastProgressMs > 8000 || i == g_zoneCount - 1) { // periodic,
-                // not every zone -- a zone with zero images completes near-
-                // instantly, and this project's own log-volume lesson
-                // (issue #87) applies to overlay messages too.
-                lastProgressMs = nowMs;
-                char progBuf[300];
-                sprintf_s(progBuf, "[NCP] Pre-caching: zone %d/%d, %d textures queued so far",
-                    i + 1, g_zoneCount, totalQueued);
-                ShowOverlayMessage(progBuf, 9000);
+        std::vector<std::string> done;
+        {
+            FILE* f = nullptr;
+            if (fopen_s(&f, doneListPath, "rb") == 0 && f) {
+                char line[MAX_PATH + 64];
+                while (fgets(line, sizeof(line), f)) {
+                    line[strcspn(line, "\r\n")] = '\0';
+                    if (line[0]) done.push_back(line);
+                }
+                fclose(f);
             }
         }
 
-        RemoveDirectoryA(scratchRoot); // best-effort, only succeeds if genuinely empty
+        std::vector<WIN32_FIND_DATAA> archives;
+        char pattern[MAX_PATH];
+        sprintf_s(pattern, "%smain\\*.iwd", exeDir);
+        WIN32_FIND_DATAA fd;
+        HANDLE h = FindFirstFileA(pattern, &fd);
+        if (h != INVALID_HANDLE_VALUE) {
+            do { if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) archives.push_back(fd); } while (FindNextFileA(h, &fd));
+            FindClose(h);
+        }
+        // Highest name first: archives load in name order with later ones overriding, so the version the
+        // game really uses is cached first and an older duplicate is then skipped as already cached.
+        std::sort(archives.begin(), archives.end(), [](const WIN32_FIND_DATAA& a, const WIN32_FIND_DATAA& b) {
+            return _stricmp(a.cFileName, b.cFileName) > 0;
+        });
 
-        char doneBuf[300];
-        sprintf_s(doneBuf, "[texture-precache] pass complete: %d/%d zones loaded, %d real textures queued for background upscaling",
-            zonesSucceeded, g_zoneCount, totalQueued);
-        LogFromController(doneBuf);
-        sprintf_s(doneBuf, "[NCP] Pre-cache scan complete: %d textures queued (upscaling continues in the background)", totalQueued);
-        ShowOverlayMessage(doneBuf, 6000);
+        int pending = 0;
+        for (const WIN32_FIND_DATAA& a : archives)
+            if (std::find(done.begin(), done.end(), IwdDoneKey(a, scale)) == done.end()) ++pending;
+        char logBuf[300];
+        sprintf_s(logBuf, "[texture-precache] list fetch starting: %d of %d archive(s) still to do (scale %dx)",
+                  pending, static_cast<int>(archives.size()), scale);
+        LogFromController(logBuf);
+        if (pending == 0) return 0;
 
-        WriteMarker();
+        int totalQueued = 0, index = 0;
+        for (const WIN32_FIND_DATAA& a : archives) {
+            ++index;
+            const std::string key = IwdDoneKey(a, scale);
+            if (std::find(done.begin(), done.end(), key) != done.end()) continue;
+
+            WaitUntilSafe();
+            CreateDirectoryA(scratchRoot, nullptr);
+            char iwdPath[MAX_PATH], tmpDir[MAX_PATH];
+            sprintf_s(iwdPath, "%smain\\%s", exeDir, a.cFileName);
+            sprintf_s(tmpDir, "%s\\_iwd_%s", scratchRoot, a.cFileName);
+            DeleteTree(tmpDir); // leftovers from an interrupted run
+            CreateDirectoryA(tmpDir, nullptr);
+
+            if (!ExtractIwdImages(iwdPath, tmpDir)) {
+                LogFromController("[texture-precache] could not run tar.exe -- list fetch stopped this session");
+                DeleteTree(tmpDir);
+                break;
+            }
+            uint32_t q0 = 0, p0 = 0, failedBefore = 0;
+            TextureUpscaleWorker::GetProgressSnapshot(&q0, &p0, &failedBefore);
+            const int queued = WalkAndQueueIwiFiles(tmpDir, scale);
+            totalQueued += queued;
+            DeleteTree(tmpDir);
+            sprintf_s(logBuf, "[texture-precache] archive %d/%d %s: %d texture(s) queued", index,
+                      static_cast<int>(archives.size()), a.cFileName, queued);
+            LogFromController(logBuf);
+
+            // Mark the archive done only once its textures have all been upscaled without a failure.
+            while (Backlog() > 0) Sleep(1000);
+            uint32_t q1 = 0, p1 = 0, failedAfter = 0;
+            TextureUpscaleWorker::GetProgressSnapshot(&q1, &p1, &failedAfter);
+            if (failedAfter == failedBefore) {
+                done.push_back(key);
+                FILE* f = nullptr;
+                if (fopen_s(&f, doneListPath, "ab") == 0 && f) {
+                    fprintf(f, "%s\r\n", key.c_str());
+                    fclose(f);
+                }
+            }
+        }
+        RemoveDirectoryA(scratchRoot); // only succeeds when empty
+
+        sprintf_s(logBuf, "[texture-precache] list fetch pass finished: %d texture(s) queued this session", totalQueued);
+        LogFromController(logBuf);
         return 0;
     }
 }
@@ -316,19 +258,11 @@ void EnsurePrecacheStarted()
     if (g_started) return;
     g_started = true;
 
-    if (g_modConfig.textureRenderRes <= 1) return; // upscaling itself
-        // disabled -- nothing to precache, matches every other gate in this
-        // feature.
+    if (g_modConfig.textureRenderRes <= 1) return; // upscaling off: nothing to fetch
     if (!g_modConfig.bulkTexturePrecacheEnabled) {
-        LogFromController("[texture-precache] BulkTexturePrecache disabled in config -- skipping bulk pass "
-            "(the runtime capture path still caches textures organically as they're loaded)");
+        LogFromController("[texture-precache] list fetch disabled -- the runtime capture path still caches textures as they are used");
         return;
     }
-    if (MarkerIsCurrent()) {
-        LogFromController("[texture-precache] marker up to date for this mod version/scale -- bulk pass already complete");
-        return;
-    }
-
     CreateThread(nullptr, 0, PrecacheThreadProc, nullptr, 0, nullptr);
 }
 
