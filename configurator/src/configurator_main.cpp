@@ -618,6 +618,15 @@ void Enrich()
         const std::string lh = Lower(r.help);
         if (lh.find("campaign/survival only") != std::string::npos || lh.find("survival only") != std::string::npos)
             r.tags.push_back("Campaign/Survival only");
+        // Stage tag from the comment's own leading marker ("BETA: ...", "PREVIEW: ...", "EXPERIMENTAL ...").
+        {
+            size_t p = 0;
+            while (p < r.help.size() && (r.help[p] == ' ' || r.help[p] == ';')) ++p;
+            const std::string head = Lower(r.help.substr(p, 14));
+            if (head.rfind("beta", 0) == 0) r.tags.push_back("Beta");
+            else if (head.rfind("preview", 0) == 0) r.tags.push_back("Preview");
+            else if (head.rfind("experimental", 0) == 0) r.tags.push_back("Experimental");
+        }
         if (lh.find("rtx") != std::string::npos) r.tags.push_back("RTX GPU");
         if (r.restart) r.tags.push_back("Restart");
     }
@@ -699,7 +708,7 @@ const char* const kPresetInfo[kPresetCount] = {
     "200% render scale plus curved surfaces (preview). Needs a very strong GPU; how far this stays smooth depends on the map and mode."
 };
 struct PresetVal { const char* key; const char* v[kPresetCount]; };
-// Ray tracing and the sandstorm replacement are experimental and are never switched on by a preset. The graphics API,
+// Ray tracing and the dust pass (beta) are never switched on by a preset. The graphics API,
 // DLSS and the shadow-activation tweaks are left alone because they depend on the player's hardware.
 const PresetVal kPresetVals[] = {
     { "InternalRenderScalePercent", { "100",  "100",  "125",  "150",  "200"  } },
@@ -939,7 +948,7 @@ void BuildPage()
         b.text = "Preset";
         const std::string now = match >= 0 ? std::string("These settings currently match: ") + kPresetName[match]
                                            : std::string("These settings are a custom mix (no preset matches).");
-        const std::string info = std::string(kPresetInfo[g_presetSel]) + " Presets only change the settings on this page, never ray tracing or the experimental sand.";
+        const std::string info = std::string(kPresetInfo[g_presetSel]) + " Presets only change the settings on this page, never ray tracing or the beta dust pass.";
         const std::string note = now + "\n" + info;
         const int top = y + S(12), innerL = pad + ip, innerW = cardW - 2 * ip, rowH = S(28);
         b.label = { innerL, top, innerL + S(80), top + rowH };

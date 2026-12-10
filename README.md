@@ -527,7 +527,7 @@ gyro, FSR sharpening, forced shadows, keyboard/mouse safe mode. Full breakdown: 
 
 | Known gap | Impact | Notes |
 |---|---|---|
-| **Long waits at launch or level load, rare black screen, with every visual enhancement on (`v0.0.5-x64`)** | 🔴 High | The waits are normal, not a failure or freeze of the mod: the 2011 engine loads far more, and far larger, textures than it was built for and carries on by itself. Rarely the GPU is lost after heavy curved-surface tessellation and the screen goes black. **Use fewer enhancements** (`TextureRenderRes=1x`, `CurvedSurfaces=0`, or a lower preset); restart after a black screen. Mitigations are in; not yet confirmed. [Issue #30](re_notes/known_issues_x64.md) |
+| **Long waits at launch or level load, rare black screen, with every visual enhancement on (`v0.0.5-x64`)** | 🟠 Medium | The waits are normal, not a failure or freeze of the mod: the 2011 engine loads far more, and far larger, textures than it was built for and carries on by itself. Rarely the GPU is lost after heavy curved-surface tessellation and the screen goes black. **Use fewer enhancements** (`TextureRenderRes=1x`, `CurvedSurfaces=0`, or a lower preset); restart after a black screen. Mitigations are in; not yet confirmed. [Issue #30](re_notes/known_issues_x64.md) |
 | Rare black screen or crash at launch or around a display-mode change | 🔴 High | **Restart the game, up to twice.** Saves and settings aren't affected. A root cause was fixed in `v0.0.4-x64`; report it if it still happens (`known_issues_x64.md` issue #12) |
 | Render scale above 100% can stutter on some maps and modes | 🟠 Medium | See the [render scale caution](#graphics-and-performance) |
 | Tapping X near a dropped weapon swaps it instantly (`v0.0.4-x64`) | 🟠 Medium | Fixed for the next release |
@@ -656,6 +656,9 @@ Coming in the next release (not yet released, details may change):
   `plugins\mw32011ncp.dll`), so updating *to* that release is still a manual copy.
 - 🟢 **Curved surfaces (preview).** Rounds the edges of low-poly models and, by default, world geometry on the GPU
   (`CurvedSurfacesWorld=0` limits it to models). Off by default; Campaign/Survival with Vulkan. Once released: `[Video] CurvedSurfaces=1`, then restart.
+- 🟢 **Depth-aware dust (beta).** On Dome, replaces the sprite sandstorm with wind-driven dust that stops at walls and
+  can't clip through geometry. Off by default: `[Video] ModernizeSandstormFx=1`, or the toggle in `NCPConfigurator.exe`.
+  Works with render scale above 100%.
 - 🎯 **Fixes:** X-tap reload near dropped weapons, hold-Y ready-up that ignores keyboard rebinds, controller input no
   longer leaking into open menus, and vibration only for controller play.
 
