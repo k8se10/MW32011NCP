@@ -3,6 +3,25 @@
 Condensed from `PATCHNOTES.md` in the source repo — see there for the full,
 itemized detail behind each entry.
 
+## v0.0.5-x64 — Alpha (2026-12-10) — The graphics suite release
+
+**A major release and the biggest graphical improvement to date, completing the graphical enhancement suite.**
+Vulkan with NVIDIA DLSS/DLAA at any render scale, render scale, FSR sharpening and motion blur, **AI texture upscaling**
+(opt-in, `TextureRenderRes`) with a parallel-loading cache, **curved surfaces** (preview) and a **depth-aware dust
+pass** (beta, Dome). Ray-traced lighting is parked for v0.0.6-x64 and stays off.
+
+**`NCPConfigurator.exe`** is a settings window with a Visual Enhancements page and Off/Light/Balanced/High/Ultra presets.
+
+**In-game updates and version status.** The mod is now a small loader (`d3d9.dll`) plus `plugins\mw32011ncp.dll` and the
+security plugin. It checks for new releases at startup and shows whether you're on Latest, LTS, Supported or Archived.
+Updating *from* v0.0.4-x64 is a manual copy because of the new layout.
+
+**Controller:** buttons now press the game's real binds, hold-Y ready-up survives rebinding, no more input leaking
+into menus, vibration only for controller play. **Hardening:** a large crash, freeze and stutter pass, and all
+diagnostics and developer tools are now off by default (gameplay stutter from diagnostic logging is gone).
+
+v0.0.5-x64 is not an LTS candidate; v0.0.4-x64 keeps that.
+
 ## v0.0.4-x64 — Alpha (2026-12-07) — Stability release
 
 **Launch crashes fixed for good.** At boot, the mod writes several log lines

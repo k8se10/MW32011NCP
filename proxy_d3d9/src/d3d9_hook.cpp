@@ -846,15 +846,18 @@ constexpr int kVariantCount = 4;
     "by using this mod you accept and acknowledge it.\n\n"
 
 constexpr const char* kWelcomeFeatureList =
-    "\x02" "\xE2\x9C\x94 NEW: Stability and crash fixes\n"
-    "\x02" "\xE2\x9C\x94 NEW: Close-up shadow quality fixed\n"
-    "\x02" "\xE2\x9C\x94 Vulkan renderer with optional NVIDIA DLSS/DLAA\n"
-    "\x02" "\xE2\x9C\x94 Major FPS fixes, up to ~3x at high render scale\n"
+    "\x02" "\xE2\x9C\x94 NEW: Biggest graphics update, suite complete\n"
+    "\x02" "\xE2\x9C\x94 NEW: AI textures, curved surfaces, dust (beta)\n"
+    "\x02" "\xE2\x9C\x94 NEW: NCPConfigurator.exe settings and presets\n"
+    "\x02" "\xE2\x9C\x94 NEW: In-game updates and version status\n"
+    "\x02" "\xE2\x9C\x94 Vulkan renderer with NVIDIA DLSS/DLAA\n"
     "\x02" "\xE2\x9C\x94 Controller support, prompts, vibration, MP menus\n"
     "\x02" "\xE2\x9C\x94 Four netcode security fixes (every mode, MP included)\n"
-    "\x02" "\xE2\x9C\x94 Frame pacing, faster loading and reverb fix\n"
     "\x02" "\xE2\x9C\x94 Render scale, FSR and motion blur\n"
     "\x02" "\xE2\x9C\x94 Plugin API for sub-mods";
+    // v0.0.5-x64 (2026-12-10): still 9 lines, so the measured space budget above holds. Every NEW line is backed by
+    // PATCHNOTES: the AI upscaler (opt-in, TextureRenderRes), curved surfaces (preview, off), dust (beta, off), the
+    // configurator and the loader/updater. Ray tracing is deliberately NOT claimed (parked for v0.0.6-x64).
     // v0.0.4-x64 (2026-12-07): same 9-line count as v0.0.3-x64, so the measured space budget above still holds.
     //  - "Stability and crash fixes": the structural sprintf_s fix (PATCHNOTES Fixed 29) and the other
     //    crash fixes in this release. "Close-up shadow quality fixed": SkipRedundantShadowActivation default

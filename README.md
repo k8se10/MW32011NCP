@@ -32,18 +32,18 @@ There are two current releases, one per **game generation**. Pick the one that m
 
 | | 🚀 **x64 (64-bit)**: current, actively developed | 🗄️ **x86 (32-bit)**: Legacy, frozen |
 |---|---|---|
-| **Release** | [`v0.0.4-x64`](https://github.com/k8se10/MW32011NCP/releases/latest) | [`v0.3.5-x86`](https://github.com/k8se10/MW32011NCP/releases/tag/v0.3.5) (also on [Nexus](https://www.nexusmods.com/callofdutymodernwarfare3/mods/29?tab=files), under older files) |
+| **Release** | [`v0.0.5-x64`](https://github.com/k8se10/MW32011NCP/releases/latest) | [`v0.3.5-x86`](https://github.com/k8se10/MW32011NCP/releases/tag/v0.3.5) (also on [Nexus](https://www.nexusmods.com/callofdutymodernwarfare3/mods/29?tab=files), under older files) |
 | **For** | MW3 as Steam ships it **today** (updated 2026-09-03) | Only a copy kept on the **older, pre-2026-09-03** game version |
-| **Status** | ![Release v0.0.4-x64](https://img.shields.io/badge/release-v0.0.4--x64-2ea44f) ![LTS candidate v0.0.4-x64](https://img.shields.io/badge/LTS%20candidate-v0.0.4--x64-blue) | ![Legacy](https://img.shields.io/badge/legacy-frozen%2C%20no%20updates-lightgrey) |
+| **Status** | ![Release v0.0.5-x64](https://img.shields.io/badge/release-v0.0.5--x64-2ea44f) ![LTS candidate v0.0.4-x64](https://img.shields.io/badge/LTS%20candidate-v0.0.4--x64-blue) | ![Legacy](https://img.shields.io/badge/legacy-frozen%2C%20no%20updates-lightgrey) |
 | **Updates & support** | Yes, all development happens here | None. Re-released due to very high demand, as-is |
 
 Older x64 releases `v0.0.1-x64` and `v0.0.2-x64` are archived (2026-12-07) and no longer offered. If you're on one,
-update to `v0.0.4-x64`.
+update to `v0.0.5-x64`.
 
 <!-- scheduled-archival:v0.0.3-x64:start -->
 > [!WARNING]
 > **`v0.0.3-x64` is deprecated and will be archived on 2026-12-15.** From that date it is no longer offered or
-> supported. If you're on it, move to a newer release now (currently `v0.0.4-x64`). The newer release also fixes
+> supported. If you're on it, move to a newer release now (currently `v0.0.5-x64`). The newer release also fixes
 > `v0.0.3-x64`'s launch crash and includes the netcode security plugin, which `v0.0.3-x64`'s download never had.
 <!-- scheduled-archival:v0.0.3-x64:end -->
 
@@ -57,25 +57,33 @@ update to `v0.0.4-x64`.
 > ends in **"(32 bit)"**, you're on the old game and need x86. If it doesn't, you need x64. The wrong one won't work:
 > the mod's `d3d9.dll` must match the game's generation, and a mismatched one can stop the game from starting.
 
-### What's in `v0.0.4-x64`
+### What's in `v0.0.5-x64`
 
-A stability release:
+**A major release, and the biggest graphical upgrade the mod has had. It completes the graphical enhancement suite**
+(polish continues, but the suite is feature-complete until NVIDIA's next DLSS SDK):
 
-- 🛡️ **No more launch crashes from long config or log lines.** The bug class that stopped the game booting six
-  separate times is fixed structurally.
-- 🌗 **Close-up shadows fixed** for everyone, existing installs included.
-- 🔒 **The netcode security plugin ships in the download** for the first time on x64. Copy the `plugins` folder along
-  with `d3d9.dll`.
-- 🏃 **Multiplayer: controller Sprint, Hold Breath and auto-stand on Sprint** (new, not yet live-tested).
+- 🌋 **Vulkan + NVIDIA DLSS/DLAA**, working at any render scale, with DLSS and motion blur drawn in the right order.
+- 🔍 **Render scale, FSR sharpening, motion blur, forced anisotropic filtering, shadows and lighting.**
+- 🧠 **AI texture upscaling (opt-in, `TextureRenderRes`).** Real-ESRGAN upscales the game's textures to 2x-4x and caches
+  them, now with parallel loading and a GPU limit so it doesn't hurt play. The cache fills as you play.
+- 🌀 **Curved surfaces (preview).** GPU tessellation rounds the edges of models and world geometry.
+- 🏜️ **Depth-aware dust (beta).** Dome's clipping sprite sandstorm becomes wind-driven dust that respects walls.
+- 🎛️ **`NCPConfigurator.exe`**: a settings window with a Visual Enhancements page and Off/Light/Balanced/High/Ultra
+  presets. Ray-traced lighting is planned for `v0.0.6-x64` and stays off.
 
-Carried over from `v0.0.3-x64`: 🌋 Vulkan rendering (default in Campaign/Survival), 🟩 opt-in NVIDIA DLSS/DLAA,
-⚡ major performance fixes (up to ~3x FPS at high render scale), 🔊 the small-room reverb fix, and 🎮 controller menu
-navigation in Multiplayer. Full list: [`PATCHNOTES.md`](PATCHNOTES.md).
+Also new: 🔄 **in-game updates** with your version's support status (loader + plugins layout), controller buttons that
+press the game's real binds, hold-Y ready-up that survives rebinding, no more controller input leaking into menus, and
+a large crash, freeze and stutter hardening pass. Gameplay stutter from diagnostic logging is gone: all diagnostics and
+developer tools are now off by default behind `[Developer]` keys.
+
+Carried over from `v0.0.4-x64`: 🛡️ no more launch crashes from long config lines, 🌗 close-up shadow fix, 🔒 the netcode
+security plugin, 🏃 Multiplayer controller Sprint and Hold Breath. Full list: [`PATCHNOTES.md`](PATCHNOTES.md).
 
 > [!IMPORTANT]
 > **LTS:** `v0.0.4-x64` is the **LTS candidate** for the `0.0.x` line, eligible for promotion 2027-01-04 after a clean
 > 4-week window. It is the first x64 release that ships the netcode security plugin, and it carries the structural
 > fix for the launch-crash class. See [`LTS_POLICY.md`](LTS_POLICY.md).
+> `v0.0.5-x64` is the latest release but not an LTS candidate.
 
 > [!WARNING]
 > **Still early software.** Expect some bugs and unfinished features. Known gaps are listed
@@ -119,7 +127,7 @@ DirectInput, and there is no hidden setting to unlock. MW32011NCP adds it native
 functions, the same way the console versions drive input, rather than mapping buttons to keyboard keys. Every feature is found through
 reverse engineering and tested against the running game; anything not yet confirmed live is marked as such below.
 
-| Area | What it does | Status in `v0.0.4-x64` |
+| Area | What it does | Status in `v0.0.5-x64` |
 |---|---|---|
 | 🎮 **Controller support** | Analog movement and look, every button, controller button prompts, vibration, native menu navigation, Predator Missile and mounted-weapon aiming | ✅ **Survival: complete**, every core control live-confirmed<br>🟡 **Campaign: best-effort**, playable but not held to Survival's test bar<br>🟡 **Multiplayer: menus, Sprint, Hold Breath** only |
 | 🖼️ **Graphics and performance** | Vulkan renderer, NVIDIA DLSS/DLAA, internal render scale, motion blur, FSR sharpening, forced texture filtering and lighting, frame pacing, and fixes for the 64-bit update's own performance problems | ✅ Vulkan, DLSS/DLAA, render scale, motion blur, frame pacing and the performance fixes live-confirmed<br>🟡 FSR sharpening and forced shadows built, not yet live-confirmed |
@@ -142,7 +150,7 @@ control, Predator Missile guidance included, is confirmed working live.
 
 ### Install
 
-1. Download `v0.0.4-x64` from the [Releases page](https://github.com/k8se10/MW32011NCP/releases/latest) or
+1. Download `v0.0.5-x64` from the [Releases page](https://github.com/k8se10/MW32011NCP/releases/latest) or
    [Nexus Mods](https://www.nexusmods.com/callofdutymodernwarfare3/mods/29). Both ship the same zip.
 2. Open the zip and copy **`d3d9.dll`** and the **`plugins` folder** into your game folder, next to `iw5sp.exe`.
 3. Plug in your controller and launch the game normally from Steam. There is no injector or launcher to run.
@@ -157,8 +165,8 @@ The zip also contains `LICENSE`, `PATCHNOTES.md` and a short `README.txt`; you d
 2. Copy its `d3d9.dll` and `plugins` folder into the game folder and **overwrite** the old files.
 3. Keep your `mw3ncp_config.ini`. The mod carries your settings forward automatically, even when settings are renamed.
 
-From the release after `v0.0.4-x64`, the game checks for updates by itself. See
-[Roadmap](#roadmap).
+Since `v0.0.5-x64` the game checks for updates by itself (turn off with `[General] CheckForUpdates=0`).
+Updating *from* `v0.0.4-x64` is still a manual copy, because `v0.0.5-x64` introduces the loader and plugins layout.
 
 ### Uninstall
 
@@ -416,7 +424,7 @@ Campaign/Survival only. Filtering and lighting are confirmed working; forced sha
 <details>
 <summary><b>The netcode security plugin: nothing to set up</b></summary>
 
-1. Make sure `plugins\mw32011nsp_security.dll` is in your game folder (it's in the `v0.0.4-x64` zip).
+1. Make sure `plugins\mw32011nsp_security.dll` is in your game folder (it's in the `v0.0.5-x64` zip).
 2. That's it. It loads automatically in every mode, even with `[Plugins] Enabled=0`.
 
 To confirm it loaded, look for a `[plugin-loader]` line in `proxy_d3d9.log`.
@@ -530,13 +538,12 @@ gyro, FSR sharpening, forced shadows, keyboard/mouse safe mode. Full breakdown: 
 | **Long waits at launch or level load, rare black screen, with every visual enhancement on (`v0.0.5-x64`)** | 🟠 Medium | The waits are normal, not a failure or freeze of the mod: the 2011 engine loads far more, and far larger, textures than it was built for and carries on by itself. Rarely the GPU is lost after heavy curved-surface tessellation and the screen goes black. **Use fewer enhancements** (`TextureRenderRes=1x`, `CurvedSurfaces=0`, or a lower preset); restart after a black screen. Mitigations are in; not yet confirmed. [Issue #30](re_notes/known_issues_x64.md) |
 | Rare black screen or crash at launch or around a display-mode change | 🔴 High | **Restart the game, up to twice.** Saves and settings aren't affected. A root cause was fixed in `v0.0.4-x64`; report it if it still happens (`known_issues_x64.md` issue #12) |
 | Render scale above 100% can stutter on some maps and modes | 🟠 Medium | See the [render scale caution](#graphics-and-performance) |
-| Tapping X near a dropped weapon swaps it instantly (`v0.0.4-x64`) | 🟠 Medium | Fixed for the next release |
 | Pause-menu Back icon may flicker | 🟡 Low | Cosmetic; Back still works. A fix shipped in `v0.0.3-x64` but isn't confirmed yet |
 | Sentry placement and Campaign QTE prompts still show keyboard text | 🟡 Low | The buttons work; only the prompt text is native |
 | AC-130 gun switching (105/40/25mm) | 🟡 Low | No native hook point found; left alone rather than guessed at |
 | Custom Options screen: 7 of 9 tabs don't save vanilla settings | 🟡 Low | Off by default and deferred; use `mw3ncp_config.ini` |
 | SMAA anti-aliasing | 🟢 Parked | Off by default; not good enough to ship yet |
-| AI texture upscaling | 🟢 Unfinished | Ships off; leave `TextureRenderRes=1x` |
+| AI texture upscaling | 🟢 Opt-in | Off by default (`TextureRenderRes=1x`). First loads with it on are slow while the cache fills |
 
 Every open item, with its full investigation: [`re_notes/known_issues_x64.md`](re_notes/known_issues_x64.md). The
 complete feature comparison with the old 32-bit line: [`re_notes/x64_feature_parity_audit.md`](re_notes/x64_feature_parity_audit.md).
@@ -570,7 +577,7 @@ the most useful thing to attach to a bug report.
 <details>
 <summary><b>The game won't start</b></summary>
 
-- **On `v0.0.3-x64`?** Update to `v0.0.4-x64`, or [reset your settings](#reset-your-settings). `v0.0.3-x64` had a known
+- **On `v0.0.3-x64`?** Update to `v0.0.5-x64`, or [reset your settings](#reset-your-settings). `v0.0.3-x64` had a known
   bug where a long config made the mod's startup log line overflow, which deliberately stops the game. `v0.0.4-x64`
   fixes it for good.
 - **Wrong download?** A `-x64` release only works on the current game, and `v0.3.5-x86` only on the old 32-bit game.
@@ -647,27 +654,15 @@ More: [wiki Troubleshooting](https://github.com/k8se10/MW32011NCP/wiki/Troublesh
 
 ## 🗺️ Roadmap: in development
 
-Coming in the next release (not yet released, details may change):
-
-- 🔄 **In-game updates.** The game checks for a newer release when it starts and shows your version's status (Latest,
-  LTS, LTS candidate, Supported, Archived, Legacy). Press A / Enter to download an update while you play; it installs the next time you start
-  the game. B / Esc skips that version. Your settings are never replaced. Turn it off with
-  `[General] CheckForUpdates=0`. This arrives with a new file layout (`d3d9.dll` as a small loader, the mod in
-  `plugins\mw32011ncp.dll`), so updating *to* that release is still a manual copy.
-- 🟢 **Curved surfaces (preview).** Rounds the edges of low-poly models and, by default, world geometry on the GPU
-  (`CurvedSurfacesWorld=0` limits it to models). Off by default; Campaign/Survival with Vulkan. Once released: `[Video] CurvedSurfaces=1`, then restart.
-- 🟢 **Depth-aware dust (beta).** On Dome, replaces the sprite sandstorm with wind-driven dust that stops at walls and
-  can't clip through geometry. Off by default: `[Video] ModernizeSandstormFx=1`, or the toggle in `NCPConfigurator.exe`.
-  Works with render scale above 100%.
-- 🎯 **Fixes:** X-tap reload near dropped weapons, hold-Y ready-up that ignores keyboard rebinds, controller input no
-  longer leaking into open menus, and vibration only for controller play.
+Shipped in `v0.0.5-x64`: in-game updates, curved surfaces (preview), depth-aware dust (beta), the configurator and the
+AI texture upscaler (opt-in). See [What's in `v0.0.5-x64`](#whats-in-v005-x64) above.
 
 Further out:
 
 - ☀️ **Ray-traced lighting** (ambient occlusion, sun shadows, global illumination, reflections) through the project's
   own DXVK fork. Planned for `v0.0.6-x64`. The settings exist but `RayTracing` is off by default and the effects are
   unfinished, so leave it off.
-- 🧠 **AI texture upscaling**, being reworked before release.
+- 🧠 **Faster first-time texture caching**: the first loads with upscaling on are the slowest while the cache fills.
 - 🌐 **More Multiplayer controller support** (movement, aiming, firing) and killstreak controls.
 
 ---
@@ -686,7 +681,7 @@ by signature scanning, and passes every real Direct3D 9 call through untouched.
 | **NCP** (the mod) | `plugins\mw32011ncp.dll` | [`proxy_d3d9/`](proxy_d3d9/) | Controller support, graphics features, button icons, `mw3ncp_config.ini`; picks Vulkan or Direct3D 9 |
 | **NSP** (netcode security) | `plugins\mw32011nsp_security.dll` | [`security/`](security/) | Patches the base game's netcode vulnerabilities in every mode |
 
-NCP and NSP work independently of each other. This three-part layout starts with the release after `v0.0.4-x64`; in
+NCP and NSP work independently of each other. This three-part layout starts with `v0.0.5-x64`; in
 `v0.0.4-x64` the loader and NCP are a single `d3d9.dll`, and the frozen `v0.3.5-x86` is a single `d3d9.dll` with no
 NSP.
 

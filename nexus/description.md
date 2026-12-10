@@ -11,7 +11,7 @@ and Multiplayer support (in active development). None of it works by faking
 keyboard/mouse input underneath a mapper — every piece hooks the game's own
 real internal engine functions directly.
 
-## ⚠ Alpha-stage software — `v0.0.4-x64` is out now
+## ⚠ Alpha-stage software — `v0.0.5-x64` is out now
 
 This project hooks directly into a live game process. Expect bugs, rough
 edges, and unfinished features. The `-x64` line was rebuilt from scratch
@@ -21,12 +21,13 @@ update, a hard architectural break for every tool built on the original
 Complete** (2026-09-22) — every core control, including Predator Missile
 guidance, is live-confirmed.
 
-**New in `v0.0.4-x64` (stability release):** the launch-crash bug class
+**New in `v0.0.5-x64` (major release, the graphics suite):** Vulkan + DLSS/DLAA at any render scale, opt-in AI texture upscaling, curved surfaces (preview), depth-aware dust (beta) and the `NCPConfigurator.exe` settings window with presets, plus in-game updates and a large crash/freeze/stutter pass. Updating from `v0.0.4-x64` is a manual copy (new loader + plugins layout). `v0.0.5-x64` is not an LTS candidate.
+
+**From `v0.0.4-x64` (stability release):** the launch-crash bug class
 behind the "game won't start" reports is fixed for good, close-up shadows
 are fixed (existing configs included), the netcode security plugin is in the
 download for the first time on x64 (copy the `plugins` folder too), and
-Multiplayer gets controller Sprint/Hold Breath (not yet live-tested). AI
-texture upscaling is unfinished and stays off.
+Multiplayer gets controller Sprint/Hold Breath (not yet live-tested).
 
 **From `v0.0.3-x64`:** native Vulkan rendering by default in
 Campaign/Survival, opt-in NVIDIA DLSS/DLAA for RTX GPUs, major performance
@@ -37,7 +38,7 @@ candidate. See `LTS_POLICY.md`. Also re-released due to very high demand: the fr
 unsupported Legacy 32-bit build `v0.3.5-x86`, for the pre-2026-09-03 game
 only.)
 
-**Game won't start with `v0.0.3-x64`? Update to `v0.0.4-x64`, or reset your config:** rename
+**Game won't start with `v0.0.3-x64`? Update to `v0.0.5-x64`, or reset your config:** rename
 `mw3ncp_config.ini` in your MW3 folder (e.g. to `mw3ncp_config.backup.ini`,
 so you keep a backup) and launch. The mod writes a fresh default config and
 boots. The cause is a `sprintf_s` buffer overflow at launch: the mod's
