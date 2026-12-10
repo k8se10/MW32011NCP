@@ -116,6 +116,7 @@
       <ForcedIncludeFiles>$(ProjectDir)src\ncp_safe_sprintf.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
     </ClCompile>
     <ResourceCompile>
+      <PreprocessorDefinitions Condition="'$(NcpReleaseBuild)'=='true'">NCP_RELEASE_BUILD=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PreprocessorDefinitions Condition="'$(HaveEmbeddedNvidiaDxvkBinaries)'=='true'">MW3NCP_EMBED_NVIDIA_DXVK=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <!-- 2026-12-09: TextureCacheBuilder.exe is no longer embedded in the mod DLL (that added
            ~47 MB). It ships as tools\TextureCacheBuilder.exe in the release zip instead. -->

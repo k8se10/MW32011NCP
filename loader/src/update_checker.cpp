@@ -630,10 +630,15 @@ DWORD WINAPI UpdateThreadProc(LPVOID)
 
     // This version's status, shown in game.
     std::string status;
-    if (const JVal* mine = findEntry(current)) status = StatusLabel(*mine);
+    if (!kIsReleaseBuild) status = "Dev build"; // never read a dev build as the released version it shares a number with
+    else if (const JVal* mine = findEntry(current)) status = StatusLabel(*mine);
     else status = Compare(current, latest) > 0 ? "Dev build" : "Unknown version";
     PublishStatus(status);
-    Log("[updater] this build v%s: %s; latest %s", NCP_UPDATER_CURRENT_VERSION, status.c_str(), tag.c_str());
+#ifdef NCP_RELEASE_BUILD
+    Log("[updater] NCP_RELEASE_BUILD_OK this build v%s: %s; latest %s", NCP_UPDATER_CURRENT_VERSION, status.c_str(), tag.c_str());
+#else
+    Log("[updater] this build v%s (dev build): %s; latest %s", NCP_UPDATER_CURRENT_VERSION, status.c_str(), tag.c_str());
+#endif
     if (Compare(latest, current) <= 0) return 0;
 
     bool required = false;

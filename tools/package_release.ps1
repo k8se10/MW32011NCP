@@ -10,7 +10,8 @@
 #
 # The updater (loader/src/update_checker.cpp) only installs an asset named exactly MW32011NCP-<tag>.zip that
 # contains an x64 d3d9.dll and plugins\mw32011ncp.dll, so keep the name and layout. Upload it to the GitHub release
-# as-is: GitHub records the SHA-256 digest the updater checks. Build all four projects (loader, core, NSP, configurator) (Release|x64) first.
+# as-is: GitHub records the SHA-256 digest the updater checks. Build all four projects (loader, core, NSP, configurator) (Release|x64) first, the loader and core with
+# -p:NcpReleaseBuild=true (otherwise the in-game status line reads "Dev build"; this script checks the loader for the marker).
 #
 # Update flags go in the release notes, not here -- see update_checker.cpp's header comment.
 #
@@ -42,6 +43,11 @@ $files = @(
     @{ From = Join-Path $repo "PATCHNOTES.md"; To = "PATCHNOTES.md" },
     @{ From = Join-Path $repo "README.txt"; To = "README.txt" }
 )
+
+$loaderBytes = [System.IO.File]::ReadAllBytes((Join-Path $GameDir "d3d9.dll"))
+if ([System.Text.Encoding]::ASCII.GetString($loaderBytes) -notmatch 'NCP_RELEASE_BUILD_OK') {
+    throw "d3d9.dll was not built with -p:NcpReleaseBuild=true (no release marker) -- rebuild loader and core with that flag first"
+}
 
 $stage = Join-Path ([System.IO.Path]::GetTempPath()) ("ncp_pkg_" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force (Join-Path $stage "plugins") | Out-Null
