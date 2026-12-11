@@ -321,6 +321,7 @@
     <!-- Win32 only since 2026-12-08: on x64 the loader hosts plugins (loader/src/plugin_host.cpp). -->
     <ClCompile Include="src\plugin_loader.cpp" Condition="'$(Platform)'!='x64'" />
     <ClCompile Include="src\core_loader_exports_x64.cpp" Condition="'$(Platform)'=='x64'" />
+    <ClCompile Include="src\core_plugin_api_x64.cpp" Condition="'$(Platform)'=='x64'" />
   </ItemGroup>
   <!-- forward_stubs_x64.asm moved to loader/src/ (2026-12-08): x64 export forwarding is the loader's job now. -->
   <ItemGroup>

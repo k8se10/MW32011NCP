@@ -925,6 +925,7 @@ extern "C" void QueueDlssUnsupportedModalPreview();
 // dllmain.cpp -- always available (the Multiplayer modal itself has arch-conditional text, but the
 // preview function exists on both architectures).
 extern "C" void QueueMultiplayerModalPreview();
+extern "C" void QueueUnsecuredModeModalPreview(); // dllmain.cpp
 
 // STRICTLY A TESTING AID (v0.0.3-x64, [Overlay] TestShowAllModals in mw3ncp_config.ini, default
 // off). Queues every real dismiss-required modal this mod can show, in one sitting, via the modal
@@ -944,6 +945,7 @@ void QueueAllTestModalsIfRequested()
     ShowOverlayMessageUntilDismissed(welcomeMsg, OverlayAnimStyle::Plain);
 
     QueueMultiplayerModalPreview();
+    QueueUnsecuredModeModalPreview();
     QueueSampleConfigIssuesModalPreview();
 #if defined(_M_X64) || defined(_WIN64)
     QueueDlssSwitchModalPreview();

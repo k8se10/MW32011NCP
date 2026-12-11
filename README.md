@@ -41,12 +41,6 @@ Older x64 releases `v0.0.1-x64` and `v0.0.2-x64` (archived 2026-12-07) and `v0.0
 update to `v0.0.6-x64`.
 
 <!-- scheduled-archival:v0.0.3-x64:start -->
-> [!NOTE]
-> **Development hiatus and stability period: 2026-12-10 to about 2026-12-17 (ETA, 7 days).** The maintainer is
-> focusing on other projects. `v0.0.6-x64` is the build to use and the repo and mod are in a stability period: no
-> planned releases or feature work, and issues and messages may go unanswered until work resumes. Only a serious
-> regression would change that. `v0.0.6-x64` is a hotfix released during it, and `v0.0.7-x64` is now expected to be the last release of 2026.
-
 > **Interested in my reverse-engineering projects?** Check out my others, like
 > [FUT13Enhanced](https://github.com/k8se10/FUT13Enhanced) (a FIFA 13 Ultimate Team revival project) and
 > [TF3OpenAPI](https://github.com/k8se10/TF3OpenAPI) (an open native modding platform for Transport Fever 3).
@@ -455,14 +449,17 @@ To confirm it loaded, look for a `[plugin-loader]` line in `proxy_d3d9.log`.
 <details>
 <summary><b>How to use third-party plugins</b></summary>
 
-Plugins are add-ons other people (or you) write. They can hook the game and read or write its memory, so only use
+Plugins are add-ons other people (or you) write. They run with full access to the game and to this mod, so only use
 plugins you trust. This project doesn't review them.
 
 1. Put the plugin's `.dll` in the `plugins` folder in your game folder.
-2. In `[Plugins]`, set `Enabled=1`.
+2. In `[Plugins]`, set `Enabled=1`. This puts the mod in **UNSECURED MODE**: a warning appears on every launch and the
+   build watermark says so. Set it back to `0` to leave that mode.
 3. Restart the game.
 
-Writing one? See [`PLUGIN_API.md`](PLUGIN_API.md), which also has an example plugin and the full risk statement.
+Writing one? Everything for developers is in [`plugin_api/`](plugin_api/README.md): the headers, a reference for every
+function (the whole game process, and the whole mod: settings, controller, input, UI, events), an example plugin and
+the safety rules. [`PLUGIN_API.md`](PLUGIN_API.md) is the short version.
 
 </details>
 

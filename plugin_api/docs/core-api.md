@@ -1,0 +1,64 @@
+# Core API reference (`mw3ncp_core_api.h`)
+
+The NCP mod's own services. Get the table inside `MW3NCP_PluginInit` with `api->GetCoreApi()`. It returns NULL if `plugins\mw32011ncp.dll` is not installed, so check it. `coreApiVersion` is 1 today. The table only grows at the end.
+
+All functions are plain C, never throw, and return 0 or NULL on bad input.
+
+## Identity
+
+| Function | Returns |
+|---|---|
+| `GetVersion()` | NCP's version string, for example `0.0.6-x64`. |
+| `IsReleaseBuild()` | 1 for an official release build, 0 for a developer build. |
+| `GetGameExecutable()` | `MW3NCP_GAME_SP` (1, `iw5sp.exe`), `MW3NCP_GAME_MP` (2, `iw5mp.exe`) or `MW3NCP_GAME_UNKNOWN` (0). Gate anything that only makes sense in one of them. |
+
+## Config
+
+`mw3ncp_config.ini` through `ConfigGetInt`, `ConfigGetString`, `ConfigSetString`. Section and key names are exactly as in the file. NCP re-reads the file about once a second, so a change to a hot-reloadable key applies live; some keys only apply at launch (the file's own comments say which). `ConfigSetString` rewrites the file: do not call it every frame. A plugin can also keep its own `[YourPlugin]` section in the same file.
+
+## Live state
+
+| Function | Meaning |
+|---|---|
+| `GetControllerState(&state)` | Fills `MW3NCP_ControllerState`: raw XInput button bits and triggers, and both sticks in [-1, 1] after NCP's deadzone and response curve. Returns 0 when no controller is connected. |
+| `IsMenuActive()` | A game menu has the input. |
+| `IsGameplayPaused()` | The gameplay tick has stopped (pause menu). |
+| `IsInSurvivalMode()` | On a Survival map (SP). |
+
+## Input
+
+| Function | Meaning |
+|---|---|
+| `SendKey(vk, down)` | Posts a real `WM_KEYDOWN`/`WM_KEYUP` to the game window, as a keyboard would. |
+| `DispatchBind(case)` | Runs one native bind-dispatcher case, as NCP's own controller buttons do (this also sends the command notify scripts wait on). SP only. The case numbers are in [`native-binds.md`](native-binds.md). Call the down case on press and the up case on release. |
+
+## UI
+
+`ShowToast(text, ms)` is a short on-screen message in NCP's own style. Modals block until dismissed: `ModalShow(tag, text, flags)`, then poll `ModalTakeChoice(tag)` (1 confirmed, 2 cancelled, 0 not yet) from a frame callback. Use a tag of your own at or above `0x10000`. Text can start with a control byte: `\x03` heading, `\x01` warning colour, `\x02` positive colour, as in NCP's own modals.
+
+## Events
+
+| Function | Callback runs |
+|---|---|
+| `AddFrameCallback(fn)` / `RemoveFrameCallback(fn)` | Once per frame on the render thread, after NCP's overlay and just before the game's `EndScene`. `fn(void* IDirect3DDevice9)`. |
+| `AddGscNotifyCallback(fn)` / `RemoveGscNotifyCallback(fn)` | For every script notify with a resolvable name, on the script thread. `fn(const char* name, unsigned ownerId)`. |
+
+Up to 16 callbacks of each kind. A callback that faults is removed and the fault is logged, so one bad plugin cannot take every frame down. Keep callbacks fast: the GSC callback fires thousands of times a minute, so compare the name first and return.
+
+`ownerId` is the script entity id the notify was sent on. Names to know: `death`, `wave_started`, `wave_ended`, `armory_open`, `armory_opened`, `armory_closed`, `survival_player_ready`, `survival_all_ready`.
+
+NCP's policy on GSC is read and trigger, not inject: this API lets you observe script notifies. It does not let you add script bytecode.
+
+## Resolved addresses (`GetNcpAddress`)
+
+Addresses NCP already found by signature scan in the running game, so you do not have to repeat the scan. NULL when NCP has not resolved it (Multiplayer, or a scan failed).
+
+| Name | What it is |
+|---|---|
+| `stanceDispatch` | The native bind dispatcher: `void (*)(int client, int caseNumber, int sourceId)`. What `DispatchBind` calls. |
+| `kbuttonActivate` / `kbuttonDeactivate` | `void (*)(int* kbutton, int sourceId, int timestamp)`: press and release a native kbutton. |
+| `pauseToggle` | The native pause toggle. |
+| `fireKbutton`, `adsKbutton`, `reloadKbutton`, `sprintKbutton`, `holdBreathKbutton` | Data pointers to the real `kbutton_t` structs. |
+| `timestamp` | Pointer to the game's tick time (milliseconds). |
+
+These are NCP internals: they can change meaning between NCP versions. Check `GetVersion()` if you depend on them.

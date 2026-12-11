@@ -8498,6 +8498,9 @@ void DrawTextureCacheStatusBar(void* device)
                               kBarColor, 0.0f, 0.0f, 1.0f, 1.0f, /*premultipliedAlpha=*/true, /*isTextOrGlyph=*/true);
 }
 
+#if defined(_M_X64) || defined(_WIN64)
+extern "C" void NcpPluginRaiseFrameX64(void* device); // core_plugin_api_x64.cpp
+#endif
 HRESULT WINAPI Hook_EndScene(void* device)
 {
     RtDiagOnFrameEndX64(); // developer-only counters, inert unless dump_shaders.txt exists
@@ -9039,6 +9042,9 @@ HRESULT WINAPI Hook_EndScene(void* device)
     if (g_modConfig.gpuSyncTimingLogging) GpuSyncMarkX64("frame-start");
 #endif
 
+#if defined(_M_X64) || defined(_WIN64)
+    NcpPluginRaiseFrameX64(device); // plugin API v2 frame callbacks, after NCP's own overlay
+#endif
     HRESULT gpuSyncHr = g_origEndScene(device);
 
 #if defined(_M_X64) || defined(_WIN64)

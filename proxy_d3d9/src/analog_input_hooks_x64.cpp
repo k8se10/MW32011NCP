@@ -273,6 +273,7 @@ constexpr const char* kVmNotifySignature =
     "89 44 24 30 8B C8 8B F0 E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ?? 48 89 "
     "AC 24 A0 00 00 00";
 
+extern "C" void NcpPluginRaiseGscNotifyX64(const char* name, unsigned int ownerId); // core_plugin_api_x64.cpp
 using VmNotifyFn = void(__fastcall*)(unsigned int notifyListOwnerId, unsigned int stringValue, void* top);
 VmNotifyFn g_realVmNotify = nullptr;
 
@@ -1678,6 +1679,9 @@ void __fastcall Hook_VmNotify(unsigned int notifyListOwnerId, unsigned int strin
         if (resolved) strncpy_s(slot.text, resolvedStr, _TRUNCATE); else slot.text[0] = '\0';
         ++s_gscNotifyCacheCountX64;
     }
+
+    // Plugin API v2: hand resolved notifies to any registered plugin callback (core_plugin_api_x64.cpp).
+    if (resolved) NcpPluginRaiseGscNotifyX64(resolvedStr, notifyListOwnerId);
 
     // caller address is diagnostic-only -- only worth computing if this fire is
     // actually going to be logged below, not on every single call.
@@ -15758,4 +15762,36 @@ extern "C" bool GetAppliedInternalRenderResolutionX64(unsigned int* outW, unsign
     *outW = static_cast<unsigned int>(w);
     *outH = static_cast<unsigned int>(h);
     return true;
+}
+
+// ---- Bridges for the plugin Core API (core_plugin_api_x64.cpp, plugin API v2, 2026-12-11) ----
+// These live here because the state they read sits in this file's internal-linkage scope.
+extern "C" int NcpBridge_IsGameplayPaused() { return IsGameplayPausedX64() ? 1 : 0; }
+extern "C" int NcpBridge_IsInSurvival() { return IsInSurvivalModeX64() ? 1 : 0; }
+extern "C" int NcpBridge_DispatchBind(int caseNumber)
+{
+    if (GetDetectedGameExecutable() != GameExecutable::SP || !g_stanceDispatch || caseNumber <= 0) return 0;
+    g_stanceDispatch(0, caseNumber, kSyntheticSourceId);
+    return 1;
+}
+extern "C" void* NcpBridge_GetAddress(const char* name)
+{
+    if (!name) return nullptr;
+    struct Entry { const char* name; void* value; };
+    const Entry table[] = {
+        { "stanceDispatch", reinterpret_cast<void*>(g_stanceDispatch) },
+        { "kbuttonActivate", reinterpret_cast<void*>(g_kbuttonActivate) },
+        { "kbuttonDeactivate", reinterpret_cast<void*>(g_kbuttonDeactivate) },
+        { "pauseToggle", reinterpret_cast<void*>(g_pauseToggle) },
+        { "fireKbutton", g_fireStruct },
+        { "adsKbutton", g_adsStruct },
+        { "reloadKbutton", g_reloadStruct },
+        { "sprintKbutton", g_sprintStruct },
+        { "holdBreathKbutton", g_holdBreathStruct },
+        { "timestamp", const_cast<uint32_t*>(g_timestampPtr) },
+    };
+    for (const Entry& e : table) {
+        if (_stricmp(name, e.name) == 0) return e.value;
+    }
+    return nullptr;
 }

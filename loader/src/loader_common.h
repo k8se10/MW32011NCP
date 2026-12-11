@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include "mw3ncp_plugin_api.h"
+#include "mw3ncp_core_api.h"
 
 namespace ncp_loader {
 
@@ -25,6 +26,7 @@ struct CoreExports {
     int (*modalTakeChoice)(int tag);
     int (*modalIsShownOrQueued)(int tag);
     void (*setVersionStatus)(const char* label);
+    const MW3NCP_CoreAPI* (*getCoreApi)();
 };
 extern CoreExports g_core;
 

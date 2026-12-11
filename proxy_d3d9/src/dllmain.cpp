@@ -1030,6 +1030,26 @@ constexpr const char* kMultiplayerModalText =
     "acknowledge it.\n\n"
     "Enter / Space / Click to continue:";
 
+// UNSECURED MODE (2026-12-11): [Plugins] Enabled=1 lets third-party plugin DLLs run with full access to the game
+// process and to this mod. Shown on every launch, in both executables, until dismissed. The watermark carries
+// " - UNSECURED MODE" too (mod_config.cpp). The bundled netcode security plugin is not part of this: it loads either
+// way and is first-party.
+constexpr const char* kUnsecuredModeModalText =
+    "\x03" "UNSECURED MODE\n\n"
+    "\x01" "\xE2\x9A\xA0 Plugins are enabled ([Plugins] Enabled=1 in mw3ncp_config.ini). Any DLL in the plugins "
+    "folder runs with full access to the game and to this mod, and this project does not vet or support them. "
+    "A plugin can read and change game memory, hook the game, send input and see your settings.\n\n"
+    "\x01" "\xE2\x9A\xA0 That is outside what this mod does on its own, and a plugin that touches game memory "
+    "can put your Steam account at risk of a VAC ban, online or not. Only keep plugins you wrote or trust "
+    "completely.\n\n"
+    "\x02" "\xE2\x9C\x94 To go back to the normal mode, set Enabled=0 under [Plugins].\n\n"
+    "Enter / Space / Click to continue:";
+
+extern "C" void QueueUnsecuredModeModalPreview()
+{
+    ShowOverlayMessageUntilDismissed(kUnsecuredModeModalText, OverlayAnimStyle::Plain);
+}
+
 // TESTING AID (v0.0.3-x64, [Overlay] TestShowAllModals) -- previews the real Multiplayer modal
 // from an SP session, without needing to actually launch iw5mp.exe.
 extern "C" void QueueMultiplayerModalPreview()
@@ -1309,6 +1329,10 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved)
                 "fail-safe (same policy as an unrecognized MP binary — see "
                 "game_exe_detect.h). If this is a genuine iw5sp.exe/iw5mp.exe install, "
                 "please report this with the exact file name proxy_d3d9.log shows.");
+        }
+        if (g_modConfig.pluginsEnabled) {
+            Log("proxy_d3d9: UNSECURED MODE -- [Plugins] Enabled=1, third-party plugins will be loaded (no vetting)");
+            ShowOverlayMessageUntilDismissed(kUnsecuredModeModalText, OverlayAnimStyle::Plain);
         }
 #if !defined(_M_X64) && !defined(_WIN64)
         LoadPlugins(); // 2026-08-25 -- see plugin_loader.h; no-op unless

@@ -112,6 +112,7 @@ void LoadCore()
     g_core.modalTakeChoice = reinterpret_cast<int (*)(int)>(GetProcAddress(h, "NcpCore_ModalTakeChoice"));
     g_core.modalIsShownOrQueued = reinterpret_cast<int (*)(int)>(GetProcAddress(h, "NcpCore_ModalIsShownOrQueued"));
     g_core.setVersionStatus = reinterpret_cast<void (*)(const char*)>(GetProcAddress(h, "NcpCore_SetVersionStatus"));
+    g_core.getCoreApi = reinterpret_cast<const MW3NCP_CoreAPI* (*)()>(GetProcAddress(h, "NcpCore_GetCoreApi"));
     RegisterEventModule(h);
 
     auto coreVersion = reinterpret_cast<const char* (*)()>(GetProcAddress(h, "NcpCore_GetVersion"));

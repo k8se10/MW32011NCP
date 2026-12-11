@@ -1,5 +1,17 @@
 # Plugin API
 
+**The full developer documentation moved to [`plugin_api/`](plugin_api/README.md) (2026-12-11).** It has the headers, a reference for each function, getting-started steps, the native bind numbers, an example plugin and the safety rules. This page is the short version.
+
+MW32011NCP loads plugin DLLs from a `plugins` folder at startup. From plugin API 2 a plugin gets **the whole game process** (hooks, memory read and write including code pages, pattern scanning, executable memory) and **the whole mod** (its settings, controller state, input, on-screen messages and modals, per-frame and script-notify events, and the game addresses it has resolved).
+
+## UNSECURED MODE
+
+`[Plugins] Enabled=1` puts the mod in **UNSECURED MODE**. A warning modal is shown on every launch, the build watermark reads `... - UNSECURED MODE`, and every DLL in `plugins\` is loaded. `Enabled=0` (the default) is the normal mode: the folder is not scanned, apart from the bundled first-party netcode security plugin, which always loads.
+
+Plugins are never shipped with the mod, are not vetted, and can read and write any game memory. That can put a Steam account at risk of a VAC ban whether or not you are online. Read [`plugin_api/docs/safety.md`](plugin_api/docs/safety.md) before enabling it. The rest of this file is the original (version 1) text, kept for the risk statement and the greenlit-plugin notes.
+
+---
+
 MW32011NCP can load third-party (or your own) plugin DLLs at startup, giving
 them hook-installation and direct process-memory read/write access, plus a
 small set of mod-specific extension points (currently: overriding the color

@@ -96,6 +96,140 @@ void Api_SetTextGlyphColorOverride(MW3NCP_ColorOverrideFn callback)
     if (g_core.setTextGlyphColorOverride) g_core.setTextGlyphColorOverride(callback); // the core draws all text
 }
 
+// ---- API version 2 (2026-12-11): executable memory, pattern scanning, module lookup, hook enable, core API -------
+
+int Api_WriteMemoryProtected(void* addr, const void* buffer, unsigned long size)
+{
+    if (!addr || !buffer || size == 0) return 0;
+    DWORD oldProtect = 0;
+    if (!VirtualProtect(addr, size, PAGE_EXECUTE_READWRITE, &oldProtect)) return 0;
+    int ok = 0;
+    __try {
+        memcpy(addr, buffer, size);
+        ok = 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        ok = 0;
+    }
+    DWORD ignored = 0;
+    VirtualProtect(addr, size, oldProtect, &ignored);
+    if (ok) FlushInstructionCache(GetCurrentProcess(), addr, size);
+    return ok;
+}
+
+void* Api_GetModule(const char* moduleName)
+{
+    return reinterpret_cast<void*>(GetModuleHandleA(moduleName)); // NULL name = the main executable
+}
+
+int Api_EnableHook(void* target, int enable)
+{
+    if (!target) return 0;
+    return (enable ? MH_EnableHook(target) : MH_DisableHook(target)) == MH_OK ? 1 : 0;
+}
+
+// Parses "48 8B ?? 10" into bytes plus a wildcard mask. Returns the length, or 0 on a malformed pattern.
+size_t ParsePattern(const char* pattern, unsigned char* bytes, bool* wild, size_t maxLen)
+{
+    size_t len = 0;
+    const char* p = pattern;
+    while (*p) {
+        while (*p == ' ') ++p;
+        if (!*p) break;
+        if (len >= maxLen) return 0;
+        if (*p == '?') {
+            wild[len] = true; bytes[len] = 0;
+            while (*p == '?') ++p;
+        } else {
+            char* end = nullptr;
+            const unsigned long v = strtoul(p, &end, 16);
+            if (end == p || end - p > 2 || v > 0xFF) return 0;
+            wild[len] = false; bytes[len] = static_cast<unsigned char>(v);
+            p = end;
+        }
+        ++len;
+        if (*p && *p != ' ') return 0;
+    }
+    return len;
+}
+
+void* Api_FindPattern(const char* moduleName, const char* pattern, int* outMatchCount)
+{
+    if (outMatchCount) *outMatchCount = 0;
+    if (!pattern) return nullptr;
+    unsigned char bytes[256];
+    bool wild[256];
+    const size_t len = ParsePattern(pattern, bytes, wild, sizeof(bytes));
+    if (len == 0) return nullptr;
+    const HMODULE mod = GetModuleHandleA(moduleName);
+    if (!mod) return nullptr;
+    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(mod);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return nullptr;
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(reinterpret_cast<const unsigned char*>(mod) + dos->e_lfanew);
+    const unsigned char* base = reinterpret_cast<const unsigned char*>(mod);
+    const size_t imageSize = nt->OptionalHeader.SizeOfImage;
+    const unsigned char* firstHit = nullptr;
+    int hits = 0;
+    // Walk the image page range by VirtualQuery so unreadable pages are skipped instead of faulting.
+    const unsigned char* cursor = base;
+    const unsigned char* const end = base + imageSize;
+    while (cursor < end) {
+        MEMORY_BASIC_INFORMATION mbi = {};
+        if (VirtualQuery(cursor, &mbi, sizeof(mbi)) == 0) break;
+        const unsigned char* regionEnd = reinterpret_cast<const unsigned char*>(mbi.BaseAddress) + mbi.RegionSize;
+        if (regionEnd > end) regionEnd = end;
+        const bool readable = mbi.State == MEM_COMMIT && !(mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) &&
+                              (mbi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ |
+                                              PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY));
+        if (readable && static_cast<size_t>(regionEnd - cursor) >= len) {
+            __try {
+                for (const unsigned char* q = cursor; q + len <= regionEnd; ++q) {
+                    size_t i = 0;
+                    while (i < len && (wild[i] || q[i] == bytes[i])) ++i;
+                    if (i == len) {
+                        if (!firstHit) firstHit = q;
+                        ++hits;
+                    }
+                }
+            } __except (EXCEPTION_EXECUTE_HANDLER) {
+            }
+        }
+        cursor = regionEnd;
+    }
+    if (outMatchCount) *outMatchCount = hits;
+    return const_cast<unsigned char*>(firstHit);
+}
+
+void* Api_AllocExecutable(unsigned long size, const void* nearHint)
+{
+    if (size == 0) return nullptr;
+    if (nearHint) {
+        // Try to land within +-2 GB (rel32 reach) by probing free regions around the hint, 64 KB aligned.
+        const uintptr_t hint = reinterpret_cast<uintptr_t>(nearHint);
+        constexpr uintptr_t kReach = 0x70000000;
+        constexpr uintptr_t kStep = 0x10000;
+        for (uintptr_t d = kStep; d < kReach; d += kStep * 16) {
+            const uintptr_t candidates[2] = { hint + d, hint > d ? hint - d : 0 };
+            for (uintptr_t c : candidates) {
+                if (!c) continue;
+                void* p = VirtualAlloc(reinterpret_cast<void*>(c & ~(kStep - 1)), size, MEM_RESERVE | MEM_COMMIT,
+                                       PAGE_EXECUTE_READWRITE);
+                if (p) return p;
+            }
+        }
+    }
+    return VirtualAlloc(nullptr, size, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+}
+
+void Api_FreeExecutable(void* addr)
+{
+    if (addr) VirtualFree(addr, 0, MEM_RELEASE);
+}
+
+const MW3NCP_CoreAPI* Api_GetCoreApi()
+{
+    return g_core.getCoreApi ? g_core.getCoreApi() : nullptr;
+}
+
 MW3NCP_PluginAPI g_api = {
     MW3NCP_PLUGIN_API_VERSION,
     &Api_InstallHook,
@@ -106,6 +240,13 @@ MW3NCP_PluginAPI g_api = {
     &Api_GetGameWindow,
     &Api_GetGameModuleBase,
     &Api_SetTextGlyphColorOverride,
+    &Api_WriteMemoryProtected,
+    &Api_FindPattern,
+    &Api_GetModule,
+    &Api_EnableHook,
+    &Api_AllocExecutable,
+    &Api_FreeExecutable,
+    &Api_GetCoreApi,
 };
 
 void TryLoadOnePlugin(const char* fullPath)

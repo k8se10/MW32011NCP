@@ -10,6 +10,10 @@ patch history is preserved in
 
 ## Unreleased
 
+### What's New
+1. **Plugin API 2: plugins get the whole game process and the whole mod.** New process functions (`WriteMemoryProtected` for code pages, `FindPattern`, `GetModule`, `EnableHook`, `AllocExecutable`/`FreeExecutable`) and a new Core API (`GetCoreApi()`): config read/write, controller state, game state, key and bind input, toasts and modals, per-frame and script-notify callbacks, and the resolved game addresses. A faulting callback is removed instead of crashing the game. Everything is in the new `plugin_api/` folder with its own docs and an example plugin. Build-verified, not tested in game.
+2. **UNSECURED MODE.** Setting `[Plugins] Enabled=1` now shows a warning modal on every launch and adds `- UNSECURED MODE` to the build watermark. The bundled security plugin is unaffected. Config version 65.
+
 ### Fixed
 1. **Crouch could stop responding until another action.** ([Git issue #373](https://github.com/k8se10/MW32011NCP/issues/373)) A flag meant to stop B both closing a menu and crouching could stay set, so later crouch presses were ignored. A fresh press with no menu open now clears it (the x86 fix, not carried into x64). Built, not yet tested in game. Issue #38.
 2. **Survival ready-up prompt vanished once a teammate readied.** ([Git issue #374](https://github.com/k8se10/MW32011NCP/issues/374)) The native prompt was hidden but the replacement was not always drawn, and the "Teammate ready" line was dropped. Built, not yet tested in game. Issue #37.
@@ -41,7 +45,7 @@ patch history is preserved in
 1. **The standalone texture cache builder wrote its cache to the wrong folder.** ([Git issue #372](https://github.com/k8se10/MW32011NCP/issues/372)) `tools\TextureCacheBuilder.exe` resolved `texture_upscale_cache\` relative to its own folder, so it wrote to `tools\texture_upscale_cache\`, which the mod never reads. It now uses the game folder, the same one the mod uses. See `re_notes/known_issues_x64.md` issue #33.
 
 ### Documentation
-1. **Development hiatus and stability period announced.** 2026-12-10 to about 2026-12-17 (7-day ETA). No planned releases or feature work; the maintainer is on other projects. Only a serious regression would interrupt it. `v0.0.6-x64` is a hotfix released during it, and `v0.0.7-x64` is now expected to be the last release of 2026. Notice added to the README and the Nexus description.
+1. **Development hiatus notice removed.** Development continues; the 7-day stability period announced on 2026-12-10 is over. README and the Nexus description no more carry the notice.
 2. **README screenshots of the v0.0.5-x64 look.** Two in-game Survival screenshots with every graphical enhancement on are shown in the "What's in" section.
 
 ### Investigated, Not Yet Resolved
