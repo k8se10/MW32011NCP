@@ -12424,7 +12424,7 @@ With `GraphicsApi=Vulkan` and AI texture upscaling on, a map whose textures are 
 **Status:** Open. Same report. Every map: heavy slowdown on entry, stutter for roughly a minute, then normal play. Likely related to the load-time image pass and cache read-ahead in issue #30, and possibly to shader compiling (issue #34). Not yet separated. To check: time the slowdown with `TextureRenderRes=1x`, with the read-ahead off, and under `GraphicsApi=LegacyD3D9`.
 
 ### Investigation (2026-12-11): not measurable from the stream log
-Diagnostics were off and these log lines carry no timestamps. The session served about 5,900 cached upscales with `TextureRenderRes=4x` and curved surfaces on at maximum detail. DXVK reports graphics pipeline libraries and 12 compiler threads, so shader compiling (issue #34) is probably the smaller part (inference). Next: one map with `DiagnosticLogging=1` and `HangWatchdog=1`, then the same map with `TextureRenderRes=1x`.
+Diagnostics were off and these log lines carry no timestamps, so the log cannot show the cause. The developer reports the stutter is not the ESRGAN upscaler; treat it as ruled out and look in the engine and mod hooks that run at map entry. Next: one map entry with `DiagnosticLogging=1` and `HangWatchdog=1` to get a timed trace and hang dumps.
 
 ## 36. Controller glyphs need a complete audit across every screen (2026-12-10)
 
