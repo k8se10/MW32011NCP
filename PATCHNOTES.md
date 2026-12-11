@@ -21,11 +21,13 @@ patch history is preserved in
 1. **Ray tracing config comment corrected.** It said nothing is lit yet; it now says the effect darkens the whole picture including the weapon and should stay off. Config version 64.
 2. **Wiki brought up to date for `v0.0.6-x64`.** Home, Changelogs, Known Issues, Installation, FAQs and Troubleshooting. A new `re_notes/x86_bug_regression_audit.md` records the check of every x86-era fix against x64.
 3. **AC-130 gun switching documented as probably working.** The gunship script switches guns on the `weapnext` command notify, which controller Y has sent since `v0.0.5-x64`. README, wiki and issue #40 updated; needs one check in game.
+4. **Native key-prompt and command inventory.** `re_notes/x64_migration/native_bind_hint_strings.md` lists every on-screen prompt that carries a key binding and every command the Campaign, Spec Ops and Survival scripts wait for, with what the controller sends for each. It is the checklist for the glyph audit (issue #36).
 
 ### Investigated, Not Yet Resolved
 1. **Stutter from DXVK shader compiling with texture upscaling on an uncached map.** Reported after about 2 hours of play. See `re_notes/known_issues_x64.md` issue #34.
 2. **Severe slowdown on entering every map, then about a minute of stutter.** Issue #35.
 3. **Controller glyphs need a full audit across every screen.** Many fixes needed. Issue #36.
+4. **Multiplayer notice may overstate what works.** The install call for the MP gameplay hooks has been commented out since `v0.0.3-x64`, so MP Sprint and Hold Breath may not work as the notice says. Issue #41; nothing changed yet.
 
 ---
 
