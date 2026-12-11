@@ -38,7 +38,7 @@ These shipped in `v0.0.5-x64` and are carried by `v0.0.6-x64`. None of them have
 | **Pause-menu Back glyph flickers** | Cosmetic only; Back still works. |
 | **Campaign QTE prompts still show keyboard text** | The controls themselves work; only the on-screen prompt text is the game's original. Buy-station and Survival ready-up prompts are already replaced. |
 | **Main-menu glyph alignment** (GitHub issue #3, item 5) | Deferred to later work. |
-| **AC-130 gun switching (105mm/40mm/25mm)** | Not available on controller. The switch is driven by game script and data with no native hook point found. |
+| **AC-130 gun switching (105mm/40mm/25mm)** | The gunship script switches guns on the `weapnext` command, which Y has sent through the game's own bind dispatcher since `v0.0.4-x64`. Likely works; not confirmed in game. |
 | **Custom Options screen: 7 of 9 tabs show placeholder values** | Off by default and deliberately deferred. The Controller and Custom Binds tabs work; `mw3ncp_config.ini` covers every setting this mod controls. |
 | **SMAA** | Built, but off and parked: even its plain capture-and-redraw path looked worse than off. |
 | **AI texture upscaling** | Unfinished. It stays off by default (`TextureRenderRes=1x`); leave it there. |

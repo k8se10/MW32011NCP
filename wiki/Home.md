@@ -40,7 +40,7 @@ The main repo's [README](https://github.com/k8se10/MW32011NCP#readme) is authori
 ### ⬜ Not done yet
 - Multiplayer in-game controller movement, aiming and firing
 - Sentry-placement and Campaign QTE prompt **text** (the controls work)
-- AC-130 gun switching, the Custom Options screen's vanilla-setting tabs, SMAA, AI texture upscaling
+- the Custom Options screen's vanilla-setting tabs, SMAA, AI texture upscaling
 
 See [[Known Issues]] for detail and for the fixes waiting on the next release.
 

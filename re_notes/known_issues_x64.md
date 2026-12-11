@@ -12457,3 +12457,10 @@ x86 had this symptom with a confirmed cause (2026-08-02, `known_issues.md` BUG-0
 **Status:** Resolved in code (2026-12-11), not tested in game. Found by the x86 bug audit (x86 issue #58).
 
 The first version of this entry said the prompt was never substituted. That was wrong: the x64 text hook already matches "Hold/Press ^N<key>^7 to place ..." as a use-prompt (`isUseHint`), but it always resolved the icon through `TryGetPickupGlyphAssetName` (the interact button). The turret prompt ("Press ^3Left Mouse^7 to place the turret.") is bound to Fire, so it would have shown the interact icon. x86 resolved it through the Fire action. x64 now uses `TryGetSentryPlaceGlyphAssetName` (Fire) and the condensed font for prompts containing "^7 to place", as x86 does.
+
+## 40. AC-130 gun switching: root cause found in the script, probably already fixed (2026-12-11)
+
+**Status:** Resolved in code (likely), not confirmed in game. Found by the x86 bug audit (x86 issue #40).
+
+The AC-130 scripts were extracted from `paris_ac130.ff` with the rebased OpenAssetTools build and decompiled (read-only, game not launched). The gun switch is `_id_5CDD` in the mission's ac130 script: `notifyoncommand( "LISTEN_switch_weapons", "weapnext" )`, then it cycles `level._id_5C38` (25mm, 40mm, 105mm) and plays `ac130_weapon_switch`, gated on the flag `FLAG_ac130_change_weapons_enabled`. So the switch is driven by the `weapnext` command notify, not by native weapon inventory switching. Before 2026-12-07, controller Y called the native weapnext function directly, which never sends that notify (the same bypass that broke QTE jumps). Since 2026-12-07, Y presses the native `weapnext` bind (case 0x42) through `DispatchBindEdgeX64`, which also sends the bind notify, so the gunship script should now see it. Needs one in-game check on Iron Lady / Fire Mission.
+

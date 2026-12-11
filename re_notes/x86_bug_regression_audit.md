@@ -1,6 +1,6 @@
 # x86 bug regression audit for `v0.0.7-x64`
 
-**Status:** In progress (2026-12-11). All rows have a code-level verdict (code reading only, nothing tested in game). Remaining "Needs check": #73 resolved. Only #40 stays Missing. Next: and fix the Missing ones (turret prompt, AC-130 gun switching). `v0.0.7-x64` is the bug-fix and verification release (plus finishing ray tracing). Goal: for every x86-era issue below, confirm the fix or the feature exists in the x64 build and works, or record why it does not apply. The x86 line is frozen, so this checks x64 only.
+**Status:** In progress (2026-12-11). All rows have a code-level verdict (code reading only, nothing tested in game). Remaining "Needs check": #73 resolved. Nothing is left Missing. Next: and fix the Missing ones (turret prompt, AC-130 gun switching). `v0.0.7-x64` is the bug-fix and verification release (plus finishing ray tracing). Goal: for every x86-era issue below, confirm the fix or the feature exists in the x64 build and works, or record why it does not apply. The x86 line is frozen, so this checks x64 only.
 
 How to fill in the last column: **Present** (code confirmed and, where possible, live-confirmed), **Missing** (open a numbered issue in `known_issues_x64.md`), **N/A** (x86-only mechanism, with the reason), **Unchecked**. Check by reading the x86 fix in full first, then the x64 code, as the crouch latch fix (x64 issue #38) was found. No live testing is planned for now, so most verdicts will be code-level.
 
@@ -39,7 +39,7 @@ How to fill in the last column: **Present** (code confirmed and, where possible,
 | #37 | WaW-style animated dev clan tags — feasibility research (2026-07-21) | Unmarked | N/A: feasibility note |
 | #38 | Menu-entry and interact-prompt glyph substitution — real UI pipeline mapped, pivot away from hudBigFont-ammo-c | Unmarked | Present: overlay pipeline ported (see audit rows in `x64_feature_parity_audit.md`) |
 | #39 | Font-zone injection (`InstallGlyphFontExtension`, real-new-art path) — precondition for enabling now MET live; | Unmarked | N/A: superseded |
-| #40 | AC-130 (Iron Lady / Fire Mission) — CONFIRMED WORKING on controller except gun-type switching (2026-07-23, liv | Unmarked | **Missing, same as x86:** AC-130 gun-type switching never worked on controller (x64 `known_issues_x64.md`) |
+| #40 | AC-130 (Iron Lady / Fire Mission) — CONFIRMED WORKING on controller except gun-type switching (2026-07-23, liv | Unmarked | **Probably fixed since 2026-12-07** (x64 #40): the gunship script switches on the `weapnext` command notify, which Y now sends via the native dispatcher; not confirmed in game |
 | #41 | Reframing hypothesis: reported killstreak/vehicle-control bugs may be PC-specific rebalance/reimplementation,  | Unmarked | N/A: hypothesis note |
 | #42 | Crouch sometimes doesn't fire until B is pressed first — first bug from the user's 0.2.2 stream (2026-07-31, r | Resolved | **Was missing, fixed 2026-12-11** (x64 issue #38); built, not tested in game |
 | #43 | Roadmap idea (not a bug, not implemented): the pre-native Sprint implementation had a "sprint while crouched"  | Roadmap | N/A: roadmap |
