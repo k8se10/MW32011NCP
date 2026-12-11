@@ -11,8 +11,8 @@ patch history is preserved in
 ## Unreleased
 
 ### Fixed
-1. **Crouch could stop responding until another action.** A flag meant to stop B both closing a menu and crouching could stay set, so later crouch presses were ignored. A fresh press with no menu open now clears it (the x86 fix, not carried into x64). Built, not yet tested in game. Issue #38.
-2. **Survival ready-up prompt vanished once a teammate readied.** The native prompt was hidden but the replacement was not always drawn, and the "Teammate ready" line was dropped. Built, not yet tested in game. Issue #37.
+1. **Crouch could stop responding until another action.** ([Git issue #373](https://github.com/k8se10/MW32011NCP/issues/373)) A flag meant to stop B both closing a menu and crouching could stay set, so later crouch presses were ignored. A fresh press with no menu open now clears it (the x86 fix, not carried into x64). Built, not yet tested in game. Issue #38.
+2. **Survival ready-up prompt vanished once a teammate readied.** ([Git issue #374](https://github.com/k8se10/MW32011NCP/issues/374)) The native prompt was hidden but the replacement was not always drawn, and the "Teammate ready" line was dropped. Built, not yet tested in game. Issue #37.
 
 
 ### Investigated, Not Yet Resolved
