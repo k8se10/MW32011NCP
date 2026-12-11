@@ -44,13 +44,13 @@ Check [[Known Issues]] first. It lists what's confirmed working, what's built bu
 
 ### How does this actually work, technically?
 
-The game loads `d3d9.dll` from its own folder (standard Windows DLL search order). From the release after `v0.0.4-x64` the project is three parts: that `d3d9.dll` is a small loader, the mod itself (NCP) is `plugins\mw32011ncp.dll`, and the netcode security patches (NSP) are `plugins\mw32011nsp_security.dll`. The mod finds the game's internal input functions by signature scanning once at startup, hooks them, and feeds them from the controller on the game's own frame tick. See [[Technical Documentation]].
+The game loads `d3d9.dll` from its own folder (standard Windows DLL search order). From `v0.0.5-x64` on the project is three parts: that `d3d9.dll` is a small loader, the mod itself (NCP) is `plugins\mw32011ncp.dll`, and the netcode security patches (NSP) are `plugins\mw32011nsp_security.dll`. The mod finds the game's internal input functions by signature scanning once at startup, hooks them, and feeds them from the controller on the game's own frame tick. See [[Technical Documentation]].
 
 ## Development
 
 ### When is the next release?
 
-There's no fixed date. Fixes waiting for the next release, `v0.0.5-x64`, are listed in [[Known Issues]]. `v0.0.4-x64` is the current release and the LTS candidate. See [[Changelogs]] for what each release shipped.
+There's no fixed date. Fixes waiting for the next release, `v0.0.7-x64` (a bug-fix and verification release), are listed in [[Known Issues]]. `v0.0.6-x64` is the current release; `v0.0.4-x64` is the LTS candidate. See [[Changelogs]] for what each release shipped.
 
 ### Can I contribute?
 

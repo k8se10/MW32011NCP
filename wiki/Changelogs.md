@@ -2,6 +2,14 @@
 
 Condensed release history. Full, itemized detail lives in [`PATCHNOTES.md`](https://github.com/k8se10/MW32011NCP/blob/main/PATCHNOTES.md) in the main repo.
 
+## v0.0.6-x64 — Alpha (2026-12-10) — Hotfix, current release
+
+Fixes the texture cache builder, which wrote its cache to `tools\texture_upscale_cache\` (a folder the mod never reads) instead of the game folder. Everything in `v0.0.5-x64` is included, and `v0.0.5-x64` is archived. Not an LTS candidate.
+
+## v0.0.5-x64 — Alpha (2026-12-10) — The graphics suite release (archived)
+
+*Archived 2026-12-10: replaced by `v0.0.6-x64`.* A new loader + plugins layout with in-game update checks and per-version status. The graphics suite: Vulkan with NVIDIA DLSS/DLAA at any render scale, render scale, FSR sharpening, motion blur, opt-in AI texture upscaling, curved surfaces (preview), a depth-aware dust pass (beta), and a configurator with a Visual Enhancements page and presets. Controller input presses the game's real binds, and there is a broad crash, freeze and stutter hardening pass; diagnostic logging, a stutter source, is now off by default.
+
 ## v0.0.4-x64 — Alpha (2026-12-07) — Stability release, LTS candidate
 
 The recurring launch-crash bug class (log lines overflowing their buffer at boot, behind the "game won't start" reports on `v0.0.3-x64`) is fixed structurally. Close-up shadows are fixed for everyone, existing configs included. The netcode security plugin ships in the download for the first time on x64. Multiplayer gets controller Sprint/Hold Breath (not yet live-tested). AI texture upscaling is unfinished and stays off.

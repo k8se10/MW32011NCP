@@ -11,9 +11,9 @@
 ## Installation Steps
 
 1. Download the release zip that matches **your game's generation** from the [GitHub Releases page](https://github.com/k8se10/MW32011NCP/releases). Nearly everyone needs the latest **`-x64`** release: MW3 on Steam has been a 64-bit game since its 2026-09-03 update. The **`v0.3.5-x86`** Legacy build is only for a copy kept on the old pre-update 32-bit version. That's about the game's version, not your PC. To check, start the game and look in Task Manager's Processes tab. If MW3's name ends in "(32 bit)" you need x86, otherwise x64. A mismatched `d3d9.dll` won't work and can stop the game from starting.
-2. Copy **`d3d9.dll`** and the **`plugins`** folder (it holds the netcode security fixes, `mw32011nsp_security.dll`, included from `v0.0.4-x64` on; from the next release it also holds the mod itself, `mw32011ncp.dll`, with `d3d9.dll` as a small loader) from the zip into your MW3 install folder — the same folder that contains `iw5sp.exe` (e.g. `...\SteamLibrary\steamapps\common\Call of Duty Modern Warfare 3\`).
+2. Copy **`d3d9.dll`** and the **`plugins`** folder (it holds the netcode security fixes, `mw32011nsp_security.dll`, included from `v0.0.4-x64` on; from `v0.0.5-x64` on it also holds the mod itself, `mw32011ncp.dll`, with `d3d9.dll` as a small loader) from the zip into your MW3 install folder — the same folder that contains `iw5sp.exe` (e.g. `...\SteamLibrary\steamapps\common\Call of Duty Modern Warfare 3\`).
 3. Launch the game as normal, Campaign/Survival or Multiplayer. No launch options or injector are needed; the DLL loads automatically the same way the game's own `d3d9.dll` would. Multiplayer shows a short notice on each launch about what works there and about VAC.
-4. A log file, **`proxy_d3d9.log`**, will appear in that same folder once the mod is running (from the release after `v0.0.4-x64`, the loader also writes **`ncp_loader.log`**). If something goes wrong, this is the first thing to check, and the most useful thing to attach to a bug report.
+4. A log file, **`proxy_d3d9.log`**, will appear in that same folder once the mod is running (from `v0.0.5-x64` on, the loader also writes **`ncp_loader.log`**). If something goes wrong, this is the first thing to check, and the most useful thing to attach to a bug report.
 
 ## First Launch
 
@@ -21,7 +21,7 @@ On first run, the project writes a fully-commented **`mw3ncp_config.ini`** next 
 
 ## Updating
 
-From the release after `v0.0.4-x64`, the game checks for updates when it starts and offers to install them: A / Enter downloads the update while you play and it loads the next time you start the game, B / Esc skips that version. A release that fixes something critical for your exact version downloads without asking. A line above the bottom-right build text shows your version's status (Latest, LTS, Supported, Archived). `[General] CheckForUpdates=0` turns this off. To update by hand, replace `d3d9.dll` and the `plugins` folder with the versions from the latest release. Your `mw3ncp_config.ini` carries forward automatically — any setting you already tuned is kept, and renamed/restructured keys are migrated to their new equivalent, so there's nothing to redo by hand.
+From `v0.0.5-x64` on, the game checks for updates when it starts and offers to install them: A / Enter downloads the update while you play and it loads the next time you start the game, B / Esc skips that version. A release that fixes something critical for your exact version downloads without asking. A line above the bottom-right build text shows your version's status (Latest, LTS, Supported, Archived). `[General] CheckForUpdates=0` turns this off. To update by hand, replace `d3d9.dll` and the `plugins` folder with the versions from the latest release. Your `mw3ncp_config.ini` carries forward automatically — any setting you already tuned is kept, and renamed/restructured keys are migrated to their new equivalent, so there's nothing to redo by hand.
 
 ## Uninstalling
 

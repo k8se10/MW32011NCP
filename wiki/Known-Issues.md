@@ -1,10 +1,21 @@
 # Known Issues
 
-A plain-language summary of the `-x64` line's status for players, current as of `v0.0.4-x64` (2026-12-07). The full reverse-engineering trail behind each item is in [`re_notes/known_issues_x64.md`](https://github.com/k8se10/MW32011NCP/blob/main/re_notes/known_issues_x64.md), and the main repo's [README](https://github.com/k8se10/MW32011NCP#readme) is the authoritative status page.
+A plain-language summary of the `-x64` line's status for players, current as of `v0.0.6-x64` (2026-12-10, plus fixes in the repo that are not released yet). The full reverse-engineering trail behind each item is in [`re_notes/known_issues_x64.md`](https://github.com/k8se10/MW32011NCP/blob/main/re_notes/known_issues_x64.md), and the main repo's [README](https://github.com/k8se10/MW32011NCP#readme) is the authoritative status page.
 
-## Fixed for the next release (`v0.0.5-x64`, not released yet)
+## Fixed in the repo, not released yet (`v0.0.7-x64`)
 
-These are fixed in the code but not in any download yet. None of them have been live-tested.
+None of these have been tested in game yet.
+
+| Problem in `v0.0.6-x64` | Fix |
+|---|---|
+| Crouch can stop responding until you press another action (the "needs a knife" bug is back) | A leftover "this B press touched a menu" flag is now cleared on a fresh B press |
+| Survival ready-up prompt disappears once a teammate readies, while holding Y still works | The prompt now also draws for the teammate-ready version, with its first line |
+| An overflowing text copy could crash the game at launch | Every string copy in the mod now truncates instead of crashing |
+| Corner text (build watermark, texture-cache bar) is unreadably small below 1080p | The text has a minimum drawn size |
+
+## Fixed in `v0.0.5-x64` and later
+
+These shipped in `v0.0.5-x64` and are carried by `v0.0.6-x64`. None of them have been live-tested.
 
 | Problem in `v0.0.4-x64` | Fix |
 |---|---|
@@ -19,6 +30,10 @@ These are fixed in the code but not in any download yet. None of them have been 
 
 | Issue | What to know |
 |---|---|
+| **Stutter when the game compiles shaders or loads a map** | The first minute after entering a map can stutter, and a map you have not played yet with AI upscaling on can stutter more. Not caused by the upscaler; being investigated. |
+| **Hangs with every visual enhancement on** | Normal long waits on map load as the 2011 engine works through a lot of data; not a mod freeze. See the README known gaps. |
+| **Some prompts and menu screens still lack controller icons** | A full pass over every screen is planned for `v0.0.7-x64`. |
+| **Turret placement prompt reads "Left Mouse" on controller** | Only the prompt text; placing the turret works. |
 | **Rare black screen or crash around launch or a display-mode switch** | Not fully root-caused. If you hit a black screen, restart the game (up to twice). Your save and settings are not affected. |
 | **Pause-menu Back glyph flickers** | Cosmetic only; Back still works. |
 | **Sentry/turret placement and Campaign QTE prompts still show keyboard text** | The controls themselves work; only the on-screen prompt text is the game's original. Buy-station and Survival ready-up prompts are already replaced. |
