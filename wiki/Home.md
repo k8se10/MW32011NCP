@@ -1,3 +1,6 @@
+> [!IMPORTANT]
+> **Developer tooling:** [Plugin API 2](https://github.com/k8se10/MW32011NCP/tree/main/plugin_api) (full game-process and mod access, with docs and an example) and the [`mw32011ncpmcp`](https://github.com/k8se10/MW32011NCP/tree/main/tools/ncp_mcp) MCP server. Both are on `main`, not yet in a release. Plugins put the mod in UNSECURED MODE.
+
 # MW32011NCP — Native Community Patches for MW3 (2011)
 
 Welcome to the wiki for **MW32011NCP** — a native, from-scratch reverse-engineering platform for **Call of Duty: Modern Warfare 3 (2011, IW5 engine)**, covering **Campaign and Survival**, with partial **Multiplayer** support (see below). Not a single mod: a patch layer with four real, distinct components — real controller support (the flagship, most mature piece), a growing suite of visual/performance enhancements, native netcode security patches for the base game's own real vulnerabilities, and Multiplayer support.

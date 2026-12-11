@@ -24,6 +24,9 @@ in one community patch layer for MW3 on PC.**
 
 ---
 
+> [!IMPORTANT]
+> **For developers: new in the next release.** The **[Plugin API 2](plugin_api/README.md)** gives plugins the whole game process and the whole mod (settings, controller, input, UI, events), with its own docs and an example, and the **[`mw32011ncpmcp`](tools/ncp_mcp/README.md)** MCP server adds permission-controlled, rule-enforcing tooling for AI-assisted development. Enabling plugins puts the mod in **UNSECURED MODE**. Both are on `main` and not in `v0.0.6-x64`.
+
 <a id="current-release"></a>
 
 ## 📦 Current release

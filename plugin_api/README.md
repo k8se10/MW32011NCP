@@ -1,5 +1,8 @@
 # MW32011NCP Plugin API
 
+> [!TIP]
+> Developing with an AI assistant? The [`mw32011ncpmcp`](../tools/ncp_mcp/README.md) MCP server gives it tiered permissions and enforces this project's rules.
+
 Developer documentation for writing plugins for MW32011NCP (Native Community Patches). A plugin is a plain x64 DLL that the mod's loader (`d3d9.dll`) loads into the game process. It gets two things:
 
 1. **The whole game process.** Hooks, memory read and write (including code pages), pattern scanning, executable memory. This is "total executable access": anything you can do in `iw5sp.exe` or `iw5mp.exe` from inside the process.
