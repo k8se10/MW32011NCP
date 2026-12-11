@@ -27,6 +27,10 @@ This project instead writes straight into the engine's real per-frame input path
 - **Logs:** the loader writes `ncp_loader.log`; NCP writes `proxy_d3d9.log`, and NSP's lines go there too (or to `ncp_loader.log` when NCP isn't installed).
 - **Which releases have this layout:** `v0.0.5-x64` onward. In `v0.0.4-x64` and earlier, the loader and NCP are one `d3d9.dll` and NSP is the only plugin (included in the zip from `v0.0.4-x64`). The frozen `v0.3.5-x86` Legacy build is a single `d3d9.dll` with no NSP.
 
+### Developer tooling
+
+`tools/ncp_mcp/` (`mw32011ncpmcp`) is an MCP server for development with permission tiers, confirmation tokens and the project rules enforced in code. Add-on authors use [`plugin_api/`](https://github.com/k8se10/MW32011NCP/tree/main/plugin_api) instead.
+
 ### How a launch flows
 
 ```

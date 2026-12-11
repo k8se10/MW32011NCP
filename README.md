@@ -726,6 +726,7 @@ NSP.
 | [`security/`](security/) | Netcode security component (formerly the separate `MW32011NSP` repo, merged with its full history 2026-09-12) | Own [`security/LICENSE`](security/LICENSE), with one responsible-disclosure clause |
 | [`dxvk/`](dxvk/) | `MW32011DXVK`, this project's fork of DXVK for MW3 | zlib/libpng, see [`dxvk/README.md`](dxvk/README.md) |
 | [`tools/iw5oat/`](tools/iw5oat/) | Fork of OpenAssetTools for 64-bit MW3 zone files. Developer tooling only, never shipped to players | **GPLv3**, see [`tools/iw5oat/LICENSE`](tools/iw5oat/LICENSE) |
+| [`tools/ncp_mcp/`](tools/ncp_mcp/README.md) | `mw32011ncpmcp`, an MCP server for development: tiered permissions, confirmation tokens and the project rules enforced in code. Developer tooling only, never shipped to players | This repo's [`LICENSE`](LICENSE) |
 
 Technical deep dive: [wiki Technical Documentation](https://github.com/k8se10/MW32011NCP/wiki/Technical-Documentation),
 [`re_notes/known_issues_x64.md`](re_notes/known_issues_x64.md) and
@@ -743,6 +744,7 @@ Contributions are welcome. Start with [`CONTRIBUTING.md`](CONTRIBUTING.md) and [
 The security component has its own [`security/CONTRIBUTING.md`](security/CONTRIBUTING.md) and
 [`security/CODE_STANDARDS.md`](security/CODE_STANDARDS.md). To report a security issue, see [`SECURITY.md`](SECURITY.md).
 To build an add-on without touching this repo, see [`PLUGIN_API.md`](PLUGIN_API.md).
+For AI-assisted development there is an MCP server, [`tools/ncp_mcp/`](tools/ncp_mcp/README.md), with permission tiers and the project rules built in.
 
 Building from source needs Windows, Visual Studio (MSVC with the Windows 10 SDK) and MSBuild; see
 [`CONTRIBUTING.md`](CONTRIBUTING.md) for the full setup.

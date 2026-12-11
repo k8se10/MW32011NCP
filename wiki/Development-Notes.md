@@ -19,6 +19,10 @@ The project uses a standard pre-alpha → alpha → beta → 1.0 progression, bu
 
 See [[Changelogs]] for what's actually shipped release-by-release.
 
+## Developer tooling
+
+`tools/ncp_mcp/` is `mw32011ncpmcp`, an MCP server for development. It reads config, logs, crash dumps, the issue tracker and PATCHNOTES, runs x64 builds, and wraps git, under five permission tiers (`read`, `config`, `build`, `git`, `push`) with one-time confirmation tokens for commits, pushes, release-flagged builds and UNSECURED MODE. The project's rules are enforced in code. See [`tools/ncp_mcp/README.md`](https://github.com/k8se10/MW32011NCP/blob/main/tools/ncp_mcp/README.md). The plugin API for add-on authors is in [`plugin_api/`](https://github.com/k8se10/MW32011NCP/tree/main/plugin_api).
+
 ## Testing Philosophy
 
 **Manual, live playtesting is the only thing that counts as "confirmed working."** This project is explicit about the distinction between "build-verified" and "verified live" — a change isn't done until it's actually been tested against the running game, through normal play, not just a single happy-path pass. This is why [[Known Issues]] separates confirmed-live from build-verified-but-unconfirmed from not-yet-implemented so precisely — the project deliberately avoids overclaiming.

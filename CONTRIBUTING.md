@@ -65,6 +65,10 @@ requirements — read that instead for anything under `security/`.
   shortcut without opening an issue first — the bar is "every native avenue
   was actually exhausted and documented," not "convenient."
 
+## AI-assisted development
+
+The MCP server in [`tools/ncp_mcp/`](tools/ncp_mcp/README.md) lets an assistant read config, logs and the tracker, build for x64 and use git under permission tiers, with these ground rules enforced in code (named-path staging, commit format, no game content in git, no game launch). Its default tier cannot commit or push.
+
 ## Code style
 
 - Keep XInput polling, hook installation/signature-scanning plumbing, and

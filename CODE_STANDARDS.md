@@ -258,6 +258,7 @@ before landing on a sixth, native/non-fixable explanation:
   explaining why.
 
 - Every C++ project in the repo includes `proxy_d3d9/src/ncp_safe_sprintf.h` (forced include), which makes `sprintf_s`, `strcpy_s` and `strcat_s` truncate instead of failing fast on overflow. A new project must add the same `ForcedIncludeFiles` line. `tools/tests/safe_string_test.cpp` checks the behavior offline.
+- `tools/ncp_mcp/` (`mw32011ncpmcp`) enforces these rules for AI-assisted work: x64-only builds, named-path staging, commit format, no game content in git. Keep `ncp_rules.py` in step when a rule here changes.
 - Diagnostic log lines, diagnostic-only hooks and dev tools ship behind an off-by-default `[Developer]` ini key. Never log per call or per frame unconditionally. Tags ending in `-diag` are filtered automatically unless `[Developer] DiagnosticLogging=1`.
 - When a script-driven prompt or sequence is involved, check what command the script waits for (`notifyoncommand`, `notifyonplayercommand`). The controller must send that command through the native bind dispatcher, because setting a button bit never wakes the script. `re_notes/x64_migration/native_bind_hint_strings.md` lists them.
 
