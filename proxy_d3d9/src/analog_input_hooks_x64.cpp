@@ -175,6 +175,7 @@ extern "C" bool IsMantleHintCurrentlyShowingX64();
 bool TryGetMantleGlyphAssetName(char* outAssetName, size_t outSize);
 bool TryGetThrowbackGlyphAssetName(char* outAssetName, size_t outSize);
 bool TryGetPickupGlyphAssetName(char* outAssetName, size_t outSize);
+bool TryGetSentryPlaceGlyphAssetName(char* outAssetName, size_t outSize); // Fire glyph, for "Press <Fire> to place the turret"
 // TryGetMenuGlyphAssetNameForKeyName (2026-09-13, menu corner-hint port): existing
 // x86 function (issue #68), reused verbatim -- resolves through the SEPARATE
 // menu-specific bind vocabulary (ResolveMenuGlyphAssetNameForKeyName), not the
@@ -8628,8 +8629,12 @@ void Hook_DrawTextX64(
                 ColorHighlightSpanX64 span = FindColorHighlightSpanX64(text, textLen);
                 if (span.found) {
                     char assetName[32] = {};
+                    // Turret placement ("Press ^3Left Mouse^7 to place the turret.") is bound to Fire, not the
+                    // interact key the other use-prompts show -- x86 resolved it the same way (issue #58).
+                    const bool isSentryPlaceHint = isUseHint && strstr(text, "^7 to place") != nullptr;
                     bool haveAssetName = isMantleHint ? TryGetMantleGlyphAssetName(assetName, sizeof(assetName))
                         : isThrowbackHint ? TryGetThrowbackGlyphAssetName(assetName, sizeof(assetName))
+                        : isSentryPlaceHint ? TryGetSentryPlaceGlyphAssetName(assetName, sizeof(assetName))
                         : TryGetPickupGlyphAssetName(assetName, sizeof(assetName));
                     if (haveAssetName) {
                         char prefixText[128] = {};
@@ -8711,7 +8716,7 @@ void Hook_DrawTextX64(
                         // Condensed role for Throwback, matching x86's own
                         // `(isThrowbackHint || isSentryPlaceHint) ? FontRole::Condensed :
                         // FontRole::Default` exactly (analog_input_hooks.cpp).
-                        FontRole fontRole = isThrowbackHint ? FontRole::Condensed : FontRole::Default;
+                        FontRole fontRole = (isThrowbackHint || isSentryPlaceHint) ? FontRole::Condensed : FontRole::Default;
                         RequestCustomHintOverlay(startX, startY, prefixText, suffixText, assetName,
                                                    /*centerOnScreen=*/!isMantleHint, /*flashIcon=*/false, slotId,
                                                    /*topLineText=*/"", fontRole);

@@ -1,6 +1,6 @@
 # x86 bug regression audit for `v0.0.7-x64`
 
-**Status:** In progress (2026-12-11). All rows have a code-level verdict (code reading only, nothing tested in game). Remaining "Needs check": #73 resolved. Only #40 and #58 stay Missing. Next: and fix the Missing ones (turret prompt, AC-130 gun switching). `v0.0.7-x64` is the bug-fix and verification release (plus finishing ray tracing). Goal: for every x86-era issue below, confirm the fix or the feature exists in the x64 build and works, or record why it does not apply. The x86 line is frozen, so this checks x64 only.
+**Status:** In progress (2026-12-11). All rows have a code-level verdict (code reading only, nothing tested in game). Remaining "Needs check": #73 resolved. Only #40 stays Missing. Next: and fix the Missing ones (turret prompt, AC-130 gun switching). `v0.0.7-x64` is the bug-fix and verification release (plus finishing ray tracing). Goal: for every x86-era issue below, confirm the fix or the feature exists in the x64 build and works, or record why it does not apply. The x86 line is frozen, so this checks x64 only.
 
 How to fill in the last column: **Present** (code confirmed and, where possible, live-confirmed), **Missing** (open a numbered issue in `known_issues_x64.md`), **N/A** (x86-only mechanism, with the reason), **Unchecked**. Check by reading the x86 fix in full first, then the x64 code, as the crouch latch fix (x64 issue #38) was found. No live testing is planned for now, so most verdicts will be code-level.
 
@@ -57,7 +57,7 @@ How to fill in the last column: **Present** (code confirmed and, where possible,
 | #55 | Co-op mouse cursor visible + re-centered at buy stations (first public Survival co-op stream report, 2026-08-0 | Unmarked | Present (cursor input-method logic); the buy-station re-center half is open on x86 too, so no regression |
 | #56 | Menu text replacement targets incorrect UI elements (first public Survival co-op stream report, 2026-08-02) | Unmarked | Present: corner-hint row tolerance ported (`kStandardCornerHintYX64`) |
 | #57 | Co-op money-sharing has no dedicated controller prompt (first public Survival co-op stream report, 2026-08-02) | Unmarked | Open on both; needs a live capture first |
-| #58 | Turret placement prompt shows mouse text on controller (first public Survival co-op stream report, 2026-08-02) | Unmarked | **Missing on x64:** turret placement prompt ("Press Left Mouse to place the turret") is not substituted; known unported (`known_issues_x64.md` Sentry-Place) |
+| #58 | Turret placement prompt shows mouse text on controller (first public Survival co-op stream report, 2026-08-02) | Unmarked | **Was wrong glyph on x64, fixed 2026-12-11** (x64 #39): the turret prompt was substituted with the interact icon instead of Fire; not tested in game |
 | #59 | Jump from crouch/prone didn't stand the player up first (user-reported, 2026-08-02) | Unmarked | Present: Jump auto-stand (`ForceStandingViaRealToggleX64`) |
 | #60 | Freeze while loading a map, triggered a crash reporter, then recovered (user-reported, 2026-08-02) | Unmarked | N/A: never reproduced on x86 |
 | #61 | Glyph overlays now hide whenever keyboard/mouse is the active input method (user-requested, 2026-08-02) | Unmarked | Present: `ShouldDrawGlyphOverlay` input-method gate is shared |

@@ -12452,6 +12452,8 @@ The x64 prompt is replaced in two halves with different tests. `Hook_HudElemText
 ### Investigation (2026-12-11): an x86 fix that was not ported
 x86 had this symptom with a confirmed cause (2026-08-02, `known_issues.md` BUG-003): the "this B press touched a menu" latch was cleared only by the menu-back code's own edge tracker, on a different tick. If that tracker missed an edge, every later crouch press was dropped until it caught up; melee was coincidental timing. x86 also clears the latch on the crouch code's own press when no menu is active. x64 has the same two trackers and no such clear. Planned fix: add it to the CrouchProne block of `Hook_MovementTick`. Not yet changed or reproduced on x64.
 
-## 39. Turret placement prompt still reads "Left Mouse" on controller (2026-12-11)
+## 39. Turret placement prompt showed the interact glyph instead of Fire (2026-12-11)
 
-**Status:** Open. Found by the x86 bug audit (x86 issue #58). x86 substituted "Press Left Mouse to place the turret" with the layout's Fire glyph. x64's text-draw hook only handles specific hint templates, and Sentry-Place was never ported (its reference string was not found on x64). Fix needs the native string and its position captured on x64.
+**Status:** Resolved in code (2026-12-11), not tested in game. Found by the x86 bug audit (x86 issue #58).
+
+The first version of this entry said the prompt was never substituted. That was wrong: the x64 text hook already matches "Hold/Press ^N<key>^7 to place ..." as a use-prompt (`isUseHint`), but it always resolved the icon through `TryGetPickupGlyphAssetName` (the interact button). The turret prompt ("Press ^3Left Mouse^7 to place the turret.") is bound to Fire, so it would have shown the interact icon. x86 resolved it through the Fire action. x64 now uses `TryGetSentryPlaceGlyphAssetName` (Fire) and the condensed font for prompts containing "^7 to place", as x86 does.
