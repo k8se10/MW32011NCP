@@ -12212,9 +12212,9 @@ void InstallAnalogInputHooksX64()
                         "glyph-icon SUBSTITUTION now active for Mantle/Pickup-Swap-PickupHealth/Throwback "
                         "(see this hook's own header comment, part (c), 2026-09-13). Watch for "
                         "'[x64-drawtext] First real glyph-icon SUBSTITUTION fired' to confirm live. "
-                        "Buy-station, Survival ready-up, Reload, and Sentry-Place remain UNPORTED (native "
-                        "text still renders unmodified for those) -- see the header comment's own honest "
-                        "scope note for why each one is blocked.");
+                        "Use-prompts (buy-station, turret placement) are matched by their fixed text structure; "
+                        "Campaign QTE prompts are not substituted (native text still renders) -- see the header "
+                        "comment's scope note.");
                 }
             }
         }
