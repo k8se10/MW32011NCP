@@ -1,0 +1,36 @@
+# Native on-screen prompts that carry a key binding (ground truth for the glyph audit)
+
+**Status:** Reference, built 2026-12-11. Source: the game's own localized strings, extracted read-only from `common.ff` and `common_specialops.ff` with the rebased OpenAssetTools build (the game was not launched). This is the full list of English strings that contain a `[{command}]` marker, so it is every prompt where the engine swaps in a key name. It feeds `known_issues_x64.md` issue #36 (full glyph audit). Only string keys and commands are recorded here, not the full text.
+
+How the engine draws these: the marker is replaced by the player's key name, so the on-screen text reads like "Press ^3F^7 to ...". `^3` and `^7` are colour codes around the key. x64's text hook finds the highlighted span between them and swaps in a controller icon.
+
+## What x64 handles today
+
+| Key (zone) | Command | x64 status |
+|---|---|---|
+| `SO_SURVIVAL_READY_UP` (common_specialops) | `skip` | Handled: ready-up prompt |
+| `SO_SURVIVAL_PARTNER_READY` (common_specialops) | `skip` | Handled since 2026-12-11. Same prompt with a first line, "Teammate ready", set when the other player readies. This is the string change that made the prompt vanish |
+| `SO_SURVIVAL_READY_UP_WAIT` (common_specialops) | none | Not a key prompt; native text is left alone |
+| `SO_SURVIVAL_ARMORY_USE_AIRSUPPORT` / `_EQUIPMENT` / `_WEAPON` | `+activate` | Handled: "Hold ^N<key>^7 to use ..." use-prompt, interact icon |
+| Turret placement (`SENTRY_PLACE`, not in these two zones) | `+attack` | Handled: "to place ..." use-prompt, Fire icon (fixed 2026-12-11) |
+| `SCRIPT_MANTLE` and the pickup / swap / throwback prompts | `+gostand`, `+activate` | Handled through their own `PLATFORM_*` templates |
+
+## Not handled on x64 (candidates for the glyph audit)
+
+| Group | Keys | Command | Notes |
+|---|---|---|---|
+| Survival Chaos pickups | 46 `SO_SURVIVAL_CHAOS_PICKUP_*` and `SO_SURVIVAL_CHAOS_BONUS_*` | `+activate` | These have **no `^3` colour codes** around the marker, so the highlight-span matcher cannot find the key. They need a different match |
+| Dog and hyena grab prompts | `NEW_DOG_*`, `NEW_HYENA_*`, `SCRIPT_PLATFORM_DOG_*` | `+melee` | Parked on x86 too (x86 issue #78) |
+| Campaign scripted hints | `SCRIPT_C4_USE`, `SCRIPT_COOP_REVIVE`, `SCRIPT_LEARN_*`, `SCRIPT_PLATFORM_*` (breach, plant explosives, drop, exit tank, flashbang, minigun, snowmobile, zodiac, AC-130 hints) | `+activate`, `+melee`, `+smoke`, `+attack`, `+speed`, `+actionslot N`, `+stance`, `+usereload`, `+speed_throw`, `weapnext` and others | Shown only in Campaign missions. Same "Press ^3<key>^7 to ..." shape |
+| Spec Ops lobby | `SPECIAL_OPS_PRESS_TO_START`, `SPECIAL_OPS_PRESS_TO_CANCEL`, `SPECIAL_OPS_REVIVE_NAG_HINT` | `+gostand`, `+stance`, `weapnext` | Spec Ops menus and revive prompt |
+| Dead-quote tips | `DEADQUOTE_*` | `+smoke`, `+actionslot N` | Death-screen tips |
+| Grenade tips | `SCRIPT_GRENADE_SUICIDE_*` | `+frag` | Two-line tip |
+
+## Why this matters
+
+- A general fix is possible: x64 already has `TryGetGlyphAssetNameForKeyName(keyName)` (used by the ready-up prompt), so a prompt of the form "Press|Hold ^N<key>^7 ..." can resolve its icon from the highlighted key name instead of a hard-coded action. That would cover most of the Campaign hints in one change. It has not been done, because each prompt also needs its position checked in game.
+- The Chaos pickups are the one group that needs new matching work, because of the missing colour codes.
+
+## How to regenerate
+
+Run `tools/iw5oat/build/bin/Release_x64/Unlinker.exe --include-assets localize -o <dir> <game>\zone\english\<zone>.ff` (and `scriptfile` to get decompiled scripts when `gsc-tool.exe` sits next to it). Extracted output is game data: keep it in a scratch folder, never in the repo.

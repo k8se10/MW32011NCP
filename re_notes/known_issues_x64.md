@@ -12438,12 +12438,16 @@ Diagnostics were off and these log lines carry no timestamps, so the log cannot 
 
 **Correction (2026-12-11):** the "x86-only" names listed above were found by searching `analog_input_hooks_x64.cpp` alone. `TryGetManualGlyphPosition`, `TryGetAutomaticGlyphPosition`, the per-group tables (`kManualGlyphPositions`, `kVerifiedGlyphGroups`) and the QTE helpers live in the shared `analog_input_hooks.cpp`, which x64 also compiles, and the x64 menu-focus tracking feeds them through `TryGetStableFocusedGroupAndIndex`. So they are not missing on x64. The open question is narrower: the position tables were calibrated live on x86, and whether each group still lines up on the x64 build is untested. Only the screens in the audit below can be settled by an in-game pass.
 
+**Prompt inventory (2026-12-11):** every native prompt that carries a key binding, and which ones x64 handles, is listed in `re_notes/x64_migration/native_bind_hint_strings.md`. Largest unhandled groups: the 46 Survival Chaos pickup prompts (no colour codes, so the current matcher cannot find the key) and the Campaign scripted hints.
+
 ## 37. Survival ready-up prompt disappears when a teammate readies, though holding Y still works (2026-12-10)
 
 **Status:** Partially Resolved (2026-12-11): fixed in code and built, awaiting a live test. This is the same behaviour the Nucleus Co-op user reported (GitHub issue #3), now confirmed by the developer. In co-op, once a teammate has readied up, the native "Hold Y to ready up" prompt vanishes for the other player. Holding Y still readies them. Likely the native prompt is hidden by the game itself once a teammate is ready, so our glyph substitution has nothing to draw over. Related: the ready-up detection signals in issue #5/#1 (`survival_player_ready`, `survival_all_ready`).
 
 ### Investigation (2026-12-11)
 The x64 prompt is replaced in two halves with different tests. `Hook_HudElemTextDrawX64` hides any native text containing "to ready up", but the replacement is drawn only if the hudelem scan finds the key `SO_SURVIVAL_READY_UP`. If the teammate-ready text uses another key (inferred, not captured), the native line is hidden and nothing is drawn, while holding Y still works. This path also drops the first line ("Teammate ready"), which x86 drew separately. Planned fix: draw whenever the draw hook has just seen the text, and keep the first line.
+
+**Confirmed from the game data (2026-12-11):** the ready-up prompt has three strings. `SO_SURVIVAL_READY_UP` is "Press <skip key> to ready up: N". When the other player readies, the script (`_id_3F83` in the Survival script) sets the label of the partner's prompt to `SO_SURVIVAL_PARTNER_READY`, which is the same text with a first line "Teammate ready". After you ready, yours becomes `SO_SURVIVAL_READY_UP_WAIT` ("Waiting on other player"). The script waits for the `skip` command on PC, which is what the native `skip` bind (case 0x50) sends. This matches the fix made the same day. Full prompt inventory: `re_notes/x64_migration/native_bind_hint_strings.md`.
 
 ## 38. The crouch bug is back: crouch only works after another action such as a knife (2026-12-10)
 
