@@ -62,3 +62,10 @@ All of the common ones are sent by controller input through the dispatcher (Fire
 | `+usereload` | flare button, turret dismount | Not sent, but both scripts also accept `+activate`, so hold X works. Tapping X now sends `+reload` |
 | `pause` | `dubai_code`, the victory screen after the credits ("tospecops", also accepts `+gostand`) | A sends `+gostand`, so the screen can be dismissed; whether Start sends the `pause` notify is unchecked and does not matter |
 | `+attack_akimbo_accessible`, `+ads_akimbo_accessible` | accessibility alternates of Fire/ADS | Not needed: the scripts also wait on `+attack` |
+
+### Spec Ops missions (checked 2026-12-11)
+
+Decompiled from the 13 non-Survival Spec Ops zones and `common_specialops`. Commands waited on: `+attack`, `+attack_akimbo_accessible`, `weapnext`, `+actionslot 2/3/4`, `+usereload`, `+activate`, `+stance`, `togglecrouch`, `toggleprone`, `+gostand`, and a few stance and breath variants. The controller sends all the main ones. Two special cases:
+
+- `so_littlebird_payback` waits for any crouch command (`+stance` among them) to let you drop off the helicopter. B sends `+stance`, so it works.
+- The `+breath` / `+breath_sprint` / `+melee_breath` breath-hint script (same as `ny_manhattan`) also ships in `so_littlebird_payback`. Same cosmetic gap as above.
