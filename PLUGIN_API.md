@@ -8,7 +8,7 @@ MW32011NCP loads plugin DLLs from a `plugins` folder at startup. From plugin API
 
 `[Plugins] Enabled=1` puts the mod in **UNSECURED MODE**. A warning modal is shown on every launch, the build watermark reads `... - UNSECURED MODE`, and every DLL in `plugins\` is loaded. `Enabled=0` (the default) is the normal mode: the folder is not scanned, apart from the bundled first-party netcode security plugin, which always loads.
 
-This project ships its own first-party plugin (the netcode security plugin) with the mod, whitelisted in the loader's code so it runs in secured mode. Third-party plugins are never shipped with the mod, are not vetted, and can read and write any game memory. That can put a Steam account at risk of a VAC ban whether or not you are online. Read [`plugin_api/docs/safety.md`](plugin_api/docs/safety.md) before enabling it. The rest of this file is the original (version 1) text, kept for the risk statement and the greenlit-plugin notes.
+This project ships its own first-party plugin (the netcode security plugin) with the mod, whitelisted in the loader's code and signed with the project's own key (the loader verifies the signature), so it runs in secured mode. Third-party plugins are never shipped with the mod, are not vetted, and can read and write any game memory. That can put a Steam account at risk of a VAC ban whether or not you are online. Read [`plugin_api/docs/safety.md`](plugin_api/docs/safety.md) before enabling it. The rest of this file is the original (version 1) text, kept for the risk statement and the greenlit-plugin notes.
 
 ---
 

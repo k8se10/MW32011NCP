@@ -7,6 +7,8 @@
 #include <cstring>
 
 #include "loader_common.h"
+#include <bcrypt.h>
+#include "ncp_signing_pubkey.h"
 #include "MinHook.h"
 
 namespace ncp_loader {
@@ -33,6 +35,54 @@ bool IsTrusted(const char* filename)
         if (_stricmp(filename, t) == 0) return true;
     }
     return false;
+}
+
+// Whitelisting is by NAME and by SIGNATURE: a greenlit plugin must carry <dll>.sig, a 64-byte ECDSA P-256 signature
+// over the SHA-256 of the file, made with the project's first-party key (public half embedded in ncp_signing_pubkey.h,
+// private half never in the repo). A wrong name, a swapped DLL or a missing/forged .sig means "third-party": it then
+// loads only under [Plugins] Enabled=1 (UNSECURED MODE). The file stays write-locked from the check until it is loaded.
+bool VerifyFirstPartySignature(const char* dllPath, HANDLE* outHold)
+{
+    *outHold = INVALID_HANDLE_VALUE;
+    char sigPath[MAX_PATH + 8];
+    sprintf_s(sigPath, "%s.sig", dllPath);
+    HANDLE hs = CreateFileA(sigPath, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hs == INVALID_HANDLE_VALUE) return false;
+    UCHAR sig[128] = {};
+    DWORD sigLen = 0;
+    const BOOL sigOk = ReadFile(hs, sig, sizeof(sig), &sigLen, nullptr);
+    CloseHandle(hs);
+    if (!sigOk || sigLen != 64) return false;
+
+    HANDLE hf = CreateFileA(dllPath, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hf == INVALID_HANDLE_VALUE) return false;
+    BCRYPT_ALG_HANDLE hash = nullptr, ecdsa = nullptr;
+    BCRYPT_HASH_HANDLE h = nullptr;
+    BCRYPT_KEY_HANDLE key = nullptr;
+    bool ok = false;
+    UCHAR digest[32] = {};
+    UCHAR buf[65536];
+    if (BCryptOpenAlgorithmProvider(&hash, BCRYPT_SHA256_ALGORITHM, nullptr, 0) == 0 && BCryptCreateHash(hash, &h, nullptr, 0, nullptr, 0, 0) == 0) {
+        DWORD got = 0;
+        bool readOk = true;
+        for (;;) {
+            if (!ReadFile(hf, buf, sizeof(buf), &got, nullptr)) { readOk = false; break; }
+            if (got == 0) break;
+            if (BCryptHashData(h, buf, got, 0) != 0) { readOk = false; break; }
+        }
+        if (readOk && BCryptFinishHash(h, digest, sizeof(digest), 0) == 0 &&
+            BCryptOpenAlgorithmProvider(&ecdsa, BCRYPT_ECDSA_P256_ALGORITHM, nullptr, 0) == 0 &&
+            BCryptImportKeyPair(ecdsa, nullptr, BCRYPT_ECCPUBLIC_BLOB, &key, const_cast<PUCHAR>(kNcpFirstPartyPublicKey), sizeof(kNcpFirstPartyPublicKey), 0) == 0) {
+            ok = BCryptVerifySignature(key, nullptr, digest, sizeof(digest), sig, 64, 0) == 0;
+        }
+    }
+    if (key) BCryptDestroyKey(key);
+    if (ecdsa) BCryptCloseAlgorithmProvider(ecdsa, 0);
+    if (h) BCryptDestroyHash(h);
+    if (hash) BCryptCloseAlgorithmProvider(hash, 0);
+    if (!ok) { CloseHandle(hf); return false; }
+    *outHold = hf; // keep the write lock until the plugin is loaded
+    return true;
 }
 
 int Api_InstallHook(void* target, void* detour, void** outOriginal)
@@ -322,12 +372,19 @@ void LoadPlugins()
     do {
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
         if (_stricmp(fd.cFileName, kCorePluginFilename) == 0) continue;
-        const bool trusted = IsTrusted(fd.cFileName);
-        if (!trusted && !enabled) continue;
-        if (trusted) Log("[plugin-loader] \"%s\" is greenlit -- loading regardless of [Plugins] Enabled (%d)", fd.cFileName, enabled ? 1 : 0);
         char fullPath[MAX_PATH];
         sprintf_s(fullPath, "%splugins\\%s", GameDir(), fd.cFileName);
+        bool trusted = IsTrusted(fd.cFileName);
+        HANDLE hold = INVALID_HANDLE_VALUE;
+        if (trusted && !VerifyFirstPartySignature(fullPath, &hold)) {
+            Log("[plugin-loader] \"%s\" has a greenlit name but NO valid first-party signature -- treated as third-party%s", fd.cFileName,
+                enabled ? "" : " and NOT loaded ([Plugins] Enabled=0)");
+            trusted = false;
+        }
+        if (!trusted && !enabled) continue;
+        if (trusted) Log("[plugin-loader] \"%s\" is greenlit and its first-party signature verified -- loading regardless of [Plugins] Enabled (%d)", fd.cFileName, enabled ? 1 : 0);
         TryLoadOnePlugin(fullPath);
+        if (hold != INVALID_HANDLE_VALUE) CloseHandle(hold);
     } while (FindNextFileA(find, &fd));
     FindClose(find);
     Log("[plugin-loader] done -- %d plugin(s) loaded", g_pluginCount);

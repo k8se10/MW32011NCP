@@ -24,6 +24,9 @@ RULES: list[dict] = [
     {"id": "commit-format", "enforced": True, "topic": "git",
      "rule": "Commit subject is `type: description` with type in feat|fix|docs|chore|refactor|test. The Co-Authored-By trailer is appended automatically.",
      "why": "Project convention (CLAUDE.md section 9)."},
+    {"id": "no-secrets-in-git", "enforced": True, "topic": "git",
+     "rule": "Never stage or commit signing keys or secrets (.pfx/.p12/.pem/.key, password files). The first-party signing private key lives outside the repo.",
+     "why": "A leaked signing key lets anyone mint plugins the loader trusts in secured mode."},
     {"id": "no-session-urls", "enforced": True, "topic": "git",
      "rule": "Never put a Claude-Session line or any session URL in a commit message.",
      "why": "Session links in public history are an exposure. The server rejects them."},
@@ -68,7 +71,7 @@ RULES: list[dict] = [
      "why": "Several earlier 'fixed' claims turned out to be unverified."},
 ]
 
-FORBIDDEN_STAGE_SUFFIXES = (".exe", ".dll", ".pdb", ".dmp", ".ff", ".iwd", ".iwi", ".gsc", ".gscbin", ".lib", ".exp", ".obj", ".zip")
+FORBIDDEN_STAGE_SUFFIXES = (".pfx", ".p12", ".pem", ".key", ".snk", ".jks", ".exe", ".dll", ".pdb", ".dmp", ".ff", ".iwd", ".iwi", ".gsc", ".gscbin", ".lib", ".exp", ".obj", ".zip")
 # .iwi under custom_assets and .dll under third_party are intentional repo content; handled by ALLOWED_STAGE_PREFIXES.
 ALLOWED_STAGE_PREFIXES = (
     "proxy_d3d9/custom_assets/",

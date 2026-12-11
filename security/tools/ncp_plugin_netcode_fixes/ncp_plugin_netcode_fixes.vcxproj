@@ -75,6 +75,10 @@
   </ItemDefinitionGroup>
 
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+    <PostBuildEvent>
+      <Command>powershell -NoProfile -ExecutionPolicy Bypass -File "$(MSBuildThisFileDirectory)..\..\..\tools\sign_first_party_plugin.ps1" -Dll "$(TargetPath)"</Command>
+      <Message>Signing the first-party plugin (skipped when the signing key is not on this machine)</Message>
+    </PostBuildEvent>
     <ClCompile>
       <Optimization>MaxSpeed</Optimization>
       <FunctionLevelLinking>true</FunctionLevelLinking>

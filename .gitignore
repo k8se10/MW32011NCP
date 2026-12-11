@@ -216,3 +216,14 @@ configurator/obj/
 __pycache__/
 tools/ncp_mcp/audit/
 tools/ncp_mcp/policy.json
+
+# Signing keys and secrets: NEVER commit. (The public cert security/signing/*.cer is intentionally tracked.)
+*.pfx
+*.p12
+*.pem
+*.key
+*.snk
+*.jks
+pfx_password*.txt
+.ncp-signing/
+security/signing/*private*

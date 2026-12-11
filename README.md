@@ -452,7 +452,7 @@ To confirm it loaded, look for a `[plugin-loader]` line in `proxy_d3d9.log`.
 <details>
 <summary><b>How to use third-party plugins</b></summary>
 
-The mod itself ships first-party plugins (today the netcode security plugin). They are built into the release and whitelisted by name in the loader, so they run in **secured mode** with no setup.
+The mod itself ships first-party plugins (today the netcode security plugin). They are built into the release and whitelisted by name in the loader, so they run in **secured mode** with no setup. They are also signed with this project's own key (certificate in [`security/signing/`](security/signing/README.md)), and the loader checks the signature, so a renamed or tampered file is not trusted.
 
 **Unsecured mode** is what you get when you turn on third-party plugins (`[Plugins] Enabled=1`). The loader then loads every DLL in `plugins\`, and each runs with full access to the game and to this mod. This project doesn't review or support them, and one that touches game memory can put your Steam account at risk. The mod warns you on every launch and marks the build watermark `UNSECURED MODE`. Only use plugins you trust.
 

@@ -36,6 +36,8 @@ if ($tag -notmatch '^v\d+\.\d+\.\d+-x64$') { throw "unexpected version '$tag' (w
 
 $builderExe = Join-Path $repo "tools\texture_cache_builder\x64\Release\TextureCacheBuilder.exe"
 $nspDll = Join-Path $repo "security\tools\ncp_plugin_netcode_fixes\bin\x64\Release\mw32011nsp_security.dll"
+& (Join-Path $PSScriptRoot "sign_first_party_plugin.ps1") -Dll $nspDll
+if (-not (Test-Path "$nspDll.sig")) { throw "mw32011nsp_security.dll.sig is missing: the signing key (~\.ncp-signing) is not on this machine, and without the signature the shipped security plugin would not load" }
 $files = @(
     @{ From = Join-Path $GameDir "d3d9.dll"; To = "d3d9.dll" },
     @{ From = Join-Path $GameDir "d3d9.pdb"; To = "d3d9.pdb" },
@@ -43,6 +45,7 @@ $files = @(
     @{ From = Join-Path $GameDir "plugins\mw32011ncp.dll"; To = "plugins\mw32011ncp.dll" },
     @{ From = Join-Path $GameDir "plugins\mw32011ncp.pdb"; To = "plugins\mw32011ncp.pdb" },
     @{ From = $nspDll; To = "plugins\mw32011nsp_security.dll" },
+    @{ From = "$nspDll.sig"; To = "plugins\mw32011nsp_security.dll.sig" },
     @{ From = $builderExe; To = "tools\TextureCacheBuilder.exe" },
     @{ From = Join-Path $repo "LICENSE"; To = "LICENSE" },
     @{ From = Join-Path $repo "PATCHNOTES.md"; To = "PATCHNOTES.md" },

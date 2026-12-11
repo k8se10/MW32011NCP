@@ -8,7 +8,7 @@ Developer documentation for writing plugins for MW32011NCP (Native Community Pat
 1. **The whole game process.** Hooks, memory read and write (including code pages), pattern scanning, executable memory. This is "total executable access": anything you can do in `iw5sp.exe` or `iw5mp.exe` from inside the process.
 2. **The whole NCP mod.** Its settings, controller state, input injection, on-screen messages and modals, per-frame and GSC events, and the game addresses NCP has already resolved. This is the Core API.
 
-The mod does ship first-party plugins of its own (today the netcode security plugin), built into the release and whitelisted by name in the loader, so they run in secured mode. Third-party plugins are never shipped, and loading them puts NCP in **UNSECURED MODE** (`[Plugins] Enabled=1`, explained below). Read [`docs/safety.md`](docs/safety.md) before you write or run one.
+The mod does ship first-party plugins of its own (today the netcode security plugin), signed with the project's own key (`security/signing/`) and whitelisted by name in the loader, so they run in secured mode. Third-party plugins are never shipped, and loading them puts NCP in **UNSECURED MODE** (`[Plugins] Enabled=1`, explained below). Read [`docs/safety.md`](docs/safety.md) before you write or run one.
 
 ## Secured mode and unsecured mode
 
