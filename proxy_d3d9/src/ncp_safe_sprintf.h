@@ -47,5 +47,16 @@ inline int ncp_sprintf_s(char* buf, size_t n, const char* fmt, ...)
     return r;
 }
 
+// 2026-12-11: strcpy_s / strcat_s fail fast the same way on overflow (invalid-parameter handler, then abort), so
+// they get the same treatment: truncate and always NUL-terminate. Return value is 0 or STRUNCATE (80).
+template <size_t N>
+inline int ncp_strcpy_s(char (&dst)[N], const char* src) { return strncpy_s(dst, N, src, _TRUNCATE); }
+inline int ncp_strcpy_s(char* dst, size_t n, const char* src) { return strncpy_s(dst, n, src, _TRUNCATE); }
+template <size_t N>
+inline int ncp_strcat_s(char (&dst)[N], const char* src) { return strncat_s(dst, N, src, _TRUNCATE); }
+inline int ncp_strcat_s(char* dst, size_t n, const char* src) { return strncat_s(dst, n, src, _TRUNCATE); }
+
 #define sprintf_s ncp_sprintf_s
+#define strcpy_s ncp_strcpy_s
+#define strcat_s ncp_strcat_s
 #endif
