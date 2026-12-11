@@ -25,7 +25,7 @@ This project instead writes straight into the engine's real per-frame input path
 - **NCP and NSP don't depend on each other.** Remove NCP and the security fixes still run; remove NSP and the mod still works. With both removed, the loader just passes the game's graphics calls through (and still checks for updates).
 - **Load order:** the game loads `d3d9.dll` → the loader finishes any update installed last session → loads NCP → loads NSP (always) and any third-party plugins (only with `[Plugins] Enabled=1`) → checks for updates in the background.
 - **Logs:** the loader writes `ncp_loader.log`; NCP writes `proxy_d3d9.log`, and NSP's lines go there too (or to `ncp_loader.log` when NCP isn't installed).
-- **Which releases have this layout:** the release after `v0.0.4-x64` onward. In `v0.0.4-x64` and earlier, the loader and NCP are one `d3d9.dll` and NSP is the only plugin (included in the zip from `v0.0.4-x64`). The frozen `v0.3.5-x86` Legacy build is a single `d3d9.dll` with no NSP.
+- **Which releases have this layout:** `v0.0.5-x64` onward. In `v0.0.4-x64` and earlier, the loader and NCP are one `d3d9.dll` and NSP is the only plugin (included in the zip from `v0.0.4-x64`). The frozen `v0.3.5-x86` Legacy build is a single `d3d9.dll` with no NSP.
 
 ### How a launch flows
 
