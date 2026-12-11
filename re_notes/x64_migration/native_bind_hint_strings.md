@@ -49,3 +49,16 @@ Scripted sequences do not read button state. They wait for a command notify (`no
 | `+usereload` | AC-130 thermal toggle (alternate) | Not sent. X tap now presses `+reload` (0x35), but `+activate` covers the same toggle |
 | `+gostand`, `togglecrouch`, `toggleprone` | Predator Missile abort | A (case 0x19); crouch/prone through the `+stance` case |
 | `+actionslot N` | Predator switch, sentry cancel, picture-in-picture cycle, squadmate call | D-pad (case 0xf + 2 * (N - 1)) |
+
+### Campaign scripts (checked 2026-12-11)
+
+Decompiled from `common`, `dubai`, `hamburg`, `berlin`, `castle`, `hijack`, `intro`, `london`, `ny_harbor`, `ny_manhattan`, `paris_a`, `paris_b`, `payback`, `prague`, `prague_escape` and `rescue_2` (some scripts of each zone fail to decompile). Every command the Campaign scripts wait on, by number of uses: `+attack` 10, `+gostand` 7, `+attack_akimbo_accessible` 7, `weapnext` 4, `+usereload` 3, `+activate` 3, `+actionslot 1` 3, `toggleprone` 2, `togglecrouch` 2, `+smoke` 2, `-smoke` 2, `+stance` 2, `+moveup` 2, `+melee_zoom` 2, `+melee_breath` 2, `+frag` 2, `+actionslot 4` 2, and one each of `pause`, `+toggleads_throw`, `+sprint_zoom`, `+speed_throw`, `+speed`, `+melee`, `+breath_sprint`, `+breath`, `+ads_akimbo_accessible`.
+
+All of the common ones are sent by controller input through the dispatcher (Fire, Jump, weapnext, Interact hold, D-pad, Melee, Lethal, Tactical, B). Gaps found:
+
+| Command | Waited on by | Controller on x64 |
+|---|---|---|
+| `+breath`, `+breath_sprint` | `ny_manhattan` sniper script (hides the on-screen breath hint after you hold breath) | Not sent. Hold Breath sends `+holdbreath` (case 0x31) and Sprint sends `+sprint` (0x3d); the default Shift bind is `+breath_sprint` (case 9). Cosmetic: the hint may stay up |
+| `+usereload` | flare button, turret dismount | Not sent, but both scripts also accept `+activate`, so hold X works. Tapping X now sends `+reload` |
+| `pause` | `dubai_code` ("tospecops" shortcut) | Start opens the pause menu through the native pause toggle; whether it sends the `pause` notify is unchecked |
+| `+attack_akimbo_accessible`, `+ads_akimbo_accessible` | accessibility alternates of Fire/ADS | Not needed: the scripts also wait on `+attack` |
