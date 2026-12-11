@@ -8,7 +8,13 @@ Developer documentation for writing plugins for MW32011NCP (Native Community Pat
 1. **The whole game process.** Hooks, memory read and write (including code pages), pattern scanning, executable memory. This is "total executable access": anything you can do in `iw5sp.exe` or `iw5mp.exe` from inside the process.
 2. **The whole NCP mod.** Its settings, controller state, input injection, on-screen messages and modals, per-frame and GSC events, and the game addresses NCP has already resolved. This is the Core API.
 
-Plugins are never shipped with the mod, and loading them puts NCP in **UNSECURED MODE** (`[Plugins] Enabled=1`). Read [`docs/safety.md`](docs/safety.md) before you write or run one.
+The mod does ship first-party plugins of its own (today the netcode security plugin), built into the release and whitelisted by name in the loader, so they run in secured mode. Third-party plugins are never shipped, and loading them puts NCP in **UNSECURED MODE** (`[Plugins] Enabled=1`, explained below). Read [`docs/safety.md`](docs/safety.md) before you write or run one.
+
+## Secured mode and unsecured mode
+
+**Secured mode (the default).** Only first-party plugins run, and only the ones this project ships with the mod. They are built from this repo, their file names are whitelisted in the loader's own code (the "greenlit" list), and they load even with `[Plugins] Enabled=0`. Today that is the netcode security plugin, `plugins\mw32011nsp_security.dll`. Nothing else in `plugins\` is loaded.
+
+**Unsecured mode (`[Plugins] Enabled=1`).** The loader stops being selective: every DLL in `plugins\` is loaded, from anyone, and each one runs with full access to the game process and to this mod. This project does not vet, sign or support those plugins, and a plugin that touches game memory can put a Steam account at risk of a VAC ban. So the mod says so: a warning modal on every launch, `UNSECURED MODE` on the build watermark, and a line in the log. Switch back to `Enabled=0` to return to secured mode. The first-party plugins are not what triggers it.
 
 ## Contents
 

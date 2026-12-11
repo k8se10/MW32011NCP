@@ -15,11 +15,13 @@
 //
 // SHIPPING SCOPE, READ THIS FIRST: the plugin-LOADING infrastructure (this header,
 // plugin_loader.h/.cpp) is part of the main mod itself and ships in every release
-// of d3d9.dll. Actual PLUGIN DLLs -- anything that includes this header and
-// exports MW3NCP_PluginInit -- are NOT shipped with the main mod, are not vetted
-// or reviewed by this project, and this project makes NO safety/VAC-risk claim
-// about what a loaded plugin does. Loading is strictly opt-in
-// ([Plugins] Enabled=1 in mw3ncp_config.ini, default 0) -- see PLUGIN_API.md for
+// of d3d9.dll. The project's own first-party plugins (today the netcode security
+// plugin) DO ship with the mod and are whitelisted by name in the loader, so they
+// run in secured mode. Every OTHER plugin DLL -- anything that includes this header
+// and exports MW3NCP_PluginInit -- is NOT shipped, is not vetted or reviewed by this
+// project, and this project makes NO safety/VAC-risk claim about what it does.
+// Loading those is strictly opt-in (UNSECURED MODE:
+// [Plugins] Enabled=1 in mw3ncp_config.ini, default 0) -- see PLUGIN_API.md for
 // the full design and an explicit risk statement before enabling this.
 //
 // WHY THIS EXISTS AS A SEPARATE SURFACE FROM THE MAIN MOD: this project's own

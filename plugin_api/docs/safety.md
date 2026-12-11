@@ -1,6 +1,12 @@
 # Safety, UNSECURED MODE and support
 
-## UNSECURED MODE
+## Secured mode and UNSECURED MODE
+
+**Secured mode (the default).** Only first-party plugins run, and only the ones this project ships with the mod. They are built from this repo, their file names are whitelisted in the loader's own code (the "greenlit" list), and they load even with `[Plugins] Enabled=0`. Today that is the netcode security plugin, `plugins\mw32011nsp_security.dll`. Nothing else in `plugins\` is loaded.
+
+**Unsecured mode (`[Plugins] Enabled=1`).** The loader stops being selective: every DLL in `plugins\` is loaded, from anyone, and each one runs with full access to the game process and to this mod. This project does not vet, sign or support those plugins, and a plugin that touches game memory can put a Steam account at risk of a VAC ban. So the mod says so: a warning modal on every launch, `UNSECURED MODE` on the build watermark, and a line in the log. Switch back to `Enabled=0` to return to secured mode. The first-party plugins are not what triggers it.
+
+## UNSECURED MODE in detail
 
 Setting `[Plugins] Enabled=1` in `mw3ncp_config.ini` puts the mod in **UNSECURED MODE**:
 

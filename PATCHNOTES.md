@@ -12,7 +12,7 @@ patch history is preserved in
 
 ### What's New
 1. **Plugin API 2: plugins get the whole game process and the whole mod.** New process functions (`WriteMemoryProtected` for code pages, `FindPattern`, `GetModule`, `EnableHook`, `AllocExecutable`/`FreeExecutable`) and a new Core API (`GetCoreApi()`): config read/write, controller state, game state, key and bind input, toasts and modals, per-frame and script-notify callbacks, and the resolved game addresses. A faulting callback is removed instead of crashing the game. Everything is in the new `plugin_api/` folder with its own docs and an example plugin. Build-verified, not tested in game.
-2. **UNSECURED MODE.** Setting `[Plugins] Enabled=1` now shows a warning modal on every launch and adds `- UNSECURED MODE` to the build watermark. The bundled security plugin is unaffected. Config version 65.
+2. **UNSECURED MODE.** Setting `[Plugins] Enabled=1` now shows a warning modal on every launch and adds `- UNSECURED MODE` to the build watermark. The bundled security plugin is unaffected. Config version 66.
 3. **`mw32011ncpmcp` developer MCP server.** New `tools/ncp_mcp/`: an MCP server for development with five permission tiers, one-time confirmation tokens for dangerous actions, an audit log, and the project rules enforced in code (no game launch, x64-only builds, named-path staging, commit format, no game content in git). Tools cover config, logs, dumps, builds, the issue tracker, PATCHNOTES, docs hygiene and the plugin API. Developer tooling only, not shipped in the release zip.
 
 ### Fixed
@@ -29,6 +29,7 @@ patch history is preserved in
 4. **Native key-prompt and command inventory.** `re_notes/x64_migration/native_bind_hint_strings.md` lists every on-screen prompt that carries a key binding and every command the Campaign, Spec Ops and Survival scripts wait for, with what the controller sends for each. It is the checklist for the glyph audit (issue #36).
 5. **Code standards extended.** `CODE_STANDARDS.md` now covers the safe string header, gating diagnostics behind `[Developer]` keys, and checking the command a script waits for. `tools/tests/safe_string_test.cpp` is a new offline check for the string header.
 6. **`mw32011ncpmcp` documented.** README, CONTRIBUTING, CODE_STANDARDS and the wiki (Development Notes, Technical Documentation) now describe the developer MCP server and where the plugin API docs live.
+7. **Plugin claims corrected, secured vs unsecured mode explained.** Docs and the `[Plugins]` config comment said plugins are never shipped with the mod. The mod ships first-party plugins (today the netcode security plugin), built into the release and whitelisted by name in the loader, so they run in secured mode; only third-party plugins are never shipped. README, PLUGIN_API.md, `plugin_api/` and the plugin header now explain secured mode and UNSECURED MODE.
 
 ### Investigated, Not Yet Resolved
 1. **Stutter from DXVK shader compiling with texture upscaling on an uncached map.** Reported after about 2 hours of play. See `re_notes/known_issues_x64.md` issue #34.
