@@ -1,12 +1,12 @@
 # x86 bug regression audit for `v0.0.7-x64`
 
-**Status:** In progress (2026-12-11). Batches 1 and 2 done: all 105 rows have a code-level verdict. Next: verify the "Needs check" and "Partial" rows, and fix the Missing ones (turret prompt, AC-130 gun switching). `v0.0.7-x64` is the bug-fix and verification release (plus finishing ray tracing). Goal: for every x86-era issue below, confirm the fix or the feature exists in the x64 build and works, or record why it does not apply. The x86 line is frozen, so this checks x64 only.
+**Status:** In progress (2026-12-11). Batches 1 and 2 done: all 105 rows have a code-level verdict. Remaining "Needs check": #55 (co-op cursor re-center at buy stations), #84 (pause right-side panel glyphs). Partial: #54. Next: and fix the Missing ones (turret prompt, AC-130 gun switching). `v0.0.7-x64` is the bug-fix and verification release (plus finishing ray tracing). Goal: for every x86-era issue below, confirm the fix or the feature exists in the x64 build and works, or record why it does not apply. The x86 line is frozen, so this checks x64 only.
 
 How to fill in the last column: **Present** (code confirmed and, where possible, live-confirmed), **Missing** (open a numbered issue in `known_issues_x64.md`), **N/A** (x86-only mechanism, with the reason), **Unchecked**. Check by reading the x86 fix in full first, then the x64 code, as the crouch latch fix (x64 issue #38) was found. No live testing is planned for now, so most verdicts will be code-level.
 
 | x86 issue | Title (from `known_issues.md`) | x86 status | x64 verdict |
 |---|---|---|---|
-| #1 | Buy-station + pause menu completely breaks movement — RESOLVED (2026-07-15) | Resolved | Present (code): stuck-kbutton sweep + unpause path; not re-tested after #38 fix |
+| #1 | Buy-station + pause menu completely breaks movement — RESOLVED (2026-07-15) | Resolved | Present (code): the x86 cause (unconditional clear of menu gate bit 0x10) does not exist on x64. x64 does clear input-gate bit 0x800 every tick, the same shape, but that bit was never observed set, so low risk. Not retested after the #38 fix |
 | #2 | No real one-shot command dispatcher for weapnext / Start unpause — BOTH RESOLVED | Resolved | Present: `g_pauseToggle`, weapnext case 0x42; live-confirmed 2026-09-05 |
 | #3 | Back (`+scores`) regression — bind-name-table index ≠ `FUN_00438710` case number | Unmarked | Present: x64 sends keys / uses confirmed cases, no bind-index guesses |
 | #4 | D-pad (`+actionslot 1-4`) — RESOLVED (2026-07-15, later session) | Resolved | Present: D-pad block, `kXI_DPAD*`; actionslot case dispatch |
@@ -70,7 +70,7 @@ How to fill in the last column: **Present** (code confirmed and, where possible,
 | #68 | Controller-glyph icons never showing on a non-English game language (2026-08-05) | Unmarked | Present: shared localization-aware code (audit row 38) |
 | #69 | Full mod localization / multi-language support (2026-08-05, roadmap-level tracking issue) | Roadmap | N/A: roadmap |
 | #70 | Corner hints + gameplay hints malformed/mispositioned at non-16:9 resolutions — 2026-08-08 | Unmarked | Present: aspect-ratio-safe overlay code is shared |
-| #73 | Pickup weapon / throw grenade controller prompts don't show at 4:3 resolutions (Reload unaffected) -- 2026-08- | Unmarked | Needs check: low-resolution hint visibility on x64 not verified |
+| #73 | Pickup weapon / throw grenade controller prompts don't show at 4:3 resolutions (Reload unaffected) -- 2026-08- | Unmarked | Present: x64 has no font allowlist; hints are matched by text template, so the font change at low resolution does not hide them |
 | #72 | Real resource-lifecycle crash bug: `g_optWhiteTexture` and every Options-screen text cache never released — 20 | Unmarked | Present: shared overlay code |
 | #71 | Some players see no controller-glyph icons at all, even on English with default settings — RESOLVED via issue  | Resolved | Present: `glyphIconOverlayEnabled` removed, glyphs always on |
 | #74 | "No glyphs" reports persist post-v0.3.1.h1 -- RESOLVED, root cause found and fixed (2026-08-11, resolved 2026- | Resolved | Present: same removal |
@@ -85,7 +85,7 @@ How to fill in the last column: **Present** (code confirmed and, where possible,
 | #83 | Glyph-style auto-detect (Xbox 360, Xbox Modern, PlayStation) -- PREVIEW/WIP, not live-tested (2026-08-25) | Unmarked | Present: shared; unconfirmed on x86 too |
 | #84 | Pause menu right-side panels -- glyph editor detects a selection, but nothing is verified/drawn there (2026-08 | Unmarked | Needs check: unverified on x86 as well |
 | #85 | Plugin API (hook installation, memory read/write, text/glyph color override) -- CONFIRMED WORKING LIVE (2026-0 | Unmarked | Present: loader/plugin API ported; not confirmed live on x64 |
-| #86 | "B Back" corner hint shows twice on Survival buy-station screens, 3 layers deep -- RESOLVED, confirmed live fo | Resolved | Needs check: x64 draws its own pause-menu Back hint (see `g_backHintValidX64`); double-draw on buy-station layers not verified |
+| #86 | "B Back" corner hint shows twice on Survival buy-station screens, 3 layers deep -- RESOLVED, confirmed live fo | Resolved | Present: the role-based Back-hint dedup (`isBackShortcut`) is in shared overlay code |
 | #87 | Recurring freeze every 2-5 seconds -- THREE real, evidence-backed causes found and fixed; not yet live-confirm | Fixed | Present: thread split is shared code; x64 stutter is a separate issue (#35) |
 | #88 | Internal render resolution — RESOLVED: 1920x1080 is a per-profile `r_mode` config value, NOT a hardcoded engin | Resolved | Present: `InternalRenderScalePercent` live-confirmed 2026-09-14 |
 | #89 | Survival scoreboard: real stat data source -- CONFIRMED (GSC script-local state, not natively readable), real  | Unmarked | Open: roadmap candidate, unblocked by the 2026-09-16 GSC decision |
