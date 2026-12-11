@@ -12436,6 +12436,8 @@ Diagnostics were off and these log lines carry no timestamps, so the log cannot 
 - Manual and automatic per-item menu glyph positions.
 - Text that changes with game state, such as two-line prompts (issue #37).
 
+**Correction (2026-12-11):** the "x86-only" names listed above were found by searching `analog_input_hooks_x64.cpp` alone. `TryGetManualGlyphPosition`, `TryGetAutomaticGlyphPosition`, the per-group tables (`kManualGlyphPositions`, `kVerifiedGlyphGroups`) and the QTE helpers live in the shared `analog_input_hooks.cpp`, which x64 also compiles, and the x64 menu-focus tracking feeds them through `TryGetStableFocusedGroupAndIndex`. So they are not missing on x64. The open question is narrower: the position tables were calibrated live on x86, and whether each group still lines up on the x64 build is untested. Only the screens in the audit below can be settled by an in-game pass.
+
 ## 37. Survival ready-up prompt disappears when a teammate readies, though holding Y still works (2026-12-10)
 
 **Status:** Partially Resolved (2026-12-11): fixed in code and built, awaiting a live test. This is the same behaviour the Nucleus Co-op user reported (GitHub issue #3), now confirmed by the developer. In co-op, once a teammate has readied up, the native "Hold Y to ready up" prompt vanishes for the other player. Holding Y still readies them. Likely the native prompt is hidden by the game itself once a teammate is ready, so our glyph substitution has nothing to draw over. Related: the ready-up detection signals in issue #5/#1 (`survival_player_ready`, `survival_all_ready`).
