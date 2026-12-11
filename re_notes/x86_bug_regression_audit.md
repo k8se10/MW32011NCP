@@ -1,6 +1,6 @@
 # x86 bug regression audit for `v0.0.7-x64`
 
-**Status:** In progress (2026-12-11). Batches 1 and 2 done: all 105 rows have a code-level verdict. Remaining "Needs check": #55 (co-op cursor re-center at buy stations), #84 (pause right-side panel glyphs). Partial: #54. Next: and fix the Missing ones (turret prompt, AC-130 gun switching). `v0.0.7-x64` is the bug-fix and verification release (plus finishing ray tracing). Goal: for every x86-era issue below, confirm the fix or the feature exists in the x64 build and works, or record why it does not apply. The x86 line is frozen, so this checks x64 only.
+**Status:** In progress (2026-12-11). All rows have a code-level verdict (code reading only, nothing tested in game). Remaining "Needs check": #73 resolved. Only #40 and #58 stay Missing. Next: and fix the Missing ones (turret prompt, AC-130 gun switching). `v0.0.7-x64` is the bug-fix and verification release (plus finishing ray tracing). Goal: for every x86-era issue below, confirm the fix or the feature exists in the x64 build and works, or record why it does not apply. The x86 line is frozen, so this checks x64 only.
 
 How to fill in the last column: **Present** (code confirmed and, where possible, live-confirmed), **Missing** (open a numbered issue in `known_issues_x64.md`), **N/A** (x86-only mechanism, with the reason), **Unchecked**. Check by reading the x86 fix in full first, then the x64 code, as the crouch latch fix (x64 issue #38) was found. No live testing is planned for now, so most verdicts will be code-level.
 
@@ -18,7 +18,7 @@ How to fill in the last column: **Present** (code confirmed and, where possible,
 | #10 | Sprint pm_flags hooks broke vanilla keyboard sprint — RESOLVED (2026-07-16) | Resolved | N/A: x64 never forced `pm_flags`; uses the real kbutton |
 | #11 | Keyboard/mouse deprioritized as a primary input path — decided 2026-07-16 | Unmarked | N/A: policy note |
 | #12 | `regbreak` live-breakpoint tool crashed the running game — abandoned in favor of static analysis (2026-07-16) | Unmarked | N/A: tool |
-| #13 | B doesn't exit pause — PARTIALLY RESOLVED (2026-07-16) | Partially Resolved | Unchecked |
+| #13 | B doesn't exit pause — PARTIALLY RESOLVED (2026-07-16) | Partially Resolved | Present: `InjectControllerMenuBackX64` forwards B as ESC to the active menu |
 | #14 | D-pad Left squadmate call-in failed 100% (task #13) — fixed via a narrowly-scoped key-synthesis exception (202 | Fixed | Present: `SendSyntheticActionSlot4KeyX64` (D-pad Left) |
 | #15 | Aim assist entity classification — PERMANENTLY REMOVED (2026-07-20), superseding the "parked" status below | Parked | N/A: feature permanently removed |
 | #22 | Real controller menu navigation (D-pad + A) — RESOLVED, confirmed live (2026-07-17) | Resolved | Present: `InjectControllerMenuNavX64`; main menu live-confirmed 2026-09-13 |
@@ -53,8 +53,8 @@ How to fill in the last column: **Present** (code confirmed and, where possible,
 | #51 | Highlighted-item A-glyph in vertical list menus — RESOLVED for single-layer screens, real gap found for nested | Resolved | Present (same single-layer scope as x86); nested-menu gap is the same as x86 |
 | #52 | Custom mouse cursor overlay — RESOLVED, confirmed live (2026-08-01) | Resolved | Present: `DrawCustomCursorIfNeeded` ported 2026-09-13; live-confirmed at main menu |
 | #53 | Crouch input occasionally stops responding (first public Survival co-op stream report, 2026-08-02) | Unmarked | **Was missing, fixed 2026-12-11** (x64 #38); not tested in game |
-| #54 | Survival ready-up prompt UI conflicts (first public Survival co-op stream report, 2026-08-02) | Unmarked | Partial: ready-up prompt fixed 2026-12-11 (x64 #37), not tested in game; other conflicts unchecked |
-| #55 | Co-op mouse cursor visible + re-centered at buy stations (first public Survival co-op stream report, 2026-08-0 | Unmarked | Needs check: cursor input-method logic is shared; the buy-station re-center half was still open on x86 |
+| #54 | Survival ready-up prompt UI conflicts (first public Survival co-op stream report, 2026-08-02) | Unmarked | Present: named hint slots are shared overlay code, x64 uses "Hold" for ready-up; teammate-ready line fixed 2026-12-11 (x64 #37), not tested in game |
+| #55 | Co-op mouse cursor visible + re-centered at buy stations (first public Survival co-op stream report, 2026-08-0 | Unmarked | Present (cursor input-method logic); the buy-station re-center half is open on x86 too, so no regression |
 | #56 | Menu text replacement targets incorrect UI elements (first public Survival co-op stream report, 2026-08-02) | Unmarked | Present: corner-hint row tolerance ported (`kStandardCornerHintYX64`) |
 | #57 | Co-op money-sharing has no dedicated controller prompt (first public Survival co-op stream report, 2026-08-02) | Unmarked | Open on both; needs a live capture first |
 | #58 | Turret placement prompt shows mouse text on controller (first public Survival co-op stream report, 2026-08-02) | Unmarked | **Missing on x64:** turret placement prompt ("Press Left Mouse to place the turret") is not substituted; known unported (`known_issues_x64.md` Sentry-Place) |
@@ -83,7 +83,7 @@ How to fill in the last column: **Present** (code confirmed and, where possible,
 | #81 | Mantle's drag handle in the in-game glyph position editor silently never worked -- RESOLVED, two real bugs, on | Resolved | Present (code): editor is shared overlay code; drag-handle fix not re-checked on x64 |
 | #82 | Controller-glyph icons had a faint white cutout-fringe ring -- RESOLVED (2026-08-25) | Resolved | Present: premultiplied-alpha fringe fix in shared overlay code |
 | #83 | Glyph-style auto-detect (Xbox 360, Xbox Modern, PlayStation) -- PREVIEW/WIP, not live-tested (2026-08-25) | Unmarked | Present: shared; unconfirmed on x86 too |
-| #84 | Pause menu right-side panels -- glyph editor detects a selection, but nothing is verified/drawn there (2026-08 | Unmarked | Needs check: unverified on x86 as well |
+| #84 | Pause menu right-side panels -- glyph editor detects a selection, but nothing is verified/drawn there (2026-08 | Unmarked | No regression: unverified on x86 as well |
 | #85 | Plugin API (hook installation, memory read/write, text/glyph color override) -- CONFIRMED WORKING LIVE (2026-0 | Unmarked | Present: loader/plugin API ported; not confirmed live on x64 |
 | #86 | "B Back" corner hint shows twice on Survival buy-station screens, 3 layers deep -- RESOLVED, confirmed live fo | Resolved | Present: the role-based Back-hint dedup (`isBackShortcut`) is in shared overlay code |
 | #87 | Recurring freeze every 2-5 seconds -- THREE real, evidence-backed causes found and fixed; not yet live-confirm | Fixed | Present: thread split is shared code; x64 stutter is a separate issue (#35) |
