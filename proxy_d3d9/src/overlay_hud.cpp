@@ -2607,6 +2607,7 @@ void DrawOneGameplayHintSlot(void* device, GameplayHintSlot& slot, GameplayHintS
 // now coexist, matching the user's own direct correction.
 #if defined(_M_X64)
 extern "C" bool GetReadyUpPromptGlyphX64(char* assetOut, size_t assetOutSize);
+extern "C" void GetReadyUpTopLineX64(char* out, size_t outSize);
 extern "C" bool GetReadyUpHintTextX64(char* prefixOut, size_t prefixSize, char* suffixOut, size_t suffixSize);
 extern "C" bool GetPausedBackHintX64(float* x, float* y, char* prefix, size_t prefixSize, char* suffix, size_t suffixSize,
                                     char* asset, size_t assetSize);
@@ -2631,8 +2632,10 @@ void DrawGameplayHintSlotsIfRequested(void* device)
             // Full replacement: the hudelem draw hook suppresses the native text and supplies ours.
             char pre[16] = "", suf[128] = "";
             GetReadyUpHintTextX64(pre, sizeof(pre), suf, sizeof(suf));
+            char top[96] = "";
+            GetReadyUpTopLineX64(top, sizeof(top));
             RequestCustomHintOverlay(1285.0f, 329.0f, pre, suf, readyAsset, /*centerOnScreen=*/false,
-                                     /*flashIcon=*/false, GameplayHintSlotId::ReadyUp, "");
+                                     /*flashIcon=*/false, GameplayHintSlotId::ReadyUp, top);
         }
     }
 #endif

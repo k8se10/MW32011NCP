@@ -1535,6 +1535,7 @@ extern "C" float GetReadyUpCountdownSecsX64() { return g_readyUpCountdownSecs; }
 // Overlay hook (called every render frame from overlay_hud.cpp): true + the controller
 // glyph asset for the ready-up bind while the native prompt is showing. Glyph-only --
 // the native text is left untouched (draw side of script hudelems is unmapped).
+extern "C" bool IsReadyUpHudElemTextDrawnX64();
 extern "C" bool GetReadyUpPromptGlyphX64(char* assetOut, size_t assetOutSize)
 {
     // The menu-active gate is deliberately NOT applied here: the Survival round-transition
@@ -1555,7 +1556,9 @@ extern "C" bool GetReadyUpPromptGlyphX64(char* assetOut, size_t assetOutSize)
                   overlayOn, menuActive, showing, static_cast<double>(g_readyUpCountdownSecs));
         LogFromController(b);
     }
-    if (!showing || IsGameplayPausedX64()) return false;
+    // The draw hook hides the native text whenever it contains "to ready up", so draw ours whenever it just did,
+    // even if the hudelem scan's string key does not match (teammate-ready variant, 2026-12-11).
+    if ((!showing && !IsReadyUpHudElemTextDrawnX64()) || IsGameplayPausedX64()) return false;
     return TryGetGlyphAssetNameForKeyName("F5", assetOut, assetOutSize);
 }
 
@@ -6084,6 +6087,13 @@ void __fastcall Hook_MovementTick(void* param1, unsigned int param2)
             bool crouchProneHeld = IsPhysicalHeld_Exported(g_buttonMap.crouchProne, xiButtons, leftTrigger, rightTrigger);
             if (crouchProneHeld != g_crouchProneHeldX64) {
                 g_crouchProneHeldX64 = crouchProneHeld;
+                // x86 BUG-003 fix, ported 2026-12-11: the "this press touched a menu" latch is cleared by the
+                // menu-back code's own edge tracker on another tick; if that tracker misses an edge the latch
+                // stays set and every later crouch press is dropped. A fresh press with no menu up cannot be
+                // the menu's press, so clear it here too.
+                if (crouchProneHeld && !(g_menuActiveGateFlag && ((*g_menuActiveGateFlag & 0x10u) != 0))) {
+                    g_currentBPressTouchedMenuX64 = false;
+                }
                 if (!g_currentBPressTouchedMenuX64) {
                     if (crouchProneHeld) g_stanceDispatch(0, kCrouchProneCaseDown, 1);
                     else g_stanceDispatch(0, kCrouchProneCaseUp, 0);
@@ -9550,6 +9560,7 @@ constexpr const char* kHudElemTextDrawSignature =
 using HudElemTextDrawFnX64 = void(__fastcall*)(uint32_t, const char*, void*, void*);
 HudElemTextDrawFnX64 g_realHudElemTextDrawX64 = nullptr;
 volatile LONG g_hudElemReadyTextSeenTickX64 = 0;
+char g_readyUpTopLineX64[96] = ""; // line above "Press ..." (e.g. teammate ready), empty if none
 char g_readyUpSuffixX64[96] = "";   // "to ready up: NN" tail of the native text (main-thread draw only)
 
 
@@ -9575,6 +9586,16 @@ void __fastcall Hook_HudElemTextDrawX64(uint32_t clientNum, const char* text, vo
                     if (!to) to = strstr(text, "ready up");
                     if (to) {
                         strncpy_s(g_readyUpSuffixX64, to, _TRUNCATE);
+                        // Co-op: "Teammate ready\nPress F5 to ready up: NN" is one string; keep the first
+                        // line so replacing the draw does not lose it (x86 BUG-004).
+                        g_readyUpTopLineX64[0] = '\0';
+                        if (const char* nl = strchr(text, '\n')) {
+                            if (nl < to) {
+                                const size_t len = static_cast<size_t>(nl - text);
+                                strncpy_s(g_readyUpTopLineX64, text,
+                                          len < sizeof(g_readyUpTopLineX64) - 1 ? len : sizeof(g_readyUpTopLineX64) - 1);
+                            }
+                        }
                         suppress = true;
                     }
                 }
@@ -9685,6 +9706,11 @@ int GetAndResetRenderViewSequenceX64(int* outIndices, int maxCount)
 }
 
 extern "C" bool IsReadyUpHudElemTextDrawnX64();
+extern "C" void GetReadyUpTopLineX64(char* out, size_t outSize)
+{
+    strncpy_s(out, outSize, IsReadyUpHudElemTextDrawnX64() ? g_readyUpTopLineX64 : "", _TRUNCATE);
+}
+
 extern "C" bool GetReadyUpHintTextX64(char* prefixOut, size_t prefixSize, char* suffixOut, size_t suffixSize)
 {
     if (!IsReadyUpHudElemTextDrawnX64()) return false;
