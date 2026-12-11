@@ -14,6 +14,7 @@ patch history is preserved in
 1. **Crouch could stop responding until another action.** ([Git issue #373](https://github.com/k8se10/MW32011NCP/issues/373)) A flag meant to stop B both closing a menu and crouching could stay set, so later crouch presses were ignored. A fresh press with no menu open now clears it (the x86 fix, not carried into x64). Built, not yet tested in game. Issue #38.
 2. **Survival ready-up prompt vanished once a teammate readied.** ([Git issue #374](https://github.com/k8se10/MW32011NCP/issues/374)) The native prompt was hidden but the replacement was not always drawn, and the "Teammate ready" line was dropped. Built, not yet tested in game. Issue #37.
 3. **Overflowing `strcpy_s`/`strcat_s` can no longer crash the game.** ([Git issue #375](https://github.com/k8se10/MW32011NCP/issues/375)) They now truncate instead of failing fast, the same protection `sprintf_s` already had, and the safe-string header now also covers the configurator.
+4. **Corner text (build watermark, texture-cache bar) stays readable below 1080p.** The drawn text height now has a floor of about 12 px and the watermark is slightly more opaque below 1080p. Issue #31. Not checked in game.
 
 ### Investigated, Not Yet Resolved
 1. **Stutter from DXVK shader compiling with texture upscaling on an uncached map.** Reported after about 2 hours of play. See `re_notes/known_issues_x64.md` issue #34.

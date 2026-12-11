@@ -8289,11 +8289,27 @@ void* g_buildStatusTexture = nullptr;
 char g_buildStatusRenderedFor[96] = "";
 int g_buildStatusLastFontHeight = 0;
 
+// Ambient corner text (build watermark, cache status bar) is laid out on a 1920x1080 design grid and scaled linearly,
+// so below 1080p its drawn glyph height shrank to unreadable (13 px -> ~9 px at 720p). Raise the font height so the
+// DRAWN height never falls under kMinDrawnTextPx; at 1080p and above the base height is returned unchanged.
+// (known_issues_x64.md issue #31.)
+// The raised height is stepped back down if the text would no longer fit the 512 px text texture (it would clip).
+static int EffectiveAmbientFontPx(int basePx, float scaleY, const char* longestText)
+{
+    constexpr float kMinDrawnTextPx = 12.0f;
+    if (scaleY <= 0.0f || scaleY >= 1.0f) return basePx;
+    int px = static_cast<int>(kMinDrawnTextPx / scaleY + 0.999f);
+    if (px < basePx) return basePx;
+    while (px > basePx && longestText &&
+           MeasureTextWidthPx(longestText, g_modConfig.overlayFontItalic, px, FontRole::Default) > kTextureWidth - 8) --px;
+    return px;
+}
+
 void DrawBuildWatermark(void* device)
 {
     float scaleX = 1.0f, scaleY = 1.0f;
     GetResolutionScale(device, scaleX, scaleY);
-    constexpr int kWmFontHeightPx = 13;
+    const int kWmFontHeightPx = EffectiveAmbientFontPx(13, scaleY, GetBuildWatermarkString());
     const char* text = GetBuildWatermarkString();
     if (!EnsureLeftAlignedTextTexture(device, g_buildWatermarkTexture, g_buildWatermarkRenderedFor,
                                        sizeof(g_buildWatermarkRenderedFor), text,
@@ -8309,7 +8325,7 @@ void DrawBuildWatermark(void* device)
     const float drawY = 1080.0f - kWmBottomMarginPx - static_cast<float>(kTextureHeight) * wmScale;
     // Grey, ~25% alpha. At low opacity a pale grey blends toward white against a dark background -- darkened the RGB
     // (0x50 instead of 0x80) so the hue still reads as grey rather than washing out to a whitish smudge.
-    constexpr DWORD kWmColor = 0x40505050u;
+    const DWORD kWmColor = (scaleY < 0.9f) ? 0x60606060u : 0x40505050u; // a little more opaque below 1080p (issue #31)
     DrawGenericTexturedQuad(device, g_buildWatermarkTexture, drawX * scaleX, drawY * scaleY,
                               static_cast<float>(kTextureWidth) * scaleX * wmScale,
                               static_cast<float>(kTextureHeight) * scaleY * wmScale,
@@ -8459,7 +8475,7 @@ void DrawTextureCacheStatusBar(void* device)
 
     float scaleX = 1.0f, scaleY = 1.0f;
     GetResolutionScale(device, scaleX, scaleY);
-    constexpr int kBarFontHeightPx = 14;
+    const int kBarFontHeightPx = EffectiveAmbientFontPx(14, scaleY, "[NCP] Caching textures: 99999/99999 (100%) [####################] (99999 failed)");
     if (!EnsureLeftAlignedTextTexture(device, g_textureCacheStatusBarTexture, g_textureCacheStatusBarRenderedFor,
                                        sizeof(g_textureCacheStatusBarRenderedFor), text,
                                        g_textureCacheStatusBarLastFontHeight, kBarFontHeightPx, FontRole::Default))

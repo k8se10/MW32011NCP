@@ -12387,7 +12387,7 @@ Next steps when it next shows: note the map, whether a pause or level change cam
 
 ## 31. Corner overlay text (build watermark, status line, caching bar) is unreadable below 1440p (2026-12-10)
 
-**Status:** Open. Reported by the developer from `v0.0.5-x64` screenshots: the small dev/build text in the screen corners becomes too small to read below 1440p. Cosmetic only.
+**Status:** Partially Resolved (2026-12-11). Watermark and cache-bar text now have a ~12 px drawn-height floor below 1080p (`EffectiveAmbientFontPx`, `overlay_hud.cpp`) and the watermark is more opaque; built, not checked on screen. Other corner text is unchanged.
 
 Cause (read from the code, not yet changed): `DrawBuildWatermark` draws the watermark and the "Status:" line at a fixed 13 px, and `DrawTextureCacheStatusBar` draws the caching bar at 14 px, both on a 1920x1080 design grid scaled linearly with resolution (`overlay_hud.cpp`). That is about 17 px at 1440p, 13 px at 1080p and smaller below. The watermark is also drawn at about 25% opacity in dark grey, which makes it harder to read at low resolutions.
 
