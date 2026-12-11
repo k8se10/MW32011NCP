@@ -734,6 +734,12 @@ DWORD WINAPI UpdateThreadProc(LPVOID)
         Log("[updater] the release zip does not contain the expected x64 d3d9.dll and plugins\\mw32011ncp.dll -- discarded");
         ok = false;
     }
+    // The security plugin only loads in secured mode with its first-party signature. An update that carries the DLL
+    // without the .sig would silently switch the protection off, so refuse it.
+    if (ok && FileExists(StagedDir() + "plugins\\mw32011nsp_security.dll") && !FileExists(StagedDir() + "plugins\\mw32011nsp_security.dll.sig")) {
+        Log("[updater] the release zip has plugins\\mw32011nsp_security.dll but no .sig (first-party signature) -- discarded");
+        ok = false;
+    }
     if (ok) {
         AppendLine(ReadyMarker(), tag);
         ok = ApplyStaged(); // on failure the ready marker stays, and the next start finishes the install
