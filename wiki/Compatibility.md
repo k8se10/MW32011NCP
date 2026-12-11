@@ -46,7 +46,7 @@ These sections needed a keyboard/mouse fallback on the old 32-bit line. Their x6
 | Hunter Killer | DPV underwater aiming | ✅ Fixed (2026-09-14) |
 | Goalpost | Mortar and M2 turret aiming | ✅ Fixed (2026-09-14) |
 | Dust to Dust | Elevator/chopper jump QTE | ✅ Fixed (2026-09-14) |
-| Iron Lady (AC-130) | Gun switching (105/40/25mm) | 🟡 Likely works since `v0.0.4-x64` (Y sends the command the gunship script listens for); not confirmed in game |
+| Iron Lady (AC-130) | Gun switching (105/40/25mm) | 🟡 Likely works since `v0.0.5-x64` (Y sends the command the gunship script listens for); not confirmed in game |
 | Turbulence | A scripted sequence where the player should be frozen but isn't | Not re-tested on x64 |
 | Mind the Gap | A vehicle-exit prompt | Not re-tested on x64 |
 

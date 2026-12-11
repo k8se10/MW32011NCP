@@ -20,7 +20,7 @@ patch history is preserved in
 ### Documentation
 1. **Ray tracing config comment corrected.** It said nothing is lit yet; it now says the effect darkens the whole picture including the weapon and should stay off. Config version 64.
 2. **Wiki brought up to date for `v0.0.6-x64`.** Home, Changelogs, Known Issues, Installation, FAQs and Troubleshooting. A new `re_notes/x86_bug_regression_audit.md` records the check of every x86-era fix against x64.
-3. **AC-130 gun switching documented as probably working.** The gunship script switches guns on the `weapnext` command notify, which controller Y has sent since `v0.0.4-x64`. README, wiki and issue #40 updated; needs one check in game.
+3. **AC-130 gun switching documented as probably working.** The gunship script switches guns on the `weapnext` command notify, which controller Y has sent since `v0.0.5-x64`. README, wiki and issue #40 updated; needs one check in game.
 
 ### Investigated, Not Yet Resolved
 1. **Stutter from DXVK shader compiling with texture upscaling on an uncached map.** Reported after about 2 hours of play. See `re_notes/known_issues_x64.md` issue #34.

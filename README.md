@@ -561,7 +561,7 @@ gyro, FSR sharpening, forced shadows, keyboard/mouse safe mode. Full breakdown: 
 | Render scale above 100% can stutter on some maps and modes | 🟠 Medium | See the [render scale caution](#graphics-and-performance) |
 | Pause-menu Back icon may flicker | 🟡 Low | Cosmetic; Back still works. A fix shipped in `v0.0.3-x64` but isn't confirmed yet |
 | Sentry placement and Campaign QTE prompts still show keyboard text | 🟡 Low | The buttons work; only the prompt text is native |
-| AC-130 gun switching (105/40/25mm) | 🟡 Low | The gunship script listens for the `weapnext` command, which Y now sends through the game's own bind dispatcher (since `v0.0.4-x64`). Likely works; not yet confirmed in game |
+| AC-130 gun switching (105/40/25mm) | 🟡 Low | The gunship script listens for the `weapnext` command, which Y sends through the game's own bind dispatcher (since `v0.0.5-x64`). Likely works; not yet confirmed in game |
 | Custom Options screen: 7 of 9 tabs don't save vanilla settings | 🟡 Low | Off by default and deferred; use `mw3ncp_config.ini` |
 | SMAA anti-aliasing | 🟢 Parked | Off by default; not good enough to ship yet |
 | AI texture upscaling | 🟢 Opt-in | Off by default (`TextureRenderRes=1x`). First loads with it on are slow while the cache fills |
