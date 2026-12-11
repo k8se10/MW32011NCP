@@ -1,0 +1,5 @@
+Target function: FUN_14024a420 @ 14024a420
+CALLER #1: from 14445612c in function <none> refType=DATA
+CALLER #2: from 1401a1c4c in function FUN_1401a1be0 @ 1401a1be0 refType=UNCONDITIONAL_CALL
+    (caller function itself has 2 callers)
+Total callers of FUN_14024a420: 2

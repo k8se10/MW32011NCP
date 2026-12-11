@@ -1,0 +1,247 @@
+================================================================
+Function: FUN_14023dd40 @ 14023dd40
+----------------------------------------------------------------
+
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+void FUN_14023dd40(char *param_1)
+
+{
+  char *pcVar1;
+  uint *puVar2;
+  char cVar3;
+  int iVar4;
+  undefined4 uVar5;
+  longlong lVar6;
+  ulonglong uVar7;
+  undefined8 uVar8;
+  undefined8 uVar9;
+  undefined4 extraout_var;
+  ulonglong uVar10;
+  uint uVar11;
+  ulonglong uVar13;
+  uint uVar14;
+  undefined **ppuVar15;
+  undefined8 *puVar16;
+  char *local_68;
+  undefined8 local_60;
+  ulonglong uVar12;
+  
+  cVar3 = *param_1;
+  DAT_141efcecc = 1;
+  DAT_141efced0 = param_1;
+  while (cVar3 != '\0') {
+    if ((cVar3 == '+') || (cVar3 == '\n')) {
+      if (DAT_141efcecc == 0x20) break;
+      lVar6 = (longlong)DAT_141efcecc;
+      DAT_141efcecc = DAT_141efcecc + 1;
+      *param_1 = '\0';
+      (&DAT_141efced0)[lVar6] = param_1 + 1;
+    }
+    pcVar1 = param_1 + 1;
+    param_1 = param_1 + 1;
+    cVar3 = *pcVar1;
+  }
+  uVar10 = 0;
+  uVar14 = 0;
+  if (0 < DAT_141efcecc) {
+    puVar16 = &DAT_141efced0;
+    uVar13 = uVar10;
+    do {
+      uVar8 = *puVar16;
+      ppuVar15 = &PTR_s_connect_lobby_1404d15e8;
+      uVar12 = uVar10;
+      do {
+        uVar7 = 0xffffffffffffffff;
+        do {
+          uVar7 = uVar7 + 1;
+        } while ((*ppuVar15)[uVar7] != '\0');
+        iVar4 = FUN_1402caa30(uVar8,*ppuVar15,uVar7 & 0xffffffff);
+        if (iVar4 == 0) goto LAB_14023de19;
+        uVar11 = (int)uVar12 + 1;
+        uVar12 = (ulonglong)uVar11;
+        ppuVar15 = ppuVar15 + 1;
+      } while (uVar11 < 2);
+      *(undefined1 *)*puVar16 = 0;
+LAB_14023de19:
+      uVar11 = (int)uVar13 + 1;
+      uVar13 = (ulonglong)uVar11;
+      puVar16 = puVar16 + 1;
+    } while ((int)uVar11 < DAT_141efcecc);
+  }
+  FUN_140256010();
+  FUN_1402cb370();
+  FUN_14022fa70();
+  FUN_140230390();
+  FUN_14023d890();
+  FUN_1402be3d0();
+  FUN_140252860();
+  FUN_1402be1a0();
+  FUN_140319d10(1);
+  FUN_14007b260();
+  FUN_14024a010();
+  FUN_1402c9130();
+  cVar3 = FUN_1402889f0();
+  if (cVar3 == '\0') {
+    FUN_1402f2520();
+    uVar8 = FUN_1402eddf0("WIN_ERROR");
+    uVar9 = FUN_1402eddf0("WIN_NO_STEAM");
+    FUN_1402efe40(uVar9,uVar8,0x10);
+    FUN_1402eeee0();
+  }
+  FUN_1401e9be0();
+  FUN_14007ea40();
+  FUN_1402b51c0();
+  FUN_140083b70();
+  FUN_140241f40();
+  FUN_1401f28a0();
+  FUN_1400af170();
+  FUN_1401f7100();
+  FUN_1400aff70(1,FUN_1401f6ec0,FUN_1401f70b0);
+  iVar4 = FUN_1400af000();
+  if (0 < iVar4) {
+    FUN_1400ae9a0(1);
+  }
+  FUN_1400a6330();
+  if (DAT_141efcec8 == 0) {
+    DAT_141efcec8 = 1;
+    local_60 = 1;
+    local_68 = "code_pre_gfx";
+    FUN_1400a7150(&local_68,1,1);
+  }
+  FUN_140246ed0();
+  FUN_14022f680(0,"exec default.cfg\n");
+  uVar8 = FUN_1402cb690("exec %s\n","config.cfg");
+  FUN_14022f680(0,uVar8);
+  uVar5 = FUN_140009eb0(0);
+  FUN_14022f760(0,uVar5);
+  FUN_140009eb0(0);
+  uVar13 = uVar10;
+  uVar12 = uVar10;
+  if (0 < DAT_141efcecc) {
+    do {
+      FUN_1402307a0((&DAT_141efced0)[uVar13]);
+      uVar8 = FUN_14023c3a0(0);
+      iVar4 = FUN_1402ca760(uVar8,&DAT_14042825c);
+      if (iVar4 == 0) {
+LAB_14023e34a:
+        FUN_14022fe10();
+        *(&DAT_141efced0)[uVar13] = 0;
+        goto LAB_14023dff3;
+      }
+      uVar8 = FUN_14023c3a0(0);
+      iVar4 = FUN_1402ca760(uVar8,"dvar_restart");
+      if (iVar4 == 0) goto LAB_14023e34a;
+      FUN_14022fe10();
+      uVar11 = (int)uVar12 + 1;
+      uVar12 = (ulonglong)uVar11;
+      uVar13 = uVar13 + 1;
+    } while ((int)uVar11 < DAT_141efcecc);
+  }
+  if (DAT_141efbeb8 != 0) {
+LAB_14023dff3:
+    FUN_14022f680(0,"exec safemode.cfg\n");
+  }
+  uVar5 = FUN_140009eb0(0);
+  FUN_14022f760(0,uVar5);
+  FUN_140246ec0();
+  uVar5 = FUN_140009eb0(0);
+  FUN_14022f760(0,uVar5);
+  uVar13 = (ulonglong)_tls_index;
+  if (*(char *)(*(longlong *)((longlong)ThreadLocalStoragePointer + uVar13 * 8) + 0x38) == '\0') {
+    __dyn_tls_on_demand_init();
+  }
+  if ((*(byte *)(*(longlong *)((longlong)ThreadLocalStoragePointer + uVar13 * 8) + 0x20) & 2) != 0)
+  {
+    FUN_14023d890();
+  }
+  DAT_141efba08 = FUN_1402c43f0("com_recommendedSet",0,1,"Use recommended settings");
+  if (*(char *)(DAT_141efba08 + 0x10) != '\0') {
+    uVar8 = FUN_1400a5a20(0x26,"configure.csv");
+    iVar4 = FUN_1400a6430(0x26,"configure.csv");
+    if (iVar4 != 0) {
+      FUN_14023c700(0,&DAT_1404282b0);
+    }
+    iVar4 = FUN_1400a61e0(uVar8);
+    lVar6 = FUN_1402be580((longlong)iVar4);
+    FUN_1400a60a0(uVar8,lVar6,iVar4);
+    uVar12 = uVar10;
+    if (0 < iVar4 + -1) {
+      do {
+        pcVar1 = (char *)(uVar10 + lVar6);
+        uVar10 = uVar10 + 1;
+        uVar14 = (int)uVar12 * 0x7a69 + (int)*pcVar1;
+        uVar12 = (ulonglong)uVar14;
+      } while ((longlong)uVar10 < (longlong)(iVar4 + -1));
+    }
+    FUN_1402be8a0(lVar6);
+    cVar3 = FUN_1402eea40((uVar14 & 0xfffffff) + 1);
+    if (cVar3 == '\0') goto LAB_14023e145;
+  }
+  FUN_14023e920(0,0);
+  FUN_1402c52b0(DAT_141efba08,1);
+LAB_14023e145:
+  cVar3 = FUN_1402eead0();
+  if (cVar3 != '\0') {
+    FUN_14023e920(0,0);
+  }
+  if (*(char *)(*(longlong *)((longlong)ThreadLocalStoragePointer + uVar13 * 8) + 0x38) == '\0') {
+    __dyn_tls_on_demand_init();
+  }
+  DAT_141efbea4 = 0x3f800000;
+  puVar2 = (uint *)(*(longlong *)((longlong)ThreadLocalStoragePointer + uVar13 * 8) + 0x20);
+  *puVar2 = *puVar2 & 0xfffffffe;
+  FUN_1402ec450();
+  FUN_1402c2dd0();
+  FUN_14022fb70("unattended",&LAB_1402f0080,&DAT_141efcfe0);
+  uVar8 = FUN_14022f5d0();
+  uVar8 = FUN_1402cb690("%s %s build %s %s",&DAT_14042678c,&DAT_140426788,uVar8,"win64");
+  _DAT_141efb790 = FUN_1402c49e0("version",&DAT_1403e6bdb,0x2000,"Game version");
+  FUN_1402c5e00(_DAT_141efb790,uVar8);
+  FUN_1402eeb70();
+  uVar10 = rdtsc();
+  _guard_check_icall(CONCAT44(extraout_var,(int)uVar10) | uVar10 & 0xffffffff00000000);
+  FUN_14025afa0();
+  FUN_14025d880();
+  _guard_check_icall(0,0,0);
+  FUN_1402fbee0();
+  FUN_1402f5740();
+  FUN_14026ad20();
+  FUN_1402f1820();
+  _guard_check_icall();
+  FUN_1402cc230();
+  FUN_140081840();
+  FUN_14008d940();
+  FUN_140080db0();
+  FUN_140080cf0(0);
+  DAT_141efb764 = FUN_1402f2210();
+  DAT_141efb7b0 = 0;
+  DAT_141efb7cc = 0;
+  DAT_141efb7c8 = 0x3f800000;
+  FUN_14030b450();
+  thunk_FUN_1401d3220();
+  FUN_140081900();
+  FUN_140271240();
+  DAT_14064fdf8 = 1;
+  FUN_14021db30();
+  FUN_140089f80();
+  FUN_14008a5b0(0);
+  if (*(char *)(DAT_141efb9f0 + 0x10) != '\0') {
+    FUN_14022f680(0,"autocinematic startup\n");
+    FUN_1400794a0(&PTR_s_startup_300_1404d15f8);
+  }
+  DAT_141efbeb4 = 1;
+  uVar8 = FUN_14028a600("PLATFORM_NOMOTD");
+  FUN_1402c5e60(&DAT_1403f5a4c,uVar8);
+  return;
+}
+
+
+---- CALLERS of FUN_14023dd40 ----
+  CALLER #1: from 144455310 in <none/data> refType=DATA
+  CALLER #2: from 1404a2f04 in <none/data> refType=DATA
+  CALLER #3: from 1404a2f88 in <none/data> refType=DATA
+  CALLER #4: from 1404a2fb4 in <none/data> refType=DATA
+  CALLER #5: from 14023d827 in FUN_14023d800 @ 14023d800 refType=UNCONDITIONAL_CALL
+Total callers: 5
+

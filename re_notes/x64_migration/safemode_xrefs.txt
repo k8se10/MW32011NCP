@@ -1,0 +1,3 @@
+STRING @ 140428c90: "exec safemode.cfg\n"
+  REF #1: from 14023dff3 in FUN_14023dd40 @ 14023dd40
+

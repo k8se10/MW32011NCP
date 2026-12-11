@@ -1,0 +1,90 @@
+================================================================
+Function: FUN_1402694e0 @ 1402694e0
+----------------------------------------------------------------
+
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+void FUN_1402694e0(void)
+
+{
+  ulonglong in_stack_ffffffffffffffe8;
+  ulonglong uVar1;
+  char *pcVar2;
+  
+  uVar1 = in_stack_ffffffffffffffe8 & 0xffffffff00000000;
+  DAT_14248ede8 =
+       FUN_1402c46d0("coop_validateData",0,0,2,uVar1,
+                     "Whether to do the network-crippling validation");
+  uVar1 = uVar1 & 0xffffffff00000000;
+  DAT_14114ae90 =
+       FUN_1402c46d0("coop_hosttimeout",10000,0,0x7fffffff,uVar1,
+                     "Amount of time to wait for a packet before we give up");
+  uVar1 = uVar1 & 0xffffffff00000000;
+  DAT_14114ae98 =
+       FUN_1402c46d0("coop_maxServerLoadWaitTime",90000,0,0x7fffffff,uVar1,
+                     "Amount of time to wait for everyone to load the level before starting");
+  DAT_14114aea0 =
+       FUN_1402c43f0("coop_autoLaunch",0,0,
+                     "Whether the co-op game should auto-launch at two players");
+  uVar1 = uVar1 & 0xffffffff00000000;
+  DAT_14248edf0 =
+       FUN_1402c46d0("coop_maxFramesClientCanBeBehind",10,0,0x14,uVar1,
+                     "Point at which the game will pause while we wait for players to catch up");
+  uVar1 = uVar1 & 0xffffffff00000000;
+  DAT_14248edf8 =
+       FUN_1402c46d0("coop_minFramesClientCanBeBehind",5,0,0x14,uVar1,
+                     "Point at which the game will unpause after players have caught up");
+  uVar1 = uVar1 & 0xffffffff00000000;
+  DAT_14248ee00 =
+       FUN_1402c46d0("coop_maxFramesPerPacket",10,0,0x14,uVar1,
+                     "Max number of frames to put into a packet for a player");
+  uVar1 = uVar1 & 0xffffffff00000000;
+  DAT_14248ee08 =
+       FUN_1402c46d0("coop_fastForwardThreshold",100,0,0x7fffffff,uVar1,
+                     "Point at which to fast-forward to catch up");
+  DAT_14248ee10 =
+       FUN_1402c46d0("coop_maxPacketUserCmds",5,0,0x20,uVar1 & 0xffffffff00000000,
+                     "Maximum user cmds to write per player packet in co-op");
+  _DAT_14248ee60 = FUN_1402c43f0("coop_debugPackets",0,0,"Whether to log packet debugging info");
+  pcVar2 = "Network congestion backoff strategy to use during catchup";
+  DAT_14248ee70 =
+       FUN_1402c45d0("coop_backoffScheme",&PTR_DAT_1404d1b18,1,0,
+                     "Network congestion backoff strategy to use during catchup");
+  uVar1 = (ulonglong)pcVar2 & 0xffffffff00000000;
+  DAT_14248ee20 =
+       FUN_1402c46d0("coop_waitWarnDelay",2000,0,0x7fffffff,uVar1,
+                     "MS to wait before showing the coop waiting-for-player message");
+  uVar1 = uVar1 & 0xffffffff00000000;
+  DAT_14248ee28 =
+       FUN_1402c4650("coop_waitWarnRate",DAT_1403e3e68,DAT_1403e3e60,DAT_1403e5284,uVar1,
+                     "How fast to flash the coop waiting-for-player message");
+  DAT_14248ee68 =
+       FUN_1402c49e0("coop_mapName","so_nyse_manhattan",0x80,
+                     "The name of the map to load in co-op mode");
+  DAT_14248ee18 =
+       FUN_1402c49e0("coop_start",&DAT_1403e6bdb,0x80,"Additional coop start information");
+  DAT_14247add8 = FUN_1402c43f0(&DAT_14042af84,0,0x2080,"Whether co-op is enabled");
+  DAT_14248ee30 =
+       FUN_1402c43f0("restrictMapPacksToGroups",1,0,
+                     "Restrict map pack usage to needing all maps in an ala carte package in order to use as search criteria"
+                    );
+  uVar1 = uVar1 & 0xffffffff00000000;
+  DAT_14248ee38 =
+       FUN_1402c46d0("mapPackSOGroupOneFlags",0xfc,0,0x7fffffff,uVar1,
+                     "Map pack flags that comprise MP ala carte map pack 1");
+  uVar1 = uVar1 & 0xffffffff00000000;
+  DAT_14248ee40 =
+       FUN_1402c46d0("mapPackSOGroupTwoFlags",0x1f00,0,0x7fffffff,uVar1,
+                     "Map pack flags that comprise MP ala carte map pack 2");
+  uVar1 = uVar1 & 0xffffffff00000000;
+  DAT_14248ee48 =
+       FUN_1402c46d0("mapPackSOGroupThreeFlags",0xe10000,0,0x7fffffff,uVar1,
+                     "Map pack flags that comprise MP ala carte map pack 3");
+  DAT_14248ee50 =
+       FUN_1402c46d0("mapPackSOGroupFourFlags",0xe180000,0,0x7fffffff,uVar1 & 0xffffffff00000000,
+                     "Map pack flags that comprise MP ala carte map pack 4");
+  return;
+}
+
+
+

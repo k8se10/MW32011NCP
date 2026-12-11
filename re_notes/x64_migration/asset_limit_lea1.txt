@@ -1,0 +1,3 @@
+Searching for LEA reg,[rip+disp32] instructions targeting 1403f8601
+Block .text: 0 matches.
+Block .bind: 0 matches.

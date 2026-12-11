@@ -1,0 +1,45 @@
+================================================================
+Function: FUN_1400a52b0 @ 1400a52b0
+----------------------------------------------------------------
+
+int * FUN_1400a52b0(int param_1,undefined1 param_2)
+
+{
+  int *piVar1;
+  longlong lVar2;
+  
+  piVar1 = DAT_140c75730;
+  if (DAT_140c75730 == (int *)0x0) {
+    LOCK();
+    DAT_140c5ceec = DAT_140c5ceec + -1;
+    UNLOCK();
+    FUN_14024a7f0(&DAT_140c5cef0);
+                    /* WARNING: Subroutine does not return */
+    FUN_1402ee570(&DAT_1403f8628);
+  }
+  DAT_140c75730 =
+       (int *)(&DAT_140c75740 + (ulonglong)*(ushort *)((longlong)DAT_140c75730 + 0x16) * 0x18);
+  lVar2 = (*(code *)(&PTR_LAB_1404c2c80)[param_1])((&PTR_DAT_1404c2f60)[param_1]);
+  if (lVar2 == 0) {
+    LOCK();
+    DAT_140c5ceec = DAT_140c5ceec + -1;
+    UNLOCK();
+    FUN_14024a7f0(&DAT_140c5cef0);
+                    /* WARNING: Subroutine does not return */
+    FUN_1402ee570(&DAT_1403f8600,(&DAT_1404c2a50)[param_1],(&PTR_s_physpreset_1404c2430)[param_1]);
+  }
+  *(longlong *)(piVar1 + 2) = lVar2;
+  *piVar1 = param_1;
+  *(undefined1 *)(piVar1 + 4) = param_2;
+  *(undefined4 *)((longlong)piVar1 + 0x12) = 0;
+  *(undefined1 *)((longlong)piVar1 + 0x11) = 0;
+  return piVar1;
+}
+
+
+---- CALLERS of FUN_1400a52b0 ----
+  CALLER #1: from 1444408b0 in <none/data> refType=DATA
+  CALLER #2: from 1400a5548 in FUN_1400a54c0 @ 1400a54c0 refType=UNCONDITIONAL_CALL
+  CALLER #3: from 1400a6ba7 in FUN_1400a69d0 @ 1400a69d0 refType=UNCONDITIONAL_CALL
+Total callers: 3
+

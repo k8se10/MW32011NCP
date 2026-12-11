@@ -1,0 +1,17 @@
+================================================================
+XREFs to 140d6d9c0
+----------------------------------------------------------------
+1400a7e30  [DATA]  in FUN_1400a7d40 @ 1400a7d40  :  MOVZX ECX,byte ptr [RBX + R14*0x1 + 0xd6d9c0]
+1400a7ef0  [DATA]  in FUN_1400a7d40 @ 1400a7d40  :  MOVZX EDI,byte ptr [RSI + R14*0x1 + 0xd6d9c0]
+1400a7200  [DATA]  in FUN_1400a7150 @ 1400a7150  :  MOVZX EAX,byte ptr [RCX + R11*0x1 + 0xd6d9c0]
+1400a7320  [DATA]  in FUN_1400a7150 @ 1400a7150  :  MOVZX ECX,byte ptr [RBX + RDX*0x1 + 0xd6d9c0]
+1400a5463  [DATA]  in FUN_1400a5400 @ 1400a5400  :  LEA RDI,[0x140d6d9c0]
+1400a5470  [READ]  in FUN_1400a5400 @ 1400a5400  :  MOVZX ECX,byte ptr [RDI]
+1400a5693  [DATA]  in FUN_1400a5650 @ 1400a5650  :  LEA RDI,[0x140d6d9c0]
+1400a56a0  [READ]  in FUN_1400a5650 @ 1400a5650  :  MOVZX ECX,byte ptr [RDI]
+1400a81b7  [DATA]  in FUN_1400a8090 @ 1400a8090  :  MOV byte ptr [RAX + R15*0x1 + 0xd6d9c0],SIL
+1400a830b  [DATA]  in FUN_1400a82d0 @ 1400a82d0  :  LEA RBP,[R15 + 0xd6d9c0]
+1400a8320  [DATA]  in FUN_1400a82d0 @ 1400a82d0  :  MOVZX ESI,byte ptr [RBP]
+1400a837b  [DATA]  in FUN_1400a82d0 @ 1400a82d0  :  MOVSB.REP RDI,RSI
+Total: 12
+

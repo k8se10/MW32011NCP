@@ -19,6 +19,8 @@ patch history is preserved in
 1. **Stutter from DXVK shader compiling with texture upscaling on an uncached map.** Reported after about 2 hours of play. See `re_notes/known_issues_x64.md` issue #34.
 2. **Severe slowdown on entering every map, then about a minute of stutter.** Issue #35.
 3. **Controller glyphs need a full audit across every screen.** Many fixes needed. Issue #36.
+4. **Turret placement prompt still reads "Left Mouse" on controller.** Found by the x86 bug audit. Issue #39.
+
 ---
 
 ## v0.0.6-x64 — Alpha (2026-12-10) — Hotfix for v0.0.5-x64

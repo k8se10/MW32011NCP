@@ -1,0 +1,21 @@
+================================================================
+XREFs to 142005940
+----------------------------------------------------------------
+140249e24  [READ]  in FUN_140249e20 @ 140249e20  :  MOV RCX,qword ptr [0x142005940]
+14024a790  [READ]  in FUN_14024a790 @ 14024a790  :  MOV RCX,qword ptr [0x142005940]
+14024aa80  [READ]  in FUN_14024aa80 @ 14024aa80  :  MOV RCX,qword ptr [0x142005940]
+14024a490  [WRITE]  in FUN_14024a450 @ 14024a450  :  MOV qword ptr [0x142005940],RAX
+140249f30  [READ]  in FUN_140249f30 @ 140249f30  :  MOV RCX,qword ptr [0x142005940]
+Total: 5
+
+================================================================
+XREFs to 140c7573c
+----------------------------------------------------------------
+1400a6b6f  [READ]  in FUN_1400a69d0 @ 1400a69d0  :  MOV R9D,dword ptr [0x140c7573c]
+1400a6b9f  [READ]  in FUN_1400a69d0 @ 1400a69d0  :  MOV EDX,dword ptr [0x140c7573c]
+1400a6c94  [READ]  in FUN_1400a69d0 @ 1400a69d0  :  MOV EAX,dword ptr [0x140c7573c]
+1400a8db0  [READ]  in FUN_1400a8db0 @ 1400a8db0  :  MOVZX EAX,byte ptr [0x140c7573c]
+1400a814b  [WRITE]  in FUN_1400a8090 @ 1400a8090  :  MOV dword ptr [0x140c7573c],ESI
+1400a8172  [WRITE]  in FUN_1400a8090 @ 1400a8090  :  MOV dword ptr [0x140c7573c],EAX
+Total: 6
+

@@ -1,0 +1,3 @@
+Searching for MOV reg64,imm64 instructions loading 0x1403f8601
+Block .text: 0 matches.
+Block .bind: 0 matches.

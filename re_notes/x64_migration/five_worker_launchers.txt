@@ -1,0 +1,91 @@
+================================================================
+Function: FUN_14024a420 @ 14024a420
+----------------------------------------------------------------
+
+undefined1 FUN_14024a420(undefined8 param_1)
+
+{
+  FUN_140249e80(param_1,5);
+  if (DAT_1420058d8 == (HANDLE)0x0) {
+    return 0;
+  }
+  ResumeThread(DAT_1420058d8);
+  return 1;
+}
+
+
+
+================================================================
+Function: FUN_14024a450 @ 14024a450
+----------------------------------------------------------------
+
+undefined1 FUN_14024a450(undefined8 param_1)
+
+{
+  DAT_142005938 = CreateEventA((LPSECURITY_ATTRIBUTES)0x0,1,0,(LPCSTR)0x0);
+  DAT_142005940 = CreateEventA((LPSECURITY_ATTRIBUTES)0x0,1,1,(LPCSTR)0x0);
+  DAT_142005948 = CreateEventA((LPSECURITY_ATTRIBUTES)0x0,1,1,(LPCSTR)0x0);
+  FUN_140249e80(param_1,6);
+  if (DAT_1420058e0 == (HANDLE)0x0) {
+    return 0;
+  }
+  SetThreadPriority(DAT_1420058e0,-1);
+  ResumeThread(DAT_1420058e0);
+  return 1;
+}
+
+
+
+================================================================
+Function: FUN_14024a4f0 @ 14024a4f0
+----------------------------------------------------------------
+
+undefined1 FUN_14024a4f0(undefined8 param_1)
+
+{
+  DAT_142005968 = CreateEventA((LPSECURITY_ATTRIBUTES)0x0,0,0,(LPCSTR)0x0);
+  DAT_142005970 = CreateEventA((LPSECURITY_ATTRIBUTES)0x0,1,0,(LPCSTR)0x0);
+  DAT_142005978 = CreateEventA((LPSECURITY_ATTRIBUTES)0x0,1,1,(LPCSTR)0x0);
+  DAT_142005988 = CreateEventA((LPSECURITY_ATTRIBUTES)0x0,0,0,(LPCSTR)0x0);
+  FUN_140249e80(param_1,1);
+  if (DAT_1420058b8 == (HANDLE)0x0) {
+    return 0;
+  }
+  ResumeThread(DAT_1420058b8);
+  return 1;
+}
+
+
+
+================================================================
+Function: FUN_14024a600 @ 14024a600
+----------------------------------------------------------------
+
+undefined8 FUN_14024a600(undefined8 param_1,int param_2)
+
+{
+  FUN_140249e80(param_1,param_2 + 2U);
+  return CONCAT71(0x1420058,(&DAT_1420058b0)[param_2 + 2U] != 0);
+}
+
+
+
+================================================================
+Function: FUN_14024a590 @ 14024a590
+----------------------------------------------------------------
+
+undefined1 FUN_14024a590(undefined8 param_1)
+
+{
+  DAT_142005950 = CreateEventA((LPSECURITY_ATTRIBUTES)0x0,1,0,(LPCSTR)0x0);
+  FUN_140249e80(param_1,7);
+  if (DAT_1420058e8 == (HANDLE)0x0) {
+    return 0;
+  }
+  SetThreadPriority(DAT_1420058e8,2);
+  ResumeThread(DAT_1420058e8);
+  return 1;
+}
+
+
+

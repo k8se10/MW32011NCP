@@ -1,0 +1,16 @@
+================================================================
+Function: FUN_1400a8db0 @ 1400a8db0
+----------------------------------------------------------------
+
+void FUN_1400a8db0(undefined1 *param_1)
+
+{
+  *param_1 = DAT_140c7573c;
+  return;
+}
+
+
+---- CALLERS of FUN_1400a8db0 ----
+  CALLER #1: from 14009cb94 in FUN_14009cb00 @ 14009cb00 refType=UNCONDITIONAL_CALL
+Total callers: 1
+

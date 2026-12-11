@@ -1,0 +1,18 @@
+================================================================
+Function: FUN_14024a810 @ 14024a810
+----------------------------------------------------------------
+
+undefined8 FUN_14024a810(longlong param_1)
+
+{
+  FUN_140249d80(0xffffffff,(&PTR_DAT_1404d1750)[param_1]);
+  *(undefined **)
+   (*(longlong *)((longlong)ThreadLocalStoragePointer + (ulonglong)_tls_index * 8) + 0x18) =
+       &DAT_1420056c0 + param_1 * 0x20;
+  FUN_1402ca370(param_1);
+  (**(code **)(&DAT_142005850 + param_1 * 8))(param_1);
+  return 0;
+}
+
+
+

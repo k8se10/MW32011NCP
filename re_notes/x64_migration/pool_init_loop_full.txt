@@ -1,0 +1,50 @@
+================================================================
+Function: FUN_1400a6330 @ 1400a6330
+----------------------------------------------------------------
+
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+void FUN_1400a6330(void)
+
+{
+  short sVar1;
+  char cVar2;
+  uint uVar3;
+  short *psVar4;
+  longlong lVar5;
+  longlong lVar6;
+  undefined4 *puVar7;
+  
+  lVar5 = 0;
+  DAT_140d6d9e0 = 1;
+  puVar7 = &DAT_1404c2a50;
+  lVar6 = 0x2e;
+  do {
+    if (*(longlong *)((longlong)&PTR_DAT_1404c2f60 + lVar5) != 0) {
+      (**(code **)((longlong)&PTR_FUN_1404c2b10 + lVar5))
+                (*(longlong *)((longlong)&PTR_DAT_1404c2f60 + lVar5),*puVar7);
+    }
+    lVar5 = lVar5 + 8;
+    puVar7 = puVar7 + 1;
+    lVar6 = lVar6 + -1;
+  } while (lVar6 != 0);
+  DAT_140c75730 = &DAT_140c75758;
+  psVar4 = &DAT_140c7576e;
+  uVar3 = 1;
+  do {
+    sVar1 = (short)uVar3;
+    uVar3 = uVar3 + 1;
+    *psVar4 = sVar1 + 1;
+    psVar4 = psVar4 + 0xc;
+  } while (uVar3 < 41999);
+  _DAT_140d6b8be = 0;
+  cVar2 = FUN_14024a450(FUN_1400a7fd0);
+  if (cVar2 == '\0') {
+                    /* WARNING: Subroutine does not return */
+    FUN_1402ee570("Failed to create database thread");
+  }
+  return;
+}
+
+
+

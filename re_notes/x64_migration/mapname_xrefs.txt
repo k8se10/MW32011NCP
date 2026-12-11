@@ -1,0 +1,14 @@
+STRING @ 1403f0756: "S>mapname"
+
+STRING @ 1403f5090: "getmapname"
+  REF #1: from 1404d2ef0 in <none/data>
+
+STRING @ 14042af20: "coop_mapName"
+  REF #1: from 140269744 in FUN_1402694e0 @ 1402694e0
+
+STRING @ 140431d80: "getmapvotemapname"
+  REF #1: from 1404d3000 in <none/data>
+
+STRING @ 140432c18: "localuser_missingmapname"
+  REF #1: from 1404d34a0 in <none/data>
+

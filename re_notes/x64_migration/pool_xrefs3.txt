@@ -1,0 +1,10 @@
+================================================================
+XREFs to 140d6d9e4
+----------------------------------------------------------------
+1400a553e  [READ_WRITE]  in FUN_1400a54c0 @ 1400a54c0  :  INC dword ptr [0x140d6d9e4]
+1400a6764  [READ_WRITE]  in FUN_1400a6530 @ 1400a6530  :  DEC dword ptr [0x140d6d9e4]
+1400a7e70  [READ_WRITE]  in FUN_1400a7d40 @ 1400a7d40  :  DEC dword ptr [0x140d6d9e4]
+1400a5e25  [READ_WRITE]  in FUN_1400a5ce0 @ 1400a5ce0  :  DEC dword ptr [0x140d6d9e4]
+1400a84b6  [READ_WRITE]  in FUN_1400a83b0 @ 1400a83b0  :  INC dword ptr [0x140d6d9e4]
+Total: 5
+

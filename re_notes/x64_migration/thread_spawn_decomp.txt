@@ -1,0 +1,101 @@
+================================================================
+Function: FUN_1403d6560 @ 1403d6560
+----------------------------------------------------------------
+
+bool FUN_1403d6560(LPTHREAD_START_ROUTINE param_1,LPVOID param_2,undefined8 *param_3,
+                  undefined8 param_4,uint param_5)
+
+{
+  HANDLE pvVar1;
+  
+  pvVar1 = CreateThread((LPSECURITY_ATTRIBUTES)0x0,(ulonglong)param_5,param_1,param_2,4,(LPDWORD)0x0
+                       );
+  *param_3 = pvVar1;
+  return pvVar1 != (HANDLE)0x0;
+}
+
+
+
+================================================================
+Function: FUN_1402ed8e0 @ 1402ed8e0
+----------------------------------------------------------------
+
+void FUN_1402ed8e0(void)
+
+{
+  int iVar1;
+  char *pcVar2;
+  undefined2 uVar3;
+  uint uVar4;
+  undefined8 uVar5;
+  undefined1 *puVar6;
+  undefined8 *puVar7;
+  longlong lVar8;
+  undefined1 local_res8 [8];
+  
+  FUN_1403173a0(local_res8);
+  if ((*(int *)(DAT_1427982b8 + 0x10) != 0) &&
+     (iVar1 = *(int *)(DAT_142799b58 + 0x10), uVar4 = FUN_140317420(local_res8),
+     iVar1 <= (int)(uVar4 % 10000))) {
+    puVar7 = &DAT_1427982c8;
+    lVar8 = 0x10;
+    do {
+      if (((puVar7[-1] != 0) && (pcVar2 = *(char **)(puVar7[-1] + 0x10), pcVar2 != (char *)0x0)) &&
+         (*pcVar2 != '\0')) {
+        uVar5 = FUN_1403b2968();
+        *puVar7 = uVar5;
+        puVar6 = (undefined1 *)FUN_140390ae4(uVar5,0x3a);
+        if (puVar6 == (undefined1 *)0x0) {
+          uVar3 = 0x238c;
+        }
+        else {
+          *puVar6 = 0;
+          uVar3 = FUN_140396f34(puVar6 + 1);
+        }
+        *(undefined2 *)(puVar7 + 1) = uVar3;
+        *(undefined1 *)((longlong)puVar7 + 10) = 1;
+      }
+      puVar7 = puVar7 + 0x11;
+      lVar8 = lVar8 + -1;
+    } while (lVar8 != 0);
+    DAT_1404d4cf0 = socket(2,2,0);
+    if (DAT_1404d4cf0 != 0xffffffffffffffff) {
+      DAT_142795ed8 =
+           CreateThread((LPSECURITY_ATTRIBUTES)0x0,0,FUN_1402ecd70,(LPVOID)0x0,0,
+                        (LPDWORD)&DAT_1427933ac);
+      if (DAT_142795ed8 == (HANDLE)0xffffffffffffffff) {
+        closesocket(DAT_1404d4cf0);
+        _guard_check_icall(local_res8);
+        return;
+      }
+      DAT_1427933a8 = 1;
+    }
+  }
+  _guard_check_icall(local_res8);
+  return;
+}
+
+
+
+================================================================
+Function: FUN_140249e80 @ 140249e80
+----------------------------------------------------------------
+
+void FUN_140249e80(undefined8 param_1,LPVOID param_2)
+
+{
+  DWORD DVar1;
+  HANDLE pvVar2;
+  
+  *(undefined8 *)(&DAT_142005850 + (longlong)param_2 * 8) = param_1;
+  pvVar2 = CreateThread((LPSECURITY_ATTRIBUTES)0x0,0,FUN_14024a810,param_2,4,
+                        &DAT_142005820 + (longlong)param_2);
+  DVar1 = (&DAT_142005820)[(longlong)param_2];
+  (&DAT_1420058b0)[(longlong)param_2] = pvVar2;
+  FUN_140249d80(DVar1,(&PTR_DAT_1404d1750)[(longlong)param_2]);
+  *(undefined4 *)(&DAT_142005908 + (longlong)param_2 * 4) = 0xffffffff;
+  return;
+}
+
+
+

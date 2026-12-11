@@ -1,0 +1,86 @@
+Callers of 14018eec0 (2):
+  FUN_14018f190 @ 14018f190
+  FUN_14018fb70 @ 14018fb70
+
+================================================================
+Function: FUN_14018f190 @ 14018f190
+----------------------------------------------------------------
+
+/* WARNING: Function: __chkstk replaced with injection: alloca_probe */
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+void FUN_14018f190(float param_1,int param_2,int param_3,undefined8 param_4)
+
+{
+  longlong lVar1;
+  undefined4 local_1228 [2];
+  undefined1 local_1220 [4608];
+  undefined8 local_20;
+  int local_18;
+  undefined4 local_14;
+  undefined8 uStack_10;
+  
+  uStack_10 = 0x14018f19c;
+  lVar1 = (longlong)param_2 * 0x20;
+  local_14 = 1;
+  local_20 = (&DAT_141bb6e00)[(longlong)param_2 * 4];
+  local_18 = param_3;
+  local_1228[0] =
+       FUN_14018f710((((float)DAT_141888674 * param_1) / DAT_1403eba20) * _DAT_14188869c,
+                     *(undefined4 *)(&DAT_141bb6e18 + (longlong)param_3 * 0x20),
+                     *(undefined4 *)(&DAT_141bb6e18 + lVar1),*(undefined4 *)(&DAT_141bb6e1c + lVar1)
+                     ,*(undefined4 *)(&DAT_141bb6e18 + (longlong)param_3 * 0x20),
+                     *(undefined4 *)(&DAT_141bb6e1c + (longlong)param_3 * 0x20),0x20,1,local_1220);
+  FUN_140197840();
+  FUN_1401b92a0(local_20,1);
+  FUN_14018eec0(local_1228,param_4);
+  FUN_140197840();
+  FUN_1401b92a0(local_20,0);
+  return;
+}
+
+
+
+================================================================
+Function: FUN_14018fb70 @ 14018fb70
+----------------------------------------------------------------
+
+/* WARNING: Function: __chkstk replaced with injection: alloca_probe */
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+void FUN_14018fb70(longlong param_1)
+
+{
+  int iVar1;
+  float fVar2;
+  int local_1228 [2];
+  undefined8 local_1220;
+  undefined4 local_1218;
+  undefined1 local_1190 [4464];
+  undefined8 local_20;
+  undefined4 local_18;
+  undefined4 local_14;
+  undefined8 uStack_10;
+  
+  uStack_10 = 0x14018fb7c;
+  if (*(float *)(param_1 + 0x274) != 0.0) {
+    local_18 = 8;
+    local_1218 = 0;
+    local_1228[0] = 1;
+    local_14 = 1;
+    local_20 = (&DAT_141bb6e00)[(longlong)*(int *)(param_1 + 0xa10) * 4];
+    fVar2 = ((float)DAT_141888674 * *(float *)(param_1 + 0x274)) / DAT_1403eba20;
+    local_1220 = *(undefined8 *)(&DAT_141887de0 + (-(uint)(*(char *)(param_1 + 0x1b8) != '\0') & 8))
+    ;
+    iVar1 = FUN_14018f710(fVar2 * _DAT_14188869c,fVar2,DAT_141bb6f18,DAT_141bb6f1c,DAT_141bb6f18,
+                          DAT_141bb6f1c,0x1f,1,local_1190);
+    local_1228[0] = local_1228[0] + iVar1;
+    FUN_14018eec0(local_1228,param_1);
+    DAT_1415e5068 = DAT_141bb6f00;
+    DAT_1415e5060 = 1;
+  }
+  return;
+}
+
+
+

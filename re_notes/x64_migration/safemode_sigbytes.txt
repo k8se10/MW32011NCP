@@ -1,0 +1,25 @@
+Signature-byte dump of FUN_1402edf30 @ 1402edf30
+(byte offsets relative to function entry point)
+
++0x00  40 55                          PUSH RBP                                 
++0x02  48 8D AC 24 F0 FC FF FF        LEA RBP,[RSP + -0x310]                   [PC-RELATIVE/REF -- likely needs wildcarding]
++0x0A  48 81 EC 10 04 00 00           SUB RSP,0x410                            
++0x11  80 3D 40 F3 4A 02 00           CMP byte ptr [0x14279d288],0x0           [PC-RELATIVE/REF -- likely needs wildcarding]
++0x18  75 0E                          JNZ 0x1402edf58                          [PC-RELATIVE/REF -- likely needs wildcarding]
++0x1A  B8 01 00 00 00                 MOV EAX,0x1                              
++0x1F  48 81 C4 10 04 00 00           ADD RSP,0x410                            
++0x26  5D                             POP RBP                                  
++0x27  C3                             RET                                      
++0x28  48 89 9C 24 08 04 00 00        MOV qword ptr [RSP + 0x408],RBX          [PC-RELATIVE/REF -- likely needs wildcarding]
++0x30  48 89 B4 24 00 04 00 00        MOV qword ptr [RSP + 0x400],RSI          [PC-RELATIVE/REF -- likely needs wildcarding]
++0x38  48 89 BC 24 F8 03 00 00        MOV qword ptr [RSP + 0x3f8],RDI          [PC-RELATIVE/REF -- likely needs wildcarding]
++0x40  FF 15 8A 53 0F 00              CALL qword ptr [0x1403e3300]             [PC-RELATIVE/REF -- likely needs wildcarding]
++0x46  33 F6                          XOR ESI,ESI                              
++0x48  48 8D 0D 09 F3 4A 02           LEA RCX,[0x14279d288]                    [PC-RELATIVE/REF -- likely needs wildcarding]
++0x4F  45 33 C9                       XOR R9D,R9D                              
+
+Raw bytes (82 total): 40 55 48 8D AC 24 F0 FC FF FF 48 81 EC 10 04 00 00 80 3D 40 F3 4A 02 00 75 0E B8 01 00 00 00 48 81 C4 10 04 00 00 5D C3 48 89 9C 24 08 04 00 00 48 89 B4 24 00 04 00 00 48 89 BC 24 F8 03 00 00 FF 15 8A 53 0F 00 33 F6 48 8D 0D 09 F3 4A 02 45 33 C9
+
+Suggested masked signature (PC-relative/ref instructions fully
+wildcarded -- refine by hand, this is a starting point only):
+40 55 ?? ?? ?? ?? ?? ?? ?? ?? 48 81 EC 10 04 00 00 ?? ?? ?? ?? ?? ?? ?? ?? ?? B8 01 00 00 00 48 81 C4 10 04 00 00 5D C3 ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? 33 F6 ?? ?? ?? ?? ?? ?? ?? 45 33 C9

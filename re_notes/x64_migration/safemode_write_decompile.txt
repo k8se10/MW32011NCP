@@ -1,0 +1,16 @@
+================================================================
+Function: FUN_14023ce70 @ 14023ce70
+----------------------------------------------------------------
+
+void FUN_14023ce70(void)
+
+{
+  DAT_141efbeb8 = 1;
+  return;
+}
+
+
+---- CALLERS of FUN_14023ce70 ----
+  CALLER #1: from 1402ee108 in FUN_1402edf30 @ 1402edf30 refType=UNCONDITIONAL_CALL
+Total callers: 1
+

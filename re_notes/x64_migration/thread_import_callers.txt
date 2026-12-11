@@ -1,0 +1,25 @@
+================================================================
+Symbol: CreateThread @ EXTERNAL:00000065  type=Function
+  1403e3220  [DATA]  in (no function)
+  1403d6586  [COMPUTED_CALL]  in FUN_1403d6560 @ 1403d6560
+  1402ed9f3  [COMPUTED_CALL]  in FUN_1402ed8e0 @ 1402ed8e0
+  140249ed8  [COMPUTED_CALL]  in FUN_140249e80 @ 140249e80
+  Total refs: 4
+================================================================
+Symbol: PTR_CreateThread_1403e3220 @ 1403e3220  type=Label
+  1403d6586  [READ]  in FUN_1403d6560 @ 1403d6560
+  140249ed8  [READ]  in FUN_140249e80 @ 140249e80
+  1402ed9f3  [READ]  in FUN_1402ed8e0 @ 1402ed8e0
+  Total refs: 3
+================================================================
+Symbol: s_CreateThreadpoolTimer_140454d60 @ 140454d60  type=Label
+  14038ef6a  [DATA]  in FUN_14038ee8c @ 14038ee8c
+  Total refs: 1
+================================================================
+Symbol: s_CreateThreadpoolWait_140454dc8 @ 140454dc8  type=Label
+  14038efc6  [DATA]  in FUN_14038ee8c @ 14038ee8c
+  Total refs: 1
+================================================================
+Symbol: s_CreateThreadpoolWork_140454fd0 @ 140454fd0  type=Label
+  14038f1a9  [DATA]  in FUN_14038ee8c @ 14038ee8c
+  Total refs: 1

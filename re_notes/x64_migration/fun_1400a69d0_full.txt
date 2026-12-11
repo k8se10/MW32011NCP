@@ -1,0 +1,214 @@
+================================================================
+Function: FUN_1400a69d0 @ 1400a69d0
+----------------------------------------------------------------
+
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+int * FUN_1400a69d0(uint param_1,undefined8 *param_2)
+
+{
+  int *piVar1;
+  longlong lVar2;
+  char cVar3;
+  ushort uVar4;
+  int iVar5;
+  undefined4 uVar6;
+  char *pcVar7;
+  ushort *puVar8;
+  undefined8 uVar9;
+  int *piVar10;
+  int *piVar11;
+  ulonglong uVar12;
+  char *pcVar13;
+  int iVar14;
+  uint uVar15;
+  bool bVar16;
+  bool bVar17;
+  uint local_48 [2];
+  undefined8 local_40;
+  
+  local_40 = *param_2;
+  local_48[0] = param_1;
+  pcVar7 = (char *)FUN_14008e3c0(local_48);
+  cVar3 = *pcVar7;
+  if (cVar3 == ',') {
+    pcVar7 = pcVar7 + 1;
+  }
+  uVar12 = (ulonglong)param_1;
+  pcVar13 = pcVar7;
+  while( true ) {
+    while( true ) {
+      iVar5 = tolower((int)*pcVar13);
+      iVar14 = (int)uVar12;
+      if (iVar5 != 0x5c) break;
+      uVar12 = (ulonglong)(iVar14 * 0x1f + 0x2f);
+      pcVar13 = pcVar13 + 1;
+    }
+    if (iVar5 == 0) break;
+    uVar12 = (ulonglong)(uint)(iVar14 * 0x1f + iVar5);
+    pcVar13 = pcVar13 + 1;
+  }
+  piVar10 = (int *)0x0;
+  puVar8 = &DAT_140c5cf00 + (iVar14 + (int)(uVar12 / 42000) * -42000);
+  uVar4 = *puVar8;
+  uVar12 = (ulonglong)uVar4;
+  uVar15 = (uint)uVar4;
+  if (uVar4 != 0) {
+    do {
+      lVar2 = uVar12 * 0x18;
+      piVar10 = (int *)(&DAT_140c75740 + lVar2);
+      if (*(uint *)(&DAT_140c75740 + uVar12 * 0x18) == param_1) {
+        uVar9 = FUN_14008e3c0(piVar10);
+        iVar5 = FUN_1402ca760(uVar9,pcVar7);
+        if (iVar5 == 0) break;
+      }
+      uVar12 = (ulonglong)*(ushort *)(&DAT_140c75752 + lVar2);
+    } while (*(ushort *)(&DAT_140c75752 + lVar2) != 0);
+    uVar15 = (uint)uVar12;
+  }
+  if (cVar3 == ',') {
+    if (uVar15 != 0) {
+      *param_2 = 0;
+      return piVar10;
+    }
+    piVar10 = (int *)FUN_1400a54c0(param_1,pcVar7);
+    *param_2 = *(undefined8 *)(piVar10 + 2);
+    return piVar10;
+  }
+  bVar16 = DAT_140c75724 == 1;
+  bVar17 = true;
+  if (uVar15 != 0) {
+    if ((char)piVar10[4] == '\0') {
+      if ((*(byte *)((longlong)piVar10 + 0x11) & 1) == 0) {
+        bVar16 = true;
+      }
+      else if (param_1 == 0xb) {
+        bVar16 = true;
+      }
+    }
+    else if ((int)(&DAT_1404c2a50)[(int)param_1] < 2) {
+      LOCK();
+      DAT_140c5ceec = DAT_140c5ceec + -1;
+      UNLOCK();
+      FUN_14024a7f0(&DAT_140c5cef0);
+                    /* WARNING: Subroutine does not return */
+      FUN_1402ee570("Attempting to override asset \'%s\' from zone \'%s\' with zone \'%s\'",pcVar7,
+                    &DAT_140d6b8c8 + (ulonglong)*(byte *)(piVar10 + 4) * 0x100,
+                    &DAT_140d6b8c8 + (ulonglong)_DAT_140c7573c * 0x100);
+    }
+  }
+  piVar11 = (int *)FUN_1400a52b0(param_1,_DAT_140c7573c);
+  uVar6 = FUN_14008e3e0(local_48[0]);
+  piVar1 = piVar11 + 2;
+  FUN_14038ffd0(*(undefined8 *)(piVar11 + 2),local_40,uVar6);
+  if (*(code **)(&DAT_140d6dc40 + (longlong)(int)param_1 * 8) != (code *)0x0) {
+    (**(code **)(&DAT_140d6dc40 + (longlong)(int)param_1 * 8))(*(undefined8 *)piVar1,uVar15 == 0);
+  }
+  if (uVar15 == 0) {
+    *(ushort *)((longlong)piVar11 + 0x12) = *puVar8;
+    *puVar8 = (ushort)((longlong)(piVar11 + -0x5031d5d0) / 0x18);
+    *param_2 = *(undefined8 *)piVar1;
+    return piVar11;
+  }
+  if (*(byte *)(piVar10 + 4) == 0) {
+LAB_1400a6d16:
+    if (bVar16) {
+      FUN_1400a6530(piVar11);
+      uVar9 = *(undefined8 *)(piVar10 + 2);
+      goto LAB_1400a6d68;
+    }
+    if (0x7ff < DAT_140c75720) {
+                    /* WARNING: Subroutine does not return */
+      FUN_1402ee570("g_copyInfo exceeded");
+    }
+    uVar12 = (ulonglong)DAT_140c75720;
+    DAT_140c75720 = DAT_140c75720 + 1;
+    (&DAT_140c71720)[uVar12] = piVar11;
+  }
+  else {
+    if (DAT_140c75724 == 0) {
+      if ((param_1 != 0x16) && (param_1 != 0x20)) {
+        bVar17 = false;
+      }
+      bVar17 = !bVar17;
+LAB_1400a6c8e:
+      if (!bVar17) goto LAB_1400a6d16;
+    }
+    else {
+      if (param_1 != 0x26) {
+        bVar17 = param_1 == 9;
+        goto LAB_1400a6c8e;
+      }
+      cVar3 = *pcVar7;
+      while (cVar3 != '\0') {
+        if (cVar3 == '/') goto LAB_1400a6d16;
+        pcVar13 = pcVar7 + 1;
+        pcVar7 = pcVar7 + 1;
+        cVar3 = *pcVar13;
+      }
+    }
+    if ((&DAT_140d6b908)[(ulonglong)*(byte *)(piVar10 + 4) * 0x40] ==
+        (&DAT_140d6b908)[(ulonglong)_DAT_140c7573c * 0x40]) {
+      if (*(code **)(&DAT_1404c33b0 + (longlong)*piVar11 * 8) != (code *)0x0) {
+        (**(code **)(&DAT_1404c33b0 + (longlong)*piVar11 * 8))(*(undefined8 *)piVar1);
+      }
+      FUN_1400a5eb0(piVar11);
+      *param_2 = 0;
+      return piVar10;
+    }
+    *(short *)(piVar11 + 5) = (short)piVar10[5];
+    *(short *)(piVar10 + 5) = (short)((longlong)(piVar11 + -0x5031d5d0) / 0x18);
+  }
+  uVar9 = *(undefined8 *)piVar1;
+LAB_1400a6d68:
+  *param_2 = uVar9;
+  return piVar10;
+}
+
+
+---- CALLERS of FUN_1400a69d0 ----
+  CALLER #1: from 1444409c4 in <none/data> refType=DATA
+  CALLER #2: from 140489ba4 in <none/data> refType=DATA
+  CALLER #3: from 1400a88ae in FUN_1400a8840 @ 1400a8840 refType=UNCONDITIONAL_CALL
+  CALLER #4: from 1400a8973 in FUN_1400a8900 @ 1400a8900 refType=UNCONDITIONAL_CALL
+  CALLER #5: from 1400a8a2e in FUN_1400a89c0 @ 1400a89c0 refType=UNCONDITIONAL_CALL
+  CALLER #6: from 1400a8aee in FUN_1400a8a80 @ 1400a8a80 refType=UNCONDITIONAL_CALL
+  CALLER #7: from 1400a8bae in FUN_1400a8b40 @ 1400a8b40 refType=UNCONDITIONAL_CALL
+  CALLER #8: from 1400a8c9e in FUN_1400a8c30 @ 1400a8c30 refType=UNCONDITIONAL_CALL
+  CALLER #9: from 1400a8d5e in FUN_1400a8cf0 @ 1400a8cf0 refType=UNCONDITIONAL_CALL
+  CALLER #10: from 1400a8e4e in FUN_1400a8dc0 @ 1400a8dc0 refType=UNCONDITIONAL_CALL
+  CALLER #11: from 1400a8ef1 in FUN_1400a8dc0 @ 1400a8dc0 refType=UNCONDITIONAL_CALL
+  CALLER #12: from 1400a8fae in FUN_1400a8f40 @ 1400a8f40 refType=UNCONDITIONAL_CALL
+  CALLER #13: from 1400a906e in FUN_1400a9000 @ 1400a9000 refType=UNCONDITIONAL_CALL
+  CALLER #14: from 1400a912e in FUN_1400a90c0 @ 1400a90c0 refType=UNCONDITIONAL_CALL
+  CALLER #15: from 1400a91ee in FUN_1400a9180 @ 1400a9180 refType=UNCONDITIONAL_CALL
+  CALLER #16: from 1400a92ae in FUN_1400a9240 @ 1400a9240 refType=UNCONDITIONAL_CALL
+  CALLER #17: from 1400a936e in FUN_1400a9300 @ 1400a9300 refType=UNCONDITIONAL_CALL
+  CALLER #18: from 1400a942e in FUN_1400a93c0 @ 1400a93c0 refType=UNCONDITIONAL_CALL
+  CALLER #19: from 1400a94ee in FUN_1400a9480 @ 1400a9480 refType=UNCONDITIONAL_CALL
+  CALLER #20: from 1400a95ae in FUN_1400a9540 @ 1400a9540 refType=UNCONDITIONAL_CALL
+  CALLER #21: from 1400a966e in FUN_1400a9600 @ 1400a9600 refType=UNCONDITIONAL_CALL
+  CALLER #22: from 1400a974e in FUN_1400a96e0 @ 1400a96e0 refType=UNCONDITIONAL_CALL
+  CALLER #23: from 1400a980e in FUN_1400a97a0 @ 1400a97a0 refType=UNCONDITIONAL_CALL
+  CALLER #24: from 1400a98ce in FUN_1400a9860 @ 1400a9860 refType=UNCONDITIONAL_CALL
+  CALLER #25: from 1400a99de in FUN_1400a9970 @ 1400a9970 refType=UNCONDITIONAL_CALL
+  CALLER #26: from 1400a9a9e in FUN_1400a9a30 @ 1400a9a30 refType=UNCONDITIONAL_CALL
+  CALLER #27: from 1400a9b5e in FUN_1400a9af0 @ 1400a9af0 refType=UNCONDITIONAL_CALL
+  CALLER #28: from 1400a9c1b in FUN_1400a9bb0 @ 1400a9bb0 refType=UNCONDITIONAL_CALL
+  CALLER #29: from 1400a9cde in FUN_1400a9c70 @ 1400a9c70 refType=UNCONDITIONAL_CALL
+  CALLER #30: from 1400a9d9e in FUN_1400a9d30 @ 1400a9d30 refType=UNCONDITIONAL_CALL
+  CALLER #31: from 1400a9e5e in FUN_1400a9df0 @ 1400a9df0 refType=UNCONDITIONAL_CALL
+  CALLER #32: from 1400a9f1e in FUN_1400a9eb0 @ 1400a9eb0 refType=UNCONDITIONAL_CALL
+  CALLER #33: from 1400a9fde in FUN_1400a9f70 @ 1400a9f70 refType=UNCONDITIONAL_CALL
+  CALLER #34: from 1400aa09e in FUN_1400aa030 @ 1400aa030 refType=UNCONDITIONAL_CALL
+  CALLER #35: from 1400aa15e in FUN_1400aa0f0 @ 1400aa0f0 refType=UNCONDITIONAL_CALL
+  CALLER #36: from 1400aa21e in FUN_1400aa1b0 @ 1400aa1b0 refType=UNCONDITIONAL_CALL
+  CALLER #37: from 1400aa2de in FUN_1400aa270 @ 1400aa270 refType=UNCONDITIONAL_CALL
+  CALLER #38: from 1400aa39e in FUN_1400aa330 @ 1400aa330 refType=UNCONDITIONAL_CALL
+  CALLER #39: from 1400aa45e in FUN_1400aa3f0 @ 1400aa3f0 refType=UNCONDITIONAL_CALL
+  CALLER #40: from 1400aa51e in FUN_1400aa4b0 @ 1400aa4b0 refType=UNCONDITIONAL_CALL
+  CALLER #41: from 1400aa5de in FUN_1400aa570 @ 1400aa570 refType=UNCONDITIONAL_CALL
+  CALLER #42: from 1400aa6ae in FUN_1400aa640 @ 1400aa640 refType=UNCONDITIONAL_CALL
+  CALLER #43: from 1400aa79e in FUN_1400aa730 @ 1400aa730 refType=UNCONDITIONAL_CALL
+Total callers: 43
+
