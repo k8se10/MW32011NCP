@@ -60,5 +60,5 @@ All of the common ones are sent by controller input through the dispatcher (Fire
 |---|---|---|
 | `+breath`, `+breath_sprint` | `ny_manhattan` sniper script (hides the on-screen breath hint after you hold breath) | Not sent. Hold Breath sends `+holdbreath` (case 0x31) and Sprint sends `+sprint` (0x3d); the default Shift bind is `+breath_sprint` (case 9). Cosmetic: the hint may stay up |
 | `+usereload` | flare button, turret dismount | Not sent, but both scripts also accept `+activate`, so hold X works. Tapping X now sends `+reload` |
-| `pause` | `dubai_code` ("tospecops" shortcut) | Start opens the pause menu through the native pause toggle; whether it sends the `pause` notify is unchecked |
+| `pause` | `dubai_code`, the victory screen after the credits ("tospecops", also accepts `+gostand`) | A sends `+gostand`, so the screen can be dismissed; whether Start sends the `pause` notify is unchecked and does not matter |
 | `+attack_akimbo_accessible`, `+ads_akimbo_accessible` | accessibility alternates of Fire/ADS | Not needed: the scripts also wait on `+attack` |
