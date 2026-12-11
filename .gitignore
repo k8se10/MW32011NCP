@@ -211,3 +211,6 @@ tools/iw5oat/*.log
 tools/iw5oat/**/__pycache__/
 
 configurator/obj/
+
+# Python bytecode from the release/versions scripts
+__pycache__/
