@@ -22,6 +22,7 @@ patch history is preserved in
 2. **Wiki brought up to date for `v0.0.6-x64`.** Home, Changelogs, Known Issues, Installation, FAQs and Troubleshooting. A new `re_notes/x86_bug_regression_audit.md` records the check of every x86-era fix against x64.
 3. **AC-130 gun switching documented as probably working.** The gunship script switches guns on the `weapnext` command notify, which controller Y has sent since `v0.0.5-x64`. README, wiki and issue #40 updated; needs one check in game.
 4. **Native key-prompt and command inventory.** `re_notes/x64_migration/native_bind_hint_strings.md` lists every on-screen prompt that carries a key binding and every command the Campaign, Spec Ops and Survival scripts wait for, with what the controller sends for each. It is the checklist for the glyph audit (issue #36).
+5. **Code standards extended.** `CODE_STANDARDS.md` now covers the safe string header, gating diagnostics behind `[Developer]` keys, and checking the command a script waits for. `tools/tests/safe_string_test.cpp` is a new offline check for the string header.
 
 ### Investigated, Not Yet Resolved
 1. **Stutter from DXVK shader compiling with texture upscaling on an uncached map.** Reported after about 2 hours of play. See `re_notes/known_issues_x64.md` issue #34.
