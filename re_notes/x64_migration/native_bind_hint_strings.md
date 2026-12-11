@@ -34,3 +34,18 @@ How the engine draws these: the marker is replaced by the player's key name, so 
 ## How to regenerate
 
 Run `tools/iw5oat/build/bin/Release_x64/Unlinker.exe --include-assets localize -o <dir> <game>\zone\english\<zone>.ff` (and `scriptfile` to get decompiled scripts when `gsc-tool.exe` sits next to it). Extracted output is game data: keep it in a scratch folder, never in the repo.
+
+## Commands the scripts wait for (checked 2026-12-11)
+
+Scripted sequences do not read button state. They wait for a command notify (`notifyoncommand` / `notifyonplayercommand`), which the engine sends only when a bind is pressed through its bind dispatcher. Controller input has to go through `DispatchBindEdgeX64` for a script to see it. Commands found in the decompiled Survival (`common_survival`) and AC-130 (`paris_ac130`) scripts, and the controller action that sends each on x64:
+
+| Command | Used by | Controller action on x64 |
+|---|---|---|
+| `skip` | Survival ready-up (PC) | Hold Y (native `skip` bind, case 0x50) |
+| `+stance` | Survival ready-up (console), Predator Missile abort | B (case 0x17) |
+| `weapnext` | AC-130 gun switch, sentry cancel, Predator abort | Y tap (case 0x42) |
+| `+attack` | Predator Missile launch, AC-130 fire | RT (case 1) |
+| `+activate` | AC-130 thermal toggle, armory use | Hold X (case 0x33) |
+| `+usereload` | AC-130 thermal toggle (alternate) | Not sent. X tap now presses `+reload` (0x35), but `+activate` covers the same toggle |
+| `+gostand`, `togglecrouch`, `toggleprone` | Predator Missile abort | A (case 0x19); crouch/prone through the `+stance` case |
+| `+actionslot N` | Predator switch, sentry cancel, picture-in-picture cycle, squadmate call | D-pad (case 0xf + 2 * (N - 1)) |
