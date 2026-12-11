@@ -1,0 +1,13 @@
+{
+  "_comment": "Default permission policy for mw32011ncpmcp. Copy to policy.json (gitignored) to override. Tiers, lowest to highest: read < config < build < git < push. The server never writes this file. NCP_MCP_TIER can only LOWER the effective tier.",
+  "tier": "build",
+  "allow": [],
+  "deny": [],
+  "require_confirm": ["config_set_unsecured_plugins", "build_release", "git_push", "git_commit"],
+  "game_dir": "D:\\SteamLibrary\\steamapps\\common\\Call of Duty Modern Warfare 3",
+  "coauthor": "Claude Sonnet 5.5 <noreply@anthropic.com>",
+  "max_output_chars": 60000,
+  "max_log_scan_bytes": 8388608,
+  "build_timeout_s": 900,
+  "strict_patchnotes": false
+}

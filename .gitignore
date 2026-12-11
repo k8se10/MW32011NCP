@@ -214,3 +214,5 @@ configurator/obj/
 
 # Python bytecode from the release/versions scripts
 __pycache__/
+tools/ncp_mcp/audit/
+tools/ncp_mcp/policy.json
