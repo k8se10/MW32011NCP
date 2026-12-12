@@ -33,6 +33,7 @@ patch history is preserved in
 10. **Large image fallback blocks are no longer limited to 16.** ([Git issue #382](https://github.com/k8se10/MW32011NCP/issues/382)) Past that limit a block was never freed.
 11. **No more half-installed hooks.** ([Git issue #383](https://github.com/k8se10/MW32011NCP/issues/383)) The archive read cache installs all six of its hooks or none, and the overlay is only installed once the display-reset hook is in place.
 12. **Developer MCP server refuses to commit or push if it cannot write its audit log.** ([Git issue #384](https://github.com/k8se10/MW32011NCP/issues/384))
+13. **A damaged texture cache file could crash the game.** The cached file's chunk table was not checked against the output size, so a corrupt or truncated-then-rewritten file could make the loader read or write outside its buffers. Such a file is now rejected, deleted and rebuilt. Found by the new offline tests.
 
 ### Documentation
 1. **Ray tracing config comment corrected.** It said nothing is lit yet; it now says the effect darkens the whole picture including the weapon and should stay off. Config version 64.
@@ -52,6 +53,7 @@ patch history is preserved in
 
 ### Groundwork
 1. **Background worker health is logged.** The texture upscale, read-ahead and capture disk-write workers now report `[worker-health]` lines in `proxy_d3d9.log` when a thread has stopped, queued work has not moved for two minutes, or work was dropped. A periodic status line appears only with `[Developer] DiagnosticLogging`. Capture writes that fail are now counted. Not tested in game.
+2. **Tests that run without the game.** `tools\run_offline_tests.bat` covers the security plugin's rate limiter, texture cache compression and damaged files, the IWi validator, and the archive read cache's file positions.
 
 ### Investigated, Not Yet Resolved
 1. **Stutter from DXVK shader compiling with texture upscaling on an uncached map.** Reported after about 2 hours of play. See `re_notes/known_issues_x64.md` issue #34.

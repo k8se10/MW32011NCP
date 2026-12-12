@@ -317,6 +317,14 @@ uint8_t* DecompressBuffer(const uint8_t* data, uint32_t compressedSize, uint32_t
     memcpy(&chunkUncompressedSize, data + sizeof(uint32_t), sizeof(uint32_t));
     if (chunkCount == 0 || chunkUncompressedSize == 0) return nullptr;
 
+    // A damaged cache file must not get past here: the chunk count has to fit the input (so the table
+    // size below cannot wrap) and match the output size exactly (so no chunk lands outside the buffer).
+    constexpr uint32_t kMaxUncompressed = 1u << 30;
+    if (uncompressedSize > kMaxUncompressed) return nullptr;
+    if (chunkCount > (compressedSize - sizeof(uint32_t) * 2) / sizeof(uint32_t)) return nullptr;
+    if (chunkCount != (static_cast<uint64_t>(uncompressedSize) + chunkUncompressedSize - 1) / chunkUncompressedSize)
+        return nullptr;
+
     uint32_t tableBytes = sizeof(uint32_t) * 2 + sizeof(uint32_t) * chunkCount;
     if (compressedSize < tableBytes) return nullptr; // real, truncated/corrupt
         // table -- chunkCount itself could be garbage from a corrupt file;

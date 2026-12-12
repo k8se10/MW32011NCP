@@ -144,3 +144,8 @@ playtest status and may already have your finding logged.
 ## Reviews and research
 
 Independent reviews and research findings can be contributed directly to [`external_reviews/`](external_reviews/README.md) by pull request.
+
+## Offline tests
+
+`tools\run_offline_tests.bat` builds and runs the tests that need no game (Visual Studio required). Run it after
+changing the texture cache, the archive read cache or the security plugin's filter logic.
