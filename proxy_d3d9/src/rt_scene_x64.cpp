@@ -12,6 +12,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "mod_config.h"
 #include "rt_device_x64.h"
 #include "signature_scan.h"
 #include "texture_upscale_dxt_codec.h"
@@ -655,6 +656,82 @@ void DumpLightmapImage(const char* tag, int index, UINT w, UINT h, DWORD fmt, co
     if (freeRgba) free(rgba);
 }
 
+// NR Stage 2 (2026-12-12), [Developer] LightmapTestMarkEnabled, off by default: locks a texture for
+// WRITE (no D3DLOCK_READONLY, unlike LockCopyTexture above) and overwrites its top mip in place.
+bool LockWriteTexture(void* tex, const uint8_t* rowPacked, size_t rowBytes, UINT rows)
+{
+    __try {
+        void** vt = *reinterpret_cast<void***>(tex);
+        D3DLOCKED_RECT lr = {};
+        HRESULT hr = reinterpret_cast<LockRectFn>(vt[19])(tex, 0, &lr, nullptr, 0);
+        if (FAILED(hr) || !lr.pBits) return false;
+        const size_t pitch = lr.Pitch > 0 && static_cast<size_t>(lr.Pitch) >= rowBytes ? lr.Pitch : rowBytes;
+        for (UINT r = 0; r < rows; ++r)
+            memcpy(static_cast<uint8_t*>(lr.pBits) + r * pitch, rowPacked + r * rowBytes, rowBytes);
+        reinterpret_cast<UnlockRectFn>(vt[20])(tex, 0);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+// Overwrites lightmap index 0's SECONDARY texture (the real bounce-radiance + direction map, see
+// baked_rt_lighting.md item 1) with an unmistakable magenta/yellow checker, in place -- same texture
+// object the engine already owns, so there is no pointer swap and no lifetime/refcount risk. Proves a
+// lightmap swap really reaches the screen before Stage 3 attempts an actual bake. One-shot per level
+// load; never enable for normal play.
+void ApplyLightmapTestMarkX64(uintptr_t world)
+{
+    if (!g_modConfig.lightmapTestMarkEnabled) return;
+    uintptr_t secArray = 0, st = 0;
+    if (!SafeRead(world + kWorldDraw + kDrawLightmapSecondaryTextures, secArray) || !secArray ||
+        !SafeRead(secArray, st) || !st) {
+        LogScene("[lightmap-test-mark] lightmap 0 secondary texture unreadable, skipped");
+        return;
+    }
+    UINT w = 0, h = 0;
+    DWORD fmt = 0;
+    if (!DescribeTexture(reinterpret_cast<void*>(st), w, h, fmt)) {
+        LogScene("[lightmap-test-mark] could not describe lightmap 0 secondary texture, skipped");
+        return;
+    }
+    std::vector<uint8_t> rgba(static_cast<size_t>(w) * h * 4);
+    for (UINT y = 0; y < h; ++y) {
+        for (UINT x = 0; x < w; ++x) {
+            const bool a = ((x / 32u) + (y / 32u)) & 1u;
+            uint8_t* px = &rgba[(static_cast<size_t>(y) * w + x) * 4];
+            px[0] = 255; px[1] = a ? 0 : 255; px[2] = a ? 255 : 0; px[3] = 128; // magenta/yellow, mid alpha
+        }
+    }
+    bool ok = false;
+    if (fmt == D3DFMT_DXT1 || fmt == D3DFMT_DXT3 || fmt == D3DFMT_DXT5) {
+        const TextureUpscaleDxt::BlockFormat bf = fmt == D3DFMT_DXT1 ? TextureUpscaleDxt::BlockFormat::BC1
+            : fmt == D3DFMT_DXT3 ? TextureUpscaleDxt::BlockFormat::BC2 : TextureUpscaleDxt::BlockFormat::BC3;
+        uint32_t outSize = 0;
+        uint8_t* enc = TextureUpscaleDxt::EncodeFromRGBA(rgba.data(), w, h, bf, &outSize);
+        if (enc) {
+            ok = LockWriteTexture(reinterpret_cast<void*>(st), enc, LightmapRowBytes(fmt, w), (h + 3) / 4);
+            free(enc);
+        }
+    } else if (fmt == D3DFMT_A8R8G8B8 || fmt == D3DFMT_X8R8G8B8) {
+        std::vector<uint8_t> bgra(rgba.size());
+        for (size_t i = 0; i < rgba.size(); i += 4) {
+            bgra[i] = rgba[i + 2]; bgra[i + 1] = rgba[i + 1]; bgra[i + 2] = rgba[i]; bgra[i + 3] = rgba[i + 3];
+        }
+        ok = LockWriteTexture(reinterpret_cast<void*>(st), bgra.data(), LightmapRowBytes(fmt, w), h);
+    } else {
+        char sb[160];
+        sprintf_s(sb, "[lightmap-test-mark] lightmap 0 secondary is an unsupported format (%lu) for a write, skipped",
+            static_cast<unsigned long>(fmt));
+        LogScene(sb);
+        return;
+    }
+    char sb[160];
+    sprintf_s(sb, "[lightmap-test-mark] lightmap 0 secondary (%ux%u, D3D format %lu): %s", w, h,
+        static_cast<unsigned long>(fmt), ok ? "overwritten with test pattern" : "LockRect for write failed");
+    LogScene(sb);
+}
+
 bool BuildGiData(uintptr_t world, const GeomX64& g, RtBufferX64& outBuf, char* report, size_t reportSize)
 {
     if (g.lmUV.empty() || g.triLm.size() != g.TriCount()) {
@@ -695,6 +772,7 @@ bool BuildGiData(uintptr_t world, const GeomX64& g, RtBufferX64& outBuf, char* r
                     free(sbytes);
                 }
             }
+            ApplyLightmapTestMarkX64(world); // NR Stage 2 test, off unless [Developer] LightmapTestMarkEnabled=1
         }
     }
     {   // Triangles per lightmap index: which maps actually carry the level's surfaces.

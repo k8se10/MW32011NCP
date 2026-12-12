@@ -411,6 +411,14 @@ struct ModConfig
                                      // startup roll -- lets every variant actually be
                                      // seen on demand rather than waiting on a 1-in-20
                                      // RNG roll. Never enable this for normal play.
+    bool lightmapTestMarkEnabled = false; // STRICTLY A TESTING TOGGLE, default off (2026-12-12, NR Stage 2).
+                                     // When on, at level start lightmap index 0's SECONDARY texture is
+                                     // overwritten in place with an unmistakable magenta/yellow checker
+                                     // test pattern (rt_scene_x64.cpp's ApplyLightmapTestMarkX64) --
+                                     // proves this project can really swap what the game's own baked-
+                                     // lighting shaders sample, before any real bake is attempted. Never
+                                     // enable for normal play; the level looks wrong on purpose wherever
+                                     // that one lightmap applies.
     bool overlayTestShowAllModals = false; // STRICTLY A TESTING TOGGLE, default off (v0.0.3-x64).
                                      // When on, queues every real dismiss-required modal this mod
                                      // can show (welcome, possibly-outdated, the Multiplayer notice,
