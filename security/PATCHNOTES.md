@@ -13,6 +13,13 @@ vulnerability-research and reverse-engineering trail behind each entry, and
    for anyone (`getinfo`, `getchallenge`, server rules) are now rate limited, per sender and overall. It only ever
    drops, and a handler it cannot find is left alone. `[Firewall] Mode` in `mw3ncp_config.ini`: 0 off, 1 log only
    (default), 2 enforce. Not yet tested against real traffic, so it logs without dropping unless you turn it up.
+2. **Generic bound on every other caller of the shared copy primitive the three fixed findings hook (v2).** The
+   three findings already clamp their own, specifically identified vulnerable call. Every other call into that same
+   primitive used to pass through with no check at all. It now also checks, for any of those other calls, that the
+   destination has enough real, writable memory left for the requested length, and only shrinks the length if it
+   doesn't. This can't see a caller's own struct layout, only the OS-level memory region, so it catches a write that
+   would cross into memory it doesn't own but not a smaller overrun that stays inside a bigger one. Own key,
+   `[Firewall] UnscopedCopyBoundsMode`, same 0/1/2 meaning, log only by default.
 
 ## v1 (2026-12-12)
 

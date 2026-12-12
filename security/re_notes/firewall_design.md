@@ -23,3 +23,12 @@ Stage 2 (rate limits) is built: `proxy_d3d9/src/firewall.cpp`, `firewall_logic.h
 `tests/firewall_logic_test.cpp`. Log-only by default. Not yet run in game. The command allowlist is not being built:
 the server dispatcher passes commands it does not name on to other handlers, so refusing them would break things.
 Size ceilings wait for real packet sizes from a log-only session.
+
+Stage 3's class-wide widening of the shared copy primitive's bounds is also built, but as a generic OS-level check
+rather than a per-caller one: `matchdatadone_memberjoin_fix.cpp`'s `Hook_CopyPrimitive` now checks, for every caller
+OTHER than the three already-fixed findings, that the destination has enough real committed and writable memory
+left for the requested length (`VirtualQuery`), clamping only if not. Auditing all ~80+ other callers individually
+to derive each one's real destination bound, as originally planned, turned out not to be necessary for a useful
+first pass: a region-level check is cheap, needs no per-caller work, and covers the actual failure shape (a write
+leaving memory the caller owns) even though it cannot see a smaller overrun that stays inside a bigger region.
+Own key, `[Firewall] UnscopedCopyBoundsMode`, same 0/1/2 meaning, log only by default. Not yet run in game.

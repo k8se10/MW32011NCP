@@ -142,6 +142,7 @@
 #include <windows.h>
 #include <cstdio>
 #include <cstdint>
+#include <cstring>
 #include <intrin.h>
 
 namespace {
@@ -251,6 +252,29 @@ int g_memberjoinHitCount = 0;
 int g_fragmentReassemblyHitCount = 0;
 int g_fragmentReassemblyResolveHitCount = 0;
 
+// Generic fallback bound for every OTHER caller of the shared copy primitive
+// (see Hook_CopyPrimitive's own fallthrough comment below). Same [Firewall]
+// section and 0/1/2 convention as firewall.cpp's own Mode key, read
+// independently here (this file has no dependency on firewall.cpp) under its
+// own key so it can be tuned separately from the connectionless-request
+// limiter. Default 1 (log only, nothing enforced) until real traffic has been
+// observed to confirm legitimate calls never get clamped.
+int g_unscopedBoundsMode = 1;
+int g_unscopedHitCount = 0;
+
+int ReadUnscopedBoundsMode()
+{
+    char path[MAX_PATH] = {};
+    const DWORD n = GetModuleFileNameA(nullptr, path, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return 1;
+    char* slash = strrchr(path, '\\');
+    if (!slash) return 1;
+    slash[1] = '\0';
+    if (strcat_s(path, "mw3ncp_config.ini") != 0) return 1;
+    const int mode = static_cast<int>(GetPrivateProfileIntA("Firewall", "UnscopedCopyBoundsMode", 1, path));
+    return mode < 0 || mode > 2 ? 1 : mode;
+}
+
 void* __fastcall Hook_BufferResolve(int connectionIndex)
 {
     void* result = g_realBufferResolve(connectionIndex);
@@ -343,8 +367,47 @@ void __fastcall Hook_CopyPrimitive(void* reader, void* dest, int length)
         }
     }
     // Every other caller of this shared primitive -- including pa_memberjoin's
-    // OWN first, unrelated call to it -- falls through here completely
-    // unmodified, length passed through exactly as the caller supplied it.
+    // OWN first, unrelated call to it -- used to fall through here completely
+    // unmodified. A per-caller return-address scope (like the three findings
+    // above) needs a confirmed vulnerable call site to anchor to; one isn't
+    // known for any OTHER caller. Rather than leave every unscoped caller with
+    // no check at all, this applies one GENERIC, OS-level bound: how many
+    // bytes are actually left, from `dest` to the end of its own committed,
+    // writable VirtualAlloc region. This can't know the caller's real struct
+    // layout (a write that stays inside the region but still overruns a
+    // smaller field inside it is NOT caught), but it does catch a write that
+    // would cross into unmapped or read-only memory, matching the OOB-WRITE
+    // shape findings 3 and 4 above actually are. Same [Firewall] section and
+    // same log-only-by-default convention as firewall.cpp.
+    if (g_unscopedBoundsMode != 0) {
+        const uintptr_t destAddr = reinterpret_cast<uintptr_t>(dest);
+        MEMORY_BASIC_INFORMATION mbi{};
+        const SIZE_T queried = VirtualQuery(dest, &mbi, sizeof(mbi));
+        if (queried != 0 && mbi.State == MEM_COMMIT &&
+            (mbi.Protect & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) != 0) {
+            const uintptr_t regionEnd = reinterpret_cast<uintptr_t>(mbi.BaseAddress) +
+                                         static_cast<uintptr_t>(mbi.RegionSize);
+            const uintptr_t remaining = (destAddr < regionEnd) ? (regionEnd - destAddr) : 0;
+            if (static_cast<uintptr_t>(static_cast<size_t>(length)) > remaining) {
+                if (g_host.Log && g_unscopedHitCount < kMaxActivityLogsPerFinding) {
+                    ++g_unscopedHitCount;
+                    char buf[220];
+                    sprintf_s(buf, "[nsp-mp-fix-activity] Unscoped copy-primitive caller (#%d/%d logged) -- "
+                              "dest=%p, length=%d, region has %zu byte(s) left%s.",
+                              g_unscopedHitCount, kMaxActivityLogsPerFinding, dest, length,
+                              static_cast<size_t>(remaining),
+                              g_unscopedBoundsMode == 2 ? " (CLAMPED)" : " (log only, not enforced)");
+                    g_host.Log(buf);
+                }
+                if (g_unscopedBoundsMode == 2) {
+                    length = static_cast<int>(remaining);
+                }
+            }
+        }
+        // Not committed/writable or VirtualQuery itself failed: fail open,
+        // same as every other check in this file -- a bound this generic
+        // should never be the thing that breaks a legitimate call.
+    }
 
     g_realCopyPrimitive(reader, dest, length);
 }
@@ -354,6 +417,7 @@ void __fastcall Hook_CopyPrimitive(void* reader, void* dest, int length)
 void InstallMatchdatadoneAndMemberjoinFix(const FixHostServices& host)
 {
     g_host = host; // for the hooks' own rate-limited activity-confirmation logging, see above
+    g_unscopedBoundsMode = ReadUnscopedBoundsMode();
 
     void* moduleBase = host.GetGameModuleBase();
     if (!moduleBase) {
