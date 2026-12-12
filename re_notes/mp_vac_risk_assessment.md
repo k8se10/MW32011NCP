@@ -416,6 +416,42 @@ banned, which weighs against any assumption that MP GSC interaction is automatic
 as low-risk as SP GSC interaction just because the technique (Class A/B, real native
 calls, no new bytecode) is identical.
 
+**Real, concrete MP consequence flagged by direct instruction (2026-12-12): this
+is a potential blocker specifically for MP killstreak features.** This isn't a
+hypothetical downstream effect -- killstreak RE/implementation was a named,
+explicit driver for wanting MP support in the first place (CLAUDE.md's 2026-08-21
+MP scope decision: "`iw5mp.exe`'s killstreak-call-in/killstreak-control code is a
+real, separate RE target... a genuine driver of the MP work"), and this project's
+own precedent for exactly this class of feature on SP already depends on GSC-VM
+access: Survival's own ready-up detection/trigger work (the `VM_Notify` hook,
+`Scr_ExecThread`-chain calls) is Class A/B GSC-VM interaction, and the AC-130 gun-
+switching fix traced its own root cause to a GSC `notifyoncommand` call this
+project's RE had to read out of decompiled script content to find. Any MP
+killstreak feature that needs to detect a killstreak-ready/available state, read
+which killstreak is equipped, or trigger an existing killstreak-call-in script
+function the same way controller Y already triggers weapon-switch notifies on SP,
+would need this exact Class A/B capability on MP -- and per the open question
+above, that capability has not been extended there, and whether it's even safe to
+extend has not been independently checked. **This means: unlike DXVK/Vulkan (2.4,
+just unlocked for MP this same session on real evidence), GSC-VM access is NOT
+unlocked for MP, and MP killstreak work that needs more than raw input-remapping
+(the already-proven-safe technique class that resolved DPV/mortar/turret aim and
+Predator Missile steering on SP) should expect to hit this exact wall.** Not every
+killstreak feature necessarily needs Class A/B -- the SP Predator Missile and
+mounted-turret fixes were pure input-remapping, no GSC access at all -- but any
+that need script-state awareness (e.g. knowing a killstreak is ready to call in,
+or reading loadout-specific killstreak identity) likely do, and should be
+evaluated against this specific gap before being attempted on MP, not assumed
+automatically covered by the DXVK/Vulkan unlock above.
+
+**Scope clarification from the user (2026-12-12): GSC-VM access has so far been used
+almost entirely for dev tooling and killstreak-related work, plus reading script-side
+content that is visible there, such as dynamic text.** That narrows the practical
+blast radius of this open gap: it is not a dependency of the core controller, visual
+or netcode features, so leaving it SP-only costs MP killstreak script-awareness and
+developer tooling, not general parity. (Recorded as the user's statement of how the
+capability has been used; this document did not re-audit every GSC-VM call site.)
+
 **Risk tier for MP: genuinely unresolved, not merely untested.** Class A/B's
 technique itself (real native calls, no new bytecode, same "synthesize nothing new"
 philosophy already trusted elsewhere in this project) is structurally sound and
@@ -484,12 +520,12 @@ own UNSECURED MODE escape hatch (2.7), both already covered above.
 | 2.1 | Core input remapping | **Live on MP** | Low (real, if time-limited, precedent) | None — already at parity |
 | 2.2 | Analog look/move/sprint/stance | Partially live (jitter bug, 2 unresolved binds) | Low (same technique) | Pure RE/engineering (issue #41/#42, Weapnext/D-pad case numbers) |
 | 2.3 | Visual-enhancement suite | Render scale live; motion blur/FSR SP-only | Low (rendering-only, no entity reads) | Pure RE (missing MP signatures for the safety gates) |
-| 2.4 | DXVK/Vulkan + DLSS | SP-only, explicit dedicated gate | **Elevated for MP specifically** — real, primary-sourced detection-risk category (full module replacement); real-world Proton/DXVK track record (incl. VAC-secured CS2, and MW3 itself via Proton) is favorable but not conclusive for this project's own custom fork (2026-12-12 addendum) | **Needs its own dedicated decision**, not just RE — not foreclosed, but not automatic |
+| 2.4 | DXVK/Vulkan (base) | **UNLOCKED for MP, 2026-12-12** — `IsGraphicsApiVulkanModeAllowed()`/`TryLoadVendoredDxvk()`'s SP-only checks removed | Real-world Proton/DXVK track record (incl. VAC-secured CS2, and MW3 itself via Proton) judged sufficient; not independently proven, a reasoned decision on real evidence | None for the base backend — decision made. DLSS/ray tracing/tessellation keep their OWN separate SP-only gates, untouched |
 | 2.5 | Ray tracing | SP-only, parked, inherits 2.4 | Same as 2.4 (no independent surface) | Inherits 2.4's decision gate; also unfinished for SP |
 | 2.6 | Texture upscaling | Not yet finished even for SP | Low (local asset swap, no memory/network interaction) | Pure engineering — feature isn't done yet, nothing MP-specific |
 | 2.7 | Plugin API loader (shipped infra) | Live (dormant unless a plugin loads) | Low (same as 2.1's hook infra) | None for the loader itself |
 | 2.7b | Third-party plugins (UNSECURED MODE) | Available, unsupported | **Unbounded, by design** | Not a parity gap — a deliberately unsupported, open-ended surface |
-| 2.8 | GSC-VM Class A/B (read/trigger existing) | Not yet extended to MP | **Genuinely unresolved** — surface-specific check never done | Needs a dedicated MP-specific risk check before any extension, not RE alone |
+| 2.8 | GSC-VM Class A/B (read/trigger existing) | Not yet extended to MP | **Genuinely unresolved** — surface-specific check never done | Needs a dedicated MP-specific risk check before any extension, not RE alone — **a real, named blocker for any MP killstreak feature needing script-state awareness, not just a theoretical gap** |
 | 2.9 | Netcode-fix (NSP) plugin | **Live and confirmed firing on MP** | Low (pure defensive validation, no gameplay-state writes) | None — already at parity |
 | 2.10 | Aim assist / entity-memory reads | Permanently removed on **every** surface | N/A — categorically excluded | Not a parity question; shared permanent exclusion |
 
@@ -507,20 +543,33 @@ ordinary unfinished RE work (missing signatures, an unresolved jitter bug, two
 unmatched bind cases) that this project's own existing methodology is already
 equipped to close. None of them carry a VAC-specific reason to stay capped at SP.
 
-**But two categories are real, specific exceptions, and conflating them with the
-general "just needs more RE" picture would be dishonest to this project's own
-research:**
+**One of the two exceptions this document originally flagged has since been
+resolved; one real exception remains open, and conflating it with the general
+"just needs more RE" picture would be dishonest to this project's own research:**
 
-1. **DXVK/Vulkan (and everything built on top of it — DLSS, ray tracing) carries a
-   genuinely different, elevated risk class specific to MP**, because it replaces
-   the `d3d9.dll` module's own identity rather than hooking within the real one —
-   a distinction this project's own dedicated research (not this document) already
-   drew carefully and gated correctly. This is not a permanent, aim-assist-style
-   closure — DXVK's own stance is "at your own risk," not "guaranteed detection,"
-   and SP's own accumulating track record could someday justify a dedicated MP
-   decision — but it is **not** safe to treat as "just needs porting" the way 2.1-2.3
-   are. It needs its own explicit, separate authorization, exactly as the source
-   research already concluded.
+1. **DXVK/Vulkan's base backend — RESOLVED, unlocked for MP (2026-12-12),
+   same day as this document's own real-world precedent addendum above.**
+   This category originally carried a genuinely different, elevated risk class
+   specific to MP, because it replaces the `d3d9.dll` module's own identity
+   rather than hooking within the real one. Real evidence (Proton uses DXVK by
+   default for every D3D9 title, including VAC-secured CS2 and MW3 itself, with
+   real community reports of MW3 MP played online through Proton/DXVK and no
+   VAC ban found tied to it) was judged sufficient to make this call: "for that
+   reason id say dxvk is probably safe, vac almost certainly has whitelists for
+   vulkan," confirmed as the actual decision rather than just a recorded lean.
+   `d3d9_hook.cpp`'s `IsGraphicsApiVulkanModeAllowed()` and `dllmain.cpp`'s
+   `TryLoadVendoredDxvk()` no longer gate on SP — `GraphicsApi=Vulkan` now
+   applies to MP too. **This is a reasoned judgment call on real but
+   non-conclusive evidence, not an independently-confirmed fact** — VAC's own
+   whitelist behavior for Vulkan translation layers was inferred from the
+   absence of contrary reports, not stated by Valve directly. If a future
+   session finds concrete evidence against it, this should be re-tightened the
+   same way any other locked decision in this project gets reopened. **DLSS,
+   ray tracing, and curved surfaces (tessellation) each keep their OWN separate
+   SP-only gates, untouched by this decision** — they're newer, less-tested,
+   and the real-world precedent above is specifically about the base D3D9-to-
+   Vulkan translation technique, not those additional features built on top of
+   it.
 2. **GSC-VM Class A/B access has a real, specific, currently-unanswered open
    question about whether its SP-justified reasoning transfers to MP at all** — not
    because the technique is unsound (it mirrors this project's own proven-safe
@@ -531,6 +580,12 @@ research:**
    check undone rather than assuming it through. This is a research gap, not a
    closed door, but it is a gap this project's own documentation has already
    flagged once and should not quietly treat as resolved by the SP reversal alone.
+   **This is not an abstract gap — it is a real, named blocker for MP killstreak
+   work specifically** (2.8's own addendum above), one of the explicit original
+   reasons MP support was wanted at all, since any killstreak feature needing
+   script-state awareness (knowing a killstreak is ready, reading which one is
+   equipped, triggering an existing call-in script function) would need this
+   exact capability on a surface where it currently stops at SP.
 3. **Third-party plugins under UNSECURED MODE are not a parity question at all** —
    they're a deliberately unsupported, unbounded-risk escape hatch, consistent with
    this project's own standing "no external plugin support" position, and should
@@ -543,15 +598,16 @@ aim-assist/entity-memory closure, and the ENB/ReShade-informed understanding tha
 depth-of-modification (not loading mechanism) is the real risk axis — the honest
 answer to "could MP ever be on par with SP" is: **yes, for nearly everything this
 project actually builds, and the real work left is RE and testing, not policy.** The
-two live exceptions (DXVK-family rendering, and GSC-VM Class A/B specifically on MP)
-are not evidence against that answer — they are the two places this project's own
-research already drew a deliberate, evidence-based line rather than assuming one
-technique's safety transfers to a different surface or a different module-identity
-change. Treating those two as "still needs its own decision" rather than either
-"obviously fine" or "permanently closed" is the position this project's own existing
-research already supports, and this document does not move that position in either
-direction — it only makes explicit, side by side, that this is where the real line
-sits today.
+one remaining live exception (GSC-VM Class A/B specifically on MP) is not evidence
+against that answer — it's the one place this project's own research already drew a
+deliberate, evidence-based line rather than assuming one technique's safety
+transfers to a different surface. The other (DXVK-family rendering) was resolved on
+2026-12-12, same day as this document's own real-world precedent addendum: unlocked
+for the base backend, on real but non-conclusive evidence, with DLSS/ray
+tracing/tessellation keeping their own separate SP-only gates. GSC-VM stays "still
+needs its own decision" rather than either "obviously fine" or "permanently closed,"
+and is now the single most consequential open item for MP killstreak work
+specifically.
 
 ---
 

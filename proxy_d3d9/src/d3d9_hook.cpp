@@ -1072,30 +1072,35 @@ void InstallWndProcHook(HWND hwnd)
 // implementation (DXVK vendoring, the vulkan-1.dll proxy-load hook, slSetVulkanInfo)
 // lands here once that work starts; nothing below this comment should need to change
 // shape when it does, only gain real branches.
-// Real answer to "is Vulkan mode actually allowed to run right now" -- SP-only,
-// direct instruction (2026-09-23): "make sure its conditional only SP for now as
-// again we know mp holds more risk and this is qol not an essential feature for mp,
-// so until we have real precedent from sp we will bring it to mp." This is a
-// separate, additional gate on top of the config selection itself -- a player CAN
-// set GraphicsApi=Vulkan in the ini (it's a global, not a per-binary setting; MP
-// support is a real future decision, not something this gate forecloses), but it
-// only actually takes effect under iw5sp.exe. Matches this project's own
-// established pattern for exactly this shape of decision: MP tracks SP by a real,
-// deliberate lag (the 2026-09-05 "2-4 releases behind SP until beta" cadence
-// standard) rather than shipping every new feature to both binaries simultaneously,
-// and every other structurally-significant, not-yet-proven-safe feature this
-// project ships (AutoMantleEnabled, UseCustomOptionsScreen, the MP VAC-risk
-// acknowledgment itself) defaults to the safer scope first. Real practical reason
-// beyond risk alone: this is a real Vulkan/DXVK MODULE-REPLACEMENT technique (see
-// vulkan_dlss_pipeline_research.md S5's own ENB depth-of-modification finding) --
-// untested on the one binary (iw5mp.exe) where VAC is confirmed active at all;
-// Survival co-op and Solo Campaign both sit at near-zero/low real VAC risk per that
-// same research, making SP the correct, deliberate place to get real precedent
-// before ever considering MP.
+// Real answer to "is Vulkan mode actually allowed to run right now" -- UNLOCKED FOR
+// MP 2026-12-12 (direct instruction, following the VAC risk doc's own DXVK/Proton
+// precedent addendum the same day: "for that reason id say dxvk is probably safe,
+// vac almost certainly has whitelists for vulkan" -- then "lock it in now" when
+// asked explicitly whether to treat that as the real decision or just a recorded
+// lean). SUPERSEDES the original 2026-09-23 SP-only gate below, kept for the
+// record rather than deleted: "make sure its conditional only SP for now as again
+// we know mp holds more risk and this is qol not an essential feature for mp, so
+// until we have real precedent from sp we will bring it to mp." That precedent is
+// what this unlock is actually acting on -- real-world evidence found 2026-12-12
+// (re_notes/mp_vac_risk_assessment.md S2.4's addendum) that Valve's own Proton
+// compatibility layer uses DXVK by default for every D3D9 title, including
+// VAC-secured Counter-Strike 2 and MW3 (2011) itself (real community reports of
+// MW3 MP played online through Proton/DXVK, no VAC ban found tied to it anywhere
+// in that search). This is a real, reasoned decision built on genuine evidence,
+// not a reversal made lightly -- but it IS a judgment call on an open question
+// (VAC's own whitelist behavior is not independently confirmed, only inferred from
+// the absence of contrary reports), not a settled fact; if a future session finds
+// concrete evidence against it, this gate should be re-tightened and this comment
+// updated, the same way any other locked decision in this project gets reopened
+// when new evidence contradicts it. Streamline/DLSS, ray tracing, and curved
+// surfaces (tessellation) each carry their OWN separate SP-only gates
+// (streamline_integration_x64.cpp, tessellation_x64.cpp) that this change does
+// NOT touch -- they're newer, less-tested, and not what the DXVK/Proton precedent
+// above is actually about; this unlock is scoped to the base D3D9-to-Vulkan
+// translation only.
 bool IsGraphicsApiVulkanModeAllowed()
 {
-    return g_modConfig.graphicsApi == GraphicsApi::Vulkan
-        && GetDetectedGameExecutable() == GameExecutable::SP;
+    return g_modConfig.graphicsApi == GraphicsApi::Vulkan;
 }
 
 void InitGraphicsApiMode()

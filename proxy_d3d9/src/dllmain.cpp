@@ -498,15 +498,16 @@ void Log(const char* msg)
                                               // for the actual (now off-thread) flush
 }
 
-// GraphicsApi=Vulkan, real loading logic (2026-09-23) -- SP-only, direct
-// instruction: "make sure its conditional only SP for now as again we know mp
-// holds more risk and this is qol not an essential feature for mp, so until we
-// have real precedent from sp we will bring it to mp." Matches
-// d3d9_hook.cpp's own IsGraphicsApiVulkanModeAllowed() gate exactly (same two
-// conditions: GraphicsApi==Vulkan AND detected exe==SP) -- kept as a second,
-// independent check here rather than sharing one function across the two
-// translation units, since this one runs before ResolveRealExports() while that
-// one runs per-CreateDevice; both must reach the identical answer regardless.
+// GraphicsApi=Vulkan, real loading logic (2026-09-23, SP-only gate UNLOCKED FOR MP
+// 2026-12-12 -- see d3d9_hook.cpp's IsGraphicsApiVulkanModeAllowed() for the full
+// decision record, including the real-world DXVK/Proton precedent it's built on
+// and the explicit note that Streamline/DLSS/ray tracing/tessellation keep their
+// OWN separate SP-only gates, untouched by this). Matches
+// d3d9_hook.cpp's own IsGraphicsApiVulkanModeAllowed() gate exactly (just
+// GraphicsApi==Vulkan now, no exe check) -- kept as a second, independent check
+// here rather than sharing one function across the two translation units, since
+// this one runs before ResolveRealExports() while that one runs per-CreateDevice;
+// both must reach the identical answer regardless.
 //
 // Real architecture (vulkan_dlss_pipeline_research.md S4.5's own correction):
 // DXVK's own maintainers explicitly reject export-forwarding to a renamed DXVK
@@ -533,11 +534,6 @@ void Log(const char* msg)
 bool TryLoadVendoredDxvk()
 {
     if (g_modConfig.graphicsApi != GraphicsApi::Vulkan) return false;
-    if (GetDetectedGameExecutable() != GameExecutable::SP) {
-        Log("[graphics-api] GraphicsApi=Vulkan selected, but Vulkan mode is SP-only "
-            "for now -- loading the real system d3d9.dll instead under this binary.");
-        return false;
-    }
 
     // 2026-09-24: the DXVK fork build is now embedded inside this DLL as an
     // RCDATA resource (proxy_d3d9.rc) rather than a loose file a player had

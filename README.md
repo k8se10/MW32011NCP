@@ -343,7 +343,7 @@ fully supported if Vulkan gives you trouble.
 1. In `[Video]`, set `GraphicsApi=Vulkan` or `GraphicsApi=LegacyD3D9`.
 2. Save and **restart the game**.
 
-Multiplayer always uses `LegacyD3D9`, whatever this says.
+In `v0.0.6-x64` and earlier, Multiplayer always uses `LegacyD3D9`, whatever this says. The next release lifts that: `GraphicsApi=Vulkan` will apply to Multiplayer too (DLSS, ray tracing and curved surfaces stay Campaign/Survival only).
 
 </details>
 
