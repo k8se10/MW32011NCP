@@ -25,7 +25,7 @@
 // Unreleased section, every time a new finding is fixed or an existing fix
 // changes behavior -- same "update in the same pass" discipline as NCP's own
 // kModVersionString (CLAUDE.md's "Keeping this file current" section).
-constexpr const char* kNspVersionString = "v1";
+constexpr const char* kNspVersionString = "v2";
 
 struct FixHostServices {
     // Thin wrapper around MH_CreateHook+MH_EnableHook (standalone) or
@@ -70,3 +70,4 @@ void InstallP2PFix(const FixHostServices& host);              // Finding 1: iw5s
 // the full per-finding root cause and fix design, including Finding 4's own
 // second hook (a buffer-resolve function, NOT the shared copy primitive).
 void InstallMatchdatadoneAndMemberjoinFix(const FixHostServices& host);
+void InstallNetFirewall(const FixHostServices& host);         // iw5mp.exe connection-request rate limits (firewall.cpp)

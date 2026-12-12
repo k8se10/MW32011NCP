@@ -8,6 +8,12 @@ vulnerability-research and reverse-engineering trail behind each entry, and
 
 ## Unreleased
 
+### What's New
+1. **First stage of an in-process firewall (v2).** In Multiplayer, the connection requests a hosting player answers
+   for anyone (`getinfo`, `getchallenge`, server rules) are now rate limited, per sender and overall. It only ever
+   drops, and a handler it cannot find is left alone. `[Firewall] Mode` in `mw3ncp_config.ini`: 0 off, 1 log only
+   (default), 2 enforce. Not yet tested against real traffic, so it logs without dropping unless you turn it up.
+
 ## v1 (2026-12-12)
 
 **First versioned NSP release.** NSP ships its own independent version

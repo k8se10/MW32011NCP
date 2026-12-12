@@ -1,4 +1,4 @@
-# NSP in-process firewall: design notes (2026-12-12, design only, no code)
+# NSP in-process firewall: design notes (2026-12-12)
 
 An in-process packet filter in front of the game's own network handling. Not Windows Firewall rules, no driver.
 
@@ -17,3 +17,9 @@ Ceilings must be above the largest legitimate packet (join and server rule repli
 
 ## Open
 Measure legitimate sizes from a log-only build, map netchan fragmentation and the server-list parser.
+
+## Status (2026-12-12)
+Stage 2 (rate limits) is built: `proxy_d3d9/src/firewall.cpp`, `firewall_logic.h`, offline test
+`tests/firewall_logic_test.cpp`. Log-only by default. Not yet run in game. The command allowlist is not being built:
+the server dispatcher passes commands it does not name on to other handlers, so refusing them would break things.
+Size ceilings wait for real packet sizes from a log-only session.

@@ -1426,6 +1426,9 @@ struct ModConfig
         // loader-only pattern as ncpCoreEnabled -- read by loader/src/plugin_host.cpp before the
         // greenlit netcode security plugin loads.
 
+    int firewallMode = 1; // [Firewall] Mode: 0 off, 1 log only, 2 enforce. Read by the security plugin itself
+        // (security/proxy_d3d9/src/firewall.cpp); declared here so the template above writes and preserves it.
+
     // DISPROVEN 2026-12-07 (known_issues_x64.md issue #4): x64's FUN_140196ad0 matches x86's
     // FUN_00698f10 exactly once the x64 light struct's +0x18 growth is accounted for. The
     // activator this skips (FUN_1401dfd80 == x86 FUN_00521ba0) is UNCONDITIONAL in x86 too;

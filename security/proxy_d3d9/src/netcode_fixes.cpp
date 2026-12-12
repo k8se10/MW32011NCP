@@ -11,5 +11,6 @@ void InstallNetcodeFixes(const FixHostServices& host)
     host.Log("[nsp] Installing netcode security fixes...");
     InstallP2PFix(host);                          // Finding 1 (iw5sp.exe)
     InstallMatchdatadoneAndMemberjoinFix(host);    // Findings 2+3+4 (iw5mp.exe)
+    InstallNetFirewall(host);                      // rate limits on connection requests (iw5mp.exe)
     host.Log("[nsp] Netcode security fix installation pass complete.");
 }

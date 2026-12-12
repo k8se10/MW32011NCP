@@ -90,6 +90,7 @@
     <ClCompile Include="src\dllmain.cpp" />
     <ClCompile Include="src\signature_scan.cpp" />
     <ClCompile Include="src\netcode_fixes.cpp" />
+    <ClCompile Include="src\firewall.cpp" />
     <ClCompile Include="src\p2p_fix.cpp" />
     <ClCompile Include="src\matchdatadone_memberjoin_fix.cpp" />
   </ItemGroup>

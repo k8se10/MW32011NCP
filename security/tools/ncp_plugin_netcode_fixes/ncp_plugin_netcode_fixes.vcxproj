@@ -97,6 +97,7 @@
     <!-- The SAME fix-module source the standalone proxy_d3d9 build compiles,
          referenced directly, not copied: one implementation, two targets. -->
     <ClCompile Include="..\..\proxy_d3d9\src\netcode_fixes.cpp" />
+    <ClCompile Include="..\..\proxy_d3d9\src\firewall.cpp" />
     <ClCompile Include="..\..\proxy_d3d9\src\p2p_fix.cpp" />
     <ClCompile Include="..\..\proxy_d3d9\src\matchdatadone_memberjoin_fix.cpp" />
     <ClCompile Include="..\..\proxy_d3d9\src\signature_scan.cpp" />
