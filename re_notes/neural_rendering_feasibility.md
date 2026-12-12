@@ -34,6 +34,19 @@ This removes the albedo limitation noted below for ready-made denoisers: our for
 game's own draws. Each buffer still has to be built and validated (motion vectors are not yet), so "available to us"
 does not mean "done".
 
+## Portability (user, 2026-12-12): a possible open-source alternative to full NR
+Build it as its own library from the first line, usable by any game or engine; MW3 is only its first host.
+- **Core:** Vulkan compute, no dependency on NCP, the DXVK fork or this game. Own folder, build, version and licence.
+- **Contract:** colour in and out; depth, normals, albedo, motion and masks optional, with a model or path for each
+  level of input, so a host with only colour and depth can still use it.
+- **Host adapters:** everything game specific (capturing buffers, ordering, HUD handling) stays outside the core. NCP
+  is the reference adapter.
+- **Weights and training data:** frames captured from commercial games cannot be published. Public weights should be
+  trained on content we are allowed to share; a game-specific model can be trained locally. The training code and the
+  way to make data must be open too.
+- **To decide before any code is published:** the licence (a permissive one with a patent grant, such as Apache-2.0,
+  suits a library others integrate) and whether it gets its own repository.
+
 ## What NVIDIA's public Streamline says about DLSS neural rendering
 - `sl_core_types.h` (already in our vendored copy): feature `kFeatureDLSS_NR = 1004`, plugin name `dlss_nr`.
 - Buffers: `kBufferTypeUpliftInputColor` (70), `kBufferTypeUpliftOutputColor` (71, may be the same image as the input),
