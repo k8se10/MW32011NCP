@@ -1,4 +1,5 @@
 #include "texture_upscale_worker.h"
+#include "worker_health.h"
 
 #include <windows.h>
 #include <cstdio>
@@ -49,6 +50,7 @@ namespace
         int scaleMultiplier;
         uint32_t sourceFlags; // source IWI header flags -- decide the output's
             // flags and native mip-chain length (2026-12-07, EncodeIwi8 header)
+        DWORD enqueuedMs; // for the oldest-waiting-job figure in worker health
         int sourceMipCount; // 0 = unknown (generate a full pyramid down to 1x1);
             // otherwise the real source texture's own real mip count -- see
             // QueueUpscaleJob's own header comment for the full rationale.
@@ -107,6 +109,7 @@ namespace
     // real thread.
     constexpr int kMaxWorkerThreadCount = 16;
     HANDLE g_workerThreadHandles[kMaxWorkerThreadCount] = {};
+    int g_workerThreadsRequested = 0;
 
     // In-flight dedup set -- separate from the on-disk cache check in
     // Hook_ImageFileLoadX64 (analog_input_hooks_x64.cpp), which only ever
@@ -191,6 +194,7 @@ namespace
     volatile LONG g_totalQueued = 0;
     volatile LONG g_totalProcessed = 0;
     volatile LONG g_totalFailed = 0;
+    volatile LONG g_totalDropped = 0;
 
     // Real "is a job actively being worked on right now" signal (2026-09-29,
     // for CheckAutoExitOnCacheCompleteIfDue below) -- distinct from the
@@ -952,6 +956,7 @@ namespace
         int threadCount = g_modConfig.textureUpscaleWorkerThreads;
         if (threadCount < 1) threadCount = 1;
         if (threadCount > kMaxWorkerThreadCount) threadCount = kMaxWorkerThreadCount;
+        g_workerThreadsRequested = threadCount;
         for (int i = 0; i < threadCount; ++i) {
             g_workerThreadHandles[i] = CreateThread(nullptr, 0, WorkerThreadProc, nullptr, 0, nullptr);
         }
@@ -1131,6 +1136,8 @@ bool QueueUpscaleJob(const char* name, int format, uint32_t width, uint32_t heig
     // original bool-return contract for even though it should never
     // realistically trip.
     PendingJob* node = static_cast<PendingJob*>(malloc(sizeof(PendingJob)));
+    if (!node) InterlockedIncrement(&g_totalDropped);
+    else node->enqueuedMs = GetTickCount();
     if (!node) return false;
     strncpy_s(node->name, name, _TRUNCATE);
     node->format = format;
@@ -1268,6 +1275,28 @@ bool IsNameInFlight(const char* name)
     // permanent fix, not a narrow patch for this one caller.
     EnsureWorkerStarted();
     return IsInFlight(name);
+}
+
+void GetHealth(WorkerHealth* out)
+{
+    BOOL pending = FALSE;
+    // Check only: asking about health must never start the worker (or touch its lock before it exists).
+    if (!InitOnceBeginInitialize(&g_workerInitOnce, INIT_ONCE_CHECK_ONLY, &pending, nullptr)) return;
+    out->threadsWanted = static_cast<uint32_t>(g_workerThreadsRequested);
+    for (HANDLE t : g_workerThreadHandles) {
+        if (t && WaitForSingleObject(t, 0) == WAIT_TIMEOUT) ++out->threadsRunning;
+    }
+    const DWORD now = GetTickCount();
+    EnterCriticalSection(&g_pendingLock);
+    for (PendingJob* n = g_pendingHead; n; n = n->next) {
+        ++out->queued;
+        if (now - n->enqueuedMs > out->oldestMs) out->oldestMs = now - n->enqueuedMs;
+    }
+    LeaveCriticalSection(&g_pendingLock);
+    out->active = static_cast<uint32_t>(InterlockedCompareExchange(&g_activeWorkerCount, 0, 0));
+    out->done = static_cast<uint32_t>(InterlockedCompareExchange(&g_totalProcessed, 0, 0));
+    out->failed = static_cast<uint32_t>(InterlockedCompareExchange(&g_totalFailed, 0, 0));
+    out->dropped = static_cast<uint32_t>(InterlockedCompareExchange(&g_totalDropped, 0, 0));
 }
 
 void GetProgressSnapshot(uint32_t* queued, uint32_t* processed, uint32_t* failed)

@@ -1,4 +1,5 @@
 #include "texture_cache_prefetch.h"
+#include "worker_health.h"
 
 #include <windows.h>
 #include <cstdio>
@@ -38,6 +39,9 @@ namespace
     bool g_dirty = false;
     bool g_poolRunning = false;                            // false = no read-ahead; every load reads directly
     int g_hits = 0, g_loads = 0;
+    HANDLE g_poolThreads[kPoolThreads] = {};
+    uint32_t g_readsDone = 0, g_overBudget = 0;           // guarded by g_lock
+    volatile LONG g_active = 0;
 
     void ChainPath(char* out, size_t n)
     {
@@ -120,14 +124,17 @@ namespace
             if (more) SetEvent(g_workEvent); // keep sibling threads going
 
             uint32_t size = 0;
+            InterlockedIncrement(&g_active);
             uint8_t* data = TextureUpscaleCache::TryLoadCachedUpscaledIwi(name.c_str(), scale, &size);
+            InterlockedDecrement(&g_active);
 
             EnterCriticalSection(&g_lock);
+            ++g_readsDone;
             auto it = g_buf.find(name);
             if (it == g_buf.end() || scale != g_scale) { // taken by the engine, or read for an old scale
                 if (data) free(data);
             } else if (!data || g_bytes + size > kBudgetBytes) {
-                if (data) free(data);                // over budget: the engine reads it directly instead
+                if (data) { free(data); ++g_overBudget; } // over budget: the engine reads it directly instead
                 g_buf.erase(it);                     // not cached: nothing to serve
             } else {
                 it->second.data = data;
@@ -165,7 +172,8 @@ namespace
         int started = 0;
         if (g_workEvent) {
             for (int i = 0; i < kPoolThreads; ++i) {
-                if (HANDLE t = CreateThread(nullptr, 0, PoolThread, nullptr, 0, nullptr)) { CloseHandle(t); ++started; }
+                g_poolThreads[i] = CreateThread(nullptr, 0, PoolThread, nullptr, 0, nullptr); // kept for health checks
+                if (g_poolThreads[i]) ++started;
             }
         }
         g_poolRunning = started > 0; // with no consumer, nothing is ever queued
@@ -182,6 +190,29 @@ namespace
         LogFromController(buf);
         return TRUE;
     }
+}
+
+void GetHealth(WorkerHealth* out)
+{
+    BOOL pending = FALSE;
+    if (!InitOnceBeginInitialize(&g_once, INIT_ONCE_CHECK_ONLY, &pending, nullptr)) return; // never start it from here
+    for (HANDLE t : g_poolThreads) {
+        ++out->threadsWanted;
+        if (t && WaitForSingleObject(t, 0) == WAIT_TIMEOUT) ++out->threadsRunning;
+    }
+    const DWORD now = GetTickCount();
+    EnterCriticalSection(&g_lock);
+    out->queued = static_cast<uint32_t>(g_queue.size());
+    for (const std::string& name : g_queue) {
+        auto it = g_buf.find(name);
+        if (it != g_buf.end() && now - it->second.madeMs > out->oldestMs) out->oldestMs = now - it->second.madeMs;
+    }
+    // A full read-ahead buffer holds the queue on purpose until the engine claims entries: not a stall.
+    if (g_bytes >= kBudgetBytes) out->queued = 0;
+    out->done = g_readsDone;
+    out->dropped = g_overBudget;
+    LeaveCriticalSection(&g_lock);
+    out->active = static_cast<uint32_t>(InterlockedCompareExchange(&g_active, 0, 0));
 }
 
 uint8_t* LoadForEngine(const char* imageName, int scaleMultiplier, uint32_t* outSize)

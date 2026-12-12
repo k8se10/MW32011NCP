@@ -1,4 +1,5 @@
 #include "asset_capture.h"
+#include "worker_health.h"
 
 #include <windows.h>
 #include <cstdio>
@@ -143,6 +144,9 @@ int g_pendingWriteHead = 0, g_pendingWriteTail = 0, g_pendingWriteCount = 0;
 CRITICAL_SECTION g_pendingWriteLock;
 bool g_pendingWriteLockInit = false;
 HANDLE g_writeThreadHandle = nullptr;
+DWORD g_pendingWriteQueuedMs[kMaxPendingWrites] = {};
+uint32_t g_writesDone = 0, g_writesFailed = 0, g_writesDropped = 0; // guarded by g_pendingWriteLock
+volatile LONG g_writeThreadReady = 0;
 
 DWORD WINAPI WriteThreadProc(LPVOID)
 {
@@ -169,10 +173,15 @@ DWORD WINAPI WriteThreadProc(LPVOID)
             QueryPerformanceFrequency(&writeBenchFreq);
             QueryPerformanceCounter(&writeBenchStart);
             FILE* f = nullptr;
+            bool written = false;
             if (fopen_s(&f, job.path, "wb") == 0 && f) {
-                fwrite(job.data, 1, job.size, f);
-                fclose(f);
+                written = fwrite(job.data, 1, job.size, f) == job.size;
+                if (fclose(f) != 0) written = false;
             }
+            EnterCriticalSection(&g_pendingWriteLock);
+            ++g_writesDone;
+            if (!written) ++g_writesFailed;
+            LeaveCriticalSection(&g_pendingWriteLock);
             free(job.data);
             QueryPerformanceCounter(&writeBenchEnd);
             FrameBenchmark_AddAssetWriteThreadMs(
@@ -194,6 +203,7 @@ void EnsureWriteThreadStarted()
         g_pendingWriteLockInit = true;
     }
     g_writeThreadHandle = CreateThread(nullptr, 0, WriteThreadProc, nullptr, 0, nullptr);
+    InterlockedExchange(&g_writeThreadReady, 1);
 }
 
 // Takes ownership of `data` (malloc'd) on success -- the write thread frees it
@@ -203,6 +213,7 @@ bool QueueDiskWrite(const char* path, unsigned char* data, size_t size)
     EnsureWriteThreadStarted();
     EnterCriticalSection(&g_pendingWriteLock);
     if (g_pendingWriteCount >= kMaxPendingWrites) {
+        ++g_writesDropped;
         LeaveCriticalSection(&g_pendingWriteLock);
         return false;
     }
@@ -210,6 +221,7 @@ bool QueueDiskWrite(const char* path, unsigned char* data, size_t size)
     strncpy_s(job.path, path, _TRUNCATE);
     job.data = data;
     job.size = size;
+    g_pendingWriteQueuedMs[g_pendingWriteTail] = GetTickCount();
     g_pendingWriteTail = (g_pendingWriteTail + 1) % kMaxPendingWrites;
     ++g_pendingWriteCount;
     LeaveCriticalSection(&g_pendingWriteLock);
@@ -417,6 +429,20 @@ StormEntry g_firstNCalls[kFirstNMax];
 int g_firstNCount = 0;
 bool g_firstNDumped = false;
 } // namespace
+
+void AssetCapture_GetWriteHealth(WorkerHealth* out)
+{
+    if (InterlockedCompareExchange(&g_writeThreadReady, 0, 0) == 0) return;
+    out->threadsWanted = 1;
+    if (g_writeThreadHandle && WaitForSingleObject(g_writeThreadHandle, 0) == WAIT_TIMEOUT) out->threadsRunning = 1;
+    EnterCriticalSection(&g_pendingWriteLock);
+    out->queued = static_cast<uint32_t>(g_pendingWriteCount);
+    if (g_pendingWriteCount > 0) out->oldestMs = GetTickCount() - g_pendingWriteQueuedMs[g_pendingWriteHead];
+    out->done = g_writesDone;
+    out->failed = g_writesFailed;
+    out->dropped = g_writesDropped;
+    LeaveCriticalSection(&g_pendingWriteLock);
+}
 
 void AssetCapture_RecordCreateTextureFirstNCaller(unsigned width, unsigned height, unsigned format)
 {

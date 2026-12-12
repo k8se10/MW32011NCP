@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include "mod_config.h"
+#include "worker_health.h"
 #include "controller_input.h" // Controller_GetAutoDetectedGlyphStyle
 #include "overlay_hud.h"
 #include "vanilla_settings_table.h"
@@ -2133,6 +2134,7 @@ DWORD WINAPI ConfigHotReloadThreadProc(LPVOID)
             }
             ReleaseSRWLockExclusive(&g_hotReloadLock);
         }
+        WorkerHealthTick(); // this thread is the mod's always-running low-rate timer
         Sleep(kHotReloadCheckIntervalMs);
     }
     return 0; // unreachable -- lives for the whole process, matching this project's

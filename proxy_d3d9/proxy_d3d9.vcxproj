@@ -307,6 +307,7 @@
     <ClCompile Include="src\texture_upscale_iwi_writer.cpp" />
     <ClCompile Include="src\texture_upscale_cache.cpp" />
     <ClCompile Include="src\texture_cache_prefetch.cpp" />
+    <ClCompile Include="src\worker_health.cpp" />
     <ClCompile Include="src\texture_upscale_compress.cpp" />
     <ClCompile Include="src\native_config_backup.cpp" />
     <ClCompile Include="src\texture_upscale_dxt_codec.cpp" />
