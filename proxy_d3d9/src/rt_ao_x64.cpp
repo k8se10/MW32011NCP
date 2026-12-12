@@ -73,8 +73,10 @@ struct FrameConstsGpu
     uint32_t dptr[4];   // xy = engine depth copy
     uint32_t foreignCount, testedCount, giLo, giHi; // gi* = address of the coloured GI buffers (0 = off)
     uint32_t ratio[256];
+    float sunDir[4];       // xyz = unit vector toward the sun (RT sun shadows)
+    uint32_t sunAddr[4];   // xy = address of the sun visibility buffer (0 = off)
 };
-static_assert(sizeof(FrameConstsGpu) == 1152, "must match the shader block");
+static_assert(sizeof(FrameConstsGpu) == 1184, "must match the shader block");
 constexpr uint32_t kFlagDepth = 1, kFlagScale = 2, kFlagHistory = 4;
 
 struct Gpu
@@ -93,6 +95,7 @@ struct Gpu
     RtBufferX64 fc;       // FrameConstsGpu, host-visible (the shaders add to its counters)
     RtBufferX64 hist[2];  // temporal history, vec2 (filtered occlusion, view z) per pixel; ping-pong
     RtBufferX64 depth;    // copy of the engine's linear depth image (float per pixel)
+    RtBufferX64 sun;      // RT sun shadows: one A8R8G8B8 word per pixel (white = lit, black = shadowed), copied to the sun texture
     RtBufferX64 gi;       // coloured GI: per pixel one raw word (trace), then one filtered A8R8G8B8 word (copied to the GI texture)
     VkQueryPool timing = VK_NULL_HANDLE; // 4 GPU timestamps around the passes, diagnostic (null if unsupported)
     int depthW = 0, depthH = 0;
@@ -308,6 +311,8 @@ struct RecordCtx
     uint32_t depthW = 0, depthH = 0;
     VkImage giImage = VK_NULL_HANDLE;    // the coloured GI texture the filtered result is copied into (null = GI off)
     VkImageLayout giLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VkImage sunImage = VK_NULL_HANDLE;   // the sun visibility texture the trace result is copied into (null = sun shadows off)
+    VkImageLayout sunLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     bool skipEngineCopy = false; // reduced-resolution trace for the composite: the engine's own (empty) AO image is left alone
 };
 
@@ -430,6 +435,19 @@ void Record(VkCommandBuffer cmd, void* ctxPtr)
             VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
             VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
     }
+    if (ctx->sunImage) {
+        ImageBarrier(rt, cmd, ctx->sunImage, ctx->sunLayout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_MEMORY_WRITE_BIT,
+            VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+        VkBufferImageCopy sr = {};
+        sr.bufferOffset = 0;
+        sr.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        sr.imageSubresource.layerCount = 1;
+        sr.imageExtent = { ctx->pc.dims[0], ctx->pc.dims[1], 1 };
+        rt.cmdCopyBufferToImage(cmd, g_gpu.sun.buffer, ctx->sunImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &sr);
+        ImageBarrier(rt, cmd, ctx->sunImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, ctx->sunLayout, VK_ACCESS_TRANSFER_WRITE_BIT,
+            VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+    }
     if (ctx->timed) rt.cmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, g_gpu.timing, 3);
 }
 
@@ -520,6 +538,59 @@ bool EnsureGiTexture(IDirect3DDevice9* device, int width, int height, VkImage* i
     }
     IDirect3DSurface9* surf = nullptr;
     if (FAILED(g_giTex->GetSurfaceLevel(0, &surf)) || !surf) return false;
+    ID3D9VkInteropTextureX64* interop = nullptr;
+    HRESULT hr = surf->QueryInterface(IID_ID3D9VkInteropTexture_X64, reinterpret_cast<void**>(&interop));
+    surf->Release();
+    if (FAILED(hr) || !interop) return false;
+    VkImageCreateInfo info = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+    hr = interop->GetVulkanImageInfo(image, layout, &info);
+    interop->Release();
+    if (FAILED(hr) || *image == VK_NULL_HANDLE) return false;
+    return info.samples == VK_SAMPLE_COUNT_1_BIT && info.mipLevels == 1 && info.arrayLayers == 1 &&
+           (info.usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT) && IsFourByteUnorm(info.format);
+}
+
+// ---- Sun visibility texture (RT sun shadows) --------------------------------------------------------
+IDirect3DTexture9* g_sunTex = nullptr;
+IDirect3DDevice9* g_sunDevice = nullptr;
+int g_sunTexW = 0, g_sunTexH = 0;
+int g_sunMainW = 0, g_sunMainH = 0; // the engine image the trace was sized from (its aspect identifies the main view)
+ULONGLONG g_sunStampMs = 0;
+float g_sunDir[3] = {};
+bool g_sunDirKnown = false;
+
+bool EnsureSunBuffer(int width, int height)
+{
+    if (g_gpu.sun.buffer) return true;
+    return RtCreateBufferX64(static_cast<VkDeviceSize>(width) * height * 4,
+        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+        false, g_gpu.sun, "RT sun visibility buffer");
+}
+
+bool EnsureSunTexture(IDirect3DDevice9* device, int width, int height, VkImage* image, VkImageLayout* layout)
+{
+    if (!g_sunTex || g_sunDevice != device || g_sunTexW != width || g_sunTexH != height) {
+        if (g_sunTex) { g_sunTex->Release(); g_sunTex = nullptr; }
+        IDirect3DTexture9* tex = nullptr;
+        if (FAILED(device->CreateTexture(width, height, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &tex, nullptr)) || !tex) {
+            LogAo("Could not create the sun visibility texture; RT sun shadows are off this frame.");
+            return false;
+        }
+        g_sunTex = tex;
+        g_sunDevice = device;
+        g_sunTexW = width;
+        g_sunTexH = height;
+        IDirect3DSurface9* s0 = nullptr;
+        if (SUCCEEDED(tex->GetSurfaceLevel(0, &s0)) && s0) {
+            device->ColorFill(s0, nullptr, 0xFFFFFFFFu); // fully lit until the first trace lands
+            s0->Release();
+        }
+        char buf[120];
+        sprintf_s(buf, "Sun visibility texture created: %dx%d (%.1f MB).", width, height, width * height * 4.0 / 1048576.0);
+        LogAo(buf);
+    }
+    IDirect3DSurface9* surf = nullptr;
+    if (FAILED(g_sunTex->GetSurfaceLevel(0, &surf)) || !surf) return false;
     ID3D9VkInteropTextureX64* interop = nullptr;
     HRESULT hr = surf->QueryInterface(IID_ID3D9VkInteropTexture_X64, reinterpret_cast<void**>(&interop));
     surf->Release();
@@ -702,6 +773,21 @@ void RunRtAo()
             giOn = true;
         }
     }
+    // RT sun shadows: one more output of the same trace (the sun direction comes from the engine's fog constants,
+    // see rt_sunshadow_x64.cpp). The texture is the trace size; the patched sun-shadow shaders read it by screen UV.
+    bool sunOn = false;
+    if (g_modConfig.rayTracedSunShadows && g_sunDirKnown && EnsureSunBuffer(width, height)) {
+        VkImage simg = VK_NULL_HANDLE;
+        VkImageLayout slay = VK_IMAGE_LAYOUT_UNDEFINED;
+        if (EnsureSunTexture(device, traceW, traceH, &simg, &slay)) {
+            ctx.sunImage = simg;
+            ctx.sunLayout = slay;
+            memcpy(fcp->sunDir, g_sunDir, sizeof(float) * 3);
+            fcp->sunAddr[0] = static_cast<uint32_t>(g_gpu.sun.address);
+            fcp->sunAddr[1] = static_cast<uint32_t>(g_gpu.sun.address >> 32);
+            sunOn = true;
+        }
+    }
     // With the composite pass applying the occlusion, the engine's SSAO image stays empty (no double darkening).
     if (giOn && aoComposite) ctx.pc.params[3] &= 0xFFu;
     if (traceW != width || traceH != height) {
@@ -727,6 +813,7 @@ void RunRtAo()
     }
 
     if (giOn) g_giStampMs = GetTickCount64();
+    if (sunOn) { g_sunStampMs = GetTickCount64(); g_sunMainW = width; g_sunMainH = height; }
 
     // This frame's statistics -> next frame's depth calibration; this frame's camera and history -> next frame.
     {
@@ -889,4 +976,23 @@ extern "C" void InstallRtAoHookX64()
         return;
     }
     LogAo("SSAO calc+blur function hooked; the engine's AO image is replaced with the ray-traced result after it runs.");
+}
+
+
+// ---- RT sun shadows: the interface rt_sunshadow_x64.cpp uses ------------------------------------------
+// The sun direction (unit vector toward the sun), captured from the engine's own fog constants.
+extern "C" void RtSetSunDirectionX64(float x, float y, float z)
+{
+    g_sunDir[0] = x; g_sunDir[1] = y; g_sunDir[2] = z;
+    g_sunDirKnown = true;
+}
+
+// The visibility texture to bind at the sun shadow sampler, or null when none is fresh (no trace in the last half
+// second). mainW/mainH = the engine image size the trace was made for; any view with another aspect is not the main view.
+extern "C" void* RtGetSunVisibilityTextureX64(int* mainW, int* mainH)
+{
+    if (!g_sunTex || g_sunStampMs == 0 || GetTickCount64() - g_sunStampMs > 500) return nullptr;
+    if (mainW) *mainW = g_sunMainW;
+    if (mainH) *mainH = g_sunMainH;
+    return g_sunTex;
 }

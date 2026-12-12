@@ -16,6 +16,9 @@ extern void LogFromController(const char* msg); // defined in dllmain.cpp
 extern "C" HWND GetGameWindow(); // defined in d3d9_hook.cpp -- 2026-09-29, real
     // alt-tab/minimize safety check, see Hook_SetTexture's own comment.
 
+extern "C" void* RtSunShadowSetTextureFilterX64(DWORD stage, void* texture); // rt_sunshadow_x64.cpp
+extern "C" bool RtSunShadowWantsHooksX64();
+
 namespace TextureViewportCapture
 {
 namespace
@@ -187,7 +190,8 @@ namespace
     {
         // Real call happens FIRST, completely unmodified -- pure observer,
         // matching this feature's own "never alter real behavior" standard.
-        HRESULT hr = reinterpret_cast<SetTexture_t>(g_origSetTexture)(This, stage, texture);
+        // RT sun shadows (rt_sunshadow_x64.cpp) may swap the stage-5 texture while one of its patched shaders is bound.
+        HRESULT hr = reinterpret_cast<SetTexture_t>(g_origSetTexture)(This, stage, RtSunShadowSetTextureFilterX64(stage, texture));
         if (!texture || g_modConfig.textureRenderRes <= 1) return hr;
 
         // Real safety fix (2026-09-29): a live-reported long hang, alt-
@@ -325,7 +329,7 @@ void OnCreateTexture(void* texturePtr, UINT width, UINT height, DWORD format)
 
 void InstallSetTextureHook(void* realDevice)
 {
-    if (g_modConfig.textureRenderRes <= 1) return; // strictly opt-in, matching
+    if (g_modConfig.textureRenderRes <= 1 && !RtSunShadowWantsHooksX64()) return; // strictly opt-in, matching
         // every other part of this feature -- no hook installed at all when
         // upscaling itself is disabled.
     if (!realDevice || g_hookInstalled) return;

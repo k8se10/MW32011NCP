@@ -881,7 +881,7 @@ struct ModConfig
     // Quality 0-3 are presets; 4 (Custom) uses the three scaling values.
     bool rayTracingEnabled = false;
     bool rayTracedAO = true;
-    bool rayTracedSunShadows = true;
+    bool rayTracedSunShadows = false; // EXPERIMENTAL, off by default (2026-12-12): rt_sunshadow_x64.cpp
     bool rayTracedGI = true;
     bool rayTracedReflections = true;
     bool rayTracingBakedLightmaps = false;

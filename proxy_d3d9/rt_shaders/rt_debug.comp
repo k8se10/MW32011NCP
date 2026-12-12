@@ -47,6 +47,8 @@ layout(buffer_reference, std430, buffer_reference_align = 16) buffer FrameConsts
     uint giLo;        // address of the GI buffers (0 = coloured GI off): per pixel one raw word, then one filtered word
     uint giHi;
     uint ratio[256];  // histogram of engine depth / traced depth, 16 bins per octave around 1.0 (bin 128)
+    vec4 sunDir;      // xyz = unit vector from the surface toward the sun (RT sun shadows)
+    uvec4 sunAddr;    // xy = address of the sun visibility buffer (0 = sun shadows off): one A8R8G8B8 word per pixel
 };
 
 // Coloured bounce light, one word per pixel: 10 bits per channel, value / 2.
@@ -217,6 +219,15 @@ void main()
         GiBuf giRaw;
         const bool giOn = giSlot(giRaw);
         if (giOn) giRaw.u[pixelIndex] = 0u;
+        // Sun visibility: every pixel starts fully lit (sky, moving objects and anything that returns early stay lit);
+        // only a visible surface whose ray toward the sun is blocked is written as shadowed below.
+        GiBuf sunBuf = GiBuf(uvec2(0u));
+        bool sunOn = false;
+        if (pc.fc.x != 0u || pc.fc.y != 0u) {
+            uvec2 sa = FrameConsts(pc.fc.xy).sunAddr.xy;
+            if (sa.x != 0u || sa.y != 0u) { sunBuf = GiBuf(sa); sunOn = true; }
+        }
+        if (sunOn) sunBuf.u[pixelIndex] = 0xFFFFFFFFu;
         if (!hit) {
             g[2u * pixelIndex] = vec4(0.0, 0.0, 0.0, -1.0);
             g[2u * pixelIndex + 1u] = vec4(1.0, 0.0, 0.0, 0.0);
@@ -266,6 +277,19 @@ void main()
             return;
         }
         vec3 pos = pc.origin.xyz + dir * t + n * 0.5; // lift off the surface
+
+        if (sunOn) {
+            vec3 sd = FrameConsts(pc.fc.xy).sunDir.xyz;
+            // Surfaces facing away from the sun are already dark from the engine's own N.L; only test the lit side.
+            if (dot(n, sd) > 0.02) {
+                rayQueryEXT sq;
+                rayQueryInitializeEXT(sq, tlas, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, pos, 0.02,
+                                      sd, 6000.0);
+                while (rayQueryProceedEXT(sq)) { }
+                if (rayQueryGetIntersectionTypeEXT(sq, true) != gl_RayQueryCommittedIntersectionNoneEXT)
+                    sunBuf.u[pixelIndex] = 0xFF000000u; // shadowed: rgb 0, alpha 1
+            }
+        }
 
         // Orthonormal basis around n (Duff et al.).
         float sgn = n.z >= 0.0 ? 1.0 : -1.0;
