@@ -127,6 +127,7 @@ won't.
 ## 📑 Contents
 
 - [What you get](#what-you-get)
+- [OpenNR: our own neural rendering SDK](#opennr)
 - [Install, update and uninstall](#install)
 - [Configuration](#configuration)
   - [Controller](#controller)
@@ -163,6 +164,30 @@ reverse engineering and tested against the running game; anything not yet confir
 
 **Survival is the recommended way to play with the mod.** It reached Gameplay Complete on 2026-09-22: every core
 control, Predator Missile guidance included, is confirmed working live.
+
+---
+
+<a id="opennr"></a>
+
+## 🧠 OpenNR: our own neural rendering SDK
+
+> [!NOTE]
+> **A new, connected project, not a feature of this repo.** [**OpenNR**](https://github.com/k8se10/OpenNR) is a
+> separate, open-source (MIT) neural rendering SDK this project started and will be the first real host for. It is
+> genuinely key infrastructure for where this mod's own graphics work is headed next — not a side link to skim past.
+
+OpenNR is a **finisher, not a definer**: a small neural network that takes a frame your renderer already produced —
+colour, depth, normals, albedo, motion, lighting and masks, all real inputs your own engine computes — and adds one
+bounded correction before the HUD is drawn. With it off, the picture is already good. It targets **any GPU** (NVIDIA,
+AMD, Intel) as ordinary Vulkan compute; ray tracing, DLSS and DLAA are never required to use it, and it contains no
+NVIDIA files, weights, or analysis of NVIDIA binaries.
+
+The plan is to feed it from this project's own baked ray-traced lighting and DXVK renderer work — see
+[`re_notes/neural_rendering_plan.md`](re_notes/neural_rendering_plan.md) for NCP's own half of the staged plan, and
+[OpenNR's own `docs/plan.md`](https://github.com/k8se10/OpenNR/blob/main/docs/plan.md) for the SDK's half. **Nothing
+is built yet on either side** — this is design-stage, real infrastructure being set up deliberately before any code,
+not a shipped feature. Versioned independently of this project (plain `v1`, `v2`, ... releases, same scheme as the
+netcode-security component), since it depends on neither MW32011NCP nor Call of Duty specifically.
 
 ---
 
@@ -720,12 +745,6 @@ Further out:
 ---
 
 <a id="how-it-works"></a>
-
-### Neural rendering: OpenNR
-
-Our own neural finishing pass is a separate, open-source SDK: **[OpenNR](https://github.com/k8se10/OpenNR)** (MIT,
-design stage, no code yet). NCP will be its reference integration. It is meant to run on any GPU, as the last step
-before the HUD. Nothing of it is in NCP today.
 
 ## 🏗️ How it works
 
