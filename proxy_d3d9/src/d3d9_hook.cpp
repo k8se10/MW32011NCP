@@ -1114,12 +1114,6 @@ void InitGraphicsApiMode()
         LogFromController("[graphics-api] GraphicsApi=LegacyD3D9 (default) -- existing native D3D9 pipeline, unchanged.");
         return;
     }
-    if (GetDetectedGameExecutable() != GameExecutable::SP) {
-        LogFromController("[graphics-api] GraphicsApi=Vulkan selected, but Vulkan mode is "
-            "SP-only for now (real precedent needed on iw5sp.exe before this is ever "
-            "considered for iw5mp.exe) -- forcing LegacyD3D9 behavior under this binary.");
-        return;
-    }
     // 2026-09-23: this used to unconditionally claim "not implemented yet, falling
     // back" -- wrong as of DXVK actually being vendored; caught via the first live
     // GraphicsApi=Vulkan test (this exact line was logged on a session where DXVK
@@ -1128,10 +1122,11 @@ void InitGraphicsApiMode()
     // success path -- the one place that actually knows which module g_realD3D9
     // ended up pointing at.
     if (IsDxvkActive()) {
-        LogFromController("[graphics-api] GraphicsApi=Vulkan active under iw5sp.exe -- "
-            "device creation is routing through the vendored DXVK build.");
+        LogFromController(GetDetectedGameExecutable() == GameExecutable::MP
+            ? "[graphics-api] GraphicsApi=Vulkan active under iw5mp.exe -- device creation is routing through the vendored DXVK build."
+            : "[graphics-api] GraphicsApi=Vulkan active under iw5sp.exe -- device creation is routing through the vendored DXVK build.");
     } else {
-        LogFromController("[graphics-api] GraphicsApi=Vulkan selected under iw5sp.exe, but "
+        LogFromController("[graphics-api] GraphicsApi=Vulkan selected, but "
             "no vendored DXVK build was loaded (see the earlier [graphics-api] line from "
             "startup for the real reason) -- falling back to LegacyD3D9 behavior.");
     }

@@ -772,7 +772,6 @@ bool BuildGiData(uintptr_t world, const GeomX64& g, RtBufferX64& outBuf, char* r
                     free(sbytes);
                 }
             }
-            ApplyLightmapTestMarkX64(world); // NR Stage 2 test, off unless [Developer] LightmapTestMarkEnabled=1
         }
     }
     {   // Triangles per lightmap index: which maps actually carry the level's surfaces.
@@ -1391,8 +1390,28 @@ extern "C" void* RtGetDustExposureTextureX64(void* d3d9Device, float* origin3, f
     return g_exposure.tex;
 }
 
+// NR Stage 2 test mark, once per loaded world, independent of ray tracing (it only needs the world pointer and the
+// engine's own lightmap texture). Off unless [Developer] LightmapTestMarkEnabled=1.
+static void LightmapTestMarkTick()
+{
+    if (!g_modConfig.lightmapTestMarkEnabled || !ResolveWorldSlot()) return;
+    static WorldIdentity s_markedFor;
+    int inLevel = 0;
+    if (!TryGetInLevelFlagX64(&inLevel) || !inLevel) { s_markedFor = WorldIdentity{}; return; }
+    uintptr_t world = 0;
+    if (!SafeRead(g_worldSlot, world) || !world) return;
+    WorldIdentity id;
+    id.world = world;
+    SafeRead(world + kWorldName, id.name);
+    SafeRead(world + kWorldChecksum, id.checksum);
+    if (id == s_markedFor) return;
+    s_markedFor = id;
+    ApplyLightmapTestMarkX64(world);
+}
+
 extern "C" void RtSceneFrameTickX64(void* d3d9Device)
 {
+    LightmapTestMarkTick();
     if (!IsRayTracingAvailableX64() || !d3d9Device) return;
     if (!ResolveWorldSlot()) return;
 

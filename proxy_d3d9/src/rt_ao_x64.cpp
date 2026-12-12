@@ -1,4 +1,5 @@
 // Ray-traced lighting, step 5: RTAO into the engine's SSAO target. See rt_ao_x64.h.
+#include <algorithm>
 #include "rt_ao_x64.h"
 
 #include <windows.h>
@@ -307,6 +308,7 @@ struct RecordCtx
     uint32_t depthW = 0, depthH = 0;
     VkImage giImage = VK_NULL_HANDLE;    // the coloured GI texture the filtered result is copied into (null = GI off)
     VkImageLayout giLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    bool skipEngineCopy = false; // reduced-resolution trace for the composite: the engine's own (empty) AO image is left alone
 };
 
 void ImageBarrier(const RtVulkanX64& rt, VkCommandBuffer cmd, VkImage image, VkImageLayout from, VkImageLayout to,
@@ -393,23 +395,26 @@ void Record(VkCommandBuffer cmd, void* ctxPtr)
     toCopy.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
     rt.cmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &toCopy,
         0, nullptr, 0, nullptr);
-    ImageBarrier(rt, cmd, ctx->image, ctx->layout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_MEMORY_WRITE_BIT,
-        VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+    if (!ctx->skipEngineCopy) {
+        ImageBarrier(rt, cmd, ctx->image, ctx->layout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_MEMORY_WRITE_BIT,
+            VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
 
-    VkBufferImageCopy region = {};
-    region.bufferOffset = 0;
-    region.bufferRowLength = 0;   // tightly packed
-    region.bufferImageHeight = 0;
-    region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    region.imageSubresource.mipLevel = 0;
-    region.imageSubresource.baseArrayLayer = 0;
-    region.imageSubresource.layerCount = 1;
-    region.imageExtent = { ctx->pc.dims[0], ctx->pc.dims[1], 1 };
-    rt.cmdCopyBufferToImage(cmd, g_gpu.out.buffer, ctx->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+        VkBufferImageCopy region = {};
+        region.bufferOffset = 0;
+        region.bufferRowLength = 0;   // tightly packed
+        region.bufferImageHeight = 0;
+        region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        region.imageSubresource.mipLevel = 0;
+        region.imageSubresource.baseArrayLayer = 0;
+        region.imageSubresource.layerCount = 1;
+        region.imageExtent = { ctx->pc.dims[0], ctx->pc.dims[1], 1 };
+        rt.cmdCopyBufferToImage(cmd, g_gpu.out.buffer, ctx->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 
-    ImageBarrier(rt, cmd, ctx->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, ctx->layout, VK_ACCESS_TRANSFER_WRITE_BIT,
-        VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-        VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+        ImageBarrier(rt, cmd, ctx->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, ctx->layout, VK_ACCESS_TRANSFER_WRITE_BIT,
+            VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+
+    }
 
     if (ctx->giImage) {
         // Filtered coloured GI (second half of the GI buffer) into its own texture.
@@ -583,6 +588,17 @@ void RunRtAo()
     UpdateDescriptors(tlas);
 
     const RtScalingX64 scaling = GetRtScalingX64();
+    // Reduced-resolution trace (RayTracingQuality / RayTracingResolution): only when the composite pass applies the result,
+    // because then the filtered image lives in our own GI texture (any size) and the engine's AO image stays empty. The
+    // composite enlarges it with the depth-aware upsample. Without the composite the trace has to cover the engine's image.
+    const bool aoCompositeWanted = g_modConfig.rayTracingAOComposite && g_modConfig.rayTracingAOStrength > 0;
+    int traceW = width, traceH = height;
+    if (aoCompositeWanted && scaling.resolutionPercent > 0 && scaling.resolutionPercent < 100) {
+        traceW = (std::max)(64, width * scaling.resolutionPercent / 100);
+        traceH = (std::max)(64, height * scaling.resolutionPercent / 100);
+    }
+    static int s_lastTraceW = 0, s_lastTraceH = 0;
+    if (traceW != s_lastTraceW || traceH != s_lastTraceH) { g_prevValid = false; s_lastTraceW = traceW; s_lastTraceH = traceH; } // history is indexed by the trace size
     RecordCtx ctx = {};
     ctx.image = image;
     ctx.layout = layout;
@@ -656,8 +672,8 @@ void RunRtAo()
     ctx.pc.up[3] = cam.tanY;
     memcpy(ctx.pc.fwd, cam.fwd, sizeof(float) * 3);
     ctx.pc.fwd[3] = static_cast<float>(g_modConfig.rayTracingAORadius); // game units
-    ctx.pc.dims[0] = static_cast<uint32_t>(width);
-    ctx.pc.dims[1] = static_cast<uint32_t>(height);
+    ctx.pc.dims[0] = static_cast<uint32_t>(traceW);
+    ctx.pc.dims[1] = static_cast<uint32_t>(traceH);
     ctx.pc.dims[2] = 5;
     ctx.pc.dims[3] = static_cast<uint32_t>(g_tickCount);
     ctx.pc.params[0] = static_cast<uint32_t>(scaling.raysPerPixel);
@@ -678,7 +694,7 @@ void RunRtAo()
         EnsureGiBuffer(width, height)) {
         VkImage gimg = VK_NULL_HANDLE;
         VkImageLayout glay = VK_IMAGE_LAYOUT_UNDEFINED;
-        if (EnsureGiTexture(device, width, height, &gimg, &glay)) {
+        if (EnsureGiTexture(device, traceW, traceH, &gimg, &glay)) {
             ctx.giImage = gimg;
             ctx.giLayout = glay;
             fcp->giLo = static_cast<uint32_t>(g_gpu.gi.address);
@@ -688,6 +704,15 @@ void RunRtAo()
     }
     // With the composite pass applying the occlusion, the engine's SSAO image stays empty (no double darkening).
     if (giOn && aoComposite) ctx.pc.params[3] &= 0xFFu;
+    if (traceW != width || traceH != height) {
+        if (giOn && aoComposite) {
+            ctx.skipEngineCopy = true;
+            ctx.readBack = false;
+        } else { // the composite is not going to run: trace at full size so the engine's image is fully covered
+            ctx.pc.dims[0] = static_cast<uint32_t>(width);
+            ctx.pc.dims[1] = static_cast<uint32_t>(height);
+        }
+    }
 
     LARGE_INTEGER f, t0, t1;
     QueryPerformanceFrequency(&f);
@@ -757,8 +782,9 @@ void RunRtAo()
     if (g_tickCount <= 3 || g_tickCount == 60 || g_tickCount == 240 || (g_tickCount % 1800) == 0) {
         const double ms = static_cast<double>(t1.QuadPart - t0.QuadPart) * 1000.0 / static_cast<double>(f.QuadPart);
         char buf[300];
-        sprintf_s(buf, "frame %lld: %dx%d, %d ray(s)/pixel, %s, trace+filter+copy+wait %.2f ms. (The %d%% resolution preset is not applied yet: the trace always covers the engine's AO image.)", g_tickCount, width,
-            height, scaling.raysPerPixel, g_modConfig.rayTracingDenoiser ? "filtered" : "unfiltered", ms, scaling.resolutionPercent);
+        sprintf_s(buf, "frame %lld: trace %ux%u (engine image %dx%d, %d%% preset), %d ray(s)/pixel, %s, trace+filter+copy+wait %.2f ms.", g_tickCount,
+            ctx.pc.dims[0], ctx.pc.dims[1], width, height, scaling.resolutionPercent, scaling.raysPerPixel,
+            g_modConfig.rayTracingDenoiser ? "filtered" : "unfiltered", ms);
         LogAo(buf);
         if (ctx.timed) {
             uint64_t ts[4] = {};

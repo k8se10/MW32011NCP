@@ -5057,6 +5057,7 @@ bool g_autoUnstickDoneForThisLevel = true; // starts true -- nothing to unstick 
 // from 4000 -> 2000 -> 1750ms via direct live-test feedback) is when a real player
 // would be genuinely settled into the level. This timing question is independent of
 // WHAT action fires once settled, so the 2026-09-16 fix keeps it unchanged.
+unsigned g_gateWindowTicksX64 = 0, g_gateWindowSetTicksX64 = 0; // ticks in the level-start window, and how many saw bit 0x10 set
 DWORD g_gateClearUntilMsX64 = 0; // end of the level-start window that clears the menu gate bit 0x10 (see ForceReleaseStuckKbuttonsX64)
 constexpr DWORD kLevelSettleDelayMs = 1250;
 constexpr DWORD kLevelIdleResetMs = 2000; // Pmove silent this long -- treat as "back at a menu"
@@ -5106,7 +5107,16 @@ extern "C" void ForceReleaseStuckKbuttonsX64()
                       static_cast<unsigned>(*g_menuActiveGateFlag), (*g_menuActiveGateFlag & 0x10u) ? "was SET" : "was already clear");
             LogFromController(gb);
         }
+        ++g_gateWindowTicksX64;
+        if (*g_menuActiveGateFlag & 0x10u) ++g_gateWindowSetTicksX64;
         *g_menuActiveGateFlag &= ~0x10u;
+    } else if (g_gateWindowTicksX64 > 0) {
+        char gb[160];
+        sprintf_s(gb, "[x64-gate-window] window closed: bit 0x10 was set on %u of %u ticks (cleared each time).",
+                  g_gateWindowSetTicksX64, g_gateWindowTicksX64);
+        LogFromController(gb);
+        g_gateWindowTicksX64 = 0;
+        g_gateWindowSetTicksX64 = 0;
     }
 
     switch (g_autoUnstickState) {

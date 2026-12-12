@@ -4929,11 +4929,16 @@ bool RunRtGiCompositeIfWanted(void* device)
         g_fsTex2 = nullptr; g_fsFilter2 = kD3DTEXF_POINT;
         reinterpret_cast<Release_t>((*reinterpret_cast<void***>(depthTex))[kSurfaceReleaseVtableIndex])(depthTex);
     }
-    static bool s_loggedDepthMode = false;
-    if (!s_loggedDepthMode) {
-        s_loggedDepthMode = true;
+    // Logged on every change (capped), not once: the first frames run before the engine's depth image exists, and a
+    // one-shot line made a working depth-aware composite look like it was off.
+    static int s_depthModeState = -1, s_depthModeLogs = 0;
+    const int depthModeNow = g_rtGiHaveDepth ? 1 : 0;
+    if (depthModeNow != s_depthModeState && s_depthModeLogs < 8) {
+        s_depthModeState = depthModeNow;
+        ++s_depthModeLogs;
         char b[140];
-        sprintf_s(b, "[rt-gi] composite upsample: %s (GI texture %dx%d).", g_rtGiHaveDepth ? "depth-aware" : "plain bilinear (no depth image)", giW, giH);
+        sprintf_s(b, "[rt-gi] composite upsample: %s (GI texture %dx%d).", g_rtGiHaveDepth ? "depth-aware" :
+            (g_modConfig.rayTracingDepthAwareUpsample ? "plain bilinear (depth image not available yet)" : "plain bilinear (switched off)"), giW, giH);
         LogFromController(b);
     }
     return true;
