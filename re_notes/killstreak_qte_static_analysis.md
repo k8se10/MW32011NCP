@@ -103,6 +103,33 @@ Since 2026-12-07 (issue #22) the x64 controller layer sends real binds through t
 
 ## 5. Next steps
 
-1. Static RE in `iw5mp.exe` for the steering consumers and the two open native functions (offline Ghidra only).
+1. Finish the MP native side (offline Ghidra only): the writer of the `0x80000` routing bit, the extra orchestrator gate and the `+0x28..+0x2a` bytes, byte signatures for the three twins, and the open weapnext/action-slot functions. Steering consumers are mapped in section 6.
 2. Build the QTE prompt table from the extracted `localize` assets and the shared hint helpers.
 3. Static RE of the `map_artillery_selector` menu handler (how a cursor click becomes `confirm_location`).
+
+## 6. MP native steering consumers (offline Ghidra, 2026-12-12)
+
+Headless Ghidra, read-only, against the analyzed `iw5mp.exe` x64 project and the analyzed `iw5sp.exe` x64 project; decompiles compared function by function. No live process was involved.
+
+**Result: the SP killstreak steering chain has a one-to-one structural twin in MP, so the SP design carries over; only offsets differ.**
+
+| Role | SP | MP twin | Evidence |
+|---|---|---|---|
+| Per-frame usercmd orchestrator | `FUN_14007e1e0` | `FUN_1400d0be0` | Same shape: normal path calls the movement tick, but when the per-player flag word has bit `0x80000` set it calls the mounted-aim function instead (SP flag: `DAT_1406e4774 + player*0xce5c`; MP flag: `_DAT_140e1df74`, local player only). MP adds one extra gate, `FUN_1400bc120(player)`, whose meaning is not read yet. |
+| Mounted/remote aim usercmd builder | `FUN_14007de20` (writes aim-steer bytes `+0x3e/+0x3f`) | `FUN_1400d0350` (writes `+0x26/+0x27`, plus movement-style bytes `+0x28..+0x2a`) | Same button-latch ORs, same `|0x100000` flag, same stance-bit handling. Only called from the orchestrator branch above. |
+| Normal movement/look tick | `FUN_14007d9f0` | `FUN_1400d0050` | Both called only from the orchestrator's normal branch. |
+| Steering consumer (applies the steer bytes to the view/missile angles) | `FUN_14000f860` (reads cmd `+0x3e/+0x3f`) | `FUN_1400331d0` (reads cmd `+0x26/+0x27`) | Same math body; MP callers `FUN_140078f80` (camera view, when view-state bit `0x1000` is set) and `FUN_1401905d0`. |
+| Guidance dispatch (uses cmd angles while remote-linked) | `FUN_140014dc0` | `FUN_140038ce0` | Same `playerstate+0xc & 0x80000` or `cmd+4 & 0x100000` branch that decodes cmd angles; MP adds two early-outs on the state value at `+4` (6 returns, above 7 takes a separate path). Output angle offsets differ (`+0x158..+0x160` vs SP `+0x10c..+0x114`). |
+
+What this tells us:
+
+1. **Remote-linked streaks route through the same mechanism in MP as in SP.** Predator Missile, the assault drone and the remote tank/turret all use `controlslinkto` / `remotecontrolvehicle` / `remotecontrolturret`. These set the `0x80000` routing bit, so while one is active the engine calls the mounted-aim builder (`FUN_1400d0350`) instead of the normal movement tick. A controller hook on the normal movement tick (what MP currently hooks) will not run during these streaks; the SP fix for this (a second hook on the mounted-aim builder) is the pattern to port. (S for the structure; the exact moment the bit is set in each streak is script/native behavior not read yet: N.)
+2. **Usercmd layout differs.** MP's aim-steer bytes are at `+0x26/+0x27`, not SP's `+0x3e/+0x3f`. Any port must use MP's offsets and re-derive them, not copy SP's constants.
+3. **MP's builder also writes movement-style bytes** (`+0x28..+0x2a`), which SP's does not. Vehicle/tank/drone steering in MP likely needs those too, not only the two aim bytes. Which byte means what (forward, strafe, third axis) is not decoded yet.
+4. **Predator guidance on MP** therefore has the same two parts as SP: the routing flag selects the mounted-aim builder, and the consumer reads the steer bytes. SP needed the left stick's absolute position written into the steer bytes; whether MP's consumer treats the bytes as absolute or per-tick delta follows from `FUN_1400331d0` multiplying the byte by a scale and the frame delta (same as SP's) and so should be absolute too (S for the math; L-equivalent confirmation would need live play, which MP rules out here).
+
+Open items for this section:
+- What sets and clears the `0x80000` bit in MP (the native `controlslinkto`-family builtins). Needs a writer search on `0x140e1df74`.
+- Meaning of the extra orchestrator gate `FUN_1400bc120` and of the `+0x28..+0x2a` bytes.
+- Byte signatures for `FUN_1400d0350`, `FUN_1400331d0` and `FUN_140038ce0` that are unique in `iw5mp.exe` (the existing twin addresses came from a feature-matching pass; this section upgrades them to structurally confirmed, not signature-verified).
+- The orchestrator/steering twins were found by decompile comparison only; nothing here has been run.
