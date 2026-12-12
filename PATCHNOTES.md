@@ -53,8 +53,9 @@ patch history is preserved in
 
 ### Groundwork
 1. **Background worker health is logged.** The texture upscale, read-ahead and capture disk-write workers now report `[worker-health]` lines in `proxy_d3d9.log` when a thread has stopped, queued work has not moved for two minutes, or work was dropped. A periodic status line appears only with `[Developer] DiagnosticLogging`. Capture writes that fail are now counted. Not tested in game.
-2. **Tests that run without the game.** `tools\run_offline_tests.bat` covers the security plugin's rate limiter, texture cache compression and damaged files, the IWi validator, and the archive read cache's file positions.
+2. **Tests that run without the game.** `tools\run_offline_tests.bat` covers the security plugin's rate limiter, texture cache compression and damaged files, the IWi validator, the archive read cache's file positions, and now the image asset-pool expansion feature's own free-list shape and bounded walk.
 3. **Multiplayer killstreak controls mapped offline.** How weapon switching, the D-pad slots and the map location-select screen are driven in `iw5mp.exe`, so each can be sent as ordinary input. Nothing is wired in yet; see `re_notes/killstreak_qte_static_analysis.md`.
+4. **Image asset-pool expansion's pure logic split out and tested.** The free-list chain-building and bounded free-list walk the pool-expansion feature uses are now plain functions (`image_pool_logic.h`) with no game dependency, stress-tested against the shapes the native code's own decompile confirmed, including a deliberately corrupted (cyclic) chain. Behavior is unchanged; this is a refactor plus test coverage, not a fix.
 
 ### Investigated, Not Yet Resolved
 1. **Stutter from DXVK shader compiling with texture upscaling on an uncached map.** Reported after about 2 hours of play. See `re_notes/known_issues_x64.md` issue #34.

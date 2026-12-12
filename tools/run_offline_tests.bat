@@ -18,6 +18,9 @@ set MH=%ROOT%\proxy_d3d9\third_party\minhook
 cl %CL_FLAGS% /FI"%ROOT%\proxy_d3d9\src\ncp_safe_sprintf.h" "%ROOT%\proxy_d3d9\tests\iwd_read_cache_test.cpp" "%MH%\src\buffer.c" "%MH%\src\hook.c" "%MH%\src\trampoline.c" "%MH%\src\hde\hde64.c" /Fe:iwd_cache_test.exe >build.log || goto :fail
 .\iwd_cache_test.exe || goto :fail
 
+cl %CL_FLAGS% "%ROOT%\proxy_d3d9\tests\image_pool_logic_test.cpp" /Fe:image_pool_logic_test.exe >nul || goto :fail
+.\image_pool_logic_test.exe || goto :fail
+
 echo All offline tests passed.
 exit /b 0
 :fail

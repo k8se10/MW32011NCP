@@ -85,6 +85,7 @@
 #include "rt_ao_x64.h"
 #include "controller_input.h"
 #include "mod_config.h"
+#include "image_pool_logic.h"
 #include "vram_diag.h" // TryGetRealVramInfo -- real DXGI VRAM budget/usage query,
     // reused by IsMemorySafeToContinueX64 below (2026-09-29).
 #include "overlay_hud.h" // CustomOptionsMenu_TickInput/_ResetOnMenuClose -- see
@@ -13304,10 +13305,9 @@ void* __fastcall Hook_ImagePoolAllocX64(void* headAddrPtr)
             // correct, unmodified behavior, nothing to validate.
     }
 
-    uintptr_t lo = reinterpret_cast<uintptr_t>(g_imagePoolExpandedBufferX64);
-    uintptr_t hi = lo + g_imagePoolExpandedBufferBytesX64;
-    uintptr_t o = reinterpret_cast<uintptr_t>(obj);
-    if (o < lo || o >= hi) {
+    void* lo = g_imagePoolExpandedBufferX64;
+    void* hi = reinterpret_cast<char*>(lo) + g_imagePoolExpandedBufferBytesX64;
+    if (!ImagePoolLogic::AddressInRange(obj, lo, hi)) {
         char buf[700]; // generous margin -- computed, not eyeballed (see this
             // project's own recurring sprintf_s lesson, now hit six times).
         sprintf_s(buf, "[x64-image-pool-expand] CRITICAL: corrupted free-list pop -- popped "
@@ -13316,7 +13316,7 @@ void* __fastcall Hook_ImagePoolAllocX64(void* headAddrPtr)
             "assetRegisterRaceWindowObserved=%ld (see InstallZoneIndexRaceFixX64's own header "
             "comment -- if the race count is 0, the zone-index race theory is NOT what's causing "
             "this specific corruption).",
-            obj, reinterpret_cast<void*>(lo), reinterpret_cast<void*>(hi), g_imagePoolValidPopCountX64,
+            obj, lo, hi, g_imagePoolValidPopCountX64,
             g_zoneLoadWorkerCallCountX64, g_assetRegisterCallCountX64, g_assetRegisterSpinObservedCountX64);
         LogFromController(buf);
 
@@ -13337,8 +13337,7 @@ void* __fastcall Hook_ImagePoolAllocX64(void* headAddrPtr)
                 "as a fresh replacement chain -- retrying the pop.");
 
             void* retryObj = g_realImagePoolAllocX64(headAddrPtr);
-            uintptr_t ro = reinterpret_cast<uintptr_t>(retryObj);
-            if (retryObj != nullptr && ro >= lo && ro < hi) {
+            if (retryObj != nullptr && ImagePoolLogic::AddressInRange(retryObj, lo, hi)) {
                 ++g_imagePoolValidPopCountX64;
                 return retryObj;
             }
@@ -13408,22 +13407,25 @@ void* __fastcall Hook_ImagePoolAllocX64(void* headAddrPtr)
 bool IsAddressOnImageFreeListX64(void* obj)
 {
     if (g_imageTypeFreeListHeadAddrX64 == nullptr) return false;
-    void* cur = *reinterpret_cast<void**>(g_imageTypeFreeListHeadAddrX64);
+    void* head = *reinterpret_cast<void**>(g_imageTypeFreeListHeadAddrX64);
     // Real, bounded walk -- cap at the real max object count so a genuinely
     // corrupted chain (a cycle, or a wild "next" pointer) can never turn
     // this safety check itself into an infinite loop or an unbounded read.
+    // The actual chain-walk logic is ImagePoolLogic::WalkContainsImagePoolFreeList
+    // (image_pool_logic.h) -- pulled out so tests/image_pool_logic_test.cpp can
+    // stress it against a real, deliberately-built chain. That function assumes
+    // every "next" pointer is readable; a wild one against REAL (possibly
+    // corrupted) game memory is caught here by wrapping the whole walk in one
+    // SEH boundary, same final behavior (any fault anywhere in the walk means
+    // "not found") as the original per-node __try/__except had.
     long long maxSteps = static_cast<long long>(kImagePoolRealCountX64) +
         (g_modConfig.imagePoolExtraCapacity > 0 ? g_modConfig.imagePoolExtraCapacity : 0) + 16;
-    for (long long i = 0; i < maxSteps && cur != nullptr; ++i) {
-        if (cur == obj) return true;
-        __try {
-            cur = *reinterpret_cast<void**>(cur);
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            return false; // a wild "next" pointer faulted -- the walk itself
-                // can't trust this chain any further; not a free-list hit.
-        }
+    __try {
+        return ImagePoolLogic::WalkContainsImagePoolFreeList(head, obj, maxSteps);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false; // a wild "next" pointer faulted -- the walk itself
+            // can't trust this chain any further; not a free-list hit.
     }
-    return false;
 }
 
 using ImageDestroyFnX64 = void(__fastcall*)(void* objectPtr);
@@ -13517,12 +13519,12 @@ void __fastcall Hook_ImagePoolInitX64(void* headAddrPtr, int count)
     long long reserveSlots = (newCount > kImagePoolReserveSlotsX64 * 2) ? kImagePoolReserveSlotsX64 : 0;
     long long mainCount = newCount - reserveSlots;
 
+    // Chain-building itself is ImagePoolLogic::BuildImagePoolChain
+    // (image_pool_logic.h) -- pulled out so tests/image_pool_logic_test.cpp
+    // can check its exact shape (stride spacing, last-object nullptr) against
+    // this feature's own decompiled native invariant directly.
     char* base = static_cast<char*>(pool);
-    for (long long i = 0; i < mainCount - 1; ++i) {
-        *reinterpret_cast<void**>(base + i * kImagePoolObjectStrideX64) =
-            base + (i + 1) * kImagePoolObjectStrideX64;
-    }
-    *reinterpret_cast<void**>(base + (mainCount - 1) * kImagePoolObjectStrideX64) = nullptr;
+    ImagePoolLogic::BuildImagePoolChain(base, mainCount, kImagePoolObjectStrideX64);
     *reinterpret_cast<void**>(headAddrPtr) = pool; // head now points into OUR buffer,
         // never the original static array -- the real array (sized for `count`
         // objects, immediately following headAddrPtr in .data) is simply left
@@ -13531,11 +13533,8 @@ void __fastcall Hook_ImagePoolInitX64(void* headAddrPtr, int count)
     g_imagePoolReserveChainHeadX64 = nullptr;
     g_imagePoolReserveSplicedInX64 = false;
     if (reserveSlots > 0) {
-        for (long long i = mainCount; i < newCount - 1; ++i) {
-            *reinterpret_cast<void**>(base + i * kImagePoolObjectStrideX64) =
-                base + (i + 1) * kImagePoolObjectStrideX64;
-        }
-        *reinterpret_cast<void**>(base + (newCount - 1) * kImagePoolObjectStrideX64) = nullptr;
+        ImagePoolLogic::BuildImagePoolChain(base + mainCount * kImagePoolObjectStrideX64,
+            reserveSlots, kImagePoolObjectStrideX64);
         g_imagePoolReserveChainHeadX64 = base + mainCount * kImagePoolObjectStrideX64;
     }
 
