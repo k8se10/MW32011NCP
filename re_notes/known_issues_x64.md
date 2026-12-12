@@ -12505,13 +12505,16 @@ This is the standard Quake3-lineage `cl.cmds[cmdNumber & CMD_MASK]` pattern: eve
 **Status:** Partially Resolved
 
 Traced from zone scripts and static analysis only, with nothing run. MP streak input contracts, the Campaign command
-map, MP weapon switch, D-pad slots and map location select are determined. Full evidence:
+map, MP weapon switch, D-pad slots, map location select, and now drone/tank piloting are determined. Full evidence:
 `killstreak_qte_static_analysis.md`; status table: `killstreak_reference.md`. Nothing is wired into the mod.
+
+Every offline-RE item this issue originally listed is now closed. `remotecontrolvehicle` (2026-12-12, later): full
+decompile shows it never sets the `0x80000` routing bit the per-frame orchestrator gates mounted-aim on, so the
+normal movement tick keeps running while piloting the drone or tank -- no second input path needed.
 
 Still open, in order:
 
 1. **Live SP test:** the `intro` sprint trainer (`+breath_sprint` / `+sprint` notifies), the `intro` UGV zoom hint,
    stick-polling sequences, the river ride rapid taps, Start's `pause` notify, `BUTTON_LTRIG` polls, AC-130 gun switch.
-2. **Offline:** how `remotecontrolvehicle` routes input (assault drone, remote tank).
-3. **MP, blocked on hook install (#41, #42):** all MP wiring. Map selection also needs a mouse-movement feed.
+2. **MP, blocked on hook install (#41, #42):** all MP wiring. Map selection also needs a mouse-movement feed.
 

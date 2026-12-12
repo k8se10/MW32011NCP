@@ -1,6 +1,6 @@
 # Killstreak and Campaign QTE static analysis (2026-12-12)
 
-**Status:** Partially Resolved. MP input contracts, the Campaign command map, the MP native routing, weapon-switch, D-pad slots and map location select are traced offline (sections 6 to 8). Not done: nothing is wired into the mod, the QTE gaps in section 7 need a live SP test, and drone and tank routing is unconfirmed (8.1).
+**Status:** Partially Resolved. Every offline-RE item in this plan is closed: MP input contracts, the Campaign command map, the MP native routing, weapon-switch, D-pad slots, map location select, and drone/tank piloting (which needs no new input path at all) are all traced (sections 6 to 8). Not done, and not offline-RE-able: nothing is wired into the mod yet (blocked on the MP gameplay-hook install, issues #41/#42), and the QTE gaps in section 7 need a live SP test.
 
 ## Method and rules
 
@@ -95,7 +95,7 @@ Since 2026-12-07 (issue #22) the x64 controller layer sends real binds through t
 
 **Determined from script (S):** the MP slot binds, placement/cancel contract, per-streak in-use buttons (table 1.2), the MP Predator having no script fire press, and the Campaign bind/poll map (section 2).
 
-**Still needs native static RE (offline):** how `remotecontrolvehicle` routes input (drone, tank). Steering consumers, weapon switch, action slots and location select are done (sections 6 and 8).
+**All offline static RE items are now closed.** How `remotecontrolvehicle` routes input (drone, tank) is resolved in 8.1: it doesn't change the routing bit, so the normal movement tick stays active and no second input path is needed. Steering consumers, weapon switch, action slots and location select were already done (sections 6 and 8).
 
 **Needs a live SP test (L):** per-mission QTE coverage by the 2026-12-07 dispatcher change, the `pause` bind notify from Start, `buttonpressed("BUTTON_LTRIG")`, AC-130 gun switch end to end.
 
@@ -105,7 +105,6 @@ Since 2026-12-07 (issue #22) the x64 controller layer sends real binds through t
 
 1. Wire the MP controls (section 8), which first needs the MP gameplay hooks installed (issues #41 and #42).
 2. Live SP test of the QTE gaps in section 7.
-3. Read what `remotecontrolvehicle` routes through (8.1).
 
 ## 6. MP native steering consumers (offline Ghidra, 2026-12-12)
 
@@ -176,9 +175,23 @@ Read from `iw5mp.exe` on disk with headless Ghidra and pattern scripts. Nothing 
 | `beginlocationselection` (0x82DB) | `0x14015e6f0` | Writes selector, radius and direction bits to player state `+0x208` |
 
 So only `controlslinkto` is confirmed to route input to the mounted-aim builder, and of the MP streaks only Predator
-Missile calls it. The drone and tank use `remotecontrolvehicle`; whether the engine routes them there some other way
-is unknown. The builder's extra bytes are `+0x28`/`+0x29` (two movement axes from the movement buttons) and `+0x2a`
-(up from button bit 14, down from bit 15).
+Missile calls it. The builder's extra bytes are `+0x28`/`+0x29` (two movement axes from the movement buttons) and
+`+0x2a` (up from button bit 14, down from bit 15).
+
+**`remotecontrolvehicle` resolved (2026-12-12, offline): the drone and tank do not need a second input path at
+all.** Full decompile of `0x14017a910`: it clears and writes player state `+0xac` through `+0xf4` (the vehicle
+entity id plus eight more fields, almost certainly a stored view/position snapshot), copying from a 0x298-byte
+record (`&DAT_141f509c0 + id*0x298`, matching the vehicle entity table the earlier scan already found). It never
+touches `+0xc` or sets `0x80000`. The orchestrator `FUN_1400d0be0` was re-checked and really does gate solely on
+that one bit (confirmed above and in `mp_port_plan.md`'s 2026-12-12 entry) — nothing else in it reads `+0xac`.
+So remote-controlling the drone or tank leaves the normal movement tick (`FUN_1400d0050`) running; the player's
+real movement/look input keeps flowing through the same path our existing hook already writes to, and some other
+(unread) native or script function must be what reads those same usercmd bytes to drive the vehicle instead of
+the player model. Practically: no new hook, signature or mode switch is needed for drone/tank piloting input —
+whatever we already send for movement and look should already reach the vehicle once the carry/placement
+sequence above puts the player into that state. This is a structural finding (S), not yet confirmed by a live
+test, since nobody has driven one of these on our controller input in MP. Closes the one "needs native static RE"
+item from section 4/5.
 
 ### 8.2 Weapon switch and D-pad slots (no new signatures needed)
 

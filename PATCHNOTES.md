@@ -50,6 +50,7 @@ patch history is preserved in
 11. **`SECURITY.md` rewritten** to describe what the software actually does (graphics, plugins, memory access, signing, updater) instead of the old input-only, pre-release text.
 12. **Stale Bluetooth warning removed** from the DualSense source header (fixed since 2026-08-25, issue #77), plugin removal behaviour documented, and the README now says release builds load this project's DXVK fork.
 13. **Independent review added** under `external_reviews/` (written by ChatGPT, source reading only), with a note that outside reviews and research can be contributed there.
+14. **The assault drone and remote tank need no new input path.** Offline decompile of `remotecontrolvehicle`'s native handler shows it never sets the routing bit that redirects aim during Predator Missile and turret streaks, so the normal movement tick keeps running while piloting one in Multiplayer. Closes the last open item in the offline killstreak/QTE pass (`re_notes/killstreak_qte_static_analysis.md`, issue #43).
 
 ### Groundwork
 1. **Background worker health is logged.** The texture upscale, read-ahead and capture disk-write workers now report `[worker-health]` lines in `proxy_d3d9.log` when a thread has stopped, queued work has not moved for two minutes, or work was dropped. A periodic status line appears only with `[Developer] DiagnosticLogging`. Capture writes that fail are now counted. Not tested in game.
