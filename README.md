@@ -561,9 +561,8 @@ verified against it before it ships.
 | Controller menu navigation (D-pad + A/B) | `v0.0.3-x64` | ✅ Live-confirmed |
 | Performance fixes | `v0.0.3-x64` | ✅ Live-confirmed |
 | Render scale | `v0.0.2-x64` | ✅ Live-confirmed (see the [render scale caution](#graphics-and-performance)) |
-| Controller Sprint, Hold Breath, movement, look, Fire, ADS, Reload | — | ❌ Built, not installed in any release: held back for a movement-jitter bug ([issues #41](re_notes/known_issues_x64.md), [#42](re_notes/known_issues_x64.md)) |
 | Netcode security fixes | `v0.0.4-x64` | ✅ Confirmed loading in live matches |
-| Controller movement, aiming, firing and other in-game actions | — | ❌ Not yet: use keyboard/mouse in matches |
+| Controller movement, aiming, firing, Sprint, Hold Breath and other in-game actions | — | ❌ Built, not installed in any release: held back for a movement-jitter bug (issue [#41](re_notes/known_issues_x64.md), [#42](re_notes/known_issues_x64.md)). Use keyboard/mouse in matches for now |
 | Vulkan, DLSS, motion blur, FSR | — | ❌ Not yet: Campaign/Survival only |
 
 > [!WARNING]
