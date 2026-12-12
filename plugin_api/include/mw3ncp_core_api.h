@@ -115,7 +115,7 @@ typedef struct MW3NCP_CoreAPI {
 
     // ---- Events -----------------------------------------------------------------------------------------------
     // Add returns 1 on success (0 if the table is full or the pointer is NULL or already added). Remove returns 1
-    // when it was registered. Up to 16 callbacks of each kind. Remove them in MW3NCP_PluginShutdown.
+    // when it was registered. No limit on the number of callbacks. Remove them in MW3NCP_PluginShutdown.
     int (*AddFrameCallback)(MW3NCP_FrameCallback callback);
     int (*RemoveFrameCallback)(MW3NCP_FrameCallback callback);
     int (*AddGscNotifyCallback)(MW3NCP_GscNotifyCallback callback);
@@ -141,7 +141,7 @@ typedef struct MW3NCP_CoreAPI {
     int (*PluginMessagePublish)(const char* topic, const void* data, unsigned int size);  // size capped at 4096,
                                                                                            // 0 on an oversized payload
 
-    // Shared blobs: a small, named, in-memory key/value store (up to 32 entries, 64 KiB each) any plugin can read
+    // Shared blobs: a small, named, in-memory key/value store (any number of entries, up to 64 KiB each) any plugin can read
     // or write -- the closest thing to shared memory this API offers, without handing out raw pointers between
     // plugins or process-wide shared memory. Lives for the game session; gone when the process exits.
     // SharedBlobGet copies into out (truncated to outSize) and returns the blob's REAL size, 0 if the name does

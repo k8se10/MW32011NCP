@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 #include "loader_common.h"
 #include <bcrypt.h>
@@ -14,16 +15,13 @@
 namespace ncp_loader {
 namespace {
 
-constexpr int kMaxPlugins = 32;
-HMODULE g_plugins[kMaxPlugins] = {};
-MW3NCP_PluginShutdownFn g_shutdownFns[kMaxPlugins] = {};
-int g_pluginCount = 0;
+// No limit on how many plugins load.
+struct LoadedPlugin { HMODULE module; MW3NCP_PluginShutdownFn shutdown; };
+std::vector<LoadedPlugin> g_plugins;
 
 // Modules receiving the Direct3DCreate9 events: the core plus every loaded plugin.
-constexpr int kMaxEventModules = kMaxPlugins + 1;
-MW3NCP_OnBeforeDirect3DCreate9Fn g_beforeFns[kMaxEventModules] = {};
-MW3NCP_OnDirect3DCreate9Fn g_afterFns[kMaxEventModules] = {};
-int g_eventModuleCount = 0;
+struct EventModule { MW3NCP_OnBeforeDirect3DCreate9Fn before; MW3NCP_OnDirect3DCreate9Fn after; };
+std::vector<EventModule> g_eventModules;
 
 // Greenlit plugins: load even with [Plugins] Enabled=0 (first-party, shipped in the release zip).
 // Each also gets its OWN individual [Plugins] ini key (default 1, i.e. unchanged behavior for
@@ -323,12 +321,6 @@ void TryLoadOnePlugin(const char* fullPath)
         FreeLibrary(h);
         return;
     }
-    // Checked before init: a plugin that could not be tracked would run with no shutdown call.
-    if (g_pluginCount >= kMaxPlugins) {
-        Log("[plugin-loader] \"%s\" not loaded -- %d plugins are already loaded (limit)", fullPath, kMaxPlugins);
-        FreeLibrary(h);
-        return;
-    }
     Log("[plugin-loader] \"%s\" loaded, calling MW3NCP_PluginInit (host apiVersion=%u)", fullPath, MW3NCP_PLUGIN_API_VERSION);
     if (!init(&g_api)) {
         Log("[plugin-loader] \"%s\" rejected the host API -- unloading", fullPath);
@@ -336,9 +328,7 @@ void TryLoadOnePlugin(const char* fullPath)
         return;
     }
     RegisterEventModule(h);
-    g_plugins[g_pluginCount] = h;
-    g_shutdownFns[g_pluginCount] = reinterpret_cast<MW3NCP_PluginShutdownFn>(GetProcAddress(h, "MW3NCP_PluginShutdown"));
-    ++g_pluginCount;
+    g_plugins.push_back({ h, reinterpret_cast<MW3NCP_PluginShutdownFn>(GetProcAddress(h, "MW3NCP_PluginShutdown")) });
     Log("[plugin-loader] \"%s\" initialized", fullPath);
 }
 
@@ -346,25 +336,25 @@ void TryLoadOnePlugin(const char* fullPath)
 
 void RegisterEventModule(HMODULE module)
 {
-    if (!module || g_eventModuleCount >= kMaxEventModules) return;
-    g_beforeFns[g_eventModuleCount] = reinterpret_cast<MW3NCP_OnBeforeDirect3DCreate9Fn>(
-        GetProcAddress(module, "MW3NCP_OnBeforeDirect3DCreate9"));
-    g_afterFns[g_eventModuleCount] = reinterpret_cast<MW3NCP_OnDirect3DCreate9Fn>(
-        GetProcAddress(module, "MW3NCP_OnDirect3DCreate9"));
-    if (g_beforeFns[g_eventModuleCount] || g_afterFns[g_eventModuleCount]) ++g_eventModuleCount;
+    if (!module) return;
+    const EventModule events = {
+        reinterpret_cast<MW3NCP_OnBeforeDirect3DCreate9Fn>(GetProcAddress(module, "MW3NCP_OnBeforeDirect3DCreate9")),
+        reinterpret_cast<MW3NCP_OnDirect3DCreate9Fn>(GetProcAddress(module, "MW3NCP_OnDirect3DCreate9")),
+    };
+    if (events.before || events.after) g_eventModules.push_back(events);
 }
 
 void RaiseBeforeDirect3DCreate9()
 {
-    for (int i = 0; i < g_eventModuleCount; ++i) {
-        if (g_beforeFns[i]) g_beforeFns[i]();
+    for (size_t i = 0; i < g_eventModules.size(); ++i) {
+        if (g_eventModules[i].before) g_eventModules[i].before();
     }
 }
 
 void RaiseDirect3DCreate9(void* d3d9, int isEx)
 {
-    for (int i = 0; i < g_eventModuleCount; ++i) {
-        if (g_afterFns[i]) g_afterFns[i](d3d9, isEx);
+    for (size_t i = 0; i < g_eventModules.size(); ++i) {
+        if (g_eventModules[i].after) g_eventModules[i].after(d3d9, isEx);
     }
 }
 
@@ -410,13 +400,13 @@ void LoadPlugins()
         if (hold != INVALID_HANDLE_VALUE) CloseHandle(hold);
     } while (FindNextFileA(find, &fd));
     FindClose(find);
-    Log("[plugin-loader] done -- %d plugin(s) loaded", g_pluginCount);
+    Log("[plugin-loader] done -- %u plugin(s) loaded", static_cast<unsigned>(g_plugins.size()));
 }
 
 void UnloadPlugins()
 {
-    for (int i = 0; i < g_pluginCount; ++i) {
-        if (g_shutdownFns[i]) g_shutdownFns[i]();
+    for (const LoadedPlugin& plugin : g_plugins) {
+        if (plugin.shutdown) plugin.shutdown();
     }
     Api_SetTextGlyphColorOverride(nullptr);
 }
