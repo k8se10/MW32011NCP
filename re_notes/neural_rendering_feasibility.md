@@ -39,6 +39,8 @@ Build it as its own library from the first line, usable by any game or engine; M
 - **Core:** Vulkan compute, no dependency on NCP, the DXVK fork or this game. Own folder, build, version and licence.
 - **Contract:** one full-featured version. Colour, depth, normals, albedo, motion, lighting and masks are all
   required. No reduced mode for hosts that supply less: integrating it is real work, not plug and play.
+- **It is an SDK for developers, not a tool for players:** a library, headers, documentation, training code and a
+  reference integration. No injector, drop-in DLL or auto-detection for arbitrary games.
 - **Host adapters:** everything game specific (capturing buffers, ordering, HUD handling) stays outside the core. NCP
   is the reference adapter.
 - **Weights and training data:** frames captured from commercial games cannot be published. Public weights should be
