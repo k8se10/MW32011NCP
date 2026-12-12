@@ -19,7 +19,8 @@
 #include <cctype>
 #include "../third_party/minhook/include/MinHook.h"
 
-extern void LogFromController(const char* msg); // dllmain.cpp
+extern void LogFromController(const char* msg);
+extern "C" bool RtSunShadowWantsHooksX64(); // rt_sunshadow_x64.cpp // dllmain.cpp
 
 namespace {
 
@@ -330,6 +331,12 @@ extern "C" void InstallRtDiagX64(void* realDevice)
 {
     if (g_installed || !realDevice) return;
     if (GetFileAttributesA("dump_shaders.txt") == INVALID_FILE_ATTRIBUTES) return;
+    // RT sun shadows hook CreatePixelShader and SetPixelShader themselves, and MinHook allows one hook per function:
+    // with sun shadows on, the shader dump yields to them (remove RayTracedSunShadows or the key's prerequisites to dump).
+    if (RtSunShadowWantsHooksX64()) {
+        Log("dump_shaders.txt found, but RT sun shadows need the pixel shader hooks; shader diagnostics are off this session.");
+        return;
+    }
     g_installed = true;
     void** vt = *reinterpret_cast<void***>(realDevice);
     bool ok = Hook(vt[kVtCreatePixelShader], reinterpret_cast<void*>(&Hook_CreatePixelShader), reinterpret_cast<void**>(&g_origCreatePs), "CreatePixelShader");
