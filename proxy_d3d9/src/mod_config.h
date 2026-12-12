@@ -800,6 +800,16 @@ struct ModConfig
     // TryLoadVendoredDxvk() (dllmain.cpp), both independently enforcing the
     // identical SP-only gate, both unchanged by this default flip.
     GraphicsApi graphicsApi = GraphicsApi::Vulkan;
+    // PreferredGpuName (2026-12-12) -- which GPU draws the game on a multi-GPU
+    // machine (a laptop's integrated + dedicated, a dev/AI rig with several cards).
+    // A case-insensitive substring of the GPU's own name, e.g. "NVIDIA" or "4080"
+    // or "AMD". Empty (default) leaves the normal OS/driver choice alone. Read by
+    // TryLoadVendoredDxvk() (sets DXVK's own DXVK_FILTER_DEVICE_NAME, Vulkan) and
+    // Hook_CreateDevice() (matches against each real D3D9 adapter description and
+    // overrides the Adapter index, LegacyD3D9) -- see each one's own comment for
+    // why the mechanism differs by backend. No match: falls back to the normal
+    // default and logs what was actually picked, never a hard failure.
+    char preferredGpuName[64] = "";
 
     // [Video] DxvkUseBundledFile (2026-09-30) -- **DEFAULT false, reverted
     // same session it was added.** Direct correction: "thats not true dxvk

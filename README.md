@@ -325,6 +325,7 @@ If you play with keyboard and mouse and want the visual features without any con
 | Feature | Key | Default | Restart? |
 |---|---|---|---|
 | Renderer | `[Video] GraphicsApi` | `Vulkan` | 🔁 Yes |
+| Which GPU draws the game (multi-GPU machines) | `[Video] PreferredGpuName` | empty (OS/driver default) | 🔁 Yes |
 | Internal render scale | `[Video] InternalRenderScalePercent` | `0` (off) | 🔁 Yes |
 | NVIDIA DLSS/DLAA | `[Video] StreamlineEnabled` | `0` (off) | 🔁 Yes |
 | Motion blur | `[Video] MotionBlurEnabled` | `0` (off) | 🔁 To turn on; strength applies live |
@@ -344,6 +345,26 @@ fully supported if Vulkan gives you trouble.
 2. Save and **restart the game**.
 
 In `v0.0.6-x64` and earlier, Multiplayer always uses `LegacyD3D9`, whatever this says. The next release lifts that: `GraphicsApi=Vulkan` will apply to Multiplayer too (DLSS, ray tracing and curved surfaces stay Campaign/Survival only).
+
+</details>
+
+<details>
+<summary><b>Picking which GPU draws the game, on a machine with more than one</b></summary>
+
+If you have an integrated GPU alongside a dedicated one (a laptop, or an AMD iGPU with an NVIDIA card installed for
+other work), or several cards in a dev/AI rig, set `[Video] PreferredGpuName` to a short piece of that GPU's own
+name, case doesn't matter: `NVIDIA`, `AMD`, `4080`, `Radeon`, whatever uniquely picks it out. Leave it empty (the
+default) to leave the normal choice alone.
+
+1. In `[Video]`, set `PreferredGpuName=` to the GPU name you want.
+2. Save and **restart the game**.
+
+Works under both renderers, by two different real mechanisms: under `GraphicsApi=Vulkan` it's passed straight to
+DXVK's own device filter; under `LegacyD3D9` the game's real list of D3D9 adapters is searched and whichever one
+matches is used instead. If nothing matches, the normal default is used and `proxy_d3d9.log` says so.
+
+`NCPConfigurator.exe` shows this setting as a real dropdown of every GPU it detects on your machine, not a text
+box to type into — pick one by name instead of guessing a substring.
 
 </details>
 

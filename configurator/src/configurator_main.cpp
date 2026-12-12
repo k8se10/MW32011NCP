@@ -17,6 +17,7 @@
 #include <commctrl.h>
 #include <commdlg.h>
 #include <dwmapi.h>
+#include <dxgi.h> // real GPU list for [Video] PreferredGpuName -- EnumAdapters, no D3D device needed
 #include <shellapi.h>
 #include <uxtheme.h>
 
@@ -41,6 +42,7 @@ using std::max;
 #pragma comment(lib, "comdlg32.lib")
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "advapi32.lib")
+#pragma comment(lib, "dxgi.lib")
 #pragma comment(linker, "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
 namespace {
@@ -231,8 +233,48 @@ bool NameLooksNumeric(const std::string& key)
     return false;
 }
 
+// Real GPUs on this machine, via DXGI (no D3D9 device needed, so this works even
+// with the game not running). One entry per real adapter description, in
+// EnumAdapters' own order (DXVK and the mod's own LegacyD3D9 adapter search both
+// enumerate the same way, so this list matches what PreferredGpuName actually
+// searches against). A Microsoft Basic Render Driver software adapter is skipped
+// -- never a real choice for "which GPU draws the game".
+std::vector<std::string> DetectGpuNames()
+{
+    std::vector<std::string> names;
+    IDXGIFactory* factory = nullptr;
+    if (FAILED(CreateDXGIFactory(__uuidof(IDXGIFactory), reinterpret_cast<void**>(&factory))) || !factory) return names;
+    for (UINT i = 0;; ++i) {
+        IDXGIAdapter* adapter = nullptr;
+        if (factory->EnumAdapters(i, &adapter) != S_OK) break;
+        DXGI_ADAPTER_DESC desc{};
+        if (SUCCEEDED(adapter->GetDesc(&desc)) && wcscmp(desc.Description, L"Microsoft Basic Render Driver") != 0) {
+            char buf[128] = {};
+            WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, buf, sizeof(buf), nullptr, nullptr);
+            if (buf[0]) names.push_back(buf);
+        }
+        adapter->Release();
+    }
+    factory->Release();
+    return names;
+}
+
 void Classify(Row& r)
 {
+    if (Lower(r.key) == "preferredgpuname") {
+        r.opts.clear();
+        r.opts.push_back({ "", "Default (OS/driver choice)" });
+        for (const auto& name : DetectGpuNames()) r.opts.push_back({ name, name });
+        // This combo is CBS_DROPDOWNLIST (pick-only, not editable) -- if the saved value
+        // doesn't match anything detected here (the ini was copied from a different
+        // machine, or someone hand-edited it), add it as its own entry so it stays
+        // visible and selected instead of silently falling out of the list.
+        bool matches = false;
+        for (const auto& o : r.opts) if (o.first == r.cur) matches = true;
+        if (!matches && !r.cur.empty()) r.opts.push_back({ r.cur, "not detected on this machine" });
+        r.kind = Kind::Combo;
+        return;
+    }
     long v = 0;
     const bool isInt = IsInt(r.cur, v);
     r.restart = Lower(r.help).find("restart") != std::string::npos;

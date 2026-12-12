@@ -603,6 +603,21 @@ bool TryLoadVendoredDxvk()
         Log(buf);
     }
 
+    // PreferredGpuName (2026-12-12): DXVK's own real, documented mechanism for
+    // picking among several physical devices is DXVK_FILTER_DEVICE_NAME -- a
+    // case-insensitive substring match against each Vulkan device's own
+    // VkPhysicalDeviceProperties::deviceName. Set directly, no fork patch needed;
+    // unlike DXVK_CONFIG this one has no ";"-joined multi-option form, so it's set
+    // on its own. Must happen before the DXVK d3d9.dll below is loaded (it reads
+    // its environment once, at vkCreateInstance/device-selection time).
+    if (g_modConfig.preferredGpuName[0]) {
+        SetEnvironmentVariableA("DXVK_FILTER_DEVICE_NAME", g_modConfig.preferredGpuName);
+        char buf[200];
+        sprintf_s(buf, "[graphics-api] PreferredGpuName='%s' -- DXVK_FILTER_DEVICE_NAME set; "
+            "no match falls back to DXVK's own normal device choice.", g_modConfig.preferredGpuName);
+        Log(buf);
+    }
+
     char dxvkPath[MAX_PATH];
     bool haveDxvkPath = false;
 

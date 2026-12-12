@@ -1132,11 +1132,80 @@ void InitGraphicsApiMode()
     }
 }
 
+// PreferredGpuName under GraphicsApi=LegacyD3D9 (2026-12-12): DXVK gets its own
+// real mechanism (DXVK_FILTER_DEVICE_NAME, dllmain.cpp's TryLoadVendoredDxvk),
+// but the real system d3d9.dll has no such env var -- the only lever is WHICH
+// adapter ordinal CreateDevice is actually called with. Enumerates every real
+// adapter (GetAdapterCount/GetAdapterIdentifier, the same vtable slots the
+// d3d9on12 diagnostic below already uses) and substring-matches each one's
+// Description, case-insensitively, against the configured name. No match, or
+// the setting is empty: returns the game's own requested adapter unchanged.
+// Case-insensitive substring search, same small self-contained shape as
+// analog_input_hooks.cpp's own ContainsSubstringCaseInsensitive -- duplicated
+// rather than called cross-file (that one's own linkage is internal to its file)
+// or brought in via Shlwapi (this file doesn't otherwise need that dependency).
+bool ContainsSubstringCaseInsensitiveShared(const char* haystack, const char* needle)
+{
+    if (!haystack || !needle || !needle[0]) return false;
+    const size_t haystackLen = strlen(haystack), needleLen = strlen(needle);
+    if (needleLen > haystackLen) return false;
+    for (size_t i = 0; i + needleLen <= haystackLen; ++i) {
+        if (_strnicmp(haystack + i, needle, needleLen) == 0) return true;
+    }
+    return false;
+}
+
+UINT ResolvePreferredAdapterIfConfigured(void* d3d9Interface, UINT requestedAdapter)
+{
+    if (!g_modConfig.preferredGpuName[0]) return requestedAdapter;
+
+    struct D3DADAPTER_IDENTIFIER9_LOCAL {
+        char Driver[512];
+        char Description[512];
+        char DeviceName[32];
+        LARGE_INTEGER DriverVersion;
+        DWORD VendorId;
+        DWORD DeviceId;
+        DWORD SubSysId;
+        DWORD Revision;
+        GUID DeviceIdentifier;
+        DWORD WHQLLevel;
+    };
+    void** vtable = *reinterpret_cast<void***>(d3d9Interface);
+    using GetAdapterCountFn = UINT(WINAPI*)(void*);
+    using GetAdapterIdentifierFn = HRESULT(WINAPI*)(void*, UINT, DWORD, void*);
+    auto getAdapterCount = reinterpret_cast<GetAdapterCountFn>(vtable[4]);
+    auto getAdapterIdentifier = reinterpret_cast<GetAdapterIdentifierFn>(vtable[5]);
+
+    const UINT count = getAdapterCount(d3d9Interface);
+    for (UINT i = 0; i < count; ++i) {
+        D3DADAPTER_IDENTIFIER9_LOCAL ident{};
+        if (FAILED(getAdapterIdentifier(d3d9Interface, i, 0, &ident))) continue;
+        if (ContainsSubstringCaseInsensitiveShared(ident.Description, g_modConfig.preferredGpuName)) {
+            char buf[300];
+            sprintf_s(buf, "[graphics-api] PreferredGpuName='%s' matched real adapter %u (\"%s\") of %u -- "
+                "CreateDevice's own requested adapter %u overridden.",
+                g_modConfig.preferredGpuName, i, ident.Description, count, requestedAdapter);
+            LogFromController(buf);
+            return i;
+        }
+    }
+    char buf[250];
+    sprintf_s(buf, "[graphics-api] PreferredGpuName='%s' matched none of the %u real adapter(s) -- "
+        "using the game's own requested adapter %u unchanged.", g_modConfig.preferredGpuName, count, requestedAdapter);
+    LogFromController(buf);
+    return requestedAdapter;
+}
+
 HRESULT WINAPI Hook_CreateDevice(void* This, UINT Adapter, DWORD DeviceType,
     HWND hFocusWindow, DWORD BehaviorFlags, void* pPresentationParameters,
     void** ppReturnedDeviceInterface)
 {
     InitGraphicsApiMode();
+
+    if (g_modConfig.graphicsApi == GraphicsApi::LegacyD3D9) {
+        Adapter = ResolvePreferredAdapterIfConfigured(This, Adapter);
+    }
 
     HRESULT hr = g_origCreateDevice(This, Adapter, DeviceType, hFocusWindow, BehaviorFlags,
         pPresentationParameters, ppReturnedDeviceInterface);

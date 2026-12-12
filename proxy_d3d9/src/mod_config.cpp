@@ -452,7 +452,7 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 70; // v69->v70: [Firewall] UnscopedCopyBoundsMode added (security plugin). v68->v69: [Firewall] Mode added (security plugin). v67->v68: [Video] GraphicsApi comment updated -- Vulkan is no longer SP-only, it now works on Multiplayer too (comment-only, refreshes the template). v66->v67: [Plugins] NcpCoreEnabled and NetcodeSecurityEnabled added (loader-only keys, let a player run NSP without NCP or NCP without NSP). v65->v66: [Plugins] comment explains secured vs unsecured mode (comment-only, refreshes the template). v64->v65: [Plugins] comment rewritten for UNSECURED MODE (comment-only, refreshes the template). v63->v64: RayTracing comment rewritten (comment-only, refreshes the template). v62->v63: ModernizeSandstormFx comment EXPERIMENTAL -> BETA (comment-only, refreshes the template). v61->v62: [Developer] DiagnosticLogging and HangWatchdog added. v60->v61: RayTracedAOComposite added. v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
+constexpr unsigned long kCurrentConfigVersion = 71; // v70->v71: [Video] PreferredGpuName added (multi-GPU machines). v69->v70: [Firewall] UnscopedCopyBoundsMode added (security plugin). v68->v69: [Firewall] Mode added (security plugin). v67->v68: [Video] GraphicsApi comment updated -- Vulkan is no longer SP-only, it now works on Multiplayer too (comment-only, refreshes the template). v66->v67: [Plugins] NcpCoreEnabled and NetcodeSecurityEnabled added (loader-only keys, let a player run NSP without NCP or NCP without NSP). v65->v66: [Plugins] comment explains secured vs unsecured mode (comment-only, refreshes the template). v64->v65: [Plugins] comment rewritten for UNSECURED MODE (comment-only, refreshes the template). v63->v64: RayTracing comment rewritten (comment-only, refreshes the template). v62->v63: ModernizeSandstormFx comment EXPERIMENTAL -> BETA (comment-only, refreshes the template). v61->v62: [Developer] DiagnosticLogging and HangWatchdog added. v60->v61: RayTracedAOComposite added. v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
                                                     // v53->v54: [Video] RayTracing* settings (ray-traced lighting, in development).
                                                     // v50->v51: [General] CheckForUpdates (loader update checker).
                                                     // v49->v50: master-sequencer skip reset (see above).
@@ -1038,6 +1038,16 @@ void WriteDefaultConfig(const char* path)
         "; Survival and Multiplayer. DLSS, ray tracing and curved surfaces stay\n"
         "; Campaign/Survival only regardless of this setting. Values: Vulkan, LegacyD3D9.\n"
         "GraphicsApi=%s\n"
+        "; On a machine with more than one GPU (a laptop's integrated + dedicated, a\n"
+        "; dev/AI rig with several cards), picks which one actually draws the game.\n"
+        "; A case-insensitive substring of the GPU's own name, e.g. \"NVIDIA\" or\n"
+        "; \"4080\" or \"AMD\". Empty (default) leaves the normal OS/driver choice\n"
+        "; alone. Under GraphicsApi=Vulkan this sets DXVK's own DXVK_FILTER_DEVICE_NAME\n"
+        "; before it picks a physical device; under LegacyD3D9 this matches against\n"
+        "; each real D3D9 adapter's description and overrides which one CreateDevice\n"
+        "; is called on. If nothing matches, the normal default is used and a line is\n"
+        "; logged naming what was actually picked. Restart to apply.\n"
+        "PreferredGpuName=%s\n"
         "; NVIDIA DLSS/DLAA through NVIDIA Streamline (RTX GPUs only). Needs\n"
         "; GraphicsApi=Vulkan; Campaign/Survival only. Pick the mode with DLSSModeX64\n"
         "; below. 0 = off (default), 1 = on.\n"
@@ -1348,6 +1358,7 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.firewallMode,
         g_modConfig.unscopedCopyBoundsMode,
         GraphicsApiName(g_modConfig.graphicsApi),
+        g_modConfig.preferredGpuName,
         g_modConfig.streamlineEnabled ? 1 : 0,
         g_modConfig.dlssModeX64,
         g_modConfig.internalRenderScalePercent,
@@ -1789,6 +1800,15 @@ void LoadModConfig()
     ReadBool(path, "Gyro", "InvertYaw", g_modConfig.gyroInvertYaw);
     ReadBool(path, "Gyro", "OnlyWhileAds", g_modConfig.gyroOnlyWhileAds);
     ReadGraphicsApi(path, g_modConfig.graphicsApi);
+    {
+        // Same truncating-read pattern as overlayFontFamily above -- never read
+        // GetPrivateProfileStringA straight into the g_modConfig field, since a
+        // too-long value would silently overflow it instead of truncating.
+        char buf[sizeof(g_modConfig.preferredGpuName)];
+        GetPrivateProfileStringA("Video", "PreferredGpuName", g_modConfig.preferredGpuName,
+            buf, sizeof(buf), path);
+        strncpy_s(g_modConfig.preferredGpuName, buf, _TRUNCATE);
+    }
     ReadBool(path, "Video", "DxvkUseBundledFile", g_modConfig.dxvkUseBundledFile);
     ReadBool(path, "Video", "StreamlineEnabled", g_modConfig.streamlineEnabled);
     ReadBool(path, "Video", "CurvedSurfaces", g_modConfig.curvedSurfacesEnabled);
