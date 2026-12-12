@@ -366,7 +366,7 @@ If you play with keyboard and mouse and want the visual features without any con
 | FSR sharpening | `[Video] FsrSharpenEnabled` | `0` (off) | 🔁 To turn on; strength applies live |
 | Forced texture filtering / lighting / shadows | `[Video] ForceAnisotropicFiltering` / `ForceHighQualityLighting` / `ForceHighQualityShadows` | `0` (off) | No |
 | Frame pacing, wait coalescing, `.iwd` read cache | `[Video] FramePacingEnabled` / `WaitCoalescingEnabled` / `IwdReadAccelEnabled` | `1` (on) | No |
-| Blur-step performance caps | `[Video] PauseBlurStepCap`, `[Experimental] LiveBlurStepCap` | on (`3` live) | No |
+| Blur-step performance caps | `[Video] PauseBlurStepCap`, `LiveBlurStepCap` | on (`2` paused, `3` live) | No |
 | AI texture upscaling | `[Video] TextureRenderRes` | `1x` (off) | Leave off: unfinished |
 
 <details>
@@ -424,7 +424,7 @@ The game draws its 3D scene smaller than your screen, which looks soft above 108
 
 1. Make sure `[Video] GraphicsApi=Vulkan`.
 2. In `[Video]`, set `StreamlineEnabled=1`.
-3. In `[Experimental]`, pick a mode with `DLSSModeX64=`: `1` Max Performance, `2` Balanced, `3` Max Quality
+3. In `[Video]`, pick a mode with `DLSSModeX64=`: `1` Max Performance, `2` Balanced, `3` Max Quality
    (default), `4` Ultra Performance, `5` Ultra Quality, `6` DLAA (anti-aliasing at full resolution).
 4. Save and **restart the game**.
 
@@ -476,7 +476,7 @@ Campaign/Survival only. Filtering and lighting are confirmed working; forced sha
   `IwdReadAccelEnabled`) smooth out frame delivery and archive loading. Leave them at `1`; set one to `0` to turn it
   off.
 - **Blur-step caps** fix a hidden cost in the engine that grew with render scale. `[Video] PauseBlurStepCap` makes the
-  pause menu fast again. `[Experimental] LiveBlurStepCap=3` gave about 3.3x the FPS at 250% render scale in testing.
+  pause menu fast again. `[Video] LiveBlurStepCap=3` gave about 3.3x the FPS at 250% render scale in testing.
   If shadows or ambient occlusion look different in gameplay, raise `LiveBlurStepCap` or set it to `0` to turn it off.
 - **Leave `[Video] SkipRedundantShadowActivation=0`.** Turning it on breaks close-up shadows.
 

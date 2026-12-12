@@ -12,7 +12,7 @@ Every setting lives in **`mw3ncp_config.ini`**, which the mod writes next to `d3
 
 ## Key Reference
 
-The player-facing keys. The file also contains developer diagnostics (mostly under `[Overlay]` and `[Experimental]`); leave those at their defaults unless a bug report asks you to change one.
+The player-facing keys. The file also contains developer diagnostics (mostly under `[Overlay]` and `[Developer]`, since the `[Experimental]` section was folded into `[Video]`/`[Developer]` in config v56); leave those at their defaults unless a bug report asks you to change one.
 
 ### Controls
 
@@ -50,7 +50,7 @@ Unless noted, these apply to Campaign/Survival only. Multiplayer gets render sca
 | Section | Key | Default | What it does |
 |---|---|---|---|
 | `[Video]` | `GraphicsApi` | `Vulkan` | `Vulkan` renders through the bundled DXVK fork (needed for DLSS); `LegacyD3D9` is the game's own renderer. Multiplayer always uses `LegacyD3D9` |
-| `[Video]` | `StreamlineEnabled` | `0` | NVIDIA DLSS/DLAA (RTX GPUs, needs `Vulkan`). Pick the mode with `[Experimental] DLSSModeX64` |
+| `[Video]` | `StreamlineEnabled` | `0` | NVIDIA DLSS/DLAA (RTX GPUs, needs `Vulkan`). Pick the mode with `DLSSModeX64` below |
 | `[Video]` | `InternalRenderScalePercent` | `0` | Renders the 3D scene at this percentage of your resolution (`0` = off, `100` = native, above 100 supersamples). Needs a restart. Campaign/Survival **and** Multiplayer. How high stays smooth depends on the map and mode |
 | `[Video]` | `MotionBlurEnabled` | `0` | Camera motion blur from any look input |
 | `[Video]` | `MotionBlurStrength` / `MotionBlurCenterFalloff` | `1.00` / `1.00` | Blur amount; how much the screen center stays sharp |
@@ -68,8 +68,8 @@ Unless noted, these apply to Campaign/Survival only. Multiplayer gets render sca
 | `[Video]` | `SmaaEnabled` | `0` | SMAA anti-aliasing. Parked: currently looks worse than off |
 | `[Video]` | `TextureRenderRes` | `1x` | AI texture upscaling. **Unfinished; leave at `1x`** |
 | `[Video]` | `CustomAssetOverrides` | `1` | Loads replacement textures from `custom_assets\` (this is how the mod's own main-menu art is applied) |
-| `[Experimental]` | `DLSSModeX64` | `3` | DLSS mode: `0` off, `1` Max Performance, `2` Balanced, `3` Max Quality, `4` Ultra Performance, `5` Ultra Quality, `6` DLAA. Above 100% render scale the mod switches to DLAA for that session |
-| `[Experimental]` | `LiveBlurStepCap` | `3` | The same blur-loop cap as `PauseBlurStepCap`, during gameplay. A quality/performance trade-off; raise it or set `0` if shadows look different |
+| `[Video]` | `DLSSModeX64` | `3` | DLSS mode: `0` off, `1` Max Performance, `2` Balanced, `3` Max Quality, `4` Ultra Performance, `5` Ultra Quality, `6` DLAA. Above 100% render scale the mod switches to DLAA for that session |
+| `[Video]` | `LiveBlurStepCap` | `3` | The same blur-loop cap as `PauseBlurStepCap`, during gameplay. A quality/performance trade-off; raise it or set `0` if shadows look different |
 | `[Plugins]` | `Enabled` | `0` | Loads plugin DLLs from the `plugins` folder. The bundled netcode security plugin loads regardless |
 
 **Aim assist does not exist** in this mod. It was permanently removed on the old 32-bit line after VAC-risk research, and there is no `[AimAssist]` section.
