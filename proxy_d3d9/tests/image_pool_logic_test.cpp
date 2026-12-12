@@ -137,6 +137,82 @@ void TestSplitMainAndReserveChainsDoNotCross()
     CHECK(ImagePoolLogic::WalkContainsImagePoolFreeList(splicedHead, reserveMid, kTotal + 16));
 }
 
+// ---- PendingImageLogic (image-decode serialization + pending-image pass, issue #25) ----
+
+void TestPendingPushGrowsAndDoubles()
+{
+    PendingImageLogic::GrowableList list;
+    char tokens[3000][1] = {};
+    for (int i = 0; i < 3000; ++i) {
+        PendingImageLogic::Push(list, tokens[i], realloc);
+    }
+    CHECK(!list.oom);
+    CHECK(list.count == 3000);
+    CHECK(list.cap >= 3000);
+    // Doubling from a 1024 start: 1024 -> 2048 -> 4096, never shrinks, every pushed
+    // pointer is present in order.
+    for (int i = 0; i < 3000; ++i) CHECK(list.items[i] == tokens[i]);
+    free(list.items);
+}
+
+void* FailingRealloc(void*, size_t) { return nullptr; }
+
+void TestPendingPushReportsOomWithoutLosingEarlierEntries()
+{
+    PendingImageLogic::GrowableList list;
+    char a[1] = {}, b[1] = {};
+    PendingImageLogic::Push(list, a, realloc);
+    PendingImageLogic::Push(list, b, realloc);
+    CHECK(!list.oom);
+    CHECK(list.count == 2);
+    // Force the list to its capacity, then fail the next grow.
+    while (list.count < list.cap) PendingImageLogic::Push(list, a, realloc);
+    PendingImageLogic::Push(list, b, FailingRealloc);
+    CHECK(list.oom);
+    // The entries collected before the failed grow are still there.
+    CHECK(list.items[0] == a);
+    CHECK(list.items[1] == b);
+    free(list.items);
+}
+
+// The real invariant: a header seen (and bit-cleared) in phase 1 must never be
+// collected again in phase 2, even when phase 2's own array holds a pointer to the
+// identical header object (the real pass's "array" and "enumerator" are two
+// different native views over the same asset table, so the same GfxImage* can
+// legitimately appear in both). Both phase arrays hold POINTERS here, exactly like
+// the real header-pointer-based pass, so aliasing is real aliasing, not an
+// independent copy that would defeat the whole point of the ordering.
+void TestPendingTwoPhaseNeverCollectsTwice()
+{
+    PendingImageLogic::FakeHeader headers[5];
+    headers[0].pending = true;  // seen only in phase 1
+    headers[1].pending = true;  // seen in BOTH phase 1 and phase 2 -- must collect once
+    headers[2].pending = false; // never pending -- must never collect
+    headers[3].pending = true;  // seen only in phase 2
+    headers[4].typeTag = 0xB; headers[4].pending = true; // wrong type tag -- phase 2 must skip it
+
+    PendingImageLogic::FakeHeader* phase1[] = { &headers[0], &headers[1] };
+    PendingImageLogic::FakeHeader* phase2[] = { &headers[1], &headers[2], &headers[3], &headers[4] };
+
+    PendingImageLogic::GrowableList out;
+    PendingImageLogic::RunTwoPhaseCollect(phase1, 2, phase2, 4, out, realloc);
+
+    // headers[1] is collected once: phase 1 clears its real (shared) pending bit, so
+    // when phase 2's loop reaches the SAME object (phase2[0] == &headers[1]) it sees
+    // pending == false and correctly skips it.
+    CHECK(out.count == 3); // headers[0], headers[1], headers[3] -- NOT headers[2] (never pending)
+                            // and NOT headers[4] (wrong type tag)
+    CHECK(out.items[0] == &headers[0]);
+    CHECK(out.items[1] == &headers[1]);
+    CHECK(out.items[2] == &headers[3]);
+    CHECK(!headers[0].pending);
+    CHECK(!headers[1].pending);
+    CHECK(headers[2].pending == false); // was never pending to begin with
+    CHECK(!headers[3].pending);
+    CHECK(headers[4].pending); // wrong type tag: untouched, still pending
+    free(out.items);
+}
+
 } // namespace
 
 int main()
@@ -149,6 +225,9 @@ int main()
     TestWalkRespectsMaxSteps();
     TestAddressInRange();
     TestSplitMainAndReserveChainsDoNotCross();
+    TestPendingPushGrowsAndDoubles();
+    TestPendingPushReportsOomWithoutLosingEarlierEntries();
+    TestPendingTwoPhaseNeverCollectsTwice();
 
     if (g_failed) { printf("%d check(s) FAILED\n", g_failed); return 1; }
     printf("image pool logic tests: all passed\n");

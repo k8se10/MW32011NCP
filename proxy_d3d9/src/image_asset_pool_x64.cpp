@@ -2212,18 +2212,15 @@ void* const* g_pendingAssetListX64 = nullptr;         // DAT_140c71720 (XAssetEn
 ImageLoadTriggerFnX64 g_pendingPassTriggerX64 = nullptr; // FUN_1401b9760, from the pass's own call
 int g_pendingPassLargestX64 = 0;
 
-struct PendingImageListX64 { void** items; size_t count; size_t cap; bool oom; };
+// Same field shape and growth behavior as PendingImageLogic::GrowableList
+// (image_pool_logic.h); kept as its own type alias here since the real code calls
+// this a "list" throughout and the native struct offsets this mirrors are about
+// pending images specifically, not the pool's own free-list.
+using PendingImageListX64 = PendingImageLogic::GrowableList;
 
 void PendingImageListPushX64(PendingImageListX64* l, void* p)
 {
-    if (l->count == l->cap) {
-        size_t cap = l->cap ? l->cap * 2 : 1024;
-        void** grown = static_cast<void**>(realloc(l->items, cap * sizeof(void*)));
-        if (!grown) { l->oom = true; return; }
-        l->items = grown;
-        l->cap = cap;
-    }
-    l->items[l->count++] = p;
+    PendingImageLogic::Push(*l, p, realloc);
 }
 
 // Same body as the native callback FUN_1400aaa70.

@@ -73,3 +73,79 @@ inline bool AddressInRange(const void* addr, const void* lo, const void* hi)
 }
 
 } // namespace ImagePoolLogic
+
+// The pure, no-game-dependency logic behind the pending-image pass replacement
+// (image_asset_pool_x64.cpp, "Image-decode serialization + pending-image pass
+// replacement", 2026-12-08, known_issues_x64.md issue #25). The real native pass
+// (FUN_1400a6d90) runs in two phases over the SAME header flag byte: phase 1 is an
+// asset-type-0xA enumerator callback (CollectPendingImageCbX64 in the real code),
+// phase 2 is a second walk of a separate pending-asset-list array, re-checking type
+// tag 0xA and the SAME pending bit. Because phase 1 clears the bit as it collects,
+// anything phase 1 already saw is correctly skipped by phase 2 -- that ordering is
+// the one real invariant worth testing (a header must never be collected twice, and
+// every collected header's bit must end up cleared), not the bit value's own meaning.
+namespace PendingImageLogic {
+
+// Growable list with the native pass's exact failure mode: a 1024-start, doubling
+// capacity (matching PendingImageListPushX64), and a sticky "oom" flag rather than a
+// silent drop or a crash -- one allocation failure must not lose track of every
+// earlier successfully-collected entry.
+struct GrowableList {
+    void** items = nullptr;
+    size_t count = 0;
+    size_t cap = 0;
+    bool oom = false;
+};
+
+inline void Push(GrowableList& list, void* item, void* (*reallocFn)(void*, size_t))
+{
+    if (list.count == list.cap) {
+        const size_t newCap = list.cap ? list.cap * 2 : 1024;
+        void** grown = static_cast<void**>(reallocFn(list.items, newCap * sizeof(void*)));
+        if (!grown) { list.oom = true; return; }
+        list.items = grown;
+        list.cap = newCap;
+    }
+    list.items[list.count++] = item;
+}
+
+// One simulated GfxImage-like header: a type tag (phase 2 only collects tag == 0xA,
+// matching the real pass's own filter) and a pending-load flag. Pure test/model data,
+// never a real pointer into the game.
+struct FakeHeader {
+    int typeTag = 0xA;
+    bool pending = false;
+};
+
+// Runs the exact two-phase sequence the native pass (and this feature's own
+// reimplementation) uses: phase 1 walks `phase1` (the enumerator's own candidates,
+// already filtered to type 0xA the way the real callback only ever receives type-0xA
+// headers) and collects+clears every pending one; phase 2 walks `phase2` (the second
+// list, which may legitimately alias phase1 -- the real array and the real
+// enumerator are two different native views over the SAME asset table, so the same
+// GfxImage* pointer can appear in both) and collects anything STILL pending with a
+// matching type tag. Both phase arrays hold POINTERS, not copies, so aliasing (the
+// same FakeHeader appearing in both arrays) is modeled exactly the way the real pass
+// deals in `void* header` pointers throughout, never header copies. Returns the
+// collected pointers in the same relative order the real pass produces them (phase 1
+// entries first, in their given order, then phase 2 entries in their given order)
+// via `outList`.
+inline void RunTwoPhaseCollect(FakeHeader* const* phase1, size_t phase1Count,
+                                FakeHeader* const* phase2, size_t phase2Count,
+                                GrowableList& outList, void* (*reallocFn)(void*, size_t))
+{
+    for (size_t i = 0; i < phase1Count; ++i) {
+        if (phase1[i]->pending) {
+            phase1[i]->pending = false;
+            Push(outList, phase1[i], reallocFn);
+        }
+    }
+    for (size_t i = 0; i < phase2Count; ++i) {
+        if (phase2[i]->typeTag == 0xA && phase2[i]->pending) {
+            phase2[i]->pending = false;
+            Push(outList, phase2[i], reallocFn);
+        }
+    }
+}
+
+} // namespace PendingImageLogic
