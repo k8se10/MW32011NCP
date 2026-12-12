@@ -367,7 +367,7 @@ If you play with keyboard and mouse and want the visual features without any con
 | Forced texture filtering / lighting / shadows | `[Video] ForceAnisotropicFiltering` / `ForceHighQualityLighting` / `ForceHighQualityShadows` | `0` (off) | No |
 | Frame pacing, wait coalescing, `.iwd` read cache | `[Video] FramePacingEnabled` / `WaitCoalescingEnabled` / `IwdReadAccelEnabled` | `1` (on) | No |
 | Blur-step performance caps | `[Video] PauseBlurStepCap`, `LiveBlurStepCap` | on (`2` paused, `3` live) | No |
-| AI texture upscaling | `[Video] TextureRenderRes` | `1x` (off) | Leave off: unfinished |
+| AI texture upscaling | `[Video] TextureRenderRes` | `1x` (off) | 🔁 Yes |
 
 <details>
 <summary><b>How to switch the renderer (Vulkan or the game's own Direct3D 9)</b></summary>
@@ -483,10 +483,18 @@ Campaign/Survival only. Filtering and lighting are confirmed working; forced sha
 </details>
 
 <details>
-<summary><b>AI texture upscaling: leave it off for now</b></summary>
+<summary><b>How to turn on AI texture upscaling</b></summary>
 
-`[Video] TextureRenderRes` upscales game textures with an AI model. It is **unfinished** and ships off. Leave it at
-`TextureRenderRes=1x`. It's being reworked before it's offered as a feature.
+`[Video] TextureRenderRes` upscales the game's textures with a Real-ESRGAN model (`2x`, `3x` or `4x`) and caches the
+result. It's a real, working, opt-in feature, off by default.
+
+1. In `[Video]`, set `TextureRenderRes=2x`, `3x` or `4x`.
+2. Save and **restart the game**.
+
+The cache fills as you play (captured on load and on first use, paced to about 25% of the GPU in a level and 10%
+while loading, so it doesn't compete with the game). Building it the first time is genuinely slow and can cause long
+waits at launch or level load — see the [known gap](#status-and-known-gaps) below. `tools\TextureCacheBuilder.exe`
+(bundled in the zip) can pre-build the cache from the game's own archives with the game closed, which is much faster.
 
 </details>
 

@@ -40,7 +40,7 @@ These shipped in `v0.0.5-x64` and are carried by `v0.0.6-x64`. None of them have
 | **AC-130 gun switching (105mm/40mm/25mm)** | The gunship script switches guns on the `weapnext` command, which Y has sent through the game's own bind dispatcher since `v0.0.5-x64`. Likely works; not confirmed in game. |
 | **Custom Options screen: 7 of 9 tabs show placeholder values** | Off by default and deliberately deferred. The Controller and Custom Binds tabs work; `mw3ncp_config.ini` covers every setting this mod controls. |
 | **SMAA** | Built, but off and parked: even its plain capture-and-redraw path looked worse than off. |
-| **AI texture upscaling** | Unfinished. It stays off by default (`TextureRenderRes=1x`); leave it there. |
+| **AI texture upscaling** | Opt-in, off by default (`TextureRenderRes=1x`). First loads with it on are slow while the cache fills; `tools\TextureCacheBuilder.exe` can pre-build it with the game closed. |
 | **The "You are hurt, get to cover" warning text is missing** | This is a bug in Activision's own 2026-09-03 update. It is missing with this mod fully uninstalled too. |
 | **Multiplayer: no in-game movement, aiming, firing, Sprint or Hold Breath on controller** | Multiplayer currently has controller menu navigation only. Those others are built but held back from every release so far over a movement jitter bug. Use keyboard/mouse for everything else. See [[Compatibility]]. |
 
