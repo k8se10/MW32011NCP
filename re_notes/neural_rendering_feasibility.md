@@ -3,6 +3,9 @@
 Goal (user idea): a neural pass built for this game that cleans up, denoises and improves the picture, ideally on any
 GPU. All of this is from public headers, documentation and release file lists. No NVIDIA binary was run or analyzed.
 
+**The SDK has its own repository: [OpenNR](https://github.com/k8se10/OpenNR)** (MIT). Its `docs/design.md` is the
+current design; this note keeps the MW3-side research.
+
 ## Design rule (user, 2026-12-12): a finisher, not a definer
 Replicate the idea, but feed it much better input than a plain game frame. Lighting comes from our baked ray tracing, detail
 from upscaled textures, shape from tessellation, edges from render scale or our own anti-aliasing. The network only polishes.

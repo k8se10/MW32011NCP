@@ -691,6 +691,12 @@ Further out:
 
 <a id="how-it-works"></a>
 
+### Neural rendering: OpenNR
+
+Our own neural finishing pass is a separate, open-source SDK: **[OpenNR](https://github.com/k8se10/OpenNR)** (MIT,
+design stage, no code yet). NCP will be its reference integration. It is meant to run on any GPU, as the last step
+before the HUD. Nothing of it is in NCP today.
+
 ## 🏗️ How it works
 
 The mod loads through `d3d9.dll`: the game loads that file from its own folder before the Windows one, so no injector
