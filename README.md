@@ -619,7 +619,7 @@ gyro, FSR sharpening, forced shadows, keyboard/mouse safe mode. Full breakdown: 
 
 | Known gap | Impact | Notes |
 |---|---|---|
-| **Long waits at launch or level load, rare black screen, with every visual enhancement on (`v0.0.5-x64`)** | 🟠 Medium | The waits are normal, not a failure or freeze of the mod: the 2011 engine loads far more, and far larger, textures than it was built for and carries on by itself. Rarely the GPU is lost after heavy curved-surface tessellation and the screen goes black. **Use fewer enhancements** (`TextureRenderRes=1x`, `CurvedSurfaces=0`, or a lower preset); restart after a black screen. Mitigations are in; not yet confirmed. [Issue #30](re_notes/known_issues_x64.md) |
+| **Long waits at launch or level load, rare black screen, with every visual enhancement on (`v0.0.5-x64`)** | 🟠 Medium | The waits are normal, not a failure or freeze of the mod: the 2011 engine loads far more, and far larger, textures than it was built for and carries on by itself. Rarely the GPU is lost after heavy curved-surface tessellation and the screen goes black. **Use fewer enhancements** (`TextureRenderRes=1x`, `CurvedSurfaces=0`, or a lower preset); restart after a black screen. Mitigated: the full enhancement stack is reported running well with these fixes in; the rare GPU device loss is still unresolved. [Issue #30](re_notes/known_issues_x64.md) |
 | Rare black screen or crash at launch or around a display-mode change | 🔴 High | **Restart the game, up to twice.** Saves and settings aren't affected. A root cause was fixed in `v0.0.4-x64`; report it if it still happens (`known_issues_x64.md` issue #12) |
 | Render scale above 100% can stutter on some maps and modes | 🟠 Medium | See the [render scale caution](#graphics-and-performance) |
 | Pause-menu Back icon may flicker | 🟡 Low | Cosmetic; Back still works. A fix shipped in `v0.0.3-x64` but isn't confirmed yet |
@@ -850,7 +850,7 @@ it's been useful to you, a donation is completely optional and genuinely appreci
   tooling) when RenderDoc is installed separately.
 - **[ncnn](https://github.com/Tencent/ncnn)** (`proxy_d3d9/third_party/ncnn/`): Copyright Tencent, BSD 3-Clause
   license, and the **[Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN)** x4plus model
-  (`proxy_d3d9/third_party/realesrgan_models/`): Copyright Xintao Wang, BSD 3-Clause license. Used by the unfinished AI
+  (`proxy_d3d9/third_party/realesrgan_models/`): Copyright Xintao Wang, BSD 3-Clause license. Used by the opt-in AI
   texture upscaling.
 - **[OpenAssetTools](https://github.com/Laupetin/OpenAssetTools)** (`tools/iw5oat/`, GPLv3), based on
   [GuilhermeLobr's MW3 x64 fork](https://github.com/GuilhermeLobr/OpenAssetTools-X64-IW5-IW4x/tree/mw3-x64-support).
