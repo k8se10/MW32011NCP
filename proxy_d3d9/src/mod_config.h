@@ -419,6 +419,11 @@ struct ModConfig
                                      // lighting shaders sample, before any real bake is attempted. Never
                                      // enable for normal play; the level looks wrong on purpose wherever
                                      // that one lightmap applies.
+    bool nativeActivationAtLevelStart = false; // TEST SWITCH, default off (2026-12-12). x64 only. At level start, instead of the
+                                     // synthetic ESC press, runs the engine's OWN focus-loss then focus-regain handling
+                                     // (WM_ACTIVATE inactive then active, straight into the game's WndProc). That re-arms the
+                                     // cursor grab and clears held keys exactly as alt-tabbing out and back in does. Meant to
+                                     // replace the synthetic-ESC workaround once confirmed in game.
     bool overlayTestShowAllModals = false; // STRICTLY A TESTING TOGGLE, default off (v0.0.3-x64).
                                      // When on, queues every real dismiss-required modal this mod
                                      // can show (welcome, possibly-outdated, the Multiplayer notice,

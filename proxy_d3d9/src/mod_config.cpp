@@ -452,7 +452,7 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 72; // v71->v72: [Developer] LightmapTestMarkEnabled added (NR Stage 2 test switch). v70->v71: [Video] PreferredGpuName added (multi-GPU machines). v69->v70: [Firewall] UnscopedCopyBoundsMode added (security plugin). v68->v69: [Firewall] Mode added (security plugin). v67->v68: [Video] GraphicsApi comment updated -- Vulkan is no longer SP-only, it now works on Multiplayer too (comment-only, refreshes the template). v66->v67: [Plugins] NcpCoreEnabled and NetcodeSecurityEnabled added (loader-only keys, let a player run NSP without NCP or NCP without NSP). v65->v66: [Plugins] comment explains secured vs unsecured mode (comment-only, refreshes the template). v64->v65: [Plugins] comment rewritten for UNSECURED MODE (comment-only, refreshes the template). v63->v64: RayTracing comment rewritten (comment-only, refreshes the template). v62->v63: ModernizeSandstormFx comment EXPERIMENTAL -> BETA (comment-only, refreshes the template). v61->v62: [Developer] DiagnosticLogging and HangWatchdog added. v60->v61: RayTracedAOComposite added. v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
+constexpr unsigned long kCurrentConfigVersion = 73; // v72->v73: [Developer] NativeActivationAtLevelStart added (replaces the synthetic ESC at level start, test switch). v71->v72: [Developer] LightmapTestMarkEnabled added (NR Stage 2 test switch). v70->v71: [Video] PreferredGpuName added (multi-GPU machines). v69->v70: [Firewall] UnscopedCopyBoundsMode added (security plugin). v68->v69: [Firewall] Mode added (security plugin). v67->v68: [Video] GraphicsApi comment updated -- Vulkan is no longer SP-only, it now works on Multiplayer too (comment-only, refreshes the template). v66->v67: [Plugins] NcpCoreEnabled and NetcodeSecurityEnabled added (loader-only keys, let a player run NSP without NCP or NCP without NSP). v65->v66: [Plugins] comment explains secured vs unsecured mode (comment-only, refreshes the template). v64->v65: [Plugins] comment rewritten for UNSECURED MODE (comment-only, refreshes the template). v63->v64: RayTracing comment rewritten (comment-only, refreshes the template). v62->v63: ModernizeSandstormFx comment EXPERIMENTAL -> BETA (comment-only, refreshes the template). v61->v62: [Developer] DiagnosticLogging and HangWatchdog added. v60->v61: RayTracedAOComposite added. v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
                                                     // v53->v54: [Video] RayTracing* settings (ray-traced lighting, in development).
                                                     // v50->v51: [General] CheckForUpdates (loader update checker).
                                                     // v49->v50: master-sequencer skip reset (see above).
@@ -1277,6 +1277,9 @@ void WriteDefaultConfig(const char* path)
         "; pattern at level start, to prove a lightmap swap reaches the screen. The level looks wrong on\n"
         "; purpose where that lightmap applies.\n"
         "LightmapTestMarkEnabled=%d\n"
+        "; Test switch (x64): at level start, run the engine's own focus-loss then focus-regain handling\n"
+        "; instead of sending a synthetic ESC. 0 = off (default), 1 = on.\n"
+        "NativeActivationAtLevelStart=%d\n"
         "; ---- Texture cache tools -----------------------------------------\n"
         "; CPU worker threads for the texture upscale cache (1-16, default 3). GPU work is one\n"
         "; at a time regardless, so raising this adds little.\n"
@@ -1433,6 +1436,7 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.overlayTestCycleAllVariants ? 1 : 0,
         g_modConfig.overlayTestShowAllModals ? 1 : 0,
         g_modConfig.lightmapTestMarkEnabled ? 1 : 0,
+        g_modConfig.nativeActivationAtLevelStart ? 1 : 0,
         g_modConfig.textureUpscaleWorkerThreads,
         g_modConfig.autoExitOnCacheCompleteEnabled ? 1 : 0,
         g_modConfig.visualFxClcStateTestValue,
@@ -1773,6 +1777,7 @@ void LoadModConfig()
     ReadBool(path, "Developer", "TestCycleAllVariants", g_modConfig.overlayTestCycleAllVariants);
     ReadBool(path, "Developer", "TestShowAllModals", g_modConfig.overlayTestShowAllModals);
     ReadBool(path, "Developer", "LightmapTestMarkEnabled", g_modConfig.lightmapTestMarkEnabled);
+    ReadBool(path, "Developer", "NativeActivationAtLevelStart", g_modConfig.nativeActivationAtLevelStart);
     {
         int v = GetPrivateProfileIntA("Developer", "VisualFxClcStateTestValue",
             g_modConfig.visualFxClcStateTestValue, path);

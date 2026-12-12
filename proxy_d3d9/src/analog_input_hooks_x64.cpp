@@ -5062,6 +5062,7 @@ constexpr DWORD kLevelIdleResetMs = 2000; // Pmove silent this long -- treat as 
 }  // namespace
 
 extern "C" DWORD GetLastMouseMoveTickMs(); // d3d9_hook.cpp
+extern "C" void SendNativeActivationCycleX64(); // d3d9_hook.cpp
 
 static volatile bool g_focusLostRearmX64 = false;
 static DWORD g_lastMenuActiveMsX64 = 0; // last time the menu-active flag was seen set (sweep re-arm rule)
@@ -5126,7 +5127,13 @@ extern "C" void ForceReleaseStuckKbuttonsX64()
                 // of the two direct-call fixes above can satisfy no matter how
                 // correct they are individually -- kept both (they fix real, distinct
                 // native bugs of their own) and added this as the missing piece.
-                SendSyntheticEscX64();
+                if (g_modConfig.nativeActivationAtLevelStart) {
+                    // 2026-12-12: the engine's own activation handling instead of a fake ESC press (see
+                    // SendNativeActivationCycleX64, d3d9_hook.cpp). It also runs the kbutton sweep itself.
+                    SendNativeActivationCycleX64();
+                } else {
+                    SendSyntheticEscX64();
+                }
                 g_releaseAllKbuttons(0); // real native "release every stuck kbutton" sweep, no menu involved
                 // Real fix for the native "camera jumps on first real input" bug --
                 // see g_seedMouseBaseline's own declaration comment for the full trail.
