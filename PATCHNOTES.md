@@ -24,13 +24,13 @@ patch history is preserved in
 3. **Overflowing `strcpy_s`/`strcat_s` can no longer crash the game.** ([Git issue #375](https://github.com/k8se10/MW32011NCP/issues/375)) They now truncate instead of failing fast, the same protection `sprintf_s` already had, and the safe-string header now also covers the configurator.
 4. **Corner text (build watermark, texture-cache bar) stays readable below 1080p.** ([Git issue #376](https://github.com/k8se10/MW32011NCP/issues/376)) The drawn text height now has a floor of about 12 px and the watermark is slightly more opaque below 1080p. Issue #31. Not checked in game.
 5. **Turret placement prompt showed the wrong controller icon.** ([Git issue #377](https://github.com/k8se10/MW32011NCP/issues/377)) It used the interact button's icon; it now shows the Fire button's, as on x86. Issue #39. Not checked in game.
-6. **Plugin limit no longer leaves a half-managed plugin.** A plugin past the 32-plugin limit is now refused before it is initialized, instead of running with no shutdown call.
-7. **Removing a plugin callback now waits for it to finish.** Frame, script-notify and message callbacks are no longer running, or started again, after removal returns.
-8. **Texture read-ahead handles failures and limits properly.** Thread or event creation failures are detected, a changed texture scale discards old read-ahead, and the 1.5 GB buffer limit is now a hard cap.
-9. **Background work no longer breaks if a thread fails to start**, in texture compression (which could previously use freed memory), upscaling (which could queue forever) and the pre-cache.
-10. **Large image fallback blocks are no longer limited to 16.** Past that limit a block was never freed.
-11. **No more half-installed hooks.** The archive read cache installs all six of its hooks or none, and the overlay is only installed once the display-reset hook is in place.
-12. **Developer MCP server refuses to commit or push if it cannot write its audit log.**
+6. **Plugin limit no longer leaves a half-managed plugin.** ([Git issue #378](https://github.com/k8se10/MW32011NCP/issues/378)) A plugin past the 32-plugin limit is now refused before it is initialized, instead of running with no shutdown call.
+7. **Removing a plugin callback now waits for it to finish.** ([Git issue #379](https://github.com/k8se10/MW32011NCP/issues/379)) Frame, script-notify and message callbacks are no longer running, or started again, after removal returns.
+8. **Texture read-ahead handles failures and limits properly.** ([Git issue #380](https://github.com/k8se10/MW32011NCP/issues/380)) Thread or event creation failures are detected, a changed texture scale discards old read-ahead, and the 1.5 GB buffer limit is now a hard cap.
+9. **Background work no longer breaks if a thread fails to start** ([Git issue #381](https://github.com/k8se10/MW32011NCP/issues/381)), in texture compression (which could previously use freed memory), upscaling (which could queue forever) and the pre-cache.
+10. **Large image fallback blocks are no longer limited to 16.** ([Git issue #382](https://github.com/k8se10/MW32011NCP/issues/382)) Past that limit a block was never freed.
+11. **No more half-installed hooks.** ([Git issue #383](https://github.com/k8se10/MW32011NCP/issues/383)) The archive read cache installs all six of its hooks or none, and the overlay is only installed once the display-reset hook is in place.
+12. **Developer MCP server refuses to commit or push if it cannot write its audit log.** ([Git issue #384](https://github.com/k8se10/MW32011NCP/issues/384))
 
 ### Documentation
 1. **Ray tracing config comment corrected.** It said nothing is lit yet; it now says the effect darkens the whole picture including the weapon and should stay off. Config version 64.
