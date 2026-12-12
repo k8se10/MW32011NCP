@@ -6,6 +6,8 @@ GPU. All of this is from public headers, documentation and release file lists. N
 **The SDK has its own repository: [OpenNR](https://github.com/k8se10/OpenNR)** (MIT). Its `docs/design.md` is the
 current design; this note keeps the MW3-side research.
 
+The staged plan is `neural_rendering_plan.md`.
+
 ## Design rule (user, 2026-12-12): a finisher, not a definer
 Replicate the idea, but feed it much better input than a plain game frame. Lighting comes from our baked ray tracing, detail
 from upscaled textures, shape from tessellation, edges from render scale or our own anti-aliasing. The network only polishes.
