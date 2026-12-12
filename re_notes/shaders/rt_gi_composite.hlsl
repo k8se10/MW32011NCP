@@ -26,7 +26,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0
         float2 base = floor(gp);
         float2 f = gp - base;
         float2 uv0 = (base + 0.5) * c1.xy;
-        float dc = tex2D(depthTex, uv).x;
+        float dc = min(tex2D(depthTex, uv).x, 100000.0);
         float4 acc = 0;
         float wsum = 0;
         float4 best = 0;
@@ -35,7 +35,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0
             float2 o = float2(fmod(i, 2.0), floor(i * 0.5));
             float2 tuv = uv0 + o * c1.xy;
             float bw = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y);
-            float di = tex2D(depthTex, tuv).x;
+            float di = min(tex2D(depthTex, tuv).x, 100000.0);
             float rel = abs(di - dc) / max(dc, 1.0);
             float w = bw / (1.0 + 400.0 * rel * rel);
             float4 g4 = tex2D(gi, tuv);

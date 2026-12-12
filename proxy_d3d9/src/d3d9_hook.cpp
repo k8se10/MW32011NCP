@@ -811,20 +811,6 @@ void SendPeriodicActivationNudgeX64(HWND hwnd)
     SetFocus(hwnd);
 }
 
-// Level-start activation cycle (2026-12-12). Runs the engine's OWN window-activation handling, the same
-// code a real alt-tab out and back in runs, by calling the game's WndProc directly: WM_ACTIVATE inactive
-// (releases the cursor, clears the active flag and the mouse latch) then WM_ACTIVATE active (clears every
-// held key via FUN_14007ee90, re-arms the cursor latch, and because the client state is "in level" runs the
-// gameplay cursor hide + clip). Decompile trail: known_issues_x64.md issue #1, 2026-12-12 round. Bypasses
-// our own WndProc hook on purpose (focus-lost bookkeeping must not see this) and the OS message queue.
-extern "C" void SendNativeActivationCycleX64()
-{
-    HWND hwnd = g_gameHwnd;
-    if (!hwnd || !g_origWndProc) return;
-    CallWindowProcA(g_origWndProc, hwnd, WM_ACTIVATE, MAKEWPARAM(WA_INACTIVE, 0), 0);
-    CallWindowProcA(g_origWndProc, hwnd, WM_ACTIVATE, MAKEWPARAM(WA_ACTIVE, 0), reinterpret_cast<LPARAM>(hwnd));
-    LogFromController("[x64-activation-cycle] ran the engine's own focus-loss then focus-regain handling at level start.");
-}
 #endif
 
 // ---- "MW32011NCP Started" QoL notification (2026-07-31, user request) -------------

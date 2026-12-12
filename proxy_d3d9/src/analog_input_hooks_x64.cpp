@@ -5057,12 +5057,12 @@ bool g_autoUnstickDoneForThisLevel = true; // starts true -- nothing to unstick 
 // from 4000 -> 2000 -> 1750ms via direct live-test feedback) is when a real player
 // would be genuinely settled into the level. This timing question is independent of
 // WHAT action fires once settled, so the 2026-09-16 fix keeps it unchanged.
+DWORD g_gateClearUntilMsX64 = 0; // end of the level-start window that clears the menu gate bit 0x10 (see ForceReleaseStuckKbuttonsX64)
 constexpr DWORD kLevelSettleDelayMs = 1250;
 constexpr DWORD kLevelIdleResetMs = 2000; // Pmove silent this long -- treat as "back at a menu"
 }  // namespace
 
 extern "C" DWORD GetLastMouseMoveTickMs(); // d3d9_hook.cpp
-extern "C" void SendNativeActivationCycleX64(); // d3d9_hook.cpp
 
 static volatile bool g_focusLostRearmX64 = false;
 static DWORD g_lastMenuActiveMsX64 = 0; // last time the menu-active flag was seen set (sweep re-arm rule)
@@ -5094,11 +5094,27 @@ extern "C" void ForceReleaseStuckKbuttonsX64()
         return;
     }
 
+    // x86's real "needs a click at level start" fix, ported (2026-12-12; known_issues.md issue #1): for 3 s after the level goes
+    // live the menu gate's bit 0x10 ("a menu has input") is cleared every tick. The bit is left set from the menu we came from,
+    // so the engine keeps routing input as menu input until a key press resets it -- that is why any click or ESC "fixed" it.
+    if (g_modConfig.levelStartGateClear && g_menuActiveGateFlag && nowMs < g_gateClearUntilMsX64) {
+        static DWORD s_loggedForWindowEnd = 0;
+        if (s_loggedForWindowEnd != g_gateClearUntilMsX64) {
+            s_loggedForWindowEnd = g_gateClearUntilMsX64;
+            char gb[160];
+            sprintf_s(gb, "[x64-gate-window] level live: menu gate flag = 0x%08X before the first clear (bit 0x10 %s).",
+                      static_cast<unsigned>(*g_menuActiveGateFlag), (*g_menuActiveGateFlag & 0x10u) ? "was SET" : "was already clear");
+            LogFromController(gb);
+        }
+        *g_menuActiveGateFlag &= ~0x10u;
+    }
+
     switch (g_autoUnstickState) {
         case AutoUnstickState::Idle:
             if (!g_autoUnstickDoneForThisLevel && pmoveLiveNow) {
                 // Level just became active -- start the settle timer.
                 g_levelActiveSinceMs = nowMs;
+                g_gateClearUntilMsX64 = nowMs + 3000; // x86's kGateForceWindowMs
                 g_autoUnstickState = AutoUnstickState::WaitingToSettle;
             }
             break;
@@ -5127,11 +5143,7 @@ extern "C" void ForceReleaseStuckKbuttonsX64()
                 // of the two direct-call fixes above can satisfy no matter how
                 // correct they are individually -- kept both (they fix real, distinct
                 // native bugs of their own) and added this as the missing piece.
-                if (g_modConfig.nativeActivationAtLevelStart) {
-                    // 2026-12-12: the engine's own activation handling instead of a fake ESC press (see
-                    // SendNativeActivationCycleX64, d3d9_hook.cpp). It also runs the kbutton sweep itself.
-                    SendNativeActivationCycleX64();
-                } else {
+                if (!g_modConfig.levelStartGateClear) {
                     SendSyntheticEscX64();
                 }
                 g_releaseAllKbuttons(0); // real native "release every stuck kbutton" sweep, no menu involved

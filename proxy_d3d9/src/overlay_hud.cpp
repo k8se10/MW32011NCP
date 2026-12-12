@@ -4916,7 +4916,7 @@ bool RunRtGiCompositeIfWanted(void* device)
     // shader falls back to the old plain bilinear sample.
     int giW = 0, giH = 0;
     RtGetGiTextureSizeX64(&giW, &giH);
-    void* depthTex = (giW > 0 && giH > 0) ? AcquireEngineFloatZTextureX64() : nullptr;
+    void* depthTex = (giW > 0 && giH > 0 && g_modConfig.rayTracingDepthAwareUpsample) ? AcquireEngineFloatZTextureX64() : nullptr;
     g_rtGiHaveDepth = depthTex != nullptr;
     g_rtGiTexelSize[0] = giW > 0 ? 1.0f / static_cast<float>(giW) : 0.0f;
     g_rtGiTexelSize[1] = giH > 0 ? 1.0f / static_cast<float>(giH) : 0.0f;
