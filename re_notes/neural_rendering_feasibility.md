@@ -37,8 +37,8 @@ does not mean "done".
 ## Portability (user, 2026-12-12): a possible open-source alternative to full NR
 Build it as its own library from the first line, usable by any game or engine; MW3 is only its first host.
 - **Core:** Vulkan compute, no dependency on NCP, the DXVK fork or this game. Own folder, build, version and licence.
-- **Contract:** colour in and out; depth, normals, albedo, motion and masks optional, with a model or path for each
-  level of input, so a host with only colour and depth can still use it.
+- **Contract:** one full-featured version. Colour, depth, normals, albedo, motion, lighting and masks are all
+  required. No reduced mode for hosts that supply less: integrating it is real work, not plug and play.
 - **Host adapters:** everything game specific (capturing buffers, ordering, HUD handling) stays outside the core. NCP
   is the reference adapter.
 - **Weights and training data:** frames captured from commercial games cannot be published. Public weights should be
