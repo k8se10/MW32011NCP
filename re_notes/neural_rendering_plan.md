@@ -9,9 +9,15 @@ can be checked; stop and review if a check fails.
 
 ## Stage 1: find out what the lightmaps are (read only)
 - Capture the shaders that sample the primary and secondary lightmaps (`rt_diag_x64.cpp`) and work out what each
-  channel encodes.
-- Find the lightmap texture coordinates in the world vertex data, and where the light grid lives at run time.
-- **Done when:** both encodings are written down with the shader evidence.
+  channel encodes. **Done (2026-12-12)** — full writeup with shader evidence in `baked_rt_lighting.md`'s "To confirm"
+  item 1: primary = single-channel dynamic-light shadow mask; secondary = two-tap bounce radiance (RGB) + packed
+  dominant-light direction (alpha), decoded the same way as the normal map. One real tooling gap found along the way:
+  `DumpLightmapImage` drops alpha, so the direction channel can't be visually checked yet — needed before Stage 3.
+- Find the lightmap texture coordinates in the world vertex data (done, pre-existing — `rt_scene_x64.cpp` already
+  reads per-vertex lightmap UVs and the per-triangle lightmap index), and where the light grid lives at run time
+  (not yet found).
+- **Done when:** both encodings are written down with the shader evidence. — encodings done; light grid location
+  still open.
 
 ## Stage 2: prove replacement works
 - Swap one lightmap texture for a marked image at level start, behind an off-by-default `[Developer]` key.
