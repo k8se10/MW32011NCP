@@ -133,3 +133,12 @@ Open items for this section:
 - Meaning of the extra orchestrator gate `FUN_1400bc120` and of the `+0x28..+0x2a` bytes.
 - Byte signatures for `FUN_1400d0350`, `FUN_1400331d0` and `FUN_140038ce0` that are unique in `iw5mp.exe` (the existing twin addresses came from a feature-matching pass; this section upgrades them to structurally confirmed, not signature-verified).
 - The orchestrator/steering twins were found by decompile comparison only; nothing here has been run.
+
+### 6.1 Routing-bit follow-up (offline Ghidra, 2026-12-12)
+
+- **No direct writer of the MP flag word.** `0x140e1df74` has only four references: the orchestrator `FUN_1400d0be0` (two reads), the movement tick `FUN_1400d0050` (one read) and a network-timing function `FUN_1400dc4f0` (one read, tests bit `0x800`, unrelated). The word is filled indirectly, as in SP, where the per-client flag is copied from client state. (S)
+- **Extra orchestrator gate is not a live-play gate.** `FUN_1400bc120` is just `DAT_141102ae0 == 2`, which looks like a demo or killcam playback state. It does not block remote streaks in normal play. (S for the body, I for the meaning.)
+- **Candidate for the native `controlslinkto` effect.** A whole-binary scan for the constant `0x80000` (77 hits) found two functions that OR it into per-client or entity state: `FUN_140344540` (sets bit `0x80000` in a field at offset `+0x194` of a client entity and copies the linked entity's id into the client state, i.e. a link-controls action) and `FUN_14018e370` (sets `0x80000` at `+0x10` of a player state and snaps view angles; a different, view-lock effect). `FUN_140344540` is registered in the builtin method table at `0x1404ac008` under method id `0x8234`, between neighbours `0x8233` and `0x8235`; the table layout is {id, function, 0}. The id-to-name mapping was not available offline, so the match to `controlslinkto` is inferred from behaviour, not confirmed by name. (S for structure, I for the name.) A reader of that `+0x194` bit exists at `FUN_140333f50`, a natural place to confirm the consumer.
+- **Tooling note:** headless Ghidra locks the project, so a background agent and a foreground query collide. Query a private copy of the project folder (the `.gpr` plus `.rep`, skip the temp files) to avoid the lock.
+
+Open: confirm the method id name from an iw5 method table, then read `FUN_140333f50` and the state copy that feeds `0x140e1df74`.
