@@ -21,6 +21,9 @@ cl %CL_FLAGS% /FI"%ROOT%\proxy_d3d9\src\ncp_safe_sprintf.h" "%ROOT%\proxy_d3d9\t
 cl %CL_FLAGS% "%ROOT%\proxy_d3d9\tests\image_pool_logic_test.cpp" /Fe:image_pool_logic_test.exe >nul || goto :fail
 .\image_pool_logic_test.exe || goto :fail
 
+cl %CL_FLAGS% "%ROOT%\proxy_d3d9\tests\rt_sunshadow_patch_test.cpp" "%ROOT%\proxy_d3d9\src\rt_sunshadow_patch.cpp" /Fe:rt_sunshadow_patch_test.exe >nul || goto :fail
+.\rt_sunshadow_patch_test.exe || goto :fail
+
 echo All offline tests passed.
 exit /b 0
 :fail
