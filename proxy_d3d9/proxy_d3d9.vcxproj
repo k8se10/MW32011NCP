@@ -185,6 +185,12 @@
     <ClCompile Include="src\analog_input_hooks_x64.cpp" Condition="'$(Platform)'=='x64'">
       <ExcludedFromBuild Condition="'$(Platform)'!='x64'">true</ExcludedFromBuild>
     </ClCompile>
+    <!-- x64-only, 2026-12-12: the image/texture/material asset-pool subsystem, split out of
+         analog_input_hooks_x64.cpp (workstream C6, "split the x64 hook file"); see
+         image_asset_pool_x64.cpp's own header comment for the move record. -->
+    <ClCompile Include="src\image_asset_pool_x64.cpp" Condition="'$(Platform)'=='x64'">
+      <ExcludedFromBuild Condition="'$(Platform)'!='x64'">true</ExcludedFromBuild>
+    </ClCompile>
     <!-- x64-only, 2026-09-16, issue #99's third FPS-limiter attempt; see
          frame_pacing_x64.cpp's own header comment for attribution. -->
     <!-- x64-only, 2026-09-27: the real x64 dvar write path (known_issues_x64.md
