@@ -80,6 +80,20 @@ these from any future tracking.
 `equipment`-category buy, not `airsupport` — already working via the
 existing D-pad key-synthesis fix, not re-traced this pass.
 
+## Multiplayer killstreak status (offline analysis, 2026-12-12)
+
+Nothing is wired into the mod. Details and evidence: `killstreak_qte_static_analysis.md`.
+
+| Group | How a controller would drive it | State |
+|---|---|---|
+| Call-in (all streaks) | D-pad as `+actionslot 4..7`, dispatcher cases | Traced; needs MP hooks installed (issues #41, #42) |
+| Placed streaks (sentry, IMS, turrets, drones) | Fire to place, slot bind to cancel | Traced from script |
+| Predator Missile | Routing flag set, then steer bytes from the stick | Native twins found, not run |
+| AC-130, Osprey and helicopter gunners, Reaper | Normal fire, aim, ADS, `weapnext`, use | Traced from script |
+| Assault drone, remote tank | Remote vehicle movement | Routing unconfirmed |
+| Airstrikes, escort drop, mortar, A-10 | Stick moves map cursor, A confirms, B cancels | Traced; needs a mouse-movement feed |
+| UAV, EMP, nuke, support drops | Call-in only | No extra input seen |
+
 ## Multiplayer killstreaks — full reference, NOT currently actionable
 
 > 2026-12-12: per-streak input contracts read from the MP zone scripts (offline) are in `killstreak_qte_static_analysis.md`.
