@@ -33,7 +33,7 @@ patch history is preserved in
 10. **Large image fallback blocks are no longer limited to 16.** ([Git issue #382](https://github.com/k8se10/MW32011NCP/issues/382)) Past that limit a block was never freed.
 11. **No more half-installed hooks.** ([Git issue #383](https://github.com/k8se10/MW32011NCP/issues/383)) The archive read cache installs all six of its hooks or none, and the overlay is only installed once the display-reset hook is in place.
 12. **Developer MCP server refuses to commit or push if it cannot write its audit log.** ([Git issue #384](https://github.com/k8se10/MW32011NCP/issues/384))
-13. **A damaged texture cache file could crash the game.** The cached file's chunk table was not checked against the output size, so a corrupt or truncated-then-rewritten file could make the loader read or write outside its buffers. Such a file is now rejected, deleted and rebuilt. Found by the new offline tests.
+13. **A damaged texture cache file could crash the game.** ([Git issue #386](https://github.com/k8se10/MW32011NCP/issues/386)) The cached file's chunk table was not checked against the output size, so a corrupt or truncated-then-rewritten file could make the loader read or write outside its buffers. Such a file is now rejected, deleted and rebuilt. Found by the new offline tests.
 
 ### Documentation
 1. **Ray tracing config comment corrected.** It said nothing is lit yet; it now says the effect darkens the whole picture including the weapon and should stay off. Config version 64.
