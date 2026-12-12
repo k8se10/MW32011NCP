@@ -18,14 +18,23 @@ in one community patch layer for MW3 on PC.**
 **[⚙️ Configure](#configuration)** ·
 **[🩺 Troubleshooting](#troubleshooting)** ·
 **[📖 Wiki](https://github.com/k8se10/MW32011NCP/wiki)** ·
-**[📝 Patch notes](PATCHNOTES.md)**
+**[📝 Patch notes](PATCHNOTES.md)** ·
+**[🧠 OpenNR (new)](https://github.com/k8se10/OpenNR)**
 
 </div>
 
 ---
 
 > [!IMPORTANT]
-> **For developers: new in the next release.** The **[Plugin API 2](plugin_api/README.md)** gives plugins the whole game process and the whole mod (settings, controller, input, UI, events), with its own docs and an example, and the **[`mw32011ncpmcp`](tools/ncp_mcp/README.md)** MCP server adds permission-controlled, rule-enforcing tooling for AI-assisted development. Enabling plugins puts the mod in **UNSECURED MODE**. Both are on `main` and not in `v0.0.6-x64`.
+> **Coming in the next release — all on `main`, not yet in `v0.0.6-x64`:**
+> - **Multiplayer can use Vulkan (DXVK) too.** `[Video] GraphicsApi=Vulkan` was Campaign/Survival only; that block is gone. DLSS, ray tracing and curved surfaces stay Campaign/Survival only. See [`re_notes/mp_vac_risk_assessment.md`](re_notes/mp_vac_risk_assessment.md) for the reasoning.
+> - **Pick which GPU draws the game.** New `[Video] PreferredGpuName` for a multi-GPU machine (a laptop's integrated + dedicated, a dev/AI rig with several cards) — and `NCPConfigurator.exe` now shows a real dropdown of every GPU it detects, not a text box.
+> - **[Plugin API 2](plugin_api/README.md)**: plugins get the whole game process and the whole mod — settings, controller, input, UI, events, a message bus between plugins and a small shared blob store. First-party plugins (the bundled security plugin) are now signed; enabling third-party plugins puts the mod in **UNSECURED MODE**.
+> - **The security plugin's first firewall stage**: rate limits on the Multiplayer connection requests a hosting player answers for anyone (`[Firewall] Mode`).
+> - **Signed updates.** The in-game updater only installs a release whose zip carries this project's own signature.
+> - **[`mw32011ncpmcp`](tools/ncp_mcp/README.md)**: a permission-controlled, rule-enforcing MCP server for AI-assisted development on this project.
+>
+> Full detail in [`PATCHNOTES.md`](PATCHNOTES.md)'s own Unreleased section.
 
 <a id="current-release"></a>
 
