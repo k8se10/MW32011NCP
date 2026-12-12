@@ -444,6 +444,18 @@ or reading loadout-specific killstreak identity) likely do, and should be
 evaluated against this specific gap before being attempted on MP, not assumed
 automatically covered by the DXVK/Vulkan unlock above.
 
+**The blocker is the reverse engineering itself, not just a shipped feature (user,
+2026-12-12): working out how MP killstreaks behave would have needed live reads of
+the GSC VM during a match, which on MP is itself grounds for a ban, whatever ends up
+shipped.** So for MP killstreak work the gap is a research method, not only a
+feature gate. What stays available without touching the live VM: offline extraction
+and decompilation of `iw5mp.exe`'s zone scripts with the rebased OpenAssetTools
+build and `gsc-tool` (the method that traced the AC-130 gun switch, with no
+debugger and no running game), static RE of the binary, and input-only controls
+(raw `usercmd_t.buttons` bits and the bind dispatcher). What it rules out is
+watching killstreak state change in a live MP session, as the `VM_Notify` hook did
+for Survival ready-up on SP.
+
 **Code audit of what GSC-VM access is actually used for today (2026-12-12, after the
 user said it was "pretty much dev tooling and killstreak stuff... dynamic text" and
 told me to look myself):** in `proxy_d3d9/src` the only GSC-VM code is one read-only
