@@ -4,7 +4,7 @@ Goal (user idea): a neural pass built for this game that cleans up, denoises and
 GPU. All of this is from public headers, documentation and release file lists. No NVIDIA binary was run or analyzed.
 
 ## Design rule (user, 2026-12-12): a finisher, not a definer
-Replicate the idea, but feed it much better input than a plain game frame. Lighting comes from our ray tracing, detail
+Replicate the idea, but feed it much better input than a plain game frame. Lighting comes from our baked ray tracing, detail
 from upscaled textures, shape from tessellation, edges from render scale or our own anti-aliasing. The network only polishes.
 - It predicts a small correction to the frame, with a hard limit on how far a pixel may change.
 - It is the last enhancement before the frame is presented: ray tracing, upscaled textures, tessellation, DLSS/DLAA
@@ -17,14 +17,14 @@ from upscaled textures, shape from tessellation, edges from render scale or our 
   model learns to close a small gap rather than invent a look. Getting matching pairs (static camera, settings switched
   between frames) is the first thing to prove.
 
-## Requirement (user, 2026-12-12): any GPU with ray tracing
-NVIDIA, AMD and Intel alike.
-- Nothing required may be vendor specific. DLSS and DLAA can improve the input where present, never be needed.
-- The network must run as ordinary Vulkan compute. Cooperative vector or matrix support is only a speed-up, chosen at
-  run time, with the same output.
-- The time budget is set by the weakest ray tracing cards we support, not by an RTX 4090; strength and network size
-  need tiers.
-- Our ray tracing uses the standard Vulkan ray query path but has only been run on NVIDIA. AMD and Intel need testers.
+## Requirement (user, 2026-12-12): any GPU, ray tracing not required
+NVIDIA, AMD and Intel alike, with or without ray tracing hardware.
+- Nothing required may be vendor specific. DLSS, DLAA and ray tracing can improve the input where present, never be
+  needed.
+- The network runs as ordinary Vulkan compute. Cooperative vector or matrix support is only a speed-up, chosen at run
+  time, with the same output.
+- The time budget is set by the weakest cards we support; strength and network size need tiers.
+- Better lighting comes mainly from re-baked lightmaps (`baked_rt_lighting.md`), which cost nothing extra at run time.
 
 ## What NVIDIA's public Streamline says about DLSS neural rendering
 - `sl_core_types.h` (already in our vendored copy): feature `kFeatureDLSS_NR = 1004`, plugin name `dlss_nr`.
@@ -52,7 +52,7 @@ new work would be the three tags above plus whatever options the header defines.
 ## Our own pass (GPU-agnostic)
 | Piece | Choice | Notes |
 |---|---|---|
-| Light | Ray query (`VK_KHR_ray_query`) | RT cores speed up ray intersection only; they do not run networks |
+| Light | Re-baked lightmaps; live ray query optional | RT cores speed up ray intersection only; they do not run networks |
 | Noise from tracing | A non-neural denoiser first (NVIDIA NRD or AMD FidelityFX, check licences) | No training needed |
 | Network | Compute shaders in our DXVK fork; `VK_EXT_cooperative_vector` where the driver has it | Driver support not yet checked |
 | Shape | The existing curved-surface tessellation | A screen pass cannot reliably reshape silhouettes |
@@ -64,6 +64,6 @@ new work would be the three tags above plus whatever options the header defines.
 - Training pairs would have to be captured from the game. Captures are game content and stay out of the repository.
 
 ## Suggested order
-1. Denoise our own ray tracing (non-neural).
+1. Baked lighting first; denoising matters for the bake and for any live tracing (non-neural).
 2. A tiny colour and depth cleanup network in a compute pass; add motion once motion vectors are validated.
 3. Give it the same contract as NVIDIA's (colour in, colour out, optional mask), so either backend can sit behind it.
