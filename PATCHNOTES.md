@@ -38,6 +38,7 @@ patch history is preserved in
 2. **Severe slowdown on entering every map, then about a minute of stutter.** Issue #35.
 3. **Controller glyphs need a full audit across every screen.** Many fixes needed. Issue #36.
 4. **Multiplayer notice may overstate what works.** The install call for the MP gameplay hooks has been commented out since `v0.0.3-x64`, so MP Sprint and Hold Breath may not work as the notice says. Issue #41; nothing changed yet.
+5. **New RE lead on the MP movement "stepping" jitter blocking issue #41.** Tracing the real native caller chain found a classic cmd-sequence ring buffer that advances on every call, which may mean the existing per-tick dedup (keyed on a timestamp) is dropping genuinely distinct cmds rather than catching real duplicates. Not confirmed, no code changed. Issue #42.
 
 ---
 
