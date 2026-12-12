@@ -200,6 +200,69 @@ It should not be read as foreclosed the way aim-assist is; it should be read as
 genuinely gated pending its own decision, which is exactly what the source document
 already says.
 
+**Real-world precedent check, added 2026-12-12 (direct instruction: "we should look
+if people have used dxvk on mw3... and if vac history with it"), genuinely new
+evidence not in the source document above — doesn't overturn 2.4's own "needs its
+own dedicated decision" conclusion, but meaningfully informs it.** Web research
+found:
+
+- **Every Linux/Steam Deck player of a D3D9 game, including this one, already runs
+  through DXVK by default** — Valve's Proton compatibility layer uses DXVK as its
+  own D3D9-to-Vulkan translation for any D3D9 title, not a niche choice. This is
+  the same real-world precedent already cited for the input-remapping categories
+  (2.1/2.2's "hardware input device" analogy) but for the rendering layer
+  specifically: it is not a hypothetical risk category with zero real-world mileage,
+  it is the DEFAULT path for an entire platform Valve itself ships.
+- **MW3 (2011) itself, Steam appid `42680`, has real, multiple, independent
+  community reports of players running its actual online Multiplayer through Proton
+  (and therefore DXVK) successfully** — ProtonDB rates the title "Silver" overall
+  (most players need workarounds for something, not necessarily MP-specific) but
+  carries individual reports rating online play "Excellent" on recent Proton/
+  Proton-GE builds, including one that explicitly describes playing MP with a
+  friend "perfectly." **No report found, across this search, of a VAC ban tied to
+  Proton/DXVK use on this specific title** — the only anti-cheat-related Steam
+  Community finding was the already-known, unrelated fact that an account
+  VAC-banned for any reason permanently loses MW3 MP access, not a new ban caused
+  by Proton/DXVK itself.
+- **GamingOnLinux's own VAC-compatibility tracker lists Counter-Strike 2 — a
+  VAC-secured, actively-maintained, far higher-profile title than MW3 (2011) —
+  as working under Proton (and therefore DXVK) with VAC active**, with no
+  confirmed ban history tied to that combination.
+- **The one anti-cheat engine with an actual, confirmed, documented ban history
+  tied to DXVK specifically is EA's own anti-cheat (Battlefield V, reported January
+  2020), not VAC.** EA's system reportedly signature-detected DXVK's own D3D DLLs
+  directly. No equivalent VAC-specific case was found in this search, for any
+  title — consistent with, not contradicting, this project's own prior research
+  that VAC's signatures are real but comparatively stale/narrow for this engine
+  generation (CLAUDE.md's 2026-07-20 correction).
+- **One real caution worth carrying forward**: a single anecdotal CS2 report
+  (Bazzite/Proton-GE) describes VAC warning about "modified files" when using a
+  community Proton-GE build specifically, even after a file-integrity verify,
+  while the OFFICIAL Proton build caused no such warning. If this generalizes, it
+  suggests the specific DXVK BUILD/PROVENANCE matters (official/stock vs. a
+  community or custom fork) more than the DXVK technique itself — directly
+  relevant to this project's own `MW32011DXVK` fork, which is neither the stock
+  vendored binary this mod already ships nor an off-the-shelf Proton build, and is
+  exactly the kind of "custom fork" this one anecdotal report's distinction would
+  flag. Not independently confirmed, not treated as established fact — recorded as
+  a real, specific lead for the eventual MP decision, not as a reason to delay it
+  indefinitely.
+
+**Net effect on the verdict**: this is genuine, real-world, non-hypothetical
+evidence that the underlying TECHNIQUE (D3D9-to-Vulkan translation reaching a
+VAC-secured game's actual netcode-adjacent rendering path) has a long, large-scale,
+apparently clean track record via Proton specifically — a materially stronger
+precedent than this project had on record before today. It does not, by itself,
+clear `MW32011DXVK` specifically: the fork is a different, custom build from a
+different distribution channel than stock Proton/DXVK, the one anecdotal
+build-provenance caution above is a real unresolved variable, and DXVK's own
+maintainers' Windows-specific warning (quoted above) was never about Proton's
+Linux/Steam Deck use in the first place — it's specifically about native Windows
+DLL replacement, which is exactly what this project's own `GraphicsApi=Vulkan`
+mode does. The "needs its own dedicated MP decision" conclusion stands; this
+section just gives that future decision real, cited, favorable-but-not-conclusive
+evidence to weigh, where before there was none.
+
 ### 2.5 Ray tracing (`[Video] RayTracing*`, DXVK fork's `enableRayQueryInterop`)
 
 **No dedicated VAC research exists for this category at all** — a real, honest gap,
@@ -421,7 +484,7 @@ own UNSECURED MODE escape hatch (2.7), both already covered above.
 | 2.1 | Core input remapping | **Live on MP** | Low (real, if time-limited, precedent) | None — already at parity |
 | 2.2 | Analog look/move/sprint/stance | Partially live (jitter bug, 2 unresolved binds) | Low (same technique) | Pure RE/engineering (issue #41/#42, Weapnext/D-pad case numbers) |
 | 2.3 | Visual-enhancement suite | Render scale live; motion blur/FSR SP-only | Low (rendering-only, no entity reads) | Pure RE (missing MP signatures for the safety gates) |
-| 2.4 | DXVK/Vulkan + DLSS | SP-only, explicit dedicated gate | **Elevated for MP specifically** — real, primary-sourced detection-risk category (full module replacement) | **Needs its own dedicated decision**, not just RE — not foreclosed, but not automatic |
+| 2.4 | DXVK/Vulkan + DLSS | SP-only, explicit dedicated gate | **Elevated for MP specifically** — real, primary-sourced detection-risk category (full module replacement); real-world Proton/DXVK track record (incl. VAC-secured CS2, and MW3 itself via Proton) is favorable but not conclusive for this project's own custom fork (2026-12-12 addendum) | **Needs its own dedicated decision**, not just RE — not foreclosed, but not automatic |
 | 2.5 | Ray tracing | SP-only, parked, inherits 2.4 | Same as 2.4 (no independent surface) | Inherits 2.4's decision gate; also unfinished for SP |
 | 2.6 | Texture upscaling | Not yet finished even for SP | Low (local asset swap, no memory/network interaction) | Pure engineering — feature isn't done yet, nothing MP-specific |
 | 2.7 | Plugin API loader (shipped infra) | Live (dormant unless a plugin loads) | Low (same as 2.1's hook infra) | None for the loader itself |
