@@ -82,6 +82,8 @@ existing D-pad key-synthesis fix, not re-traced this pass.
 
 ## Multiplayer killstreaks — full reference, NOT currently actionable
 
+> 2026-12-12: per-streak input contracts read from the MP zone scripts (offline) are in `killstreak_qte_static_analysis.md`.
+
 **This project has not started Multiplayer (`iw5mp.exe`) work at all** (see
 README's "Known limitations") — the list below is pure forward-planning
 reference, not a to-do list to start working through yet. MW3 MP
