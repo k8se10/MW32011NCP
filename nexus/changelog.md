@@ -42,9 +42,11 @@ you prefer the extra FPS over close-up shadow quality.
 in `plugins\mw32011nsp_security.dll`, which no earlier x64 zip included.
 Copy the `plugins` folder into the game folder along with `d3d9.dll`.
 
-**Multiplayer: controller Sprint, Hold Breath and auto-stand-on-sprint**
-(new, not yet confirmed in live play). AI texture upscaling is unfinished
-and stays off; leave `TextureRenderRes` at `1`.
+AI texture upscaling is unfinished and stays off; leave `TextureRenderRes`
+at `1`. *Corrected 2026-12-12: this entry previously claimed Multiplayer
+Sprint/Hold Breath/auto-stand shipped here — the install call for those
+hooks was never restored after being held back over a movement jitter
+bug, so that was never true. Multiplayer still has menu navigation only.*
 
 ## v0.0.3-x64 — Alpha (2026-09-27)
 

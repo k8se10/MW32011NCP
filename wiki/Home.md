@@ -16,7 +16,7 @@ MW3 (2011) shipped on PC with **zero working controller input path** — no `xin
 ## Current progress
 
 - **Survival controller support is Gameplay Complete** (2026-09-22): every core control, Predator Missile guidance included, is live-confirmed. Campaign ships best-effort.
-- **Multiplayer**: controller menu navigation (`v0.0.3-x64`), plus Sprint, Hold Breath and auto-stand-on-sprint (`v0.0.4-x64`, not yet live-tested). In-game controller movement/aiming is not released yet.
+- **Multiplayer**: controller menu navigation (`v0.0.3-x64`) only. Sprint, Hold Breath and in-game controller movement/aiming are built but held back from every release so far (movement jitter bug; see [[Known Issues]]).
 - **Rendering and performance**: native Vulkan rendering by default in Campaign/Survival, opt-in NVIDIA DLSS/DLAA, major performance fixes (up to ~3x FPS at high render scale), the small-room reverb fix.
 - **Graphics suite** (`v0.0.5-x64`, hotfixed by `v0.0.6-x64`): Vulkan with DLSS/DLAA at any render scale, FSR sharpening, motion blur, opt-in AI texture upscaling, curved surfaces (preview), a depth-aware dust pass (beta), and a configurator with presets. Heavy features ship off by default.
 - **Stability** (`v0.0.4-x64`): the launch-crash bug class is fixed structurally, and close-up shadows are fixed for everyone.
@@ -38,10 +38,10 @@ The main repo's [README](https://github.com/k8se10/MW32011NCP#readme) is authori
 - **Vibration**, plus native DualSense stick input (Bluetooth confirmed)
 
 ### 🟡 Build-verified, not yet live-tested
-- Multiplayer Sprint and Hold Breath, the plugin API, DualSense gyro aim, FSR sharpening, forced shadows
+- The plugin API, DualSense gyro aim, FSR sharpening, forced shadows
 
 ### ⬜ Not done yet
-- Multiplayer in-game controller movement, aiming and firing
+- Multiplayer in-game controller movement, aiming, firing, Sprint and Hold Breath — built, but held back from every release so far (movement jitter bug)
 - Sentry-placement and Campaign QTE prompt **text** (the controls work)
 - the Custom Options screen's vanilla-setting tabs, SMAA, AI texture upscaling
 

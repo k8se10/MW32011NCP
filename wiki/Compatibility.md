@@ -33,7 +33,7 @@ This project is built and verified only against **retail Steam MW3**.
 | **Survival** | ✅ Recommended. Every core control is live-confirmed, including Predator Missile guidance. |
 | **Campaign** | 🟡 Best-effort. Playable on controller; not held to Survival's live-test bar. |
 | **Special Ops missions** | 🟡 Not tracked mission by mission. They run on the same binary as Campaign/Survival. |
-| **Multiplayer** | 🟡 Partial. Controller menu navigation, Sprint and Hold Breath, render scale, the performance fixes and the netcode fixes. No controller movement, aiming or firing yet; Vulkan/DLSS, motion blur and FSR are Campaign/Survival-only. |
+| **Multiplayer** | 🟡 Partial. Controller menu navigation, render scale, the performance fixes and the netcode fixes. No controller movement, aiming, firing, Sprint or Hold Breath yet (built, held back over a jitter bug); Vulkan/DLSS, motion blur and FSR are Campaign/Survival-only. |
 
 **Multiplayer and VAC:** VAC is active on retail Multiplayer. No user of this mod has reported a ban, but the risk is real. Every Multiplayer launch shows a notice saying so.
 

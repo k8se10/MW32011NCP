@@ -28,7 +28,7 @@ Almost everyone needs the latest **`-x64`** release: MW3 on Steam has been a 64-
 
 ### Does this work with Multiplayer?
 
-**Partly.** Multiplayer has controller menu navigation, Sprint, Hold Breath and auto-stand on Sprint, plus render scale, the performance fixes and the netcode security fixes. Controller movement, aiming and firing in a match are not supported yet, so use keyboard/mouse for those. `iw5mp.exe` is a separate binary from Campaign/Survival and every Multiplayer feature is reverse-engineered for it separately.
+**Partly.** Multiplayer has controller menu navigation, plus render scale, the performance fixes and the netcode security fixes. Controller movement, aiming, firing, Sprint and Hold Breath in a match are built but held back from every release so far over a movement jitter bug, so use keyboard/mouse for those. `iw5mp.exe` is a separate binary from Campaign/Survival and every Multiplayer feature is reverse-engineered for it separately.
 
 ### Does this support all controllers?
 

@@ -73,7 +73,7 @@ Sprint; real case dispatch for stance/D-pad actionslots/weapon switch
 ## Reverse Engineering Approach
 
 - **Tools**: Ghidra for static analysis/decompilation, a debugger for live verification, and raw byte-pattern scanning for building the signatures the shipped mod resolves at runtime.
-- **`iw5sp.exe`** (Campaign/Survival) and **`iw5mp.exe`** (Multiplayer) are separately-built binaries — a function or signature found in one is never assumed to carry over to the other. At startup the mod checks which executable loaded it and installs only the hooks verified for that binary. Multiplayer so far has menu navigation, Sprint, Hold Breath, render scale and the performance fixes.
+- **`iw5sp.exe`** (Campaign/Survival) and **`iw5mp.exe`** (Multiplayer) are separately-built binaries — a function or signature found in one is never assumed to carry over to the other. At startup the mod checks which executable loaded it and installs only the hooks verified for that binary. Multiplayer so far has menu navigation, render scale and the performance fixes; Sprint, Hold Breath and movement hooks exist in the code but their install call is commented out (held back over a movement-jitter bug) in every release so far.
 - **Verify live, always.** A hook isn't considered "done" until it's confirmed working during actual play — "build-verified" and "confirmed working" are treated as two different, separately-tracked states throughout this project's own documentation.
 
 ## Where to Go Deeper

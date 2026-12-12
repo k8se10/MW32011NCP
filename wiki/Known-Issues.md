@@ -25,7 +25,6 @@ These shipped in `v0.0.5-x64` and are carried by `v0.0.6-x64`. None of them have
 | Holding Y to ready up in Survival fails if F5 was rebound | Hold-Y now presses the game's own ready-up bind directly |
 | In co-op, the sticks and buttons still move and fire the player while the non-pausing pause menu or the armory is open | Controller look, movement and gameplay buttons stop while a menu is open |
 | Controller rumble fires when shooting or taking damage on mouse/keyboard | Fire rumble only for controller-fired shots; damage rumble only while the controller is the active input |
-| The Multiplayer notice says controller support is "menu navigation only" | Now also lists Sprint and Hold Breath |
 
 ## Open issues
 
@@ -43,7 +42,7 @@ These shipped in `v0.0.5-x64` and are carried by `v0.0.6-x64`. None of them have
 | **SMAA** | Built, but off and parked: even its plain capture-and-redraw path looked worse than off. |
 | **AI texture upscaling** | Unfinished. It stays off by default (`TextureRenderRes=1x`); leave it there. |
 | **The "You are hurt, get to cover" warning text is missing** | This is a bug in Activision's own 2026-09-03 update. It is missing with this mod fully uninstalled too. |
-| **Multiplayer: no in-game movement, aiming or firing on controller** | Multiplayer currently has controller menu navigation, Sprint and Hold Breath. Use keyboard/mouse for everything else. See [[Compatibility]]. |
+| **Multiplayer: no in-game movement, aiming, firing, Sprint or Hold Breath on controller** | Multiplayer currently has controller menu navigation only. Those others are built but held back from every release so far over a movement jitter bug. Use keyboard/mouse for everything else. See [[Compatibility]]. |
 
 ## Do not enable
 
@@ -53,7 +52,6 @@ These shipped in `v0.0.5-x64` and are carried by `v0.0.6-x64`. None of them have
 
 | Feature | Note |
 |---|---|
-| Multiplayer Sprint, Hold Breath and auto-stand on Sprint | New in `v0.0.4-x64` |
 | Plugin API | Loader, hook and memory access |
 | DualSense gyro aim | Preview; needs testing on real hardware |
 | FSR 1.0 sharpening | Runs without crashing; visual effect not yet confirmed |

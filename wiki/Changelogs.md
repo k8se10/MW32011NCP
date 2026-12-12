@@ -12,7 +12,7 @@ Fixes the texture cache builder, which wrote its cache to `tools\texture_upscale
 
 ## v0.0.4-x64 — Alpha (2026-12-07) — Stability release, LTS candidate
 
-The recurring launch-crash bug class (log lines overflowing their buffer at boot, behind the "game won't start" reports on `v0.0.3-x64`) is fixed structurally. Close-up shadows are fixed for everyone, existing configs included. The netcode security plugin ships in the download for the first time on x64. Multiplayer gets controller Sprint/Hold Breath (not yet live-tested). AI texture upscaling is unfinished and stays off.
+The recurring launch-crash bug class (log lines overflowing their buffer at boot, behind the "game won't start" reports on `v0.0.3-x64`) is fixed structurally. Close-up shadows are fixed for everyone, existing configs included. The netcode security plugin ships in the download for the first time on x64. AI texture upscaling is unfinished and stays off. *Corrected 2026-12-12: this entry previously claimed Multiplayer Sprint/Hold Breath shipped here — the install call for those hooks has been commented out since before this release and was never restored, so that was never true; see [[Known Issues]].*
 
 ## v0.0.3-x64 — Alpha (2026-09-27)
 

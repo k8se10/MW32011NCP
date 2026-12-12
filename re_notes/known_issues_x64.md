@@ -12470,7 +12470,12 @@ The AC-130 scripts were extracted from `paris_ac130.ff` with the rebased OpenAss
 
 ## 41. The install call for the MP gameplay hooks is commented out, but the MP notice and docs say Sprint and Hold Breath work (2026-12-11)
 
-**Status:** Open. Found by reading the code while auditing for the v0.0.7 plan. Needs a decision, not a code fix.
+**Status:** Partially Resolved. Option (b) applied to every player-facing claim this pass found: the in-game Multiplayer
+notice (`kMultiplayerModalText`, `dllmain.cpp`), the welcome modal's early-release blurb (`BuildWelcomeModalText`,
+`d3d9_hook.cpp`) and the README's Multiplayer table now say menu navigation only, matching what actually installs.
+Build-verified, offline tests re-run clean, not live-tested. The wiki still needs the same correction (not done this
+pass -- no local clone, flagged as a follow-up). Option (a) -- actually restoring the hooks -- is still blocked on
+issue #42's movement jitter and the MP Reload bug noted below.
 
 `InstallMpAnchorAndSprintHooksX64()` (`analog_input_hooks_x64.cpp`) resolves the MP anchor and the MP Sprint, Hold Breath, Fire, Reload and ADS kbutton addresses, and installs the MP movement and look hooks. Its only call, in `dllmain.cpp`, has been commented out since 2026-09-27 (commit `6fe5beb6e`, "hold back the new MP gameplay hooks from v0.0.3-x64", because MP movement was jittery) and has not been restored in `v0.0.3`, `v0.0.4` or `v0.0.6-x64`. Every MP address it would resolve (`g_sprintStructMP`, `g_holdBreathStructMP`, `g_timestampPtrMP`) is set only inside that function, so under `iw5mp.exe` the MP branch of the Sprint code reads null pointers.
 

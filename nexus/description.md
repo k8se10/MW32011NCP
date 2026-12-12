@@ -25,9 +25,8 @@ guidance, is live-confirmed.
 
 **From `v0.0.4-x64` (stability release):** the launch-crash bug class
 behind the "game won't start" reports is fixed for good, close-up shadows
-are fixed (existing configs included), the netcode security plugin is in the
-download for the first time on x64 (copy the `plugins` folder too), and
-Multiplayer gets controller Sprint/Hold Breath (not yet live-tested).
+are fixed (existing configs included), and the netcode security plugin is in
+the download for the first time on x64 (copy the `plugins` folder too).
 
 **From `v0.0.3-x64`:** native Vulkan rendering by default in
 Campaign/Survival, opt-in NVIDIA DLSS/DLAA for RTX GPUs, major performance
@@ -151,10 +150,11 @@ first-load waits and, rarely, a GPU device loss and black screen (restart
 the game). Full list: the Source link's `re_notes/known_issues_x64.md`.
 
 **Multiplayer** (`iw5mp.exe`) is a separate binary, reverse-engineered on its
-own. It currently has controller menu navigation, Sprint, Hold Breath and
-auto-stand on Sprint, plus render scale, the performance fixes and the
-netcode fixes. Controller movement, aiming and firing in a match are not
-supported yet; use keyboard/mouse there. VAC is active on retail
+own. It currently has controller menu navigation, plus render scale, the
+performance fixes and the netcode fixes. Controller movement, aiming,
+firing, Sprint and Hold Breath in a match are built but held back from
+every release so far over a movement jitter bug; use keyboard/mouse there
+for now. VAC is active on retail
 Multiplayer: no user of this mod has reported a ban, but the risk is real,
 and every Multiplayer launch shows a notice saying so.
 

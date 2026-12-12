@@ -13,7 +13,7 @@ The project uses a standard pre-alpha → alpha → beta → 1.0 progression, bu
 | Stage | What it means here |
 |---|---|
 | **Pre-alpha** | Core systems land one at a time. |
-| **Alpha** (current: `v0.0.4-x64`, the LTS candidate; `v0.0.1`/`v0.0.2-x64` archived) | Survival controller support is complete and live-confirmed; Campaign ships best-effort. Controller glyphs, native DualSense, the visual-enhancement suite, Vulkan with DLSS/DLAA, the plugin API and the netcode security fixes have all shipped on x64. Multiplayer has menu navigation, Sprint and Hold Breath. Still ahead: Multiplayer in-game controller support, the remaining prompt-text replacements, and the open items in [[Known Issues]]. Beta is `v0.4.0-x64`. |
+| **Alpha** (current: `v0.0.6-x64`; LTS candidate: `v0.0.4-x64`; `v0.0.1`/`v0.0.2`/`v0.0.5-x64` archived) | Survival controller support is complete and live-confirmed; Campaign ships best-effort. Controller glyphs, native DualSense, the visual-enhancement suite, Vulkan with DLSS/DLAA, the plugin API and the netcode security fixes have all shipped on x64. Multiplayer has menu navigation only — Sprint, Hold Breath and movement are built but held back over a jitter bug. Still ahead: Multiplayer in-game controller support, the remaining prompt-text replacements, and the open items in [[Known Issues]]. Beta is `v0.4.0-x64`. |
 | **Beta** | Should be practically feature-complete — remaining work is closing gaps and extending reach, not building brand-new core systems. |
 | **1.0 (final)** | Feature-complete against the project's full scope, stable, treated as a real release. |
 

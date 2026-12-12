@@ -1021,8 +1021,14 @@ FORWARD_STUB(PSGPSampleTexture)
 constexpr const char* kMultiplayerModalText =
     "\x03" "Multiplayer\n\n"
 #if defined(_M_X64) || defined(_WIN64)
-    "\x01" "\xE2\x9A\xA0 Controller support here is partial: menu navigation, Sprint "
-    "and Hold Breath work, but in-game movement, aiming and most actions still need "
+    // Corrected 2026-12-12 (known_issues_x64.md issue #41): this used to claim "menu
+    // navigation, Sprint and Hold Breath work" -- the install call for the MP Sprint/Hold
+    // Breath/movement hooks (InstallMpAnchorAndSprintHooksX64) has been commented out since
+    // 2026-09-27 (held back over a movement-jitter bug, issue #42) and was never restored
+    // in any shipped release, so that claim was never backed by a running code path. Only
+    // menu navigation actually installs under iw5mp.exe today.
+    "\x01" "\xE2\x9A\xA0 Controller support here is partial: menu navigation works, but "
+    "in-game movement, aiming, Sprint, Hold Breath and most other actions still need "
     "keyboard/mouse.\n\n"
 #else
     "\x01" "\xE2\x9A\xA0 No gameplay functionality yet -- controller input and "

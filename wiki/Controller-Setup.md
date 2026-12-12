@@ -33,7 +33,7 @@ Status is for Campaign/Survival on the x64 line. See [[Known Issues]] for detail
 | Back | Scoreboard (does nothing in Campaign/Survival, which have no scoreboard) | ✅ Works as the game does |
 | D-pad + A/B in menus | Native menu navigation (main menu, pause, buy stations) | ✅ Confirmed live |
 
-**Multiplayer:** menu navigation, Sprint, Hold Breath and auto-stand on Sprint (build-verified, not yet live-tested). Movement, aiming, firing and the other in-game buttons need keyboard/mouse there for now.
+**Multiplayer:** menu navigation only. Movement, aiming, firing, Sprint, Hold Breath and the other in-game buttons need keyboard/mouse there for now — those are built but held back from every release so far over a movement jitter bug.
 
 **Stance ladder (B):**
 

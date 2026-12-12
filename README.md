@@ -104,7 +104,7 @@ a large crash, freeze and stutter hardening pass. Gameplay stutter from diagnost
 developer tools are now off by default behind `[Developer]` keys.
 
 Carried over from `v0.0.4-x64`: 🛡️ no more launch crashes from long config lines, 🌗 close-up shadow fix, 🔒 the netcode
-security plugin, 🏃 Multiplayer controller Sprint and Hold Breath. Full list: [`PATCHNOTES.md`](PATCHNOTES.md).
+security plugin, 🎮 Multiplayer controller menu navigation. Full list: [`PATCHNOTES.md`](PATCHNOTES.md).
 
 > [!IMPORTANT]
 > **LTS:** `v0.0.4-x64` is the **LTS candidate** for the `0.0.x` line, eligible for promotion 2027-01-04 after a clean
@@ -157,7 +157,7 @@ reverse engineering and tested against the running game; anything not yet confir
 
 | Area | What it does | Status in `v0.0.6-x64` |
 |---|---|---|
-| 🎮 **Controller support** | Analog movement and look, every button, controller button prompts, vibration, native menu navigation, Predator Missile and mounted-weapon aiming | ✅ **Survival: complete**, every core control live-confirmed<br>🟡 **Campaign: best-effort**, playable but not held to Survival's test bar<br>🟡 **Multiplayer: menus, Sprint, Hold Breath** only |
+| 🎮 **Controller support** | Analog movement and look, every button, controller button prompts, vibration, native menu navigation, Predator Missile and mounted-weapon aiming | ✅ **Survival: complete**, every core control live-confirmed<br>🟡 **Campaign: best-effort**, playable but not held to Survival's test bar<br>🟡 **Multiplayer: menu navigation** only |
 | 🖼️ **Graphics and performance** | Vulkan renderer, NVIDIA DLSS/DLAA, internal render scale, motion blur, FSR sharpening, forced texture filtering and lighting, frame pacing, and fixes for the 64-bit update's own performance problems | ✅ Vulkan, DLSS/DLAA, render scale, motion blur, frame pacing and the performance fixes live-confirmed<br>🟡 FSR sharpening and forced shadows built, not yet live-confirmed |
 | 🛡️ **Netcode security** | Fixes real, exploitable vulnerabilities in the base game's network code, in every mode | ✅ 4 vulnerabilities fixed; a fifth (Steam-Auth) checked and already safe |
 | 🔌 **Plugin API** | Lets anyone build add-ons for the mod, or independent MW3 sub-mods, without touching this repo | ✅ Shipped; the security fixes themselves load as a plugin |
@@ -561,7 +561,7 @@ verified against it before it ships.
 | Controller menu navigation (D-pad + A/B) | `v0.0.3-x64` | ✅ Live-confirmed |
 | Performance fixes | `v0.0.3-x64` | ✅ Live-confirmed |
 | Render scale | `v0.0.2-x64` | ✅ Live-confirmed (see the [render scale caution](#graphics-and-performance)) |
-| Controller Sprint, Hold Breath, auto-stand on Sprint | `v0.0.4-x64` | 🟡 Built, not yet live-tested |
+| Controller Sprint, Hold Breath, movement, look, Fire, ADS, Reload | — | ❌ Built, not installed in any release: held back for a movement-jitter bug ([issues #41](re_notes/known_issues_x64.md), [#42](re_notes/known_issues_x64.md)) |
 | Netcode security fixes | `v0.0.4-x64` | ✅ Confirmed loading in live matches |
 | Controller movement, aiming, firing and other in-game actions | — | ❌ Not yet: use keyboard/mouse in matches |
 | Vulkan, DLSS, motion blur, FSR | — | ❌ Not yet: Campaign/Survival only |
@@ -621,6 +621,7 @@ gyro, FSR sharpening, forced shadows, keyboard/mouse safe mode. Full breakdown: 
 | Custom Options screen: 7 of 9 tabs don't save vanilla settings | 🟡 Low | Off by default and deferred; use `mw3ncp_config.ini` |
 | SMAA anti-aliasing | 🟢 Parked | Off by default; not good enough to ship yet |
 | AI texture upscaling | 🟢 Opt-in | Off by default (`TextureRenderRes=1x`). First loads with it on are slow while the cache fills |
+| Ray-traced lighting | 🟢 Opt-in | Settings, ambient occlusion and coloured bounce light exist (`[Video] RayTracing*`); off by default and build-verified only, not confirmed in game. Finishing it (sun shadows, reflections) is planned for `v0.0.7-x64` |
 
 Every open item, with its full investigation: [`re_notes/known_issues_x64.md`](re_notes/known_issues_x64.md). The
 complete feature comparison with the old 32-bit line: [`re_notes/x64_feature_parity_audit.md`](re_notes/x64_feature_parity_audit.md).
@@ -677,7 +678,7 @@ Restart the game, up to twice. Your save and settings aren't affected. If it kee
 2. Check that `proxy_d3d9.log` exists. If it doesn't, the mod isn't loading. A Steam "Verify integrity of game files"
    or a game update can remove `d3d9.dll`; copy it back in.
 3. Check `[General] DisableControllerInput=0`.
-4. In Multiplayer, only menus, Sprint and Hold Breath use the controller so far. That's expected.
+4. In Multiplayer, only menu navigation uses the controller so far. That's expected.
 
 </details>
 
@@ -731,14 +732,15 @@ More: [wiki Troubleshooting](https://github.com/k8se10/MW32011NCP/wiki/Troublesh
 
 ## 🗺️ Roadmap: in development
 
-Shipped in `v0.0.5-x64`: in-game updates, curved surfaces (preview), depth-aware dust (beta), the configurator and the
-AI texture upscaler (opt-in). See [What's in `v0.0.5-x64`](#whats-in-v005-x64) above.
+Shipped in `v0.0.5-x64`: in-game updates, curved surfaces (preview), depth-aware dust (beta), the configurator, the
+AI texture upscaler (opt-in), and the first real slice of ray-traced lighting (settings, a traced ambient-occlusion
+pass and coloured bounce light) — all off by default; see [What's in `v0.0.5-x64`](#whats-in-v005-x64) above.
 
 Further out:
 
-- ☀️ **Ray-traced lighting** (ambient occlusion, sun shadows, global illumination, reflections) through the project's
-  own DXVK fork. Planned for `v0.0.6-x64`. The settings exist but `RayTracing` is off by default and the effects are
-  unfinished, so leave it off.
+- ☀️ **Ray-traced lighting, finished** (sun shadows, reflections, baked-lightmap rebaking, and calling the whole
+  effect production-ready) through the project's own DXVK fork. Planned for `v0.0.7-x64`. `RayTracing` stays off by
+  default until then.
 - 🧠 **Faster first-time texture caching**: the first loads with upscaling on are the slowest while the cache fills.
 - 🌐 **More Multiplayer controller support** (movement, aiming, firing) and killstreak controls.
 

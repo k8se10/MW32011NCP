@@ -16,7 +16,7 @@ The cause is a known bug in `v0.0.3-x64`. At launch the mod writes a summary of 
 
 - Confirm `d3d9.dll` is actually present in the same folder as `iw5sp.exe`, not a subfolder.
 - Check whether `proxy_d3d9.log` exists at all. If it doesn't, the DLL likely isn't loading — Steam's **file-integrity verification** or an automatic game update can silently remove a dropped-in `d3d9.dll` (see [[Installation Guide]]) since it isn't part of the base game's manifest. Reinstall by copying it back in.
-- In **Multiplayer** (`iw5mp.exe`), controller support currently covers menu navigation, Sprint and Hold Breath only. Movement, aiming and firing in a match need keyboard/mouse. That is expected, not a fault.
+- In **Multiplayer** (`iw5mp.exe`), controller support currently covers menu navigation only. Movement, aiming, firing, Sprint and Hold Breath in a match need keyboard/mouse. That is expected, not a fault.
 - Match the download to your game: a `-x64` release for the current game, `v0.3.5-x86` only for a copy kept on the old 32-bit version. A mismatched `d3d9.dll` cannot load. See [[Installation Guide]].
 
 ### Black screen or crash at launch or after changing display settings
