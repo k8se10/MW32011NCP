@@ -134,6 +134,7 @@ void InstallRenderLoopDiagX64()
     g_moduleBase = reinterpret_cast<uintptr_t>(GetModuleHandleA(nullptr));
     g_frameSites.tag = "render-frame call site";
     g_beginCallers.tag = "BeginRemoteScreenUpdate caller";
+    // Two independent read-only counters: one failing does not affect the other.
     InstallOne(kRenderFrameSignature, reinterpret_cast<void*>(&Hook_RenderFrame),
                reinterpret_cast<void**>(&g_realRenderFrame), "render frame FUN_14018a240");
     InstallOne(kBeginRemoteUpdateSignature, reinterpret_cast<void*>(&Hook_BeginRemoteUpdate),

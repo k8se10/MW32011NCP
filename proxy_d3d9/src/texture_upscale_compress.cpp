@@ -227,13 +227,17 @@ namespace
         if (threadCount < 1) threadCount = 1;
 
         HANDLE handles[kMaxChunkThreads];
+        int started = 0;
         for (int i = 0; i < threadCount; ++i) {
-            handles[i] = CreateThread(nullptr, 0, threadProc, context, 0, nullptr);
+            // Keep only real handles: a null one makes the wait fail while workers still use `context`.
+            if (HANDLE t = CreateThread(nullptr, 0, threadProc, context, 0, nullptr)) handles[started++] = t;
         }
-        WaitForMultipleObjects(threadCount, handles, TRUE, INFINITE);
-        for (int i = 0; i < threadCount; ++i) {
-            if (handles[i]) CloseHandle(handles[i]);
+        if (started == 0) {
+            threadProc(context); // workers claim chunks from a shared counter, so one pass does them all
+            return;
         }
+        WaitForMultipleObjects(started, handles, TRUE, INFINITE);
+        for (int i = 0; i < started; ++i) CloseHandle(handles[i]);
     }
 }
 

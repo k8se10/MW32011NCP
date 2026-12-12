@@ -33,6 +33,28 @@ volatile LONG g_frameCallbackCount = 0; // slots in use (non-null), so the hot p
 volatile LONG g_gscCallbackCount = 0;
 SRWLOCK g_callbackLock = SRWLOCK_INIT;
 
+// Calls currently running, per slot. Removal waits for them, so a plugin's callback is never
+// still running (or started again) after Remove/Unsubscribe has returned to another thread.
+volatile LONG g_frameRunning[kMaxCallbacks] = {};
+volatile LONG g_gscRunning[kMaxCallbacks] = {};
+struct RunningScope { volatile LONG* slot; RunningScope* outer; };
+thread_local RunningScope* t_running = nullptr; // slots this thread is inside, to allow self-removal
+
+void WaitForSlot(volatile LONG* running)
+{
+    for (const RunningScope* s = t_running; s; s = s->outer) {
+        if (s->slot == running) return; // removed from inside its own call: nothing to wait for
+    }
+    const DWORD start = GetTickCount();
+    while (InterlockedCompareExchange(running, 0, 0) != 0) {
+        if (GetTickCount() - start > 2000) { // never deadlock the game on a plugin that holds a callback open
+            LogFromController("[plugin-api] a callback was still running 2 s after removal");
+            return;
+        }
+        Sleep(0);
+    }
+}
+
 template <typename Fn>
 int AddCallback(Fn* table, volatile LONG* count, Fn callback)
 {
@@ -55,20 +77,23 @@ int AddCallback(Fn* table, volatile LONG* count, Fn callback)
 }
 
 template <typename Fn>
-int RemoveCallback(Fn* table, volatile LONG* count, Fn callback)
+int RemoveCallback(Fn* table, volatile LONG* count, volatile LONG* running, Fn callback)
 {
     if (!callback) return 0;
     int result = 0;
+    int slot = -1;
     AcquireSRWLockExclusive(&g_callbackLock);
     for (int i = 0; i < kMaxCallbacks; ++i) {
         if (table[i] == callback) {
             table[i] = nullptr;
             InterlockedDecrement(count);
             result = 1;
+            slot = i;
             break;
         }
     }
     ReleaseSRWLockExclusive(&g_callbackLock);
+    if (slot >= 0) WaitForSlot(&running[slot]);
     return result;
 }
 
@@ -170,9 +195,9 @@ int Core_ModalTakeChoice(int tag) { return static_cast<int>(TakeTaggedModalChoic
 
 // ---- events ----
 int Core_AddFrameCallback(MW3NCP_FrameCallback cb) { return AddCallback(g_frameCallbacks, &g_frameCallbackCount, cb); }
-int Core_RemoveFrameCallback(MW3NCP_FrameCallback cb) { return RemoveCallback(g_frameCallbacks, &g_frameCallbackCount, cb); }
+int Core_RemoveFrameCallback(MW3NCP_FrameCallback cb) { return RemoveCallback(g_frameCallbacks, &g_frameCallbackCount, g_frameRunning, cb); }
 int Core_AddGscNotifyCallback(MW3NCP_GscNotifyCallback cb) { return AddCallback(g_gscCallbacks, &g_gscCallbackCount, cb); }
-int Core_RemoveGscNotifyCallback(MW3NCP_GscNotifyCallback cb) { return RemoveCallback(g_gscCallbacks, &g_gscCallbackCount, cb); }
+int Core_RemoveGscNotifyCallback(MW3NCP_GscNotifyCallback cb) { return RemoveCallback(g_gscCallbacks, &g_gscCallbackCount, g_gscRunning, cb); }
 
 void* Core_GetNcpAddress(const char* name) { return name ? NcpBridge_GetAddress(name) : nullptr; }
 
@@ -202,6 +227,7 @@ struct MsgSub {
 };
 MsgSub g_msgSubs[kMaxMsgSubs] = {};
 SRWLOCK g_msgLock = SRWLOCK_INIT;
+volatile LONG g_msgRunning[kMaxMsgSubs] = {};
 
 int Core_PluginMessageSubscribe(const char* topic, MW3NCP_PluginMessageCallback cb)
 {
@@ -227,16 +253,19 @@ int Core_PluginMessageUnsubscribe(const char* topic, MW3NCP_PluginMessageCallbac
 {
     if (!topic || !cb) return 0;
     int result = 0;
+    int slot = -1;
     AcquireSRWLockExclusive(&g_msgLock);
     for (int i = 0; i < kMaxMsgSubs; ++i) {
         if (g_msgSubs[i].cb == cb && strcmp(g_msgSubs[i].topic, topic) == 0) {
             g_msgSubs[i].cb = nullptr;
             g_msgSubs[i].topic[0] = '\0';
             result = 1;
+            slot = i;
             break;
         }
     }
     ReleaseSRWLockExclusive(&g_msgLock);
+    if (slot >= 0) WaitForSlot(&g_msgRunning[slot]);
     return result;
 }
 
@@ -250,16 +279,26 @@ int Core_PluginMessagePublish(const char* topic, const void* data, unsigned int 
     // Snapshot the matching subscribers under the lock, then invoke them with it released -- a subscriber may
     // itself call Subscribe/Unsubscribe/Publish, which would deadlock on a non-reentrant lock held across the call.
     MW3NCP_PluginMessageCallback matched[kMaxMsgSubs];
+    int matchedSlot[kMaxMsgSubs];
     int matchCount = 0;
     AcquireSRWLockExclusive(&g_msgLock);
     for (int i = 0; i < kMaxMsgSubs; ++i) {
         if (g_msgSubs[i].cb && (strcmp(g_msgSubs[i].topic, topic) == 0 || strcmp(g_msgSubs[i].topic, "*") == 0)) {
+            matchedSlot[matchCount] = i;
             matched[matchCount++] = g_msgSubs[i].cb;
         }
     }
     ReleaseSRWLockExclusive(&g_msgLock);
 
     for (int i = 0; i < matchCount; ++i) {
+        const int s = matchedSlot[i];
+        InterlockedIncrement(&g_msgRunning[s]);
+        if (g_msgSubs[s].cb != matched[i]) { // unsubscribed since the snapshot
+            InterlockedDecrement(&g_msgRunning[s]);
+            continue;
+        }
+        RunningScope scope = { &g_msgRunning[s], t_running };
+        t_running = &scope;
         __try {
             matched[i](topic, data, size, sender);
         } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -272,6 +311,8 @@ int Core_PluginMessagePublish(const char* topic, const void* data, unsigned int 
             ReleaseSRWLockExclusive(&g_msgLock);
             LogFromController("[plugin-api] a plugin message subscriber faulted and was removed");
         }
+        t_running = scope.outer;
+        InterlockedDecrement(&g_msgRunning[s]);
     }
     return 1;
 }
@@ -386,13 +427,19 @@ extern "C" void NcpPluginRaiseFrameX64(void* device)
 {
     if (g_frameCallbackCount == 0) return;
     for (int i = 0; i < kMaxCallbacks; ++i) {
+        InterlockedIncrement(&g_frameRunning[i]); // before reading the slot, so removal cannot miss us
         MW3NCP_FrameCallback cb = g_frameCallbacks[i];
-        if (!cb) continue;
-        __try { cb(device); } __except (EXCEPTION_EXECUTE_HANDLER) {
-            // A plugin that faults is removed so one bad plugin cannot take the frame down every frame.
-            Core_RemoveFrameCallback(cb);
-            LogFromController("[plugin-api] a frame callback faulted and was removed");
+        if (cb) {
+            RunningScope scope = { &g_frameRunning[i], t_running };
+            t_running = &scope;
+            __try { cb(device); } __except (EXCEPTION_EXECUTE_HANDLER) {
+                // A plugin that faults is removed so one bad plugin cannot take the frame down every frame.
+                Core_RemoveFrameCallback(cb);
+                LogFromController("[plugin-api] a frame callback faulted and was removed");
+            }
+            t_running = scope.outer;
         }
+        InterlockedDecrement(&g_frameRunning[i]);
     }
 }
 
@@ -401,11 +448,17 @@ extern "C" void NcpPluginRaiseGscNotifyX64(const char* name, unsigned int ownerI
 {
     if (g_gscCallbackCount == 0) return;
     for (int i = 0; i < kMaxCallbacks; ++i) {
+        InterlockedIncrement(&g_gscRunning[i]);
         MW3NCP_GscNotifyCallback cb = g_gscCallbacks[i];
-        if (!cb) continue;
-        __try { cb(name, ownerId); } __except (EXCEPTION_EXECUTE_HANDLER) {
-            Core_RemoveGscNotifyCallback(cb);
-            LogFromController("[plugin-api] a GSC notify callback faulted and was removed");
+        if (cb) {
+            RunningScope scope = { &g_gscRunning[i], t_running };
+            t_running = &scope;
+            __try { cb(name, ownerId); } __except (EXCEPTION_EXECUTE_HANDLER) {
+                Core_RemoveGscNotifyCallback(cb);
+                LogFromController("[plugin-api] a GSC notify callback faulted and was removed");
+            }
+            t_running = scope.outer;
         }
+        InterlockedDecrement(&g_gscRunning[i]);
     }
 }

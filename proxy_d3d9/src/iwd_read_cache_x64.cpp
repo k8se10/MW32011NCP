@@ -609,12 +609,18 @@ void InstallIwdReadCacheHooksX64()
     };
     void* realTargets[] = { realReadFile, realCreateFileA, realCreateFileW, realCloseHandle, realSetFilePointer, realSetFilePointerEx };
 
-    for (size_t i = 0; i < sizeof(specs) / sizeof(specs[0]); ++i) {
+    // All six hooks share one virtual-file-position model, so it is all or nothing: a missing
+    // seek or close hook would let the cache serve bytes from the wrong position.
+    constexpr size_t kHookCount = sizeof(specs) / sizeof(specs[0]);
+    bool created[kHookCount] = {};
+    bool allOk = true;
+    for (size_t i = 0; i < kHookCount && allOk; ++i) {
         if (realTargets[i] == nullptr) {
             char errBuf[128];
-            sprintf_s(errBuf, "[iwd-cache] GetProcAddress(kernel32, %s) failed -- that hook skipped", specs[i].name);
+            sprintf_s(errBuf, "[iwd-cache] GetProcAddress(kernel32, %s) failed", specs[i].name);
             LogFromController(errBuf);
-            continue;
+            allOk = false;
+            break;
         }
         MH_STATUS createStatus = MH_CreateHook(realTargets[i], specs[i].detour, specs[i].original);
         MH_STATUS enableStatus = (createStatus == MH_OK) ? MH_EnableHook(realTargets[i]) : createStatus;
@@ -622,5 +628,16 @@ void InstallIwdReadCacheHooksX64()
         sprintf_s(statusBuf, "[iwd-cache] %s hook create=%d enable=%d", specs[i].name,
             static_cast<int>(createStatus), static_cast<int>(enableStatus));
         LogFromController(statusBuf);
+        created[i] = createStatus == MH_OK;
+        allOk = enableStatus == MH_OK;
+    }
+    if (!allOk) {
+        g_iwdStreamReadCallerAddr = 0; // nothing is served from the cache
+        for (size_t i = 0; i < kHookCount; ++i) {
+            if (!created[i]) continue;
+            MH_DisableHook(realTargets[i]);
+            MH_RemoveHook(realTargets[i]);
+        }
+        LogFromController("[iwd-cache] not every hook installed -- all removed, cache stays off");
     }
 }

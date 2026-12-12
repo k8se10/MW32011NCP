@@ -69,11 +69,12 @@ class Policy:
         return True
 
 
-def audit(entry: dict) -> None:
+def audit(entry: dict) -> bool:
     try:
         AUDIT_DIR.mkdir(exist_ok=True)
         entry = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), **entry}
         with open(AUDIT_DIR / "audit.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps(entry, default=str)[:4000] + "\n")
+        return True
     except OSError:
-        pass
+        return False

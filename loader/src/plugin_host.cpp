@@ -323,6 +323,12 @@ void TryLoadOnePlugin(const char* fullPath)
         FreeLibrary(h);
         return;
     }
+    // Checked before init: a plugin that could not be tracked would run with no shutdown call.
+    if (g_pluginCount >= kMaxPlugins) {
+        Log("[plugin-loader] \"%s\" not loaded -- %d plugins are already loaded (limit)", fullPath, kMaxPlugins);
+        FreeLibrary(h);
+        return;
+    }
     Log("[plugin-loader] \"%s\" loaded, calling MW3NCP_PluginInit (host apiVersion=%u)", fullPath, MW3NCP_PLUGIN_API_VERSION);
     if (!init(&g_api)) {
         Log("[plugin-loader] \"%s\" rejected the host API -- unloading", fullPath);
@@ -330,10 +336,6 @@ void TryLoadOnePlugin(const char* fullPath)
         return;
     }
     RegisterEventModule(h);
-    if (g_pluginCount >= kMaxPlugins) {
-        Log("[plugin-loader] \"%s\" initialized, but %d plugins are already tracked -- no shutdown call", fullPath, kMaxPlugins);
-        return;
-    }
     g_plugins[g_pluginCount] = h;
     g_shutdownFns[g_pluginCount] = reinterpret_cast<MW3NCP_PluginShutdownFn>(GetProcAddress(h, "MW3NCP_PluginShutdown"));
     ++g_pluginCount;

@@ -10,46 +10,44 @@ project's *own* code specifically — read on only if that's what you found.
 
 ## Supported Versions
 
-This project is pre-alpha software under active development, currently on
-the `v0.0.1-x64` line (see [`README.md`](README.md) for current status). No
-release has been published yet — until one is, "supported" means the `main`
-branch. The prior `-x86` line (every version through `v0.3.5-x86`) is fully
-discontinued; its final documentation is preserved in
-[`legacy-x86-docs/`](legacy-x86-docs/) for reference, but no security fixes
-will be backported to it.
+Security fixes go to the latest `-x64` release and `main`; see [`README.md`](README.md) and
+[`LTS_POLICY.md`](LTS_POLICY.md) for which release that is. The `-x86` line (through `v0.3.5-x86`) is frozen and gets
+no fixes; its documentation is in [`legacy-x86-docs/`](legacy-x86-docs/).
+
+## What the software does (threat model)
+
+NCP is native code running inside the game process with the game's privileges. It is much more than an input layer:
+
+| Part | What it can do |
+|---|---|
+| Loader (`d3d9.dll`) | Forwards Direct3D 9, loads plugins, checks for updates over HTTPS and installs them |
+| Core mod | Hooks engine and Windows functions, reads and writes game memory, injects input, replaces textures, changes renderer state, extracts and loads the DXVK and NVIDIA Streamline libraries |
+| Netcode security plugin | Hooks network message handling |
+| Plugin API | Gives a loaded plugin hook installation, arbitrary memory access and executable memory. It is **not** a sandbox |
+| Tools | The texture cache builder reads the game's archives; the developer MCP server can build, commit and push |
+
+Trust controls: first-party plugins must carry a valid ECDSA P-256 signature; anything else loads only with
+`[Plugins] Enabled=1` (shown in game as UNSECURED MODE). Updates are checked against the size and SHA-256 digest that
+GitHub publishes for the release asset. That digest comes from the same place as the file, so it protects against
+corruption, not against a compromised GitHub account.
 
 ## A note on VAC (Valve Anti-Cheat)
 
-This is a proxy-DLL/code-injection project, and Multiplayer's `iw5mp.exe`
-does have VAC active. That's a real, non-zero risk-to-the-user question, not
-a code vulnerability in the sense described below. If you're specifically
-concerned about anti-cheat exposure, see `re_notes/known_issues_x64.md`; this
-document covers vulnerabilities in the project's own code, not that broader
-risk disclosure.
+This is a proxy-DLL/code-injection project and Multiplayer's `iw5mp.exe` has VAC active. That is a real, non-zero risk
+to the user, not a code vulnerability in the sense below. See `re_notes/mp_vac_risk_assessment.md`.
 
 ## What counts as a security issue here
 
-This project ships as a proxy `d3d9.dll` that gets loaded by `iw5sp.exe` at
-launch and hooks real engine functions in that process. Given that shape, the
-kinds of issues that matter most are:
+- **Memory-safety bugs in this project's code** that game data, network data or a file (texture cache, archive, config,
+  update package) could trigger, especially anything that could become code execution.
+- **Trust bypasses**: an unsigned or third-party plugin loading without UNSECURED MODE, or an update installing
+  something other than the published release.
+- **Supply-chain concerns**: a release artifact that doesn't match its source, or a way to trick a user into loading a
+  malicious `d3d9.dll` believing it is this project's.
+- **The developer tooling** doing something its permission tier should forbid.
 
-- **Memory-safety bugs in the project's own code** (out-of-bounds reads/
-  writes, use-after-free, etc.) that could be triggered by in-game state and
-  lead to more than a crash — e.g. anything that looks like it could be
-  turned into arbitrary code execution inside the game process.
-- **Supply-chain concerns** — e.g. a release artifact that doesn't match its
-  published source, or a way to trick a user into loading a malicious
-  `d3d9.dll` believing it's this project's.
-- Anything in the project's hooking/injection mechanism itself that could be
-  abused beyond its intended scope (this project is input-only — it does not
-  read or write anything beyond what's needed for controller input and the
-  documented sprint-stamina/menu-state logic; a report that it does more
-  than that is a security report, not just a bug).
-
-**Not in scope** (please still file these as regular issues, not security
-reports): ordinary crashes from an incomplete/unimplemented feature, gameplay
-bugs, or anything that only affects the reporter's own single-player session
-with no broader implication.
+**Not in scope** (file as ordinary issues): crashes from incomplete features, gameplay bugs, and what a third-party
+plugin does once the user has deliberately enabled it.
 
 ## Reporting a Vulnerability
 

@@ -9382,19 +9382,12 @@ void InstallEndSceneHook(void* realDevice)
     void** deviceVtbl = *reinterpret_cast<void***>(realDevice);
     void* realEndScene = deviceVtbl[kEndSceneVtableIndex];
 
-    MH_STATUS s = MH_CreateHook(realEndScene, reinterpret_cast<void*>(&Hook_EndScene),
-                                 reinterpret_cast<void**>(&g_origEndScene));
     char buf[128];
-    sprintf_s(buf, "[overlay-hud] MH_CreateHook(EndScene @ %p) = %d", realEndScene, static_cast<int>(s));
-    LogFromController(buf);
-    if (s == MH_OK) {
-        MH_STATUS e = MH_EnableHook(realEndScene);
-        sprintf_s(buf, "[overlay-hud] MH_EnableHook(EndScene) = %d", static_cast<int>(e));
-        LogFromController(buf);
-    }
-
+    // Reset first: the overlay creates default-pool resources from EndScene, and without the Reset
+    // hook releasing them a display-mode change would fail. No Reset hook, no overlay.
     // See the big comment above Hook_Reset for why this exists (live-reported
     // CRITICAL crash on display-mode change).
+    bool resetHooked = g_origReset != nullptr;
     if (!g_origReset) {
         void* realReset = deviceVtbl[kResetVtableIndex];
         MH_STATUS rs = MH_CreateHook(realReset, reinterpret_cast<void*>(&Hook_Reset),
@@ -9405,7 +9398,23 @@ void InstallEndSceneHook(void* realDevice)
             MH_STATUS re = MH_EnableHook(realReset);
             sprintf_s(buf, "[overlay-hud] MH_EnableHook(Reset) = %d", static_cast<int>(re));
             LogFromController(buf);
+            resetHooked = re == MH_OK;
         }
+    }
+
+    if (!resetHooked) {
+        LogFromController("[overlay-hud] Reset could not be hooked -- overlay not installed");
+        return;
+    }
+
+    MH_STATUS s = MH_CreateHook(realEndScene, reinterpret_cast<void*>(&Hook_EndScene),
+                                 reinterpret_cast<void**>(&g_origEndScene));
+    sprintf_s(buf, "[overlay-hud] MH_CreateHook(EndScene @ %p) = %d", realEndScene, static_cast<int>(s));
+    LogFromController(buf);
+    if (s == MH_OK) {
+        MH_STATUS e = MH_EnableHook(realEndScene);
+        sprintf_s(buf, "[overlay-hud] MH_EnableHook(EndScene) = %d", static_cast<int>(e));
+        LogFromController(buf);
     }
 
     if (!g_origStretchRect) {

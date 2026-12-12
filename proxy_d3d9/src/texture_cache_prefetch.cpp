@@ -36,6 +36,7 @@ namespace
     int g_scale = 0;
     std::string g_prev;                                    // previous texture the engine asked for
     bool g_dirty = false;
+    bool g_poolRunning = false;                            // false = no read-ahead; every load reads directly
     int g_hits = 0, g_loads = 0;
 
     void ChainPath(char* out, size_t n)
@@ -84,6 +85,7 @@ namespace
     // Queues the textures that followed `from` last time. Caller holds g_lock.
     void ScheduleChainFrom(const std::string& from)
     {
+        if (!g_poolRunning) return;
         std::string cur = from;
         bool added = false;
         for (int i = 0; i < kChainDepth; ++i) {
@@ -112,18 +114,20 @@ namespace
                 have = true;
             }
             const bool more = !g_queue.empty() && g_bytes < kBudgetBytes;
+            const int scale = g_scale; // snapshot: a config reload may change it while we read
             LeaveCriticalSection(&g_lock);
             if (!have) { WaitForSingleObject(g_workEvent, 250); continue; }
             if (more) SetEvent(g_workEvent); // keep sibling threads going
 
             uint32_t size = 0;
-            uint8_t* data = TextureUpscaleCache::TryLoadCachedUpscaledIwi(name.c_str(), g_scale, &size);
+            uint8_t* data = TextureUpscaleCache::TryLoadCachedUpscaledIwi(name.c_str(), scale, &size);
 
             EnterCriticalSection(&g_lock);
             auto it = g_buf.find(name);
-            if (it == g_buf.end()) {                 // the engine took the placeholder and went to disk itself
+            if (it == g_buf.end() || scale != g_scale) { // taken by the engine, or read for an old scale
                 if (data) free(data);
-            } else if (!data) {
+            } else if (!data || g_bytes + size > kBudgetBytes) {
+                if (data) free(data);                // over budget: the engine reads it directly instead
                 g_buf.erase(it);                     // not cached: nothing to serve
             } else {
                 it->second.data = data;
@@ -158,11 +162,23 @@ namespace
         InitializeCriticalSection(&g_lock);
         g_workEvent = CreateEventA(nullptr, FALSE, FALSE, nullptr);
         LoadChain();
-        for (int i = 0; i < kPoolThreads; ++i) CloseHandle(CreateThread(nullptr, 0, PoolThread, nullptr, 0, nullptr));
-        CloseHandle(CreateThread(nullptr, 0, HousekeepingThread, nullptr, 0, nullptr));
+        int started = 0;
+        if (g_workEvent) {
+            for (int i = 0; i < kPoolThreads; ++i) {
+                if (HANDLE t = CreateThread(nullptr, 0, PoolThread, nullptr, 0, nullptr)) { CloseHandle(t); ++started; }
+            }
+        }
+        g_poolRunning = started > 0; // with no consumer, nothing is ever queued
+        if (HANDLE t = CreateThread(nullptr, 0, HousekeepingThread, nullptr, 0, nullptr)) CloseHandle(t);
+        else LogFromController("[texture-prefetch] housekeeping thread failed to start -- load order not saved");
+        if (started < kPoolThreads) {
+            char warn[160];
+            sprintf_s(warn, "[texture-prefetch] only %d of %d read-ahead threads started (err=%lu)", started, kPoolThreads, GetLastError());
+            LogFromController(warn);
+        }
         char buf[200];
         sprintf_s(buf, "[texture-prefetch] load chain: %u known successors, %d pool threads, %u MB budget",
-                  static_cast<unsigned>(g_next.size()), kPoolThreads, static_cast<unsigned>(kBudgetBytes >> 20));
+                  static_cast<unsigned>(g_next.size()), started, static_cast<unsigned>(kBudgetBytes >> 20));
         LogFromController(buf);
         return TRUE;
     }
@@ -172,7 +188,6 @@ uint8_t* LoadForEngine(const char* imageName, int scaleMultiplier, uint32_t* out
 {
     if (outSize) *outSize = 0;
     if (!imageName || !*imageName) return nullptr;
-    g_scale = scaleMultiplier;
     InitOnceExecuteOnce(&g_once, InitOnce, nullptr, nullptr);
 
     const std::string name(imageName);
@@ -180,6 +195,13 @@ uint8_t* LoadForEngine(const char* imageName, int scaleMultiplier, uint32_t* out
     bool waiting = false;
 
     EnterCriticalSection(&g_lock);
+    if (g_scale != scaleMultiplier) { // drop read-ahead made for another scale
+        for (auto& kv : g_buf) if (kv.second.ready) free(kv.second.data);
+        g_buf.clear();
+        g_queue.clear();
+        g_bytes = 0;
+        g_scale = scaleMultiplier;
+    }
     // Record the load order, and seed the very first name so the boot chain can start next session.
     const std::string& prev = g_prev.empty() ? std::string(kStartKey) : g_prev;
     auto link = g_next.find(prev);

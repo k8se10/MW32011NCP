@@ -1644,6 +1644,8 @@ void __fastcall Hook_VmNotify(unsigned int notifyListOwnerId, unsigned int strin
     constexpr int kGscNotifyCacheSizeX64 = 64;
     static GscNotifyCacheEntryX64 s_gscNotifyCacheX64[kGscNotifyCacheSizeX64] = {};
     static int s_gscNotifyCacheCountX64 = 0;
+    // No lock: VM_Notify runs on the single script VM thread. The VM keeps one global stack,
+    // so two concurrent notifies would corrupt the engine itself before reaching this cache.
 
     GscNotifyCacheEntryX64* cached = nullptr;
     for (int i = 0; i < s_gscNotifyCacheCountX64; ++i) {
@@ -15496,18 +15498,17 @@ uint32_t g_imageScratchCapBytes = 0;       // resolved once from g_modConfig.ima
 // that block was handed out; it is freed at the start of the next allocation.
 // Before this, every fallback leaked -- and a 4x upscale of a 4096 texture
 // (16384^2 DXT5 + chain, ~358 MB) exceeds the 256 MB default cap on EVERY load.
-struct ImageScratchFallbackBlock { void* mem; uint32_t usedBefore; };
-ImageScratchFallbackBlock g_imageScratchFallbacks[16] = {};
-int g_imageScratchFallbackCount = 0;
+struct ImageScratchFallbackBlock { void* mem; uint32_t usedBefore; ImageScratchFallbackBlock* prev; };
+ImageScratchFallbackBlock* g_imageScratchFallbacks = nullptr; // newest first; no fixed limit
 
 void ReleaseDeadImageScratchFallbacksX64()
 {
-    while (g_imageScratchFallbackCount > 0) {
-        ImageScratchFallbackBlock& top = g_imageScratchFallbacks[g_imageScratchFallbackCount - 1];
-        if (*g_pImageScratchUsed > top.usedBefore) break; // still live
-        VirtualFree(top.mem, 0, MEM_RELEASE);
-        top = {};
-        --g_imageScratchFallbackCount;
+    while (g_imageScratchFallbacks != nullptr) {
+        ImageScratchFallbackBlock* top = g_imageScratchFallbacks;
+        if (*g_pImageScratchUsed > top->usedBefore) break; // still live
+        VirtualFree(top->mem, 0, MEM_RELEASE);
+        g_imageScratchFallbacks = top->prev;
+        free(top);
     }
 }
 
@@ -15549,10 +15550,11 @@ long long __fastcall Hook_ImageScratchAllocX64(int size)
             fallback ? "" : " -- ALLOCATION FAILED");
         LogFromController(buf);
         if (fallback) {
-            if (g_imageScratchFallbackCount < static_cast<int>(sizeof(g_imageScratchFallbacks) / sizeof(g_imageScratchFallbacks[0]))) {
-                g_imageScratchFallbacks[g_imageScratchFallbackCount++] = { fallback, usedBefore };
+            if (auto* node = static_cast<ImageScratchFallbackBlock*>(malloc(sizeof(ImageScratchFallbackBlock)))) {
+                *node = { fallback, usedBefore, g_imageScratchFallbacks };
+                g_imageScratchFallbacks = node;
             } else {
-                LogFromController("[x64-imagescratch] fallback tracking full -- this block will not be freed");
+                LogFromController("[x64-imagescratch] out of memory tracking a fallback block -- it will not be freed");
             }
         }
         *g_pImageScratchUsed = static_cast<uint32_t>(usedBefore + rounded);

@@ -1115,6 +1115,14 @@ bool QueueUpscaleJob(const char* name, int format, uint32_t width, uint32_t heig
 
     EnsureWorkerStarted();
 
+    bool anyWorker = false;
+    for (HANDLE h : g_workerThreadHandles) anyWorker = anyWorker || h != nullptr;
+    if (!anyWorker) { // nothing would ever drain the queue
+        static bool s_logged = false;
+        if (!s_logged) { s_logged = true; LogFromController("[texture-upscale-worker] no worker thread started -- upscaling off this session"); }
+        return false;
+    }
+
     if (IsInFlight(name)) return false;
 
     // Unbounded (2026-09-29) -- see the struct/queue comment above for why a

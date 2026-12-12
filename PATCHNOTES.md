@@ -24,6 +24,13 @@ patch history is preserved in
 3. **Overflowing `strcpy_s`/`strcat_s` can no longer crash the game.** ([Git issue #375](https://github.com/k8se10/MW32011NCP/issues/375)) They now truncate instead of failing fast, the same protection `sprintf_s` already had, and the safe-string header now also covers the configurator.
 4. **Corner text (build watermark, texture-cache bar) stays readable below 1080p.** ([Git issue #376](https://github.com/k8se10/MW32011NCP/issues/376)) The drawn text height now has a floor of about 12 px and the watermark is slightly more opaque below 1080p. Issue #31. Not checked in game.
 5. **Turret placement prompt showed the wrong controller icon.** ([Git issue #377](https://github.com/k8se10/MW32011NCP/issues/377)) It used the interact button's icon; it now shows the Fire button's, as on x86. Issue #39. Not checked in game.
+6. **Plugin limit no longer leaves a half-managed plugin.** A plugin past the 32-plugin limit is now refused before it is initialized, instead of running with no shutdown call.
+7. **Removing a plugin callback now waits for it to finish.** Frame, script-notify and message callbacks are no longer running, or started again, after removal returns.
+8. **Texture read-ahead handles failures and limits properly.** Thread or event creation failures are detected, a changed texture scale discards old read-ahead, and the 1.5 GB buffer limit is now a hard cap.
+9. **Background work no longer breaks if a thread fails to start**, in texture compression (which could previously use freed memory), upscaling (which could queue forever) and the pre-cache.
+10. **Large image fallback blocks are no longer limited to 16.** Past that limit a block was never freed.
+11. **No more half-installed hooks.** The archive read cache installs all six of its hooks or none, and the overlay is only installed once the display-reset hook is in place.
+12. **Developer MCP server refuses to commit or push if it cannot write its audit log.**
 
 ### Documentation
 1. **Ray tracing config comment corrected.** It said nothing is lit yet; it now says the effect darkens the whole picture including the weapon and should stay off. Config version 64.
@@ -37,6 +44,9 @@ patch history is preserved in
 9. **DXVK/VAC real-world precedent added to the MP risk assessment; GSC-VM access flagged as a blocker for MP killstreaks.** Also recorded: GSC-VM read/trigger access is still not extended to MP, which blocks any MP killstreak feature that needs script-state awareness (knowing a killstreak is ready, reading which is equipped, triggering an existing call-in script). Raw-input killstreak controls, like Predator Missile steering on SP, are not affected. Proton (Valve's own Linux compatibility layer) uses DXVK by default for any D3D9 game, including VAC-secured Counter-Strike 2 and MW3 (2011) itself — real community reports describe playing MW3 MP online through Proton/DXVK successfully, with no VAC ban tied to it found anywhere in this search. The only confirmed DXVK-caused ban history found is EA's own anti-cheat (Battlefield V), not VAC. One anecdotal caution: a single report suggests a community Proton-GE build triggered a VAC file-integrity warning where the official Proton build didn't, which would matter for this project's own custom `MW32011DXVK` fork specifically. Doesn't change the "needs its own dedicated decision" verdict, but gives that future decision real evidence to weigh.
 
 10. **Static analysis of MP killstreak inputs and Campaign QTE commands.** New `re_notes/killstreak_qte_static_analysis.md`, built only from zone files read offline (no live process access, none on MP). It records each MP killstreak's call-in, placement, cancel and in-use input contract, the PC `+actionslot 4..7` streak binds, and which Campaign scripts wait on bind notifies versus polled buttons. Open items are listed there.
+11. **`SECURITY.md` rewritten** to describe what the software actually does (graphics, plugins, memory access, signing, updater) instead of the old input-only, pre-release text.
+12. **Stale Bluetooth warning removed** from the DualSense source header (fixed since 2026-08-25, issue #77), plugin removal behaviour documented, and the README now says release builds load this project's DXVK fork.
+13. **Independent review added** under `external_reviews/` (written by ChatGPT, source reading only), with a note that outside reviews and research can be contributed there.
 
 ### Investigated, Not Yet Resolved
 1. **Stutter from DXVK shader compiling with texture upscaling on an uncached map.** Reported after about 2 hours of play. See `re_notes/known_issues_x64.md` issue #34.

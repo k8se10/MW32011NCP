@@ -43,7 +43,7 @@ All functions are plain C, never throw, and return 0 or NULL on bad input.
 | `AddFrameCallback(fn)` / `RemoveFrameCallback(fn)` | Once per frame on the render thread, after NCP's overlay and just before the game's `EndScene`. `fn(void* IDirect3DDevice9)`. |
 | `AddGscNotifyCallback(fn)` / `RemoveGscNotifyCallback(fn)` | For every script notify with a resolvable name, on the script thread. `fn(const char* name, unsigned ownerId)`. |
 
-Up to 16 callbacks of each kind. A callback that faults is removed and the fault is logged, so one bad plugin cannot take every frame down. Keep callbacks fast: the GSC callback fires thousands of times a minute, so compare the name first and return.
+Up to 16 callbacks of each kind. A callback that faults is removed and the fault is logged, so one bad plugin cannot take every frame down. `Remove...` and `PluginMessageUnsubscribe` wait for a call already running on another thread (up to 2 seconds), so after they return your callback is not running; calling them from inside the callback returns at once. Do not hold a lock your callback needs while removing it. Keep callbacks fast: the GSC callback fires thousands of times a minute, so compare the name first and return.
 
 `ownerId` is the script entity id the notify was sent on. Names to know: `death`, `wave_started`, `wave_ended`, `armory_open`, `armory_opened`, `armory_closed`, `survival_player_ready`, `survival_all_ready`.
 

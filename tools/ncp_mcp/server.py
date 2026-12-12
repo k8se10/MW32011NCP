@@ -49,6 +49,9 @@ def tool(name: str, needs: str, desc: str):
             t0 = time.time()
             try:
                 P.check(name, needs)
+                # Commits and pushes fail closed: no action that cannot be recorded.
+                if needs in ("git", "push") and not audit({"tool": name, "tier": P.tier, "status": "starting"}):
+                    raise Denied("the audit log cannot be written")
                 out = fn(*a, **kw)
                 status = "ok"
             except Denied as e:

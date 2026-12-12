@@ -41,21 +41,10 @@
 // CRC32 checksum over the report). See dualsense_input.cpp for the concrete byte-level
 // detail.
 //
-// **BLUETOOTH STICK INPUT IS CURRENTLY BROKEN -- re_notes/known_issues.md issue #77.**
-// Live-tested same day against real BT hardware: sticks are garbled/unusable. Three
-// real, independently-evidenced bugs were found and fixed this pass (Y-axis
-// inversion; an XInput-vs-DualSense poll-priority fight, root-caused via proxy_d3d9.log
-// showing a flapping XInput connection state -- almost certainly Steam Input
-// contending for the same physical device -- while the raw HID read itself logged zero
-// failures; and missing BT input-report CRC32 validation, added using the verified
-// formula from Sony's own mainline Linux kernel driver rather than the unverifiable
-// community-table version this pass started with). The live symptom was reported
-// UNCHANGED after all three. Zero CRC mismatches have been logged since the check was
-// added, which rules OUT transport-level corruption specifically, but does NOT prove
-// the byte offsets/payload interpretation are right for this specific pairing -- see
-// issue #77 for the full account and the recommended next step (a raw-byte hex-dump
-// diagnostic, not yet implemented) before attempting a fourth fix blind. USB is
-// unaffected by any of this.
+// Bluetooth stick input was garbled until 2026-08-25 (re_notes/known_issues.md issue #77):
+// an int16 overflow at full-forward deflection. Fixed and confirmed on real hardware over
+// Bluetooth; USB DualSense has not been independently confirmed (issue #76). Report CRC32
+// validation follows Sony's mainline Linux driver formula.
 
 #include <cstdint>
 #include "mod_config.h" // GlyphStyle -- Controller_DetectGlyphStyle's own return/param type

@@ -280,7 +280,8 @@ void EnsurePrecacheStarted()
         LogFromController("[texture-precache] list fetch disabled -- the runtime capture path still caches textures as they are used");
         return;
     }
-    CreateThread(nullptr, 0, PrecacheThreadProc, nullptr, 0, nullptr);
+    if (HANDLE t = CreateThread(nullptr, 0, PrecacheThreadProc, nullptr, 0, nullptr)) CloseHandle(t);
+    else LogFromController("[texture-precache] list fetch thread failed to start");
 }
 
 }

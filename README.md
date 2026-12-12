@@ -774,7 +774,7 @@ it's been useful to you, a donation is completely optional and genuinely appreci
 - **[DXVK](https://github.com/doitsujin/dxvk)** (`proxy_d3d9/third_party/dxvk/`, v3.1.1, and this project's fork in
   [`dxvk/`](dxvk/)): Copyright (c) 2017 Philip Rebohle and contributors, zlib/libpng license
   (`proxy_d3d9/third_party/dxvk/LICENSE.txt`). Powers the `[Video] GraphicsApi=Vulkan` renderer and DLSS support.
-  Using DXVK natively on Windows is unofficial per the upstream project.
+  Using DXVK natively on Windows is unofficial per the upstream project. Release builds embed and load this project's fork; the stock v3.1.1 binary in `third_party` is the unmodified reference.
 - **[NVIDIA Streamline](https://github.com/NVIDIAGameWorks/Streamline)** (`proxy_d3d9/third_party/streamline/`):
   Copyright (c) 2023 NVIDIA Corporation. Only the SDK headers are in this repo, under the MIT license
   (`proxy_d3d9/third_party/streamline/license.txt`). NVIDIA's signed runtime binaries (`sl.*.dll`, `nvngx_*.dll`) are
