@@ -7,7 +7,11 @@ GPU. All of this is from public headers, documentation and release file lists. N
 Replicate the idea, but feed it much better input than a plain game frame. Lighting comes from our ray tracing, detail
 from upscaled textures, shape from tessellation, edges from render scale or our own anti-aliasing. The network only polishes.
 - It predicts a small correction to the frame, with a hard limit on how far a pixel may change.
-- It runs before the HUD, with a mask to protect the HUD and weapon, and a strength setting down to zero.
+- It is the last enhancement before the frame is presented: ray tracing, upscaled textures, tessellation, DLSS/DLAA
+  or render scale, sharpening, motion blur and dust all come first. It works the same with or without DLSS/DLAA.
+- The HUD and overlay text must not be altered: run it on the 3D picture and draw them afterwards, or mask them out.
+- It must be trained with those effects switched on, or it will try to clean away motion blur and dust.
+- A strength setting down to zero, and a mask for the weapon where needed.
 - Turning it off must leave a picture that is already good.
 - Training target: the same scene rendered far more expensively (very high render scale, many rays per pixel), so the
   model learns to close a small gap rather than invent a look. Getting matching pairs (static camera, settings switched
