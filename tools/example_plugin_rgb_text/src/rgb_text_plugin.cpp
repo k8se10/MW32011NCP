@@ -18,11 +18,19 @@
 
 #include <windows.h>
 #include <cmath>
-#include "../../../proxy_d3d9/src/mw3ncp_plugin_api.h"
+#include <cstring>
+#include "../../../plugin_api/include/mw3ncp_plugin_api.h"
+#include "../../../plugin_api/include/mw3ncp_core_api.h"
+#include "../../../plugin_api/include/mw3ncp_nsp_events.h"
 
 namespace {
 
 const MW3NCP_PluginAPI* g_api = nullptr;
+const MW3NCP_CoreAPI* g_core = nullptr;
+
+// Set by the security plugin's events (see below): until this tick count passes, every piece of text pulses
+// red instead of cycling colors. A hostile packet that was actually blocked is the only thing that sets it.
+volatile ULONGLONG g_alertUntilMs = 0;
 
 // Identical math to overlay_hud.cpp's own ComputeQuadColors (OverlayAnimStyle::
 // Rainbow case) -- duplicated rather than shared, since a plugin is a separate DLL
@@ -52,19 +60,44 @@ DWORD ComputeRainbowArgb(DWORD elapsedMs)
 // a more selective plugin could inspect/blend with it instead.
 extern "C" unsigned long RgbTextColorOverride(unsigned long /*defaultColorArgb*/)
 {
+    const ULONGLONG now = GetTickCount64();
+    if (now < g_alertUntilMs) {
+        // Security alert: red, pulsing about twice a second.
+        const float pulse = 0.55f + 0.45f * sinf(static_cast<float>(now % 1000) * 6.2831853f / 500.0f);
+        const BYTE r = static_cast<BYTE>(255.0f * pulse);
+        return 0xFF000000u | (static_cast<DWORD>(r) << 16);
+    }
     return ComputeRainbowArgb(GetTickCount());
+}
+
+// The security plugin published "a protection just acted". Only enforced events count, and only from the real
+// security plugin (the sender is its module file name).
+void OnSecurityEvent(const char*, const void* data, unsigned int size, const char* sender)
+{
+    if (!data || size < sizeof(MW3NCP_NspEvent) || !sender || _stricmp(sender, "mw32011nsp_security.dll") != 0) return;
+    if (!static_cast<const MW3NCP_NspEvent*>(data)->enforced) return;
+    g_alertUntilMs = GetTickCount64() + 4000;
 }
 
 } // namespace
 
 extern "C" __declspec(dllexport) int MW3NCP_PluginInit(const MW3NCP_PluginAPI* api)
 {
-    if (!api || api->apiVersion < MW3NCP_PLUGIN_API_VERSION) {
+    if (!api || api->apiVersion < 1u) {
         return 0; // reject -- host is older than this plugin expects, or null
     }
     g_api = api;
     g_api->Log("[rgb-text] plugin initialized, registering text/glyph color override");
     g_api->SetTextGlyphColorOverride(&RgbTextColorOverride);
+
+    // Optional: when the main mod's plugin bus is there, turn the text red for a few seconds whenever the
+    // security plugin blocks something. Without the bus (or without the security plugin) it simply never fires.
+    if (api->apiVersion >= 2u && api->GetCoreApi) g_core = api->GetCoreApi();
+    if (g_core && g_core->coreApiVersion >= 2u && g_core->PluginMessageSubscribe(MW3NCP_TOPIC_NSP_EVENT, &OnSecurityEvent)) {
+        g_api->Log("[rgb-text] listening for security events on the plugin bus (text turns red when a packet is blocked)");
+    } else {
+        g_core = nullptr;
+    }
     return 1;
 }
 
@@ -72,6 +105,7 @@ extern "C" __declspec(dllexport) void MW3NCP_PluginShutdown()
 {
     if (g_api) {
         g_api->SetTextGlyphColorOverride(nullptr);
+        if (g_core) g_core->PluginMessageUnsubscribe(MW3NCP_TOPIC_NSP_EVENT, &OnSecurityEvent);
         g_api->Log("[rgb-text] plugin shutting down, override cleared");
     }
 }

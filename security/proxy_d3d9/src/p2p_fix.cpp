@@ -100,6 +100,8 @@ bool __fastcall Hook_ReadP2PPacket(void* thisPtr, void* pubDest, uint32_t cubDes
         if (cubDest > kRealDestBufferSize) {
             cubDest = static_cast<uint32_t>(kRealDestBufferSize);
         }
+        if (originalCubDest != cubDest)
+            ReportSecurityEvent(g_host, kNspEvP2pClamp, static_cast<int>(originalCubDest), static_cast<int>(cubDest), 1);
         if (g_host.Log && g_p2pHitCount < kMaxActivityLogsPerFinding) {
             ++g_p2pHitCount;
             char buf[220];

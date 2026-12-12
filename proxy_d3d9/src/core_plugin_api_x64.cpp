@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 #include "mw3ncp_core_api.h"
+#include "../../plugin_api/include/mw3ncp_nsp_events.h"
 #include "mod_config.h"
 #include "ncp_version.h"
 #include "controller_input.h"
@@ -387,8 +388,38 @@ MW3NCP_CoreAPI g_coreApi = {
 
 } // namespace
 
+// The main mod listens to the security plugin's events and tells the player when a protection actually acted.
+// Log-only events (the firewall's default mode) are not shown: they would only be noise while the thresholds are
+// being proven. At most one notice every 15 seconds, so an attack cannot bury the screen. Only a message that
+// really came from the greenlit security plugin is believed.
+void OnNspEventForPlayer(const char* /*topic*/, const void* data, unsigned int size, const char* sender)
+{
+    if (!data || size < sizeof(MW3NCP_NspEvent) || !sender || _stricmp(sender, "mw32011nsp_security.dll") != 0) return;
+    const MW3NCP_NspEvent* ev = static_cast<const MW3NCP_NspEvent*>(data);
+    if (!ev->enforced || ev->kind == 0 || ev->kind >= MW3NCP_NSP_KIND_COUNT) return;
+
+    static ULONGLONG s_lastShownMs = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (s_lastShownMs != 0 && now - s_lastShownMs < 15000) return;
+    s_lastShownMs = now;
+
+    static const char* const kWhat[MW3NCP_NSP_KIND_COUNT] = {
+        "", "a Steam P2P packet", "a lobby data packet", "a member-join packet",
+        "a fragmented packet", "an oversized copy", "a request flood (dropped)"
+    };
+    char text[160];
+    sprintf_s(text, "Security: blocked a malformed or hostile %s (%u this session).", kWhat[ev->kind], ev->totalOfKind);
+    ShowOverlayMessage(text, 6000);
+    LogFromController(text);
+}
+
 extern "C" __declspec(dllexport) const MW3NCP_CoreAPI* NcpCore_GetCoreApi()
 {
+    static bool s_subscribed = false;
+    if (!s_subscribed) {
+        s_subscribed = true;
+        Core_PluginMessageSubscribe(MW3NCP_TOPIC_NSP_EVENT, &OnNspEventForPlayer);
+    }
     return &g_coreApi;
 }
 

@@ -72,3 +72,15 @@ One message bus and one shared blob store per game process — every loaded plug
 **Shared blobs.** `SharedBlobSet(name, data, size)` / `SharedBlobGet(name, out, outSize)` are a small, named, in-memory key/value store — any number of entries, 64 KiB each, living for the game session and gone when the process exits. This is the closest thing to shared memory this API offers, without handing a raw pointer between plugins or opening real OS shared memory. `SharedBlobGet` copies into `out` (truncated to `outSize`) and returns the blob's real size, 0 if the name doesn't exist — call it once with `outSize` 0 just to get the real size, then again with a big-enough buffer. `SharedBlobSet` with `size` 0 deletes the entry.
 
 Use messages for "something happened, and whoever's listening should react now"; use shared blobs for "here's some state another plugin might want to read later, whether or not it's loaded yet." Neither requires load-order coordination between plugins.
+
+## Well-known bus names
+
+These are published by first-party plugins; the shapes live in `plugin_api/include/mw3ncp_nsp_events.h`.
+
+| Name | Kind | From | What it carries |
+|---|---|---|---|
+| `nsp.event` | message | `mw32011nsp_security.dll` | One `MW3NCP_NspEvent` each time a security protection acts (a P2P, lobby, member-join or fragment copy clamped or refused, an oversized copy, or a rate-limit hit). At most one per kind every 500 ms. `enforced` is 1 when the packet was really changed or dropped, 0 when it was only logged. |
+| `nsp.stats` | blob | `mw32011nsp_security.dll` | One `MW3NCP_NspStats` with exact per-kind counts for the session, rewritten with each published event. |
+
+The main mod listens to `nsp.event` itself and shows a notice (at most every 15 seconds) for enforced events. The RGB Text example plugin turns its text red for four seconds on an enforced event. Both work only while the main mod and the security plugin are loaded together; each works the same alone.
+

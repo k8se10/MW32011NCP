@@ -49,6 +49,7 @@ bool Allow(Rule rule, const void* adr)
     ReleaseSRWLockExclusive(&g_lock);
 
     if (within) return true;
+    ReportSecurityEvent(g_fwHost, kNspEvFirewallOverLimit, static_cast<int>(rule), g_mode == 2 ? 1 : 0, g_mode == 2 ? 1 : 0);
     // The first few, then every thousandth, so a flood cannot fill the log.
     if (count <= 5 || count % 1000 == 0) {
         char buf[200];

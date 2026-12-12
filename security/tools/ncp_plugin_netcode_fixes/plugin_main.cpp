@@ -16,12 +16,60 @@
 // .vcxproj, not copied) -- one implementation, two build targets, exactly as
 // planned.
 
-#include "mw3ncp_plugin_api.h"
+#include <windows.h>
+// The main repo's current API headers (the local mw3ncp_plugin_api.h next to this file is the old v1 copy).
+#include "../../../plugin_api/include/mw3ncp_plugin_api.h"
+#include "../../../plugin_api/include/mw3ncp_core_api.h"
+#include "../../../plugin_api/include/mw3ncp_nsp_events.h"
 #include "../../proxy_d3d9/src/netcode_fixes.h"
+
+static_assert(kNspEvP2pClamp == MW3NCP_NSP_P2P_CLAMP && kNspEvMatchdatadoneClamp == MW3NCP_NSP_MATCHDATADONE_CLAMP &&
+              kNspEvMemberjoinClamp == MW3NCP_NSP_MEMBERJOIN_CLAMP && kNspEvFragmentBlocked == MW3NCP_NSP_FRAGMENT_BLOCKED &&
+              kNspEvUnscopedBound == MW3NCP_NSP_UNSCOPED_BOUND && kNspEvFirewallOverLimit == MW3NCP_NSP_FIREWALL_OVER_LIMIT,
+              "NSP event kinds must match the shared plugin_api header");
 
 namespace {
 
 const MW3NCP_PluginAPI* g_hostApi = nullptr;
+
+// Optional link to the main mod's plugin bus. Null when the main mod is not installed (NSP works the same
+// either way), or when the host is too old to have a Core API.
+const MW3NCP_CoreAPI* g_core = nullptr;
+volatile LONG g_eventCounts[MW3NCP_NSP_KIND_COUNT] = {};
+volatile LONG g_enforcedCounts[MW3NCP_NSP_KIND_COUNT] = {};
+volatile LONG64 g_lastPublishMs[MW3NCP_NSP_KIND_COUNT] = {};
+
+// A flood can raise this thousands of times a second, so the counts are exact (interlocked) but the bus only
+// sees at most one event per kind every 500 ms. Never blocks, never allocates.
+void OnSecurityEvent(int kind, int a, int b, int enforced)
+{
+    if (kind <= 0 || kind >= MW3NCP_NSP_KIND_COUNT) return;
+    const unsigned int total = static_cast<unsigned int>(InterlockedIncrement(&g_eventCounts[kind]));
+    if (enforced) InterlockedIncrement(&g_enforcedCounts[kind]);
+    if (!g_core) return;
+
+    const LONG64 now = static_cast<LONG64>(GetTickCount64());
+    const LONG64 last = g_lastPublishMs[kind];
+    if (now - last < 500) return;
+    if (InterlockedCompareExchange64(&g_lastPublishMs[kind], now, last) != last) return; // another thread took it
+
+    MW3NCP_NspEvent ev{};
+    ev.structSize = sizeof(ev);
+    ev.kind = static_cast<unsigned int>(kind);
+    ev.a = a;
+    ev.b = b;
+    ev.enforced = enforced ? 1u : 0u;
+    ev.totalOfKind = total;
+    g_core->PluginMessagePublish(MW3NCP_TOPIC_NSP_EVENT, &ev, sizeof(ev));
+
+    MW3NCP_NspStats st{};
+    st.structSize = sizeof(st);
+    for (int k = 1; k < MW3NCP_NSP_KIND_COUNT; ++k) {
+        st.counts[k] = static_cast<unsigned int>(g_eventCounts[k]);
+        st.enforcedCounts[k] = static_cast<unsigned int>(g_enforcedCounts[k]);
+    }
+    g_core->SharedBlobSet(MW3NCP_BLOB_NSP_STATS, &st, sizeof(st));
+}
 
 // Adapts MW3NCP_PluginAPI::InstallHook's own signature (int(*)(void*,void*,void**))
 // to FixHostServices::InstallHook -- they're already identical, this indirection
@@ -53,8 +101,11 @@ void Log(const char* msg)
 
 extern "C" __declspec(dllexport) int MW3NCP_PluginInit(const MW3NCP_PluginAPI* api)
 {
-    if (!api || api->apiVersion < MW3NCP_PLUGIN_API_VERSION) return 0;
+    if (!api || api->apiVersion < 1u) return 0;
     g_hostApi = api;
+    // GetCoreApi exists from host API 2 on; the Core API itself is NULL if the main mod is not installed.
+    if (api->apiVersion >= 2u && api->GetCoreApi) g_core = api->GetCoreApi();
+    if (g_core && g_core->coreApiVersion < 2u) g_core = nullptr; // no message bus before Core API 2
 
     api->Log("[nsp-plugin] MW32011NSP security-fix plugin initializing...");
 
@@ -62,7 +113,9 @@ extern "C" __declspec(dllexport) int MW3NCP_PluginInit(const MW3NCP_PluginAPI* a
     host.InstallHook = &InstallHookAdapter;
     host.GetGameModuleBase = &GetGameModuleBaseAdapter;
     host.Log = &Log;
+    host.OnSecurityEvent = &OnSecurityEvent;
     InstallNetcodeFixes(host);
+    if (g_core) api->Log("[nsp-plugin] main mod found: security events are published on the plugin bus (topic nsp.event, blob nsp.stats).");
 
     return 1;
 }
@@ -70,5 +123,6 @@ extern "C" __declspec(dllexport) int MW3NCP_PluginInit(const MW3NCP_PluginAPI* a
 extern "C" __declspec(dllexport) void MW3NCP_PluginShutdown(void)
 {
     if (g_hostApi) g_hostApi->Log("[nsp-plugin] MW32011NSP security-fix plugin shutting down.");
+    g_core = nullptr;
     g_hostApi = nullptr;
 }

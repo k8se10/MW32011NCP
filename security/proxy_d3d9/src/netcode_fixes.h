@@ -38,7 +38,28 @@ struct FixHostServices {
     // Shared logging -- writes to this build's own log file (standalone) or the
     // host's log (plugin).
     void (*Log)(const char* msg);
+
+    // Optional (null in the standalone build): called when a protection actually acts, so a host that has a
+    // plugin bus can tell other plugins and the player. kind is a NspSecurityEvent value; the meaning of
+    // a/b depends on the kind (see plugin_api/include/mw3ncp_nsp_events.h in the main repo). Called on the
+    // game's own threads, so it must be cheap and never block.
+    void (*OnSecurityEvent)(int kind, int a, int b, int enforced) = nullptr;
 };
+
+// Same numbers as MW3NCP_NspEventKind in the main repo's plugin_api; the plugin adapter static_asserts it.
+enum NspSecurityEvent {
+    kNspEvP2pClamp = 1,
+    kNspEvMatchdatadoneClamp = 2,
+    kNspEvMemberjoinClamp = 3,
+    kNspEvFragmentBlocked = 4,
+    kNspEvUnscopedBound = 5,
+    kNspEvFirewallOverLimit = 6,
+};
+
+inline void ReportSecurityEvent(const FixHostServices& host, int kind, int a, int b, int enforced)
+{
+    if (host.OnSecurityEvent) host.OnSecurityEvent(kind, a, b, enforced);
+}
 
 // Installs every confirmed, implemented fix. Safe to call once, early (this
 // project's fixes don't touch rendering, so there's no need to wait for a D3D9

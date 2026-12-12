@@ -302,6 +302,7 @@ void __fastcall Hook_CopyPrimitive(void* reader, void* dest, int length)
         if (static_cast<size_t>(length) > kMatchdatadoneRealBufferSize) {
             length = static_cast<int>(kMatchdatadoneRealBufferSize);
         }
+        if (originalLength != length) ReportSecurityEvent(g_host, kNspEvMatchdatadoneClamp, originalLength, length, 1);
         if (g_host.Log && g_matchdatadoneHitCount < kMaxActivityLogsPerFinding) {
             ++g_matchdatadoneHitCount;
             char buf[220];
@@ -316,6 +317,7 @@ void __fastcall Hook_CopyPrimitive(void* reader, void* dest, int length)
         if (static_cast<size_t>(length) > kMemberjoinRealBufferSize) {
             length = static_cast<int>(kMemberjoinRealBufferSize);
         }
+        if (originalLength != length) ReportSecurityEvent(g_host, kNspEvMemberjoinClamp, originalLength, length, 1);
         if (g_host.Log && g_memberjoinHitCount < kMaxActivityLogsPerFinding) {
             ++g_memberjoinHitCount;
             char buf[220];
@@ -352,6 +354,7 @@ void __fastcall Hook_CopyPrimitive(void* reader, void* dest, int length)
                 }
             }
         }
+        if (originalLength != length) ReportSecurityEvent(g_host, kNspEvFragmentBlocked, originalLength, length, 1);
         if (g_host.Log && g_fragmentReassemblyHitCount < kMaxActivityLogsPerFinding) {
             ++g_fragmentReassemblyHitCount;
             char buf[260];
@@ -389,6 +392,7 @@ void __fastcall Hook_CopyPrimitive(void* reader, void* dest, int length)
                                          static_cast<uintptr_t>(mbi.RegionSize);
             const uintptr_t remaining = (destAddr < regionEnd) ? (regionEnd - destAddr) : 0;
             if (static_cast<uintptr_t>(static_cast<size_t>(length)) > remaining) {
+                ReportSecurityEvent(g_host, kNspEvUnscopedBound, length, static_cast<int>(remaining), g_unscopedBoundsMode == 2 ? 1 : 0);
                 if (g_host.Log && g_unscopedHitCount < kMaxActivityLogsPerFinding) {
                     ++g_unscopedHitCount;
                     char buf[220];
