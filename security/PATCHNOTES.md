@@ -21,6 +21,12 @@ vulnerability-research and reverse-engineering trail behind each entry, and
    would cross into memory it doesn't own but not a smaller overrun that stays inside a bigger one. Own key,
    `[Firewall] UnscopedCopyBoundsMode`, same 0/1/2 meaning, log only by default.
 
+### Documentation
+1. **Re-checked the remaining unverified vulnerability candidates against the current x64 binary.** Two of them
+   turned out to already be the same bugs as two already-fixed findings. A third stays genuinely inconclusive, same
+   as the original x86 search. A fourth was never confirmed reachable on x86 either, and still isn't. See
+   `re_notes/vulnerability_research.md`.
+
 ## v1 (2026-12-12)
 
 **First versioned NSP release.** NSP ships its own independent version
