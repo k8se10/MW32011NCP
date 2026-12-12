@@ -140,3 +140,7 @@ so please include as much repro detail as you can.
 Before reporting a Campaign or Special Ops mission-specific issue, check
 `re_notes/compatibility_matrix.md` first — it tracks per-mission live
 playtest status and may already have your finding logged.
+
+## Reviews and research
+
+Independent reviews and research findings can be contributed directly to [`external_reviews/`](external_reviews/README.md) by pull request.
