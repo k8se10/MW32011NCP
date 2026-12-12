@@ -1,4 +1,24 @@
-# MW3 Netcode Security Patch (part of MW32011NCP)
+<div align="center">
+
+# 🛡️ MW3 Netcode Security Patch
+
+### NSP — the netcode security component of MW32011NCP
+
+**Real, exploitable network-reachable vulnerabilities in Call of Duty: Modern Warfare 3 (2011)'s
+netcode, found by original reverse engineering and fixed in place, for anyone who installs this.**
+
+[![Version](https://img.shields.io/badge/version-v1-2ea44f)](PATCHNOTES.md)
+[![Build](https://github.com/k8se10/MW32011NCP/actions/workflows/build.yml/badge.svg)](https://github.com/k8se10/MW32011NCP/actions/workflows/build.yml)
+[![Findings](https://img.shields.io/badge/findings-5%2F5%20resolved-2ea44f)](#status)
+[![License](https://img.shields.io/badge/license-custom%20(free%2C%20no%20resale)-blue)](LICENSE)
+
+**[📝 Patch notes](PATCHNOTES.md)** ·
+**[🔒 Responsible disclosure](SECURITY.md)** ·
+**[🏠 Parent project](../README.md)**
+
+</div>
+
+---
 
 A defensive security patch for Call of Duty: Modern Warfare 3 (2011, IW5
 engine) — finding and fixing real, exploitable vulnerabilities in this
@@ -25,6 +45,14 @@ variant still ships via NCP's existing "greenlit" allowlist — see
 together.
 
 ## Status
+
+**Current version: `v1`** (2026-12-12). NSP ships its own independent
+version numbers (`v1`, `v2`...), separate from the sibling MW32011NCP
+project's own `-x64` release line — see `netcode_fixes.h`'s
+`kNspVersionString` and [`PATCHNOTES.md`](PATCHNOTES.md) for the full
+per-version history. Bumped whenever a finding is fixed or an existing fix
+changes behavior, in all three distribution modes at once (see
+**Relationship to MW32011NCP** below).
 
 **Five findings from original reverse engineering; all five are resolved
 (four fixed, one confirmed already safe).** All four were
@@ -114,6 +142,16 @@ per-finding modules):
 3. **The same DLL as #2, placed manually** — for anyone who wants it as an
    ordinary opt-in plugin on their own install without the default-on
    behavior.
+
+**Each half of the main install can be turned off independently**, via
+`mw3ncp_config.ini`'s `[Plugins]` section: `NetcodeSecurityEnabled=0` runs
+the main mod with no security fixes; `NcpCoreEnabled=0` runs just this
+plugin (plus the loader) on an otherwise-vanilla game, with no controller
+support or visual enhancements at all. Both default to `1` (on) — this is
+for anyone who specifically wants only the security fixes, or only the
+rest of the mod, not a safety mechanism. Read by the loader directly,
+before either part loads, so it works even though NCP's own config parser
+is what normally owns this file.
 
 If you want controller support for this game too, see the repo root
 [`../README.md`](../README.md) — same proxy-DLL technique, same

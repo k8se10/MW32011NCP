@@ -8,6 +8,17 @@ vulnerability-research and reverse-engineering trail behind each entry, and
 
 ## Unreleased
 
+## v1 (2026-12-12)
+
+**First versioned NSP release.** NSP ships its own independent version
+numbers (`v1`, `v2`...) separate from the sibling `MW32011NCP` project's own
+`-x64` line, per `security/proxy_d3d9/src/netcode_fixes.h`'s own
+`kNspVersionString` -- see that project's `CLAUDE.md` for the full
+"independent versioning" decision record. This heading covers everything
+built since this project started (2026-07-17) through today; nothing here
+is new work added for this release specifically, this is the retroactive
+first cut.
+
 ### What's New
 - **Now actually shipped to players (2026-12-07).** `mw32011nsp_security.dll`
   is included in MW32011NCP's `v0.0.4-x64` release zip under `plugins\`.
@@ -108,6 +119,25 @@ vulnerability-research and reverse-engineering trail behind each entry, and
   during the retry window.**
 
 ### Investigated-not-resolved
+- **"Take 2" full sweep for anything missed by the original four findings
+  (2026-12-12): nothing new found, clean across every area checked.** A
+  systematic re-audit of every one of `FUN_140285970`'s 83 real call sites
+  in `iw5mp.exe` (every one beyond the 3 known bugs has a genuinely enforced
+  bounds check), its two sibling copy-like primitives, and the full
+  connectionless OOB dispatcher's 10 real branches -- all safe. Then a
+  dedicated follow-up pass covering the two areas this project's own prior
+  research had flagged as genuinely unexplored: `iw5sp.exe`'s raw-socket
+  (`WS2_32.dll`) subsystem (every `recv`/`recvfrom`/`send`/`sendto` call
+  site -- clean; the one real per-packet UDP dispatch path has a
+  statically all-zero handler table with zero registration sites found
+  anywhere, i.e. unwired in this retail build) and `SteamMatchmaking` lobby
+  code (24 call sites across 13 functions -- clean, including one cluster
+  that initially looked like the target bug shape, a `GetLobbyData` string
+  feeding toward a fixed destination through a helper chain; a full Ghidra
+  decompile resolved it to a safe, fixed-width `sscanf`-equivalent hex
+  parser, never attacker-length-driven). No fix work recommended from
+  either pass. Full trail: `re_notes/vulnerability_research.md`'s newest
+  sections.
 - **Plutonium `iw5sp.exe` P2P vulnerability cross-check: CONFIRMED same bug
   present, byte-for-byte identical machine code (2026-07-17, later
   session).** Followed up the earlier Plutonium binary comparison by
