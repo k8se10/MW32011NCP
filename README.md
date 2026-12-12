@@ -505,7 +505,7 @@ waits at launch or level load — see the [known gap](#status-and-known-gaps) be
 <details>
 <summary><b>The netcode security plugin: nothing to set up</b></summary>
 
-1. Make sure `plugins\mw32011nsp_security.dll` is in your game folder (it's in the `v0.0.5-x64` zip).
+1. Make sure `plugins\mw32011nsp_security.dll` is in your game folder (it's in the zip from `v0.0.4-x64` on; no earlier x64 release shipped it).
 2. That's it. It loads automatically in every mode, even with `[Plugins] Enabled=0`.
 
 To confirm it loaded, look for a `[plugin-loader]` line in `proxy_d3d9.log`.
