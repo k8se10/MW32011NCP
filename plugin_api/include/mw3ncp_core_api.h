@@ -136,7 +136,7 @@ typedef struct MW3NCP_CoreAPI {
     // subscriber of that exact topic plus every subscriber of the wildcard topic "*" (receives everything). A
     // subscriber that faults is removed, the same policy as a frame/GSC callback. Topics and payloads are
     // plugins' own convention; NCP does not interpret them. Remove your subscriptions in MW3NCP_PluginShutdown.
-    int (*PluginMessageSubscribe)(const char* topic, MW3NCP_PluginMessageCallback callback);   // up to 32 total
+    int (*PluginMessageSubscribe)(const char* topic, MW3NCP_PluginMessageCallback callback);
     int (*PluginMessageUnsubscribe)(const char* topic, MW3NCP_PluginMessageCallback callback);
     int (*PluginMessagePublish)(const char* topic, const void* data, unsigned int size);  // size capped at 4096,
                                                                                            // 0 on an oversized payload
