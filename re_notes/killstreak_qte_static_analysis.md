@@ -35,7 +35,8 @@ All placed/carried streaks cancel on the same `+actionslot 4..7` binds, so the d
 | Sentry (900), IMS (983) | Carry and place: `+attack` place, slot cancel | Use hold to pick up (polled) | n/a |
 | SAM turret (900) | As sentry | as sentry | n/a |
 | Airstrikes (944), UAV family (946), EMP (945), Nuke (980), Little Bird support/flock (979, 949), vest (982), airdrops (901) | Slot bind | Location select (airstrike) uses fire; the others are instant | Mostly none |
-| Juggernaut, escort airdrop, mobile mortar, A-10, AA strike etc. (898, 901, 1221-1231) | Slot bind | Not yet read | not read |
+| Escort airdrop (898), mobile mortar (1223), A-10 (1224) | Slot bind | Map-cursor location select, see 1.4 | Menu cursor |
+| Juggernaut, AA strike, others (901, 1230-1231) | Slot bind | No button reads found in the script | none seen |
 
 Predator Missile detail: `tryusepredatormissile` -> `_fire` -> `missileEyes` shows MP has no script-side fire press (unlike Survival's `launch_remote_missile`/`+attack`). So MP Predator needs only the slot bind plus the native `controlslinkto` steering path. In SP that path took the left stick as an absolute value (x64 round, 2026-09-22); the MP consumer has to be found statically in `iw5mp.exe` before assuming it behaves the same (N).
 
@@ -44,6 +45,10 @@ Predator Missile detail: `tryusepredatormissile` -> `_fire` -> `missileEyes` sho
 - Every MP streak above is reachable with the bind dispatcher plus raw usercmd bits. None needs a script-state read: call-in is a slot bind, placement is `+attack`, cancel is the slot bind, in-use actions are polled buttons or `+attack`/`+usereload`/`+activate`/weapnext.
 - The one real unknown is native: the steering consumer for `controlslinkto`/`remotecontrolvehicle`/`remotecontrolturret` in `iw5mp.exe` (static RE, plan step 4).
 - Not decided from script alone: what the HUD shows for remote streaks, and anything keyed off GSC state (killstreak-ready indicator). Both would need live reads, which MP rules out.
+
+### 1.4 Location-select streaks (read 2026-12-12)
+
+Airstrikes (944), the Osprey escort airdrop (898), the mobile mortar (1223) and the A-10 (1224) all call `_beginlocationselection(..., "map_artillery_selector", ...)` and then wait on the script events `confirm_location` / `cancel_location`. That is a map-cursor UI, not a world aim: the player moves a cursor on the map and confirms. For a controller this is a menu-navigation problem (stick moves the cursor, a button confirms, B or the slot bind cancels), so it depends on the native menu path, not on a gameplay bind. How the engine turns a click into `confirm_location` is not read yet (N: static RE of the location-selection menu handler in `iw5mp.exe`). Survival's thrown-marker airstrike is a different, already-working mechanism.
 
 ## 2. Campaign command and polled-button map
 
@@ -100,4 +105,4 @@ Since 2026-12-07 (issue #22) the x64 controller layer sends real binds through t
 
 1. Static RE in `iw5mp.exe` for the steering consumers and the two open native functions (offline Ghidra only).
 2. Build the QTE prompt table from the extracted `localize` assets and the shared hint helpers.
-3. Read the remaining MP streak scripts (juggernaut, escort airdrop, airstrike location select, A-10 and AA strike).
+3. Static RE of the `map_artillery_selector` menu handler (how a cursor click becomes `confirm_location`).
