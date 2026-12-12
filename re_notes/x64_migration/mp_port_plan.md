@@ -370,7 +370,8 @@ twin tiers from `mp_twins_2026-09-27.txt`.
 | Analog look, ADS slowdown, aim assist (`lookDegreesPerSecond*`, `adsSlowdown*`, `adsCloseRangeSlowdownStrength`, `invertLook`) | `kAngleAccumSignature`, `kGetEffectiveFovX64Signature`, `kSeedMouseBaselineSignature` | seed mouse: **hit**. FOV: twin `0x140073400` LOW. Angle accumulation: OPEN (it's a site inside the CL input function; resolve after the movement tick is confirmed) |
 | Gyro (`gyro*`) | shares the look path | follows analog look |
 | Sprint/stance buttons | `kSprintTickSignature` | twin `0x1400389d0` HIGH |
-| Weapon cycling, D-pad action slots | `kWeaponNextSignature`, `kActionSlotSignature` | OPEN, no candidate. Needs manual RE (MP action slots differ: killstreaks) |
+| Weapon cycling, D-pad action slots | `kWeaponNextSignature`, `kActionSlotSignature` | Still OPEN, no candidate -- re-confirmed 2026-12-12, SP's byte patterns do not match `iw5mp.exe` at all. Case numbers for the notify half ARE known now (`weapnext`=0x4c, `+actionslot N`=0xf+2*(N-1), same formula as SP) -- only the native function calls are unresolved. See the 2026-12-12 status update below |
+| Melee, Lethal, Tactical, Jump, Interact | none needed | **Confirmed 2026-12-12: zero new RE required** -- raw `usercmd_t.buttons` bits (`+0x04`), same struct Movement/Look already write to. Case numbers for the optional notify half also found (`+melee`=0x3/0x4, `+frag`=0x5/0x6, `+smoke`=0x7/0x8). Ready to wire once issue #42 (movement jitter) is resolved and the hook install is restored |
 | Mounted weapons / turrets | `kMountedAimTickSignature` | twin `0x1400d0350` LOW |
 | Missile/predator steering | `kMissileGuidanceDispatchSignatureX64`, `kMissileSteerConsumerSignatureX64` | twins `0x140038ce0` / `0x1400331d0` HIGH (in MP this is the Predator Missile killstreak, so more relevant than in SP) |
 | Auto-mantle (`autoMantle*`) | movement tick + Pmove | follows movement |
@@ -509,3 +510,54 @@ bulk of the work, and it's per feature.
    recommendation: SP-only.)
 2. Default state for MP features once ported: all off (recommended), or
    controller features on when a controller is detected?
+
+---
+
+## Status update (2026-12-12): the real MP bind-name table dumped in full; Melee/Lethal/Tactical/Jump/Interact confirmed to need zero new RE; Weapnext's MP case number is NOT the same as SP's
+
+Continuing the "RE every control that isn't ported to MP yet" sweep (not a fork this time -- direct, static, read-only against the real `iw5mp.exe` on disk; no game launch, no live debugger). Builds on the already-confirmed finding (§1's "CHECK BEFORE SHIPPING MP RELOAD" note, and `known_issues_x64.md`'s own bind-name-table method for SP) that a dispatcher case number must be proven from the real table, never assumed to carry over from SP.
+
+### The real MP bind-name pointer table, found and dumped
+
+Found the table's own real base address directly, the same anchor technique already used for SP (`known_issues_x64.md`'s `0x1404c1878` method): located the `"+attack\0"` string in `iw5mp.exe`'s `.rdata` (`0x14045b3d0`), then scanned every section for an 8-byte pointer equal to that address. Exactly one hit: **`0x14053abe8`** -- the real MP bind-name pointer table base, confirmed to have **90 entries** (dispatcher case = table index + 1, same convention as SP), matching `known_issues_x64.md`'s own "`iw5mp.exe` has 90" note exactly, now with the real table contents behind it rather than just a count.
+
+Full 90-entry dump (index, case, bind name) is in the raw scan output this session produced; the entries that matter for every still-unported control are:
+
+| Bind | Case (hex) | Case (dec) |
+|---|---|---|
+| `+melee` / `-melee` | 0x03 / 0x04 | 3 / 4 |
+| `+frag` / `-frag` | 0x05 / 0x06 | 5 / 6 |
+| `+smoke` / `-smoke` | 0x07 / 0x08 | 7 / 8 |
+| `+actionslot 1` .. `+actionslot 7` / `-actionslot N` | 0x0f + 2*(N-1) / +1 | 15.. (same formula as SP's `kActionSlotCaseBase`) |
+| `+melee_zoom` / `-melee_zoom` | 0x21 / 0x22 | 33 / 34 |
+| `+activate` / `-activate` | 0x3b / 0x3c | 59 / 60 |
+| `weapnext` | 0x4c | 76 |
+| `weapprev` | 0x50 | 80 |
+| `togglecrouch` | 0x52 | 82 |
+| `toggleprone` | 0x53 | 83 |
+| `skip` | 0x5a | 90 |
+
+The last three independently confirm work already shipped (`kToggleCrouchCaseMP=0x52`, `kToggleProneCaseMP=0x53`, and `known_issues_x64.md` issue #1's `skip`=0x50 claim for SP -- MP's own `skip` is a different number, 0x5a, worth remembering if hold-Y ready-up or Survival-style mechanics are ever ported to MP, since MP has no Survival mode so this is unlikely to matter, recorded for completeness only).
+
+**Real, important mismatch found**: SP's `kWeapNextCase = 0x42` does **not** carry over -- MP's own `weapnext` is case **0x4c**. In MP's table, case 0x42 is `-mlook`. If `InstallMpAnchorAndSprintHooksX64` or any future MP wiring ever called `DispatchBindEdgeX64(g_stanceDispatchMP, true, kWeapNextCase, 0, ...)` using the SP constant without re-deriving it for MP, Y would toggle mouselook off instead of cycling weapons -- exactly the bug class CLAUDE.md's own standing lesson (§"never trust a bind-name-table index as a dispatcher case number without independent confirmation") warns about. No such call exists yet (Weapnext is not wired into `Hook_MovementTickMP` at all, see below), so this is a preventative finding, not a live bug -- but a dedicated `kWeapNextCaseMP = 0x4c` constant should be added rather than reusing `kWeapNextCase` when Weapnext is ported.
+
+SP's `kLethalCaseDown/Up = 0x5, 0x6` and `kTacticalCaseDown/Up = 0x7, 0x8` happen to match MP's real `+frag`/`+smoke` case numbers exactly -- confirmed from MP's own table independently, not assumed from the SP-numbers-matching coincidence. `kActionSlotCaseBase = 0xf` also matches MP's own table exactly (same formula, same base). Melee is the one exception in the other direction: SP's `kMeleeCaseDown/Up = 0x1b, 0x1c` binds to `+melee_zoom` on SP (not `+melee`), and MP's `+melee_zoom` is case 0x21/0x22 -- a genuinely different pair, not reusable either. `+activate`'s MP case (0x3b/0x3c) also differs from SP's `kActivateCaseDown/Up = 0x33, 0x34`.
+
+### Melee, Lethal, Tactical, Jump, Interact: confirmed to need ZERO new signature work for MP
+
+Re-reading `InstallMpAnchorAndSprintHooksX64`'s own existing header comment and the "Remaining controls" section above (2026-09-04): on SP, these five do **not** go through the kbutton dispatch or the case-number machinery that Melee's/Lethal's/Tactical's *notify* half uses -- their actual game-effect is a raw bit OR'd into `usercmd_t.buttons` (`+0x04`), the exact same struct `Hook_MovementTickMP` already writes `forwardmove`/`rightmove` into at `+0x1c`/`+0x1d` (confirmed structurally identical between SP and MP by that already-shipped work). The bit values are universal engine constants, not per-binary-compiled addresses: `kMeleeUsercmdBit=0x4`, `kLethalUsercmdBit=0x4000`, `kTacticalUsercmdBit=0x8000`, `kJumpUsercmdBit=0x400`, `kInteractUsercmdBit=0x8`.
+
+This means: **unlike Weapnext/D-pad action slots (below), these five controls need no new MP signature, no new MP twin function, and no RE at all to wire into MP** -- the fix is purely in `Hook_MovementTickMP`'s existing post-hook block, OR'ing the same five bits into the same `cmd+0x4` field the SP hook already writes to, gated the same way the rest of that function already is (`applyStickInjection`/local-client check). The real case-number half (sending the bind notify a script might be listening for, same as SP's `DispatchBindEdgeX64` calls for Melee/Lethal/Tactical) is now also fully derivable from the table above (0x03/0x04, 0x05/0x06, 0x07/0x08) if that secondary call is wanted for MP too -- MP mode selection scripts (killstreak/perk logic) are far less likely to gate on these specific notifies than SP's Campaign/Survival scripts are, so the raw-bit write alone is probably sufficient for a first MP pass, but the case numbers are recorded here either way.
+
+Not implemented this pass (discovery only, per this project's own phased-plan convention) -- and gated behind the SAME still-open blocker as everything else in `Hook_MovementTickMP`: the hook install itself stays commented out (issue #41) until the movement jitter (issue #42) is actually resolved, so none of this is useful to wire in before that.
+
+### Weapnext and D-pad action slots: still genuinely open, confirmed NOT a quick win
+
+Unlike the five raw-bit controls above, Weapnext and D-pad action slots are real native FUNCTION calls on SP (`g_weaponNext`/`FUN_140074570`-equivalent, `g_actionSlot`/`FUN_14006dee0`-equivalent), each resolved via its own dedicated signature (`kWeaponNextSignature`, `kActionSlotSignature`). Tested both SP byte patterns directly against the current `iw5mp.exe`: **zero matches for either** -- confirming `mp_port_plan.md`'s existing "OPEN, no candidate" status for both is still accurate, not something this session's table-dump technique could shortcut. Finding their real MP twins needs the same function-shape-matching toolchain already used for `kMovementTickSignatureMP` (the `fnfeat`/`cgmatch`/`layoutcheck`/`fnscore` scripts behind `mp_twins_2026-09-27.txt`), not attempted this pass -- a genuinely separate, deeper RE task, honestly left open rather than guessed at.
+
+### Summary of what's actually left to RE for MP control parity, after this pass
+
+- **Zero new RE needed, ready to wire once issue #42 is resolved**: Melee, Lethal, Tactical, Jump, Interact (raw bits), plus CrouchProne/Sprint/Hold Breath/Fire/ADS/Reload (already resolved, per `InstallMpAnchorAndSprintHooksX64`).
+- **Case numbers now known, native function not yet needed (notify-only, optional)**: the same five above, if the secondary bind-notify call is wanted.
+- **Genuinely still open, needs real native-function RE**: Weapnext (`kWeaponNextSignatureMP`, not found), D-pad action slots (`kActionSlotSignatureMP`, not found).
+- **Not investigated this pass**: Mounted-weapon/turret aim (`kMountedAimTickSignature`, LOW-confidence twin `0x1400d0350` from the earlier session, not independently re-verified here), missile/Predator-guidance steering in MP (HIGH-confidence twins already found, not re-checked), Scoreboard (SP uses a synthetic `WM_KEYDOWN` Tab press, not a native case at all -- almost certainly transfers to MP with zero changes, same as the existing cross-exe `SendSyntheticScoreboardKeyX64`, but not independently confirmed this pass).

@@ -39,6 +39,7 @@ patch history is preserved in
 3. **Controller glyphs need a full audit across every screen.** Many fixes needed. Issue #36.
 4. **Multiplayer notice may overstate what works.** The install call for the MP gameplay hooks has been commented out since `v0.0.3-x64`, so MP Sprint and Hold Breath may not work as the notice says. Issue #41; nothing changed yet.
 5. **New RE lead on the MP movement "stepping" jitter blocking issue #41.** Tracing the real native caller chain found a classic cmd-sequence ring buffer that advances on every call, which may mean the existing per-tick dedup (keyed on a timestamp) is dropping genuinely distinct cmds rather than catching real duplicates. Not confirmed, no code changed. Issue #42.
+6. **MP's real bind-name table dumped; confirmed which remaining controller controls need no new RE for MP.** Melee, Lethal, Tactical, Jump and Interact turn out to need zero new signatures for MP (raw usercmd button bits, same struct Movement/Look already use) -- ready to wire once the movement jitter (issue #42) is fixed. Weapnext and D-pad action slots still need their own native-function RE; MP's weapnext case number (0x4c) is confirmed different from SP's (0x42), a landmine avoided before it was ever wired. `re_notes/x64_migration/mp_port_plan.md`.
 
 ---
 
