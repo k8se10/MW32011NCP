@@ -421,12 +421,12 @@ is a potential blocker specifically for MP killstreak features.** This isn't a
 hypothetical downstream effect -- killstreak RE/implementation was a named,
 explicit driver for wanting MP support in the first place (CLAUDE.md's 2026-08-21
 MP scope decision: "`iw5mp.exe`'s killstreak-call-in/killstreak-control code is a
-real, separate RE target... a genuine driver of the MP work"), and this project's
-own precedent for exactly this class of feature on SP already depends on GSC-VM
-access: Survival's own ready-up detection/trigger work (the `VM_Notify` hook,
-`Scr_ExecThread`-chain calls) is Class A/B GSC-VM interaction, and the AC-130 gun-
-switching fix traced its own root cause to a GSC `notifyoncommand` call this
-project's RE had to read out of decompiled script content to find. Any MP
+real, separate RE target... a genuine driver of the MP work"). Correction after a
+code audit (see the audit paragraph below): no SP killstreak feature depends on
+GSC-VM access today, so this is a prospective limit, not an existing dependency.
+The nearest SP precedents are Survival's ready-up/armory detection (a Class A
+`VM_Notify` read hook) and the AC-130 gun-switch root cause, which was found by
+reading decompiled script content offline, not through the live VM. Any MP
 killstreak feature that needs to detect a killstreak-ready/available state, read
 which killstreak is equipped, or trigger an existing killstreak-call-in script
 function the same way controller Y already triggers weapon-switch notifies on SP,
@@ -444,13 +444,25 @@ or reading loadout-specific killstreak identity) likely do, and should be
 evaluated against this specific gap before being attempted on MP, not assumed
 automatically covered by the DXVK/Vulkan unlock above.
 
-**Scope clarification from the user (2026-12-12): GSC-VM access has so far been used
-almost entirely for dev tooling and killstreak-related work, plus reading script-side
-content that is visible there, such as dynamic text.** That narrows the practical
-blast radius of this open gap: it is not a dependency of the core controller, visual
-or netcode features, so leaving it SP-only costs MP killstreak script-awareness and
-developer tooling, not general parity. (Recorded as the user's statement of how the
-capability has been used; this document did not re-audit every GSC-VM call site.)
+**Code audit of what GSC-VM access is actually used for today (2026-12-12, after the
+user said it was "pretty much dev tooling and killstreak stuff... dynamic text" and
+told me to look myself):** in `proxy_d3d9/src` the only GSC-VM code is one read-only
+hook on `VM_Notify` (Class A, log-and-call-through, `Hook_VmNotify` in
+`analog_input_hooks_x64.cpp`, installed beside the Pmove diagnostic hook) plus its
+relay to plugin callbacks (`core_plugin_api_x64.cpp`). It classifies seven Survival
+notify names (`wave_started/ended`, `armory_open/opened/closed`,
+`survival_player_ready/all_ready`) into three timestamp/flag accessors that nothing in
+the gameplay code consumes yet, and runs HUD-element scans and `settext`/`sethintstring`
+builtin lookups, which are diagnostics and the dynamic-text reverse engineering. **No
+Class B code exists at all (no `Scr_ExecThread`/`Scr_LoadScript` calls): the
+"trigger existing script functions" half of the 2026-09-16 reversal was never built.**
+**No killstreak code uses GSC-VM access today**; killstreak controls on SP are raw
+input (Predator Missile steering, mounted-weapon aim). So the user's description is
+right that this is not a dependency of the core controller, visual or netcode
+features, but the killstreak link is prospective (a future feature that would need
+script state), not an existing dependency. Leaving it SP-only today therefore costs
+nothing that exists on SP-side killstreaks; it limits what MP killstreak work could
+later do.
 
 **Risk tier for MP: genuinely unresolved, not merely untested.** Class A/B's
 technique itself (real native calls, no new bytecode, same "synthesize nothing new"
