@@ -1,6 +1,6 @@
 # Killstreak and Campaign QTE static analysis (2026-12-12)
 
-**Status:** Investigating. First pass done: MP killstreak input contracts and the Campaign command/poll map are written down below. Not done yet: MP native-side RE (step 4 of the plan), the QTE prompt-string table, per-streak confirmation of the SP items marked "needs live test".
+**Status:** Partially Resolved. MP input contracts, the Campaign command map, the MP native routing, weapon-switch, D-pad slots and map location select are traced offline (sections 6 to 8). Not done: nothing is wired into the mod, the QTE gaps in section 7 need a live SP test, and drone and tank routing is unconfirmed (8.1).
 
 ## Method and rules
 
@@ -103,9 +103,9 @@ Since 2026-12-07 (issue #22) the x64 controller layer sends real binds through t
 
 ## 5. Next steps
 
-1. Finish the MP native side (offline Ghidra only): the writer of the `0x80000` routing bit, the extra orchestrator gate and the `+0x28..+0x2a` bytes, byte signatures for the three twins, and the open weapnext/action-slot functions. Steering consumers are mapped in section 6.
-2. Build the QTE prompt table from the extracted `localize` assets and the shared hint helpers.
-3. Static RE of the `map_artillery_selector` menu handler (how a cursor click becomes `confirm_location`).
+1. Wire the MP controls (section 8), which first needs the MP gameplay hooks installed (issues #41 and #42).
+2. Live SP test of the QTE gaps in section 7.
+3. Read what `remotecontrolvehicle` routes through (8.1).
 
 ## 6. MP native steering consumers (offline Ghidra, 2026-12-12)
 
@@ -123,7 +123,7 @@ Headless Ghidra, read-only, against the analyzed `iw5mp.exe` x64 project and the
 
 What this tells us:
 
-1. **Remote-linked streaks route through the same mechanism in MP as in SP.** Predator Missile, the assault drone and the remote tank/turret all use `controlslinkto` / `remotecontrolvehicle` / `remotecontrolturret`. These set the `0x80000` routing bit, so while one is active the engine calls the mounted-aim builder (`FUN_1400d0350`) instead of the normal movement tick. A controller hook on the normal movement tick (what MP currently hooks) will not run during these streaks; the SP fix for this (a second hook on the mounted-aim builder) is the pattern to port. (S for the structure; the exact moment the bit is set in each streak is script/native behavior not read yet: N.)
+1. **(Corrected in 8.1: confirmed for `controlslinkto` only.)** **Remote-linked streaks route through the same mechanism in MP as in SP.** Predator Missile, the assault drone and the remote tank/turret all use `controlslinkto` / `remotecontrolvehicle` / `remotecontrolturret`. These set the `0x80000` routing bit, so while one is active the engine calls the mounted-aim builder (`FUN_1400d0350`) instead of the normal movement tick. A controller hook on the normal movement tick (what MP currently hooks) will not run during these streaks; the SP fix for this (a second hook on the mounted-aim builder) is the pattern to port. (S for the structure; the exact moment the bit is set in each streak is script/native behavior not read yet: N.)
 2. **Usercmd layout differs.** MP's aim-steer bytes are at `+0x26/+0x27`, not SP's `+0x3e/+0x3f`. Any port must use MP's offsets and re-derive them, not copy SP's constants.
 3. **MP's builder also writes movement-style bytes** (`+0x28..+0x2a`), which SP's does not. Vehicle/tank/drone steering in MP likely needs those too, not only the two aim bytes. Which byte means what (forward, strafe, third axis) is not decoded yet.
 4. **Predator guidance on MP** therefore has the same two parts as SP: the routing flag selects the mounted-aim builder, and the consumer reads the steer bytes. SP needed the left stick's absolute position written into the steer bytes; whether MP's consumer treats the bytes as absolute or per-tick delta follows from `FUN_1400331d0` multiplying the byte by a scale and the frame delta (same as SP's) and so should be absolute too (S for the math; L-equivalent confirmation would need live play, which MP rules out here).
@@ -138,7 +138,7 @@ Open items for this section:
 
 - **No direct writer of the MP flag word.** `0x140e1df74` has only four references: the orchestrator `FUN_1400d0be0` (two reads), the movement tick `FUN_1400d0050` (one read) and a network-timing function `FUN_1400dc4f0` (one read, tests bit `0x800`, unrelated). The word is filled indirectly, as in SP, where the per-client flag is copied from client state. (S)
 - **Extra orchestrator gate is not a live-play gate.** `FUN_1400bc120` is just `DAT_141102ae0 == 2`, which looks like a demo or killcam playback state. It does not block remote streaks in normal play. (S for the body, I for the meaning.)
-- **Candidate for the native `controlslinkto` effect.** A whole-binary scan for the constant `0x80000` (77 hits) found two functions that OR it into per-client or entity state: `FUN_140344540` (sets bit `0x80000` in a field at offset `+0x194` of a client entity and copies the linked entity's id into the client state, i.e. a link-controls action) and `FUN_14018e370` (sets `0x80000` at `+0x10` of a player state and snaps view angles; a different, view-lock effect). `FUN_140344540` is registered in the builtin method table at `0x1404ac008` under method id `0x8234`, between neighbours `0x8233` and `0x8235`; the table layout is {id, function, 0}. The id-to-name mapping was not available offline, so the match to `controlslinkto` is inferred from behaviour, not confirmed by name. (S for structure, I for the name.) A reader of that `+0x194` bit exists at `FUN_140333f50`, a natural place to confirm the consumer.
+- **(Wrong, see 8.1: this function is `setturrettargetent`.)** **Candidate for the native `controlslinkto` effect.** A whole-binary scan for the constant `0x80000` (77 hits) found two functions that OR it into per-client or entity state: `FUN_140344540` (sets bit `0x80000` in a field at offset `+0x194` of a client entity and copies the linked entity's id into the client state, i.e. a link-controls action) and `FUN_14018e370` (sets `0x80000` at `+0x10` of a player state and snaps view angles; a different, view-lock effect). `FUN_140344540` is registered in the builtin method table at `0x1404ac008` under method id `0x8234`, between neighbours `0x8233` and `0x8235`; the table layout is {id, function, 0}. The id-to-name mapping was not available offline, so the match to `controlslinkto` is inferred from behaviour, not confirmed by name. (S for structure, I for the name.) A reader of that `+0x194` bit exists at `FUN_140333f50`, a natural place to confirm the consumer.
 - **Tooling note:** headless Ghidra locks the project, so a background agent and a foreground query collide. Query a private copy of the project folder (the `.gpr` plus `.rep`, skip the temp files) to avoid the lock.
 
 Open: confirm the method id name from an iw5 method table, then read `FUN_140333f50` and the state copy that feeds `0x140e1df74`.
@@ -160,3 +160,49 @@ Gaps not covered by sections 2.1 and 2.2 (ranked):
 8. `dubai_finale` was absent from this extraction, so the chopper QTE could not be re-read here; the earlier finding (`playerjump` on `+gostand` / `+moveup`) stands.
 
 Glyph-only items: warlord crouch/prone prompts use `togglecrouch` / `gocrouch` / `+stance` / `+movedown` and `toggleprone` / `goprone` / `+prone` through `hint_binding_map`.
+
+## 8. MP native follow-up (offline, 2026-12-12)
+
+Read from `iw5mp.exe` on disk with headless Ghidra and pattern scripts. Nothing was run. The builtin method table is
+`{u64 id, u64 function, u64 0}` entries; ids and names from the public `xensik/gsc-tool` IW5 tables.
+
+### 8.1 Link and remote-control builtins (corrects 6 and 6.1)
+
+| Builtin (id) | Native | What it does |
+|---|---|---|
+| `controlslinkto` (0x81E3) | `0x14017a5c0` | Sets `0x80000` at player state `+0xc` (the routing flag) and stores the linked entity at `+0x4c` |
+| `remotecontrolvehicle` (0x81E8) | `0x14017a910` | Stores the vehicle entity at `+0xac`; does **not** set `0x80000` |
+| `remotecontrolturret` (0x80D3) | `0x140170e20` | Goes through `FUN_14018e370`, which sets `0x80000` at `+0x10`, a different field |
+| `beginlocationselection` (0x82DB) | `0x14015e6f0` | Writes selector, radius and direction bits to player state `+0x208` |
+
+So only `controlslinkto` is confirmed to route input to the mounted-aim builder, and of the MP streaks only Predator
+Missile calls it. The drone and tank use `remotecontrolvehicle`; whether the engine routes them there some other way
+is unknown. The builder's extra bytes are `+0x28`/`+0x29` (two movement axes from the movement buttons) and `+0x2a`
+(up from button bit 14, down from bit 15).
+
+### 8.2 Weapon switch and D-pad slots (no new signatures needed)
+
+The MP bind dispatcher (`0x1400ce950`, already resolved by `kAnchorSignatureMP`) handles them itself:
+`weapnext` = case `0x4c` (`FUN_14007f5b0(player, 1)`; `weapprev` `0x50`), action slot N down = `0x0f + 2*(N-1)`, up =
+that plus 1 (`FUN_14007c5b0` / `FUN_14007c760`). Sending these case numbers through the dispatcher is enough.
+
+### 8.3 Map location selection (airstrike, escort drop, mortar, A-10)
+
+- While selecting (player state `+0x208` non-zero and UI catcher bit 8), the per-frame orchestrator builds the command
+  with `FUN_1400d0f20` instead of the movement tick.
+- The cursor accumulates the **mouse delta** counters (`0x140e21380` / `0x140e21388`). Holding right mouse (key 201)
+  turns the movement into the strike direction, for selectors that have one.
+- The key handler `FUN_1400b4960`: ESC cancels, left mouse (key 200) confirms. The builder then sets usercmd button
+  `0x10000` (confirm, with position in bytes `+0x23`/`+0x24`, direction `+0x25`) or `0x20000` (cancel); the server
+  raises `confirm_location` / `cancel_location` from those bits.
+- **Controller design:** stick feeds mouse movement, A sends left mouse, B sends ESC, a trigger holds right mouse.
+  All are ordinary input events; no state is read from the game. The mod's look injection writes view angles directly
+  and does not move these counters, so the cursor needs its own mouse-movement feed.
+
+### 8.4 Signatures (each matches exactly once in `iw5mp.exe`)
+
+| Function | First 24 bytes (`??` = wildcard) |
+|---|---|
+| Mounted-aim builder `0x1400d0350` | `48 8B C4 48 89 58 18 48 89 70 20 57 48 81 EC A0 00 00 00 0F 29 70 E8 48` |
+| Steering consumer `0x1400331d0` | `40 53 48 81 EC E0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 8B D9 66 41 0F 6E D8` |
+| Guidance dispatch `0x140038ce0` | `48 89 5C 24 08 48 89 74 24 10 57 48 81 EC 80 00 00 00 8B 42 04 49 8B D9` |

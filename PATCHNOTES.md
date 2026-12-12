@@ -54,6 +54,7 @@ patch history is preserved in
 ### Groundwork
 1. **Background worker health is logged.** The texture upscale, read-ahead and capture disk-write workers now report `[worker-health]` lines in `proxy_d3d9.log` when a thread has stopped, queued work has not moved for two minutes, or work was dropped. A periodic status line appears only with `[Developer] DiagnosticLogging`. Capture writes that fail are now counted. Not tested in game.
 2. **Tests that run without the game.** `tools\run_offline_tests.bat` covers the security plugin's rate limiter, texture cache compression and damaged files, the IWi validator, and the archive read cache's file positions.
+3. **Multiplayer killstreak controls mapped offline.** How weapon switching, the D-pad slots and the map location-select screen are driven in `iw5mp.exe`, so each can be sent as ordinary input. Nothing is wired in yet; see `re_notes/killstreak_qte_static_analysis.md`.
 
 ### Investigated, Not Yet Resolved
 1. **Stutter from DXVK shader compiling with texture upscaling on an uncached map.** Reported after about 2 hours of play. See `re_notes/known_issues_x64.md` issue #34.
