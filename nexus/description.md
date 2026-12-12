@@ -124,7 +124,7 @@ Predator Missile launch and guidance, DPV/Goalpost mortar/M2 turret aiming,
 cutscene skip, Campaign scripted button prompts, Survival ready-up (full
 on-screen glyph prompt) and the interact/pickup/swap/throwback/reload/mantle
 and buy-station prompts as controller button icons, plus vibration. The
-"needs a click at launch" bug is fixed. Crouch/Prone has a known regression in `v0.0.6-x64`
+"needs a click at level start" bug is only hidden by a workaround in this release; the real fix is done and ships in the next one. Crouch/Prone has a known regression in `v0.0.6-x64`
 (can stop responding until another action is pressed; fixed in the repo, not yet released)
 and the Survival ready-up prompt can disappear for a teammate once they ready (holding Y still
 works).

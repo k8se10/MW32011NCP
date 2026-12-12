@@ -10628,6 +10628,16 @@ transition into live gameplay, and this fix's own level-agnostic trigger
 happens to cover all of them for free.
 
 
+### FIXED, LIVE-CONFIRMED, 2026-12-12 -- "needs a click at level start" fixed at its real root (the x86 mechanism), the synthetic ESC removed
+
+**Status: Resolved. Live-confirmed by the user ("focus gate worked").** This gap existed in every x64 release up to `v0.0.6-x64`: the earlier rounds above fixed real, separate native bugs (the stuck-kbutton sweep, the unseeded mouse baseline) but the remaining gate was only ever hidden by a synthetic ESC press at level start, sent in controller sessions only. Keyboard and mouse players got no workaround at all.
+
+**Root cause (the same one x86 found, `known_issues.md` issue #1):** bit 0x10 of the menu gate flag (`g_menuActiveGateFlag`, the engine's "a menu has input" bit, also read by the key handler `FUN_14007eaf0`) is left set from the menu we came from. The engine keeps routing input as menu input until a key press resets it, which is why any click or ESC "fixed" it. x86 force-cleared the bit every tick for 3 seconds after the level went live (`kGateForceWindowMs`). x64 read the bit in dozens of places and never cleared it at level entry.
+
+**Fix:** `ForceReleaseStuckKbuttonsX64` opens a 3 s window when the level goes live (the Pmove idle-to-live transition) and clears bit 0x10 every tick inside it. The synthetic ESC is removed. A diagnostic line, `[x64-gate-window]`, logs the flag value before the first clear.
+
+**Dead end, for the record:** replaying the engine's own `WM_ACTIVATE` inactive-then-active handling (`FUN_1402f3490` case 6 -> `FUN_14007ee90`/`FUN_1402eb2f0`) at level start ran correctly (log-confirmed) and did not help. The activation path is not the gate.
+
 ## 2. ROADMAP: anti-aliasing and a modern-renderer path (SMAA -> DLSS / FSR2 -> path tracing -> DX12/Vulkan)
 
 ([Git issue #207](https://github.com/k8se10/MW32011NCP/issues/207))

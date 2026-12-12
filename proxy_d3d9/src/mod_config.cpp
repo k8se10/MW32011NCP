@@ -1277,9 +1277,6 @@ void WriteDefaultConfig(const char* path)
         "; pattern at level start, to prove a lightmap swap reaches the screen. The level looks wrong on\n"
         "; purpose where that lightmap applies.\n"
         "LightmapTestMarkEnabled=%d\n"
-        "; Test switch (x64): fix \"needs a click at level start\" the way the x86 build did. For 3 seconds after a level goes live the\n"
-        "; engine's \"a menu has input\" flag is cleared every tick, and no synthetic ESC is sent. 0 = off (default, ESC workaround), 1 = on.\n"
-        "LevelStartGateClear=%d\n"
         "; Ray-traced lighting composite: 1 = enlarge the traced image using the depth image so shading does not\n"
         "; smear across silhouettes (default), 0 = the old plain filtering. For A/B testing the composite.\n"
         "RayTracingDepthAwareUpsample=%d\n"
@@ -1439,7 +1436,6 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.overlayTestCycleAllVariants ? 1 : 0,
         g_modConfig.overlayTestShowAllModals ? 1 : 0,
         g_modConfig.lightmapTestMarkEnabled ? 1 : 0,
-        g_modConfig.levelStartGateClear ? 1 : 0,
         g_modConfig.rayTracingDepthAwareUpsample ? 1 : 0,
         g_modConfig.textureUpscaleWorkerThreads,
         g_modConfig.autoExitOnCacheCompleteEnabled ? 1 : 0,
@@ -1781,7 +1777,6 @@ void LoadModConfig()
     ReadBool(path, "Developer", "TestCycleAllVariants", g_modConfig.overlayTestCycleAllVariants);
     ReadBool(path, "Developer", "TestShowAllModals", g_modConfig.overlayTestShowAllModals);
     ReadBool(path, "Developer", "LightmapTestMarkEnabled", g_modConfig.lightmapTestMarkEnabled);
-    ReadBool(path, "Developer", "LevelStartGateClear", g_modConfig.levelStartGateClear);
     ReadBool(path, "Developer", "RayTracingDepthAwareUpsample", g_modConfig.rayTracingDepthAwareUpsample);
     {
         int v = GetPrivateProfileIntA("Developer", "VisualFxClcStateTestValue",

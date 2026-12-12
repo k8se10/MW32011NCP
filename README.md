@@ -611,7 +611,6 @@ as it's touched. Multiplayer and the security work never hold a release back.
 - Campaign scripted button prompts (for example the "Dust to Dust" chopper jump).
 - Controller button icons for interact, pickup, swap, throwback, reload, mantle and menu hints.
 - Motion blur, render scale, Vulkan, DLSS/DLAA, frame pacing and the performance fixes.
-- No more "needs a click at launch" before controls work.
 
 Not yet confirmed live: the Survival buy-station prompt icons, the plugin API's hook and memory access, DualSense
 gyro, FSR sharpening, forced shadows, keyboard/mouse safe mode. Full breakdown: [wiki Known Issues](https://github.com/k8se10/MW32011NCP/wiki/Known-Issues).
@@ -622,6 +621,7 @@ gyro, FSR sharpening, forced shadows, keyboard/mouse safe mode. Full breakdown: 
 |---|---|---|
 | **Long waits at launch or level load, rare black screen, with every visual enhancement on (`v0.0.5-x64`)** | 🟠 Medium | The waits are normal, not a failure or freeze of the mod: the 2011 engine loads far more, and far larger, textures than it was built for and carries on by itself. Rarely the GPU is lost after heavy curved-surface tessellation and the screen goes black. **Use fewer enhancements** (`TextureRenderRes=1x`, `CurvedSurfaces=0`, or a lower preset); restart after a black screen. Mitigated: the full enhancement stack is reported running well with these fixes in; the rare GPU device loss is still unresolved. [Issue #30](re_notes/known_issues_x64.md) |
 | Rare black screen or crash at launch or around a display-mode change | 🔴 High | **Restart the game, up to twice.** Saves and settings aren't affected. A root cause was fixed in `v0.0.4-x64`; report it if it still happens (`known_issues_x64.md` issue #12) |
+| **Controls can need a click at level start** (every x64 release up to `v0.0.6-x64`) | 🟠 Medium | Hidden only by a workaround (a synthetic ESC press, controller sessions only). The real cause is fixed in the repo and live-confirmed, not yet released |
 | Render scale above 100% can stutter on some maps and modes | 🟠 Medium | See the [render scale caution](#graphics-and-performance) |
 | **Crouch can stop responding until you press another action** (`v0.0.6-x64`) | 🟠 Medium | A "this B press touched a menu" flag can stay set, so later crouch presses are ignored until an unrelated action (e.g. melee) clears it. A fix is in the repo, not yet released. [Issue #38](re_notes/known_issues_x64.md) |
 | Survival ready-up prompt disappears once a teammate readies | 🟡 Low | Holding Y still readies you; only the on-screen prompt for the other player vanishes. A fix is in the repo, not yet released. [Issue #37](re_notes/known_issues_x64.md) |

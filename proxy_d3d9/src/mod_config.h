@@ -420,9 +420,6 @@ struct ModConfig
                                      // enable for normal play; the level looks wrong on purpose wherever
                                      // that one lightmap applies.
     bool rayTracingDepthAwareUpsample = true; // [Developer] RayTracingDepthAwareUpsample (2026-12-12). 1 = the ray-traced lighting composite weights traced pixels by depth; 0 = plain bilinear (the old filtering). A/B switch for the new composite.
-    bool levelStartGateClear = false; // TEST SWITCH (2026-12-12), x64 only. The x86 root-cause fix for "needs a click at level start", ported: for 3 s after the
-                                     // level goes live, force-clear bit 0x10 of the menu gate (the engine's "a menu has input" flag) every tick, and do not send the
-                                     // synthetic ESC. Replaces the ESC workaround once confirmed in game.
     bool overlayTestShowAllModals = false; // STRICTLY A TESTING TOGGLE, default off (v0.0.3-x64).
                                      // When on, queues every real dismiss-required modal this mod
                                      // can show (welcome, possibly-outdated, the Multiplayer notice,

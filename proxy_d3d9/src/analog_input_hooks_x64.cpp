@@ -5097,7 +5097,7 @@ extern "C" void ForceReleaseStuckKbuttonsX64()
     // x86's real "needs a click at level start" fix, ported (2026-12-12; known_issues.md issue #1): for 3 s after the level goes
     // live the menu gate's bit 0x10 ("a menu has input") is cleared every tick. The bit is left set from the menu we came from,
     // so the engine keeps routing input as menu input until a key press resets it -- that is why any click or ESC "fixed" it.
-    if (g_modConfig.levelStartGateClear && g_menuActiveGateFlag && nowMs < g_gateClearUntilMsX64) {
+    if (g_menuActiveGateFlag && nowMs < g_gateClearUntilMsX64) {
         static DWORD s_loggedForWindowEnd = 0;
         if (s_loggedForWindowEnd != g_gateClearUntilMsX64) {
             s_loggedForWindowEnd = g_gateClearUntilMsX64;
@@ -5143,9 +5143,7 @@ extern "C" void ForceReleaseStuckKbuttonsX64()
                 // of the two direct-call fixes above can satisfy no matter how
                 // correct they are individually -- kept both (they fix real, distinct
                 // native bugs of their own) and added this as the missing piece.
-                if (!g_modConfig.levelStartGateClear) {
-                    SendSyntheticEscX64();
-                }
+                // No synthetic ESC any more: the gate-bit window above is the real fix (live-confirmed 2026-12-12).
                 g_releaseAllKbuttons(0); // real native "release every stuck kbutton" sweep, no menu involved
                 // Real fix for the native "camera jumps on first real input" bug --
                 // see g_seedMouseBaseline's own declaration comment for the full trail.
