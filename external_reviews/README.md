@@ -12,10 +12,10 @@ Open a pull request that adds your file to this folder. Both reviews of this cod
 - Do not report a live vulnerability here. Follow [`SECURITY.md`](../SECURITY.md) or [`security/SECURITY.md`](../security/SECURITY.md) instead.
 - Do not attach a debugger to, read the memory of, or dump a multiplayer (`iw5mp.exe`) process to gather results.
 
-Files here are the authors' own views. Inclusion is not endorsement, and findings are verified before they change the code.
+If an AI model wrote a review, say so and name it. Files here are the authors' own views. Inclusion is not endorsement, and findings are verified before they change the code.
 
 ## Index
 
 | Date | File | Kind | Follow-up |
 |---|---|---|---|
-| 2026-12-12 | [independent source review](2026-12-12_independent_source_review.pdf) | Source-only review, no build or live test (4.0/5 provisional) | Findings are being audited and fixed; see `PATCHNOTES.md`. Note: its Bluetooth claim came from a stale source comment (issue #77 is resolved), and the DXVK fork it describes as unshipped is embedded in the core DLL. |
+| 2026-12-12 | [independent source review](2026-12-12_independent_source_review.pdf) | AI review by ChatGPT, source-only, no build or live test (4.0/5 provisional) | Findings are being audited and fixed; see `PATCHNOTES.md`. Note: its Bluetooth claim came from a stale source comment (issue #77 is resolved), and the DXVK fork it describes as unshipped is embedded in the core DLL. |
