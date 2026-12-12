@@ -7,6 +7,8 @@
 #include <windows.h>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
+#include <intrin.h>
 #include "mw3ncp_core_api.h"
 #include "mod_config.h"
 #include "ncp_version.h"
@@ -174,6 +176,172 @@ int Core_RemoveGscNotifyCallback(MW3NCP_GscNotifyCallback cb) { return RemoveCal
 
 void* Core_GetNcpAddress(const char* name) { return name ? NcpBridge_GetAddress(name) : nullptr; }
 
+// ---- plugin intercommunication (v2) ----
+
+// The immediate caller's own module file name, e.g. "my_plugin.dll" -- UNCHANGED_REFCOUNT so this never pins a
+// plugin DLL in memory just by it publishing a message (GetModuleHandleExA's FROM_ADDRESS flag would otherwise
+// bump the module's reference count, which this function must not do as a side effect of identifying the caller).
+void ResolveCallerModuleName(void* returnAddress, char* out, size_t outSize)
+{
+    out[0] = '\0';
+    HMODULE mod = nullptr;
+    const DWORD flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
+    if (!GetModuleHandleExA(flags, reinterpret_cast<LPCSTR>(returnAddress), &mod) || !mod) return;
+    char path[MAX_PATH];
+    if (!GetModuleFileNameA(mod, path, sizeof(path))) return;
+    const char* base = strrchr(path, '\\');
+    strncpy_s(out, outSize, base ? base + 1 : path, _TRUNCATE);
+}
+
+constexpr int kMaxMsgSubs = 32;
+constexpr unsigned int kMaxMessageSize = 4096;
+
+struct MsgSub {
+    char topic[64];
+    MW3NCP_PluginMessageCallback cb;
+};
+MsgSub g_msgSubs[kMaxMsgSubs] = {};
+SRWLOCK g_msgLock = SRWLOCK_INIT;
+
+int Core_PluginMessageSubscribe(const char* topic, MW3NCP_PluginMessageCallback cb)
+{
+    if (!topic || !topic[0] || !cb) return 0;
+    int result = 0;
+    AcquireSRWLockExclusive(&g_msgLock);
+    bool duplicate = false;
+    int freeSlot = -1;
+    for (int i = 0; i < kMaxMsgSubs; ++i) {
+        if (g_msgSubs[i].cb == cb && strcmp(g_msgSubs[i].topic, topic) == 0) duplicate = true;
+        else if (!g_msgSubs[i].cb && freeSlot < 0) freeSlot = i;
+    }
+    if (!duplicate && freeSlot >= 0) {
+        strncpy_s(g_msgSubs[freeSlot].topic, topic, _TRUNCATE);
+        g_msgSubs[freeSlot].cb = cb;
+        result = 1;
+    }
+    ReleaseSRWLockExclusive(&g_msgLock);
+    return result;
+}
+
+int Core_PluginMessageUnsubscribe(const char* topic, MW3NCP_PluginMessageCallback cb)
+{
+    if (!topic || !cb) return 0;
+    int result = 0;
+    AcquireSRWLockExclusive(&g_msgLock);
+    for (int i = 0; i < kMaxMsgSubs; ++i) {
+        if (g_msgSubs[i].cb == cb && strcmp(g_msgSubs[i].topic, topic) == 0) {
+            g_msgSubs[i].cb = nullptr;
+            g_msgSubs[i].topic[0] = '\0';
+            result = 1;
+            break;
+        }
+    }
+    ReleaseSRWLockExclusive(&g_msgLock);
+    return result;
+}
+
+int Core_PluginMessagePublish(const char* topic, const void* data, unsigned int size)
+{
+    if (!topic || !topic[0] || size > kMaxMessageSize || (size && !data)) return 0;
+
+    char sender[MAX_PATH];
+    ResolveCallerModuleName(_ReturnAddress(), sender, sizeof(sender));
+
+    // Snapshot the matching subscribers under the lock, then invoke them with it released -- a subscriber may
+    // itself call Subscribe/Unsubscribe/Publish, which would deadlock on a non-reentrant lock held across the call.
+    MW3NCP_PluginMessageCallback matched[kMaxMsgSubs];
+    int matchCount = 0;
+    AcquireSRWLockExclusive(&g_msgLock);
+    for (int i = 0; i < kMaxMsgSubs; ++i) {
+        if (g_msgSubs[i].cb && (strcmp(g_msgSubs[i].topic, topic) == 0 || strcmp(g_msgSubs[i].topic, "*") == 0)) {
+            matched[matchCount++] = g_msgSubs[i].cb;
+        }
+    }
+    ReleaseSRWLockExclusive(&g_msgLock);
+
+    for (int i = 0; i < matchCount; ++i) {
+        __try {
+            matched[i](topic, data, size, sender);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            // Find this callback's own topic again (it may have moved slots) and remove every subscription of
+            // its, same policy as a faulting frame/GSC callback: one bad plugin cannot take every publish down.
+            AcquireSRWLockExclusive(&g_msgLock);
+            for (int j = 0; j < kMaxMsgSubs; ++j) {
+                if (g_msgSubs[j].cb == matched[i]) { g_msgSubs[j].cb = nullptr; g_msgSubs[j].topic[0] = '\0'; }
+            }
+            ReleaseSRWLockExclusive(&g_msgLock);
+            LogFromController("[plugin-api] a plugin message subscriber faulted and was removed");
+        }
+    }
+    return 1;
+}
+
+constexpr int kMaxBlobs = 32;
+constexpr unsigned int kMaxBlobSize = 65536;
+
+struct SharedBlob {
+    char name[64];
+    unsigned char* data;
+    unsigned int size;
+};
+SharedBlob g_blobs[kMaxBlobs] = {};
+SRWLOCK g_blobLock = SRWLOCK_INIT;
+
+unsigned int Core_SharedBlobGet(const char* name, void* out, unsigned int outSize)
+{
+    if (!name || !name[0]) return 0;
+    unsigned int realSize = 0;
+    AcquireSRWLockExclusive(&g_blobLock);
+    for (int i = 0; i < kMaxBlobs; ++i) {
+        if (g_blobs[i].data && strcmp(g_blobs[i].name, name) == 0) {
+            realSize = g_blobs[i].size;
+            if (out && outSize) {
+                memcpy(out, g_blobs[i].data, realSize < outSize ? realSize : outSize);
+            }
+            break;
+        }
+    }
+    ReleaseSRWLockExclusive(&g_blobLock);
+    return realSize;
+}
+
+int Core_SharedBlobSet(const char* name, const void* data, unsigned int size)
+{
+    if (!name || !name[0] || size > kMaxBlobSize || (size && !data)) return 0;
+    int result = 0;
+    AcquireSRWLockExclusive(&g_blobLock);
+    int existing = -1, freeSlot = -1;
+    for (int i = 0; i < kMaxBlobs; ++i) {
+        if (g_blobs[i].data && strcmp(g_blobs[i].name, name) == 0) existing = i;
+        else if (!g_blobs[i].data && freeSlot < 0) freeSlot = i;
+    }
+    if (size == 0) {
+        // Delete: only a real success if the entry actually existed.
+        if (existing >= 0) {
+            free(g_blobs[existing].data);
+            g_blobs[existing].data = nullptr;
+            g_blobs[existing].size = 0;
+            g_blobs[existing].name[0] = '\0';
+            result = 1;
+        }
+    } else {
+        int slot = existing >= 0 ? existing : freeSlot;
+        if (slot >= 0) {
+            unsigned char* buf = static_cast<unsigned char*>(malloc(size));
+            if (buf) {
+                memcpy(buf, data, size);
+                free(g_blobs[slot].data);
+                g_blobs[slot].data = buf;
+                g_blobs[slot].size = size;
+                strncpy_s(g_blobs[slot].name, name, _TRUNCATE);
+                result = 1;
+            }
+        }
+    }
+    ReleaseSRWLockExclusive(&g_blobLock);
+    return result;
+}
+
 MW3NCP_CoreAPI g_coreApi = {
     MW3NCP_CORE_API_VERSION,
     static_cast<unsigned int>(sizeof(MW3NCP_CoreAPI)),
@@ -199,6 +367,11 @@ MW3NCP_CoreAPI g_coreApi = {
     &Core_AddGscNotifyCallback,
     &Core_RemoveGscNotifyCallback,
     &Core_GetNcpAddress,
+    &Core_PluginMessageSubscribe,
+    &Core_PluginMessageUnsubscribe,
+    &Core_PluginMessagePublish,
+    &Core_SharedBlobGet,
+    &Core_SharedBlobSet,
 };
 
 } // namespace

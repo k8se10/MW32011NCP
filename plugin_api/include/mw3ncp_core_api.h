@@ -19,7 +19,10 @@
 extern "C" {
 #endif
 
-#define MW3NCP_CORE_API_VERSION 1u
+// v1 (2026-12-11): identity, config, live state, input, UI, events, GetNcpAddress.
+// v2 (2026-12-12): plugin intercommunication -- a message bus (PluginMessage*) and a shared blob store
+// (SharedBlob*) so plugins can talk to each other and to the mod without knowing who else is loaded.
+#define MW3NCP_CORE_API_VERSION 2u
 
 // Which game executable NCP is running in.
 #define MW3NCP_GAME_UNKNOWN 0
@@ -57,6 +60,13 @@ typedef void (*MW3NCP_FrameCallback)(void* d3dDevice);
 // cannot cancel it. (NCP's policy on GSC: reading and observing existing script state is allowed, injecting new
 // script behavior is not part of this API.)
 typedef void (*MW3NCP_GscNotifyCallback)(const char* name, unsigned int ownerId);
+
+// Called when a message is published (PluginMessagePublish) on a topic you subscribed to (PluginMessageSubscribe),
+// on the thread of whoever published it -- usually a frame or GSC callback, but do not assume one. senderName is
+// the publisher's own module file name (e.g. "my_plugin.dll"), or "" if it could not be resolved. data/size are
+// only valid for the duration of the call: copy them if you need them afterwards.
+typedef void (*MW3NCP_PluginMessageCallback)(const char* topic, const void* data, unsigned int size,
+                                             const char* senderName);
 
 typedef struct MW3NCP_CoreAPI {
     unsigned int coreApiVersion; // MW3NCP_CORE_API_VERSION when the table was built
@@ -116,6 +126,30 @@ typedef struct MW3NCP_CoreAPI {
     // repeating the scan. Names: see plugin_api/docs/core-api.md ("Resolved addresses"). Returns NULL when the name
     // is unknown or NCP has not resolved it in this process. Addresses are only valid in the current process.
     void* (*GetNcpAddress)(const char* name);
+
+    // ---- Plugin intercommunication (v2) ------------------------------------------------------------------------
+    // A small message bus and a shared key/value blob store so plugins can talk to each other and to the mod,
+    // without needing to know which other plugins (if any) are loaded. There is exactly one bus and one blob
+    // store per game process -- every plugin shares the same ones, not one each.
+    //
+    // Messages: PluginMessagePublish fans a message out SYNCHRONOUSLY, on the calling thread, to every current
+    // subscriber of that exact topic plus every subscriber of the wildcard topic "*" (receives everything). A
+    // subscriber that faults is removed, the same policy as a frame/GSC callback. Topics and payloads are
+    // plugins' own convention; NCP does not interpret them. Remove your subscriptions in MW3NCP_PluginShutdown.
+    int (*PluginMessageSubscribe)(const char* topic, MW3NCP_PluginMessageCallback callback);   // up to 32 total
+    int (*PluginMessageUnsubscribe)(const char* topic, MW3NCP_PluginMessageCallback callback);
+    int (*PluginMessagePublish)(const char* topic, const void* data, unsigned int size);  // size capped at 4096,
+                                                                                           // 0 on an oversized payload
+
+    // Shared blobs: a small, named, in-memory key/value store (up to 32 entries, 64 KiB each) any plugin can read
+    // or write -- the closest thing to shared memory this API offers, without handing out raw pointers between
+    // plugins or process-wide shared memory. Lives for the game session; gone when the process exits.
+    // SharedBlobGet copies into out (truncated to outSize) and returns the blob's REAL size, 0 if the name does
+    // not exist -- call it once with outSize 0 to size a buffer, then again to read it.
+    // SharedBlobSet copies data in (NCP owns the storage, not you); size 0 deletes the entry. Returns 1 on
+    // success, 0 if the name doesn't exist (for a delete), the store is full, or size exceeds 64 KiB.
+    unsigned int (*SharedBlobGet)(const char* name, void* out, unsigned int outSize);
+    int (*SharedBlobSet)(const char* name, const void* data, unsigned int size);
 } MW3NCP_CoreAPI;
 
 #ifdef __cplusplus

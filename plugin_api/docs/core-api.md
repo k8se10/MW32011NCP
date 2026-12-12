@@ -1,6 +1,6 @@
 # Core API reference (`mw3ncp_core_api.h`)
 
-The NCP mod's own services. Get the table inside `MW3NCP_PluginInit` with `api->GetCoreApi()`. It returns NULL if `plugins\mw32011ncp.dll` is not installed, so check it. `coreApiVersion` is 1 today. The table only grows at the end.
+The NCP mod's own services. Get the table inside `MW3NCP_PluginInit` with `api->GetCoreApi()`. It returns NULL if `plugins\mw32011ncp.dll` is not installed, so check it. `coreApiVersion` is 2 today (v1: identity/config/live state/input/UI/events/resolved addresses; v2 added plugin intercommunication, below). The table only grows at the end, so a plugin built against the v1 header keeps working unmodified — check `coreApiVersion` before calling a v2 function.
 
 All functions are plain C, never throw, and return 0 or NULL on bad input.
 
@@ -62,3 +62,13 @@ Addresses NCP already found by signature scan in the running game, so you do not
 | `timestamp` | Pointer to the game's tick time (milliseconds). |
 
 These are NCP internals: they can change meaning between NCP versions. Check `GetVersion()` if you depend on them.
+
+## Plugin intercommunication (v2)
+
+One message bus and one shared blob store per game process — every loaded plugin shares the same ones, not one each. This is how plugins talk to each other (and to the mod) without needing to know who else is loaded.
+
+**Messages.** `PluginMessagePublish(topic, data, size)` fans a message out synchronously, on your own calling thread, to every current subscriber of that exact topic plus every subscriber of the wildcard topic `"*"`. `size` is capped at 4096 bytes — call returns 0 over that, nothing is sent. Subscribe with `PluginMessageSubscribe(topic, fn)`, where `fn(const char* topic, const void* data, unsigned size, const char* senderName)`; `data`/`size` are only valid for the duration of the call, copy them if you need them afterwards. `senderName` is the publisher's own module file name (for example `"other_plugin.dll"`), or `""` if it could not be resolved. A subscriber that faults is removed, the same policy as a frame/GSC callback. Up to 32 subscriptions total across every topic. Remove yours in `MW3NCP_PluginShutdown`. NCP does not interpret topics or payloads — agree on a convention with whatever plugin you want to talk to (or publish on a topic and see who's listening).
+
+**Shared blobs.** `SharedBlobSet(name, data, size)` / `SharedBlobGet(name, out, outSize)` are a small, named, in-memory key/value store — up to 32 entries, 64 KiB each, living for the game session and gone when the process exits. This is the closest thing to shared memory this API offers, without handing a raw pointer between plugins or opening real OS shared memory. `SharedBlobGet` copies into `out` (truncated to `outSize`) and returns the blob's real size, 0 if the name doesn't exist — call it once with `outSize` 0 just to get the real size, then again with a big-enough buffer. `SharedBlobSet` with `size` 0 deletes the entry.
+
+Use messages for "something happened, and whoever's listening should react now"; use shared blobs for "here's some state another plugin might want to read later, whether or not it's loaded yet." Neither requires load-order coordination between plugins.
