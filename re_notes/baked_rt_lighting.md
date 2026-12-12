@@ -52,7 +52,30 @@ light grid, or stay as they are at first.
    lightmap UVs and per-triangle lightmap index for the AO trace — not yet checked for seam behavior specifically.)
 3. Swap one lightmap texture for a marked test image and see it on screen.
 4. Bake one map offline and compare with the original.
-5. Where the light grid lives at run time.
+5. **Where the light grid lives at run time — DONE (2026-12-12), static Ghidra decompile only (headless, no live session).**
+   - Found by tracing every function that reads the `r_lightGrid*`/`r_showLightGrid` dvar storage globals (`FindGlobalRefs.java`),
+     landing on the real interpolation function `FUN_140190da0` and its three callers.
+   - **A single global pointer, `DAT_141887c30`, is the light-grid object.** The grid's own sub-struct sits at a fixed offset inside
+     it (`+0x120`, passed everywhere as the "grid" argument), and the raw per-point data array lives at `*(DAT_141887c30 + 0x170)`
+     (i.e. `+0x50` relative to the sub-struct) — a flat C array, one grid point per `ushort` index, **168 bytes (`0xa8`) per point,
+     no header found between entries**.
+   - **Spatial lookup**: `FUN_14018feb0(grid, worldPos, ...)` takes a world-space position and returns up to 8 nearby grid-point
+     indices plus float weights (classic trilinear-cube lookup against whatever irregular grid-point placement the level baked) —
+     this is the actual "find my light grid cell for this position" entry point a future bake pass would need to either call
+     directly or replicate.
+   - **Blend/decode**: `FUN_140190da0` takes those indices+weights, reads each point's raw 168-byte entry out of the array above,
+     accumulates them as 16-bit fixed point (168 `ushort`s = the entry widened for integer blending), passes the result through the
+     existing `[Developer]`-style tweak dvars (`r_lightGridEnableTweaks`/`UseTweakedValues`/`Intensity`/`Contrast`, read from the
+     same dvar-handle globals this search started from, via `FUN_1401902b0`), then re-quantizes back to bytes. Its callers
+     (`FUN_140190fb0`, `FUN_1401904c0`) each pack a **final 4-byte RGBA** result per call (one call per entity/model, not per grid
+     point) — so each 168-byte raw entry almost certainly packs several direction-indexed byte triples (168 ÷ 3 = 56 directions, or
+     some other per-direction grouping) that the caller picks/blends from depending on the surface normal it's lighting, rather than
+     one flat RGB per grid point — matches this engine's general "ambient cube"/directional-grid convention, though the *exact*
+     per-direction layout inside the 168 bytes is not decoded yet (not needed for Stage 1's "where it lives" bar; would matter for a
+     Stage-3-equivalent light-grid rebake later).
+   - Evidence: `re_notes/x64_migration/lightgrid_globalrefs.txt`, `lightgrid_decomp.txt`, `lightgrid_callers.txt`,
+     `lightgrid_decomp2.txt` (all headless-Ghidra output against `ghidra_project_x64_analyzed\iw5sp_x64_full`, not committed —
+     scratch RE output, same convention as this project's other `decomp_*.txt`/`callers_*.txt` files).
 
 ## Limits and rules
 - Detail is bounded by how the original lightmap coordinates are packed, although the replacement can be higher

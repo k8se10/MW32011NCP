@@ -1,0 +1,21 @@
+=== Reference counts per global ===
+r_showLightGrid (141884cd0): 1 references
+r_showMissingLightGrid (141884cd8): 3 references
+r_lightGridEnableTweaks (141884cf0): 3 references
+r_lightGridUseTweakedValues (141884cf8): 3 references
+r_lightGridIntensity (141884d00): 2 references
+r_lightGridContrast (141884d08): 2 references
+
+=== Candidate functions, ranked by distinct global diversity (6) ===
+
+---- FUN_1401b50e0 @ 1401b50e0 (globals: r_lightGridContrast, r_lightGridEnableTweaks, r_lightGridIntensity, r_lightGridUseTweakedValues, r_showLightGrid, r_showMissingLightGrid) ----
+
+---- FUN_140190da0 @ 140190da0 (globals: r_lightGridEnableTweaks, r_lightGridUseTweakedValues) ----
+
+---- FUN_140190600 @ 140190600 (globals: r_lightGridEnableTweaks, r_lightGridUseTweakedValues) ----
+
+---- FUN_1401902b0 @ 1401902b0 (globals: r_lightGridContrast, r_lightGridIntensity) ----
+
+---- FUN_1401d3d30 @ 1401d3d30 (globals: r_showMissingLightGrid) ----
+
+---- FUN_140191940 @ 140191940 (globals: r_showMissingLightGrid) ----

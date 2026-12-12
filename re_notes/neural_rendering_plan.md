@@ -14,10 +14,13 @@ can be checked; stop and review if a check fails.
   dominant-light direction (alpha), decoded the same way as the normal map. One real tooling gap found along the way:
   `DumpLightmapImage` drops alpha, so the direction channel can't be visually checked yet — needed before Stage 3.
 - Find the lightmap texture coordinates in the world vertex data (done, pre-existing — `rt_scene_x64.cpp` already
-  reads per-vertex lightmap UVs and the per-triangle lightmap index), and where the light grid lives at run time
-  (not yet found).
-- **Done when:** both encodings are written down with the shader evidence. — encodings done; light grid location
-  still open.
+  reads per-vertex lightmap UVs and the per-triangle lightmap index), and where the light grid lives at run time.
+  **Done (2026-12-12), static Ghidra only**: the grid object is the global `DAT_141887c30` (sub-struct at `+0x120`,
+  raw data array at `+0x170`, 168 bytes/point), spatial lookup is `FUN_14018feb0`, blend/decode is `FUN_140190da0`.
+  Full trail in `baked_rt_lighting.md` item 5. The exact byte layout inside one 168-byte point isn't decoded — not
+  needed for this stage, would matter for a light-grid rebake later.
+- **Stage 1 is done.** Both lightmap encodings and the light grid's runtime location are written down with evidence.
+  Moving to Stage 2.
 
 ## Stage 2: prove replacement works
 - Swap one lightmap texture for a marked image at level start, behind an off-by-default `[Developer]` key.
