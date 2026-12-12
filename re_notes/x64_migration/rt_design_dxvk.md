@@ -287,6 +287,14 @@ chosen by config:
      0x3000×0x800 atlas partitions seen in `FUN_14019b960`). The matrix trick
      only works if the partition selection can also be neutralised through
      code constants.
+- **Validated 2026-12-12 against the existing `shader_dump\` capture** (2,576 shadow pixel shaders, 632 of them sun-shadow variants; disassembled with `fxc /dumpbin`, one sample read in full):
+  1. **Manual filtering, no hardware compare.** Each sun shader takes 4 `texldl` taps from `shadowmapSamplerSun` (s5) around the coordinate in each of two cascades (8 taps), subtracts the receiver depth `v5.z` and turns the sign into 0 or 1 with `cmp`, then averages the four. The shadow map is read as plain depth values.
+  2. **Cascade choice is in the pixel shader.** Both cascades are always sampled. The second cascade's coordinate is `v5.xz * c2.w + c2.xxz` (`shadowmapSwitchPartition`), and `shadowmapScale` (c4) turns the first cascade's coordinate into an edge-distance weight; the two results are blended with `lrp`, and past the far edge the shader falls back to the baked model-lighting alpha.
+  3. **The coordinate `v5` comes from the vertex shader and is used with no divide by w** (the pixel shader reads `v5.xy` straight into `texldl`). That is correct for the orthographic sun matrix, but it means a screen-space lookup cannot be fed through `SHADOW_LOOKUP_MATRIX`: the interpolated clip x/y would be missing the perspective divide. **The matrix trick is dead; the fallback applies.**
+  4. Constant registers are consistent across variants: `shadowmapSwitchPartition` c2 and `shadowmapScale` c4 in all 400 sampled; `sunShadowmapPixelAdjust` is c5 in 258 and c3 in 142.
+- **Replacement design that follows from this:** rewrite only the *taps*. In every sun-shadow pixel shader (found at `CreatePixelShader` by the `shadowmapSamplerSun` entry in its constant table), change each `texldl rD, rC, s5` into a plain `texld rD, screenUV, s5` and compute `screenUV = vPos.xy * c_invScreenSize` once at the top. Bind a screen-space visibility texture (lit = 1.0, shadowed = 0.0) at s5 for draws that use a patched shader. The existing compare then gives lit when `1.0 - v5.z >= 0` and shadowed when `0.0 - v5.z < 0` for any receiver depth in (0, 1), so the cascade blend, fall-back and all other math stay exactly as the engine wrote them. Needs: `dcl vPos`, one temp register, one constant register nobody uses (set once, re-set on resize), a screen-space visibility pass (trace from the float-Z world position toward the sun direction) after the float-Z pass, and a draw-time swap of the texture at s5.
+- The spot-light shaders (`shadowmapSamplerSpot`, s5 in the sampled lists too) use the same style and the same replacement works for them later.
+
 - If either fails, the fallback is shader replacement for the
   `LIT_SUN_SHADOW*` pixel shaders only (a bounded set, keyed by bytecode
   hash at `CreatePixelShader`), which sample the mask directly.
