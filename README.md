@@ -602,7 +602,8 @@ as it's touched. Multiplayer and the security work never hold a release back.
 <summary><b>What's confirmed working live (Campaign/Survival)</b></summary>
 
 - Analog movement and look; Fire, aim down sights, Reload, Melee, Lethal, Tactical, Jump, Interact, weapon switch,
-  crouch/prone, Sprint, Hold Breath, the D-pad action slots and the squadmate call-in.
+  crouch/prone, Sprint, Hold Breath, the D-pad action slots and the squadmate call-in. Crouch/prone has a known
+  regression in `v0.0.6-x64` — see the [known gap](#status-and-known-gaps) below.
 - Pause menu open/close, cutscene skip, and native menu navigation (main menu, pause, buy stations).
 - Survival ready-up, with its prompt replaced by a controller button icon.
 - Predator Missile launch and guidance; DPV (Hunter Killer), Goalpost mortar and M2 turret aiming; AC-130 zoom-aware
@@ -622,6 +623,8 @@ gyro, FSR sharpening, forced shadows, keyboard/mouse safe mode. Full breakdown: 
 | **Long waits at launch or level load, rare black screen, with every visual enhancement on (`v0.0.5-x64`)** | 🟠 Medium | The waits are normal, not a failure or freeze of the mod: the 2011 engine loads far more, and far larger, textures than it was built for and carries on by itself. Rarely the GPU is lost after heavy curved-surface tessellation and the screen goes black. **Use fewer enhancements** (`TextureRenderRes=1x`, `CurvedSurfaces=0`, or a lower preset); restart after a black screen. Mitigated: the full enhancement stack is reported running well with these fixes in; the rare GPU device loss is still unresolved. [Issue #30](re_notes/known_issues_x64.md) |
 | Rare black screen or crash at launch or around a display-mode change | 🔴 High | **Restart the game, up to twice.** Saves and settings aren't affected. A root cause was fixed in `v0.0.4-x64`; report it if it still happens (`known_issues_x64.md` issue #12) |
 | Render scale above 100% can stutter on some maps and modes | 🟠 Medium | See the [render scale caution](#graphics-and-performance) |
+| **Crouch can stop responding until you press another action** (`v0.0.6-x64`) | 🟠 Medium | A "this B press touched a menu" flag can stay set, so later crouch presses are ignored until an unrelated action (e.g. melee) clears it. A fix is in the repo, not yet released. [Issue #38](re_notes/known_issues_x64.md) |
+| Survival ready-up prompt disappears once a teammate readies | 🟡 Low | Holding Y still readies you; only the on-screen prompt for the other player vanishes. A fix is in the repo, not yet released. [Issue #37](re_notes/known_issues_x64.md) |
 | Pause-menu Back icon may flicker | 🟡 Low | Cosmetic; Back still works. A fix shipped in `v0.0.3-x64` but isn't confirmed yet |
 | Sentry placement and Campaign QTE prompts still show keyboard text | 🟡 Low | The buttons work; only the prompt text is native |
 | AC-130 gun switching (105/40/25mm) | 🟡 Low | The gunship script listens for the `weapnext` command, which Y sends through the game's own bind dispatcher (since `v0.0.5-x64`). Likely works; not yet confirmed in game |
