@@ -15,6 +15,17 @@ GPU. All of this is from public headers, documentation and release file lists. N
 If NVIDIA publishes it, our side already creates the Streamline frame, constants, motion-vector and colour tags; the
 new work would be the three tags above plus whatever options the header defines. NVIDIA GPUs only.
 
+## Community projects (checked 2026-12-12, their public pages only)
+- Several projects already run the NR model (`nvngx_dlssnr.dll`, NGX feature 18) in games that don't ship it:
+  [dlss5-bridge](https://github.com/NIGos/dlss5-bridge) (MIT, D3D11 and Vulkan, mirrors through D3D12),
+  [OptiScaler DLSSNR forks](https://github.com/janblade/OptiScaler-F5-DLSSNR-Multipass) (GPL-3.0, including DXVK),
+  and [a study of the network structure](https://github.com/GORXE111/DLSS5).
+- Their setup notes: NVIDIA's signed 310.9.16 runtime runs on RTX 50 only; older cards need a modified copy. Some
+  projects refer to leaked builds or extracted weights.
+- **For this project:** no modified, leaked or redistributed NVIDIA files and no analysis of NVIDIA binaries (the RTX
+  SDK licence forbids it). Loading an official DLL the player already has would still use an undocumented interface.
+  GPL code cannot be copied into this repository's permissively licensed parts.
+
 ## Our own pass (GPU-agnostic)
 | Piece | Choice | Notes |
 |---|---|---|
