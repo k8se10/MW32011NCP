@@ -84,9 +84,13 @@ try {
     $zip = Join-Path (Resolve-Path $OutDir) "MW32011NCP-$tag.zip"
     if (Test-Path $zip) { Remove-Item $zip }
     Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip
+    if (Test-Path "$zip.sig") { Remove-Item "$zip.sig" }
+    & (Join-Path $PSScriptRoot "sign_first_party_plugin.ps1") -Dll $zip
+    if (-not (Test-Path "$zip.sig")) { throw "the release zip could not be signed; the in-game updater refuses unsigned releases" }
     $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
     Write-Host "$zip"
     Write-Host "sha256:$hash"
+    Write-Host "Attach BOTH files to the GitHub release: $zip and $zip.sig"
 } finally {
     Remove-Item -Recurse -Force $stage
 }

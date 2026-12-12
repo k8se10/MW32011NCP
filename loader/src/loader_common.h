@@ -44,6 +44,10 @@ void RaiseDirect3DCreate9(void* d3d9, int isEx);
 // Registers a module (the core) for the Direct3DCreate9 events without treating it as an API plugin.
 void RegisterEventModule(HMODULE module);
 
+// True if <path>.sig is a valid first-party signature of the file (plugin_host.cpp). On success *outHold keeps the
+// file write-locked; close it once the file has been used.
+bool VerifyFirstPartySignature(const char* path, HANDLE* outHold);
+
 // Update checker (update_checker.cpp).
 // Called first thing in DllMain: finishes a staged update interrupted mid-install, and deletes files a finished
 // update renamed aside. Touches only files listed in the update's own records.

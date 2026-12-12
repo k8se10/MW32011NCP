@@ -27,9 +27,9 @@ NCP is native code running inside the game process with the game's privileges. I
 | Tools | The texture cache builder reads the game's archives; the developer MCP server can build, commit and push |
 
 Trust controls: first-party plugins must carry a valid ECDSA P-256 signature; anything else loads only with
-`[Plugins] Enabled=1` (shown in game as UNSECURED MODE). Updates are checked against the size and SHA-256 digest that
-GitHub publishes for the release asset. That digest comes from the same place as the file, so it protects against
-corruption, not against a compromised GitHub account.
+`[Plugins] Enabled=1` (shown in game as UNSECURED MODE). The updater checks a download against the size and SHA-256
+digest GitHub publishes, then against a first-party signature of the zip made with a key that is not on GitHub, and
+installs nothing without it. `v0.0.6-x64` and earlier check the digest only.
 
 ## A note on VAC (Valve Anti-Cheat)
 

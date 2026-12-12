@@ -17,7 +17,8 @@
 //      Ranges: "vA..vB" (inclusive), "vA.." (A and later), "..vB" (B and earlier) or "vA"; -x64 optional.
 //   4. Fetch that release from the GitHub API (/releases/tags/<tag>) and download its MW32011NCP-<tag>.zip to
 //      ncp_update\, checking size and SHA-256 against the digest GitHub publishes for the asset (refused if there is
-//      none), unpack it with Windows' own tar.exe, and check the package (x64 d3d9.dll plus plugins\mw32011ncp.dll).
+//      none) and against MW32011NCP-<tag>.zip.sig, the project's first-party signature, which GitHub cannot forge
+//      (refused without one). Then unpack it with Windows' own tar.exe, and check the package (x64 d3d9.dll plus plugins\mw32011ncp.dll).
 //   5. Install: each existing file is renamed aside (name.ncp-old -- a loaded DLL can be renamed, not overwritten)
 //      and the new one moved in. *.ini files are never touched. The running game keeps the old code; the new
 //      version is what loads next launch ("restart to finish"). Old files are deleted on the next start.
@@ -676,22 +677,31 @@ DWORD WINAPI UpdateThreadProc(LPVOID)
     const std::string wantName = "MW32011NCP-" + tag + ".zip";
     std::string url, sha;
     uint64_t size = 0;
+    const std::string sigName = wantName + ".sig";
+    std::string sigUrl, sigSha;
+    uint64_t sigSize = 0;
     if (assets && assets->type == JVal::Arr) {
         for (const JVal& a : assets->arr) {
             const JVal* name = a.Get("name");
-            if (!name || name->type != JVal::Str || _stricmp(name->str.c_str(), wantName.c_str()) != 0) continue;
+            if (!name || name->type != JVal::Str) continue;
+            const bool isSig = _stricmp(name->str.c_str(), sigName.c_str()) == 0;
+            if (!isSig && _stricmp(name->str.c_str(), wantName.c_str()) != 0) continue;
             const JVal* u = a.Get("browser_download_url");
             const JVal* d = a.Get("digest");
             const JVal* sz = a.Get("size");
-            if (u && u->type == JVal::Str) url = u->str;
-            if (d && d->type == JVal::Str && d->str.compare(0, 7, "sha256:") == 0) sha = d->str.substr(7);
-            if (sz && sz->type == JVal::Num && sz->num > 0) size = static_cast<uint64_t>(sz->num);
+            if (u && u->type == JVal::Str) (isSig ? sigUrl : url) = u->str;
+            if (d && d->type == JVal::Str && d->str.compare(0, 7, "sha256:") == 0) (isSig ? sigSha : sha) = d->str.substr(7);
+            if (sz && sz->type == JVal::Num && sz->num > 0) (isSig ? sigSize : size) = static_cast<uint64_t>(sz->num);
         }
     }
     if (url.compare(0, strlen(kTrustedDownloadPrefix), kTrustedDownloadPrefix) != 0 || sha.size() != 64 || size == 0 ||
         size > kMaxDownloadBytes) {
         Log("[updater] %s has no usable %s asset (needs a GitHub download URL, size and sha256 digest) -- not offered",
             tag.c_str(), wantName.c_str());
+        return 0;
+    }
+    if (sigUrl.compare(0, strlen(kTrustedDownloadPrefix), kTrustedDownloadPrefix) != 0 || sigSha.size() != 64 || sigSize != 64) {
+        Log("[updater] %s is not signed (no usable %s asset) -- not offered", tag.c_str(), sigName.c_str());
         return 0;
     }
     if (!g_core.modalShow) { Log("[updater] core mod not loaded, no way to show the update prompt -- not offered"); return 0; }
@@ -722,13 +732,21 @@ DWORD WINAPI UpdateThreadProc(LPVOID)
     CreateDirectoryA(UpdateDir().c_str(), nullptr);
     CreateDirectoryA(StagedDir().c_str(), nullptr);
     const std::string zip = UpdateDir() + "download.zip";
-    bool ok = Download(url, size, sha, zip, headline);
+    const std::string zipSig = zip + ".sig";
+    bool ok = Download(url, size, sha, zip, headline) && Download(sigUrl, sigSize, sigSha, zipSig, headline);
+    HANDLE verified = INVALID_HANDLE_VALUE; // keeps the zip unchanged between the check and unpacking
+    if (ok && !VerifyFirstPartySignature(zip.c_str(), &verified)) {
+        Log("[updater] the release zip's first-party signature does not verify -- discarded");
+        ok = false;
+    }
     if (ok) {
         sprintf_s(text, "%s\n\nInstalling...", headline);
         ModalShowOrUpdate(text, kFlagBusy);
         ok = Unpack(zip, StagedDir());
         if (!ok) Log("[updater] could not unpack the release zip");
     }
+    if (verified != INVALID_HANDLE_VALUE) CloseHandle(verified);
+    DeleteFileA(zipSig.c_str());
     DeleteFileA(zip.c_str());
     if (ok && !(IsX64Dll(StagedDir() + "d3d9.dll") && IsX64Dll(StagedDir() + "plugins\\mw32011ncp.dll"))) {
         Log("[updater] the release zip does not contain the expected x64 d3d9.dll and plugins\\mw32011ncp.dll -- discarded");

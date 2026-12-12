@@ -46,6 +46,8 @@ const GreenlitPlugin* FindGreenlit(const char* filename)
     return nullptr;
 }
 
+} // namespace
+
 // Whitelisting is by NAME and by SIGNATURE: a greenlit plugin must carry <dll>.sig, a 64-byte ECDSA P-256 signature
 // over the SHA-256 of the file, made with the project's first-party key (public half embedded in ncp_signing_pubkey.h,
 // private half never in the repo). A wrong name, a swapped DLL or a missing/forged .sig means "third-party": it then
@@ -90,9 +92,11 @@ bool VerifyFirstPartySignature(const char* dllPath, HANDLE* outHold)
     if (h) BCryptDestroyHash(h);
     if (hash) BCryptCloseAlgorithmProvider(hash, 0);
     if (!ok) { CloseHandle(hf); return false; }
-    *outHold = hf; // keep the write lock until the plugin is loaded
+    *outHold = hf; // keep the write lock until the caller has used the file
     return true;
 }
+
+namespace {
 
 int Api_InstallHook(void* target, void* detour, void** outOriginal)
 {
