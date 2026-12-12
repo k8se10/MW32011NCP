@@ -254,7 +254,9 @@ extern "C" void* RtGetDustExposureTextureX64(void* d3d9Device, float* origin3, f
 extern "C" void InstallRtDiagX64(void* realDevice);          // rt_diag_x64.cpp (dev-only, needs dump_shaders.txt)
 extern "C" void RtDiagOnFrameEndX64();                       // rt_diag_x64.cpp
 extern "C" bool GetDustSceneCameraX64(RtCameraX64* out);   // rt_ao_x64.cpp: main scene camera from this frame's SSAO pass
-extern "C" void* RtGetGiTextureX64();                        // rt_ao_x64.cpp: the coloured GI texture (null when off or stale)
+extern "C" void* RtGetGiTextureX64();
+extern "C" void RtGetGiTextureSizeX64(int* w, int* h);                // rt_ao_x64.cpp: size of that texture
+                        // rt_ao_x64.cpp: the coloured GI texture (null when off or stale)
 extern "C" void* AcquireEngineFloatZTextureX64();           // rt_ao_x64.cpp: engine linear depth as a texture (AddRef'd)
 // Custom mouse cursor overlay (2026-09-13 port), defined in analog_input_hooks_x64.cpp
 // -- see that file's own "Custom mouse cursor overlay" section for the full discovery
@@ -4864,6 +4866,8 @@ bool g_rtGiRanThisFrame = false;
 // temporal filtering also smooths its noise (the dust and motion blur passes run after it).
 void* g_rtGiPixelShader = nullptr;
 float g_rtGiStrength = 1.0f, g_rtAoStrength = 0.0f;
+float g_rtGiTexelSize[2] = { 0.0f, 0.0f };  // 1 / GI texture size
+bool g_rtGiHaveDepth = false;               // the engine depth image is bound at s2 for the depth-aware upsample
 
 bool EnsureRtGiShader(void* device)
 {
@@ -4889,6 +4893,8 @@ void RtGiShaderSetupCallback(void* device, float, float)
     auto setC = reinterpret_cast<SetPixelShaderConstantF_t>(deviceVtbl[kSetPixelShaderConstantFVtableIndex]);
     const float c0[4] = { g_rtGiStrength, g_rtAoStrength, 0.0f, 0.0f };
     setC(device, 0, c0, 1);
+    const float c1[4] = { g_rtGiTexelSize[0], g_rtGiTexelSize[1], g_rtGiHaveDepth ? 1.0f : 0.0f, 0.0f };
+    setC(device, 1, c1, 1);
 }
 
 // True if the pass ran: strength set, a fresh GI texture from this/last frame's trace, shader ok.
@@ -4905,10 +4911,31 @@ bool RunRtGiCompositeIfWanted(void* device)
     g_rtAoStrength = aoComp ? static_cast<float>(g_modConfig.rayTracingAOStrength) * 0.01f : 0.0f;
     g_fsTex1 = giTex;
     g_fsFilter1 = kD3DTEXF_LINEAR;
+    // Depth-aware upsample: the engine's linear depth at s2 (LINEAR, as the dust pass samples it, since above 100%
+    // render scale it is larger than the screen) and the GI texture's own texel size. Without a depth image the
+    // shader falls back to the old plain bilinear sample.
+    int giW = 0, giH = 0;
+    RtGetGiTextureSizeX64(&giW, &giH);
+    void* depthTex = (giW > 0 && giH > 0) ? AcquireEngineFloatZTextureX64() : nullptr;
+    g_rtGiHaveDepth = depthTex != nullptr;
+    g_rtGiTexelSize[0] = giW > 0 ? 1.0f / static_cast<float>(giW) : 0.0f;
+    g_rtGiTexelSize[1] = giH > 0 ? 1.0f / static_cast<float>(giH) : 0.0f;
+    if (depthTex) { g_fsTex2 = depthTex; g_fsFilter2 = kD3DTEXF_LINEAR; }
     g_fullScreenPassLinear = false;
     DrawFullScreenPass(device, g_rtGiPixelShader, RtGiShaderSetupCallback);
     g_fsTex1 = nullptr;
     g_fsFilter1 = kD3DTEXF_POINT;
+    if (depthTex) {
+        g_fsTex2 = nullptr; g_fsFilter2 = kD3DTEXF_POINT;
+        reinterpret_cast<Release_t>((*reinterpret_cast<void***>(depthTex))[kSurfaceReleaseVtableIndex])(depthTex);
+    }
+    static bool s_loggedDepthMode = false;
+    if (!s_loggedDepthMode) {
+        s_loggedDepthMode = true;
+        char b[140];
+        sprintf_s(b, "[rt-gi] composite upsample: %s (GI texture %dx%d).", g_rtGiHaveDepth ? "depth-aware" : "plain bilinear (no depth image)", giW, giH);
+        LogFromController(b);
+    }
     return true;
 }
 

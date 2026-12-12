@@ -833,6 +833,13 @@ extern "C" void* RtGetGiTextureX64()
     return g_giTex;
 }
 
+// The coloured GI texture's size in pixels (0 when there is none), for the composite pass's depth-aware upsample.
+extern "C" void RtGetGiTextureSizeX64(int* w, int* h)
+{
+    if (w) *w = g_giTex ? g_giTexW : 0;
+    if (h) *h = g_giTex ? g_giTexH : 0;
+}
+
 extern "C" void InstallRtAoHookX64()
 {
     if (!(g_modConfig.rayTracingEnabled && g_modConfig.rayTracedAO) && !g_modConfig.modernizeSandstormFx) return;
