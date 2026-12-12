@@ -25,6 +25,7 @@ can be checked; stop and review if a check fails.
 ## Stage 2: prove replacement works
 - Swap one lightmap texture for a marked image at level start, behind an off-by-default `[Developer]` key.
 - **Done when:** the mark shows on the right surfaces and the level still loads and unloads cleanly.
+- **Result, 2026-12-12 (first in-game run, mp_dome level in Survival, user report): the mark shows.** Lightmap 0's secondary texture (512x2048, D3D format 21 = A8R8G8B8) was overwritten in place and the whole world turned magenta and yellow, so the engine reads that texture object every frame and a write to it reaches the screen with no pointer swap. The user first took it for a ray tracing colour bug; the log line `[lightmap-test-mark] ... overwritten with test pattern` and the pattern's colours matched. Still to confirm: the 32-pixel checker layout lines up with the surfaces as expected, and that quitting to the menu and loading another level is clean with the switch on. Tested with the switch off afterwards, the world returned to normal colours.
 
 ## Stage 3: bake one map
 - Offline bake from the ray tracing scene `rt_scene_x64.cpp` already builds, on the player's machine, cached.
