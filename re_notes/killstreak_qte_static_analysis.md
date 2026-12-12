@@ -142,3 +142,21 @@ Open items for this section:
 - **Tooling note:** headless Ghidra locks the project, so a background agent and a foreground query collide. Query a private copy of the project folder (the `.gpr` plus `.rep`, skip the temp files) to avoid the lock.
 
 Open: confirm the method id name from an iw5 method table, then read `FUN_140333f50` and the state copy that feeds `0x140e1df74`.
+
+## 7. Campaign QTE and prompt sweep (offline, 2026-12-12)
+
+Read from the decompiled Campaign scripts (about 55 prompt rows; the full table stays in scratch because it quotes game text). Prompt helpers: `add_hint_string` / `_id_1F61` (display_hint) / `_id_1823` (display_hint_timeout) in the shared scripts, which display only; the `[{+bind}]` tokens are resolved by the engine, so they are glyph targets, not input reads. Use-trigger prompts (breach, rappel) are native `+activate` holds with no script button read. Slow-motion sequences in ny_harbor and paris_b read no input.
+
+Mechanism classes found: (a) bind-notify gated (`+gostand`, `+activate`, `+attack`, ADS, melee, frag, `weapnext`, `+smoke`: covered by the dispatcher work), (b) polled button (`usebuttonpressed`, `attackbuttonpressed`, `meleebuttonpressed`, `fragbuttonpressed`, `adsbuttonpressed`), (c) timed, no input, (d) native use-trigger. No player melee-struggle or dog-takedown QTE exists in the named Campaign scripts.
+
+Gaps not covered by sections 2.1 and 2.2 (ranked):
+1. `intro` sprint trainer waits on notify `+breath_sprint` / `+sprint`. Sprint is driven as a kbutton, so whether either notify fires is unverified. Strongest gap. (S for the wait, I for the miss.)
+2. `intro` UGV zoom hint is dismissed by notifies `+speed`, `toggleads`, `+toggleads_throw`; ADS sends `+speed_throw`, so only partly covered.
+3. `getnormalizedmovement()` stick polls (castle wet wall, intro slide, prague_escape sniper zoom and soap carry, berlin A-10, westminster truck push, paris_a, hijack_crash, castle truck): should be satisfied by usercmd axes. Needs a live test.
+4. `intro` river ride counts `usebuttonpressed` edges (7 presses in 1.5 s); an Interact hold threshold or press latch could swallow rapid taps. (I)
+5. `paris_ac130_code._id_6283` waits on `+usereload` only; feeds only the tackle hint flag, low impact (already noted in 2.1).
+6. `castle_parachute_sim` `buttonpressed("BUTTON_A")` looks like a dev simulation, probably unreachable. (I)
+7. `ny_manhattan` ADS hint break function polls `buttonpressed("BUTTON_LTRIG")`; same open item as section 2.3.
+8. `dubai_finale` was absent from this extraction, so the chopper QTE could not be re-read here; the earlier finding (`playerjump` on `+gostand` / `+moveup`) stands.
+
+Glyph-only items: warlord crouch/prone prompts use `togglecrouch` / `gocrouch` / `+stance` / `+movedown` and `toggleprone` / `goprone` / `+prone` through `hint_binding_map`.
