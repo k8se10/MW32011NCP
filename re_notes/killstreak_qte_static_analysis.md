@@ -95,7 +95,7 @@ Since 2026-12-07 (issue #22) the x64 controller layer sends real binds through t
 
 **Determined from script (S):** the MP slot binds, placement/cancel contract, per-streak in-use buttons (table 1.2), the MP Predator having no script fire press, and the Campaign bind/poll map (section 2).
 
-**Needs native static RE (N, offline):** MP steering consumers for `controlslinkto`/`remotecontrolvehicle`/`remotecontrolturret`; MP weapnext (case 0x4c) and action-slot native functions.
+**Still needs native static RE (offline):** how `remotecontrolvehicle` routes input (drone, tank). Steering consumers, weapon switch, action slots and location select are done (sections 6 and 8).
 
 **Needs a live SP test (L):** per-mission QTE coverage by the 2026-12-07 dispatcher change, the `pause` bind notify from Start, `buttonpressed("BUTTON_LTRIG")`, AC-130 gun switch end to end.
 

@@ -12499,3 +12499,19 @@ This is the standard Quake3-lineage `cl.cmds[cmdNumber & CMD_MASK]` pattern: eve
 **Not yet confirmed**: whether `g_timestampPtrMP`'s value genuinely can repeat across two distinct calls to `FUN_1400ce890` in a real play session (this would need either a live diagnostic log correlating the raw counter at `0x140e22a60` against `g_timestampPtrMP` call-by-call, or a decompile of whatever writes `*g_timestampPtrMP` to find its own real update cadence -- neither done this pass). This entry documents a well-evidenced alternative hypothesis with a concrete native mechanism behind it, not a proven root cause -- do not restore `InstallMpAnchorAndSprintHooksX64()`'s commented-out call on the strength of this alone.
 
 **Suggested next step, not implemented**: add a temporary diagnostic (rate-limited, matching this project's own `[Developer] DiagnosticLogging`-gated convention) that logs `*g_timestampPtrMP` next to a value read from `0x140e22a60` (resolved the same way `g_timestampPtrMP` already is -- same anchor function, a new fixed offset to find) on every `Hook_MovementTickMP` call, to settle directly whether two calls that share a timestamp ever have different cmd-sequence numbers. If they do, the fix is to key the dedup (and more importantly, to still WRITE the cached stick delta into every call's own cmd buffer, just not recompute/re-accumulate LOOK on duplicate calls) off the real cmd-sequence number instead of the timestamp -- distinguishing "don't double-apply the look accumulator" from "don't write movement into this slot at all," which the current all-or-nothing `applyStickInjection` gate conflates.
+
+## 43. Killstreaks and Campaign prompts: offline pass, and what still needs a live test (2026-12-12)
+
+**Status:** Partially Resolved
+
+Traced from zone scripts and static analysis only, with nothing run. MP streak input contracts, the Campaign command
+map, MP weapon switch, D-pad slots and map location select are determined. Full evidence:
+`killstreak_qte_static_analysis.md`; status table: `killstreak_reference.md`. Nothing is wired into the mod.
+
+Still open, in order:
+
+1. **Live SP test:** the `intro` sprint trainer (`+breath_sprint` / `+sprint` notifies), the `intro` UGV zoom hint,
+   stick-polling sequences, the river ride rapid taps, Start's `pause` notify, `BUTTON_LTRIG` polls, AC-130 gun switch.
+2. **Offline:** how `remotecontrolvehicle` routes input (assault drone, remote tank).
+3. **MP, blocked on hook install (#41, #42):** all MP wiring. Map selection also needs a mouse-movement feed.
+
