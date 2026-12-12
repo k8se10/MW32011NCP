@@ -164,6 +164,15 @@ HRESULT WINAPI Hook_CreatePixelShader(void* This, const DWORD* fn, void** out)
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         // keep whatever the engine got
     }
+    {
+        static bool s_fogLogged = false;
+        if (info.fogSunReg >= 0 && !s_fogLogged) {
+            s_fogLogged = true;
+            char b[120];
+            sprintf_s(b, "first pixel shader with a fogSunDir constant created (register c%d).", info.fogSunReg);
+            Log(b);
+        }
+    }
     AcquireSRWLockExclusive(&g_lock);
     g_ps[result] = info;
     ReleaseSRWLockExclusive(&g_lock);
@@ -175,12 +184,27 @@ HRESULT WINAPI Hook_CreatePixelShader(void* This, const DWORD* fn, void** out)
     return hr;
 }
 
-void UpdateSunDirection()
+// Reads the engine's fogSunDir straight from the device (the constants it set for the shader that is bound now).
+void UpdateSunDirection(IDirect3DDevice9* dev)
 {
-    if (g_curFogReg < 0 || g_curFogReg >= 224) return;
-    float x = g_psConst[g_curFogReg][0], y = g_psConst[g_curFogReg][1], z = g_psConst[g_curFogReg][2];
+    if (g_curFogReg < 0 || g_curFogReg >= 224 || !dev) return;
+    static unsigned s_binds = 0;
+    ++s_binds;
+    if (g_dirLogged && (s_binds & 255u) != 0) return; // known: re-read now and then in case a script changes the light
+    float v[4] = {};
+    if (FAILED(dev->GetPixelShaderConstantF(static_cast<UINT>(g_curFogReg), v, 1))) return;
+    float x = v[0], y = v[1], z = v[2];
     const float len = sqrtf(x * x + y * y + z * z);
-    if (!(len > 0.5f && len < 1.5f)) return; // not a unit direction (some other use of the register)
+    static int s_rejectLogs = 0;
+    if (!(len > 0.5f && len < 1.5f)) {
+        if (s_rejectLogs < 3) {
+            ++s_rejectLogs;
+            char b[160];
+            sprintf_s(b, "fogSunDir (c%d) is not a unit vector yet: (%.3f, %.3f, %.3f, %.3f).", g_curFogReg, v[0], v[1], v[2], v[3]);
+            Log(b);
+        }
+        return;
+    }
     x /= len; y /= len; z /= len;
     if (z < 0.0f) { x = -x; y = -y; z = -z; } // toward the sun, which is above the horizon
     if (fabsf(x - g_lastDir[0]) < 1e-4f && fabsf(y - g_lastDir[1]) < 1e-4f && fabsf(z - g_lastDir[2]) < 1e-4f) return;
@@ -189,7 +213,7 @@ void UpdateSunDirection()
     if (!g_dirLogged) {
         g_dirLogged = true;
         char b[160];
-        sprintf_s(b, "sun direction from the engine's fogSunDir constant: (%.3f, %.3f, %.3f).", x, y, z);
+        sprintf_s(b, "sun direction from the engine's fogSunDir constant (c%d): (%.3f, %.3f, %.3f).", g_curFogReg, x, y, z);
         Log(b);
     }
 }
@@ -200,8 +224,6 @@ HRESULT WINAPI Hook_SetPixelShaderConstantF(void* This, UINT start, const float*
     if (data && start < 224 && start != static_cast<UINT>(kPatchConstReg)) {
         const UINT n = (start + count > 224) ? 224 - start : count;
         memcpy(g_psConst[start], data, n * 16);
-        if (g_curFogReg >= 0 && static_cast<UINT>(g_curFogReg) >= start && static_cast<UINT>(g_curFogReg) < start + n)
-            UpdateSunDirection();
     }
     return hr;
 }
@@ -239,9 +261,9 @@ HRESULT WINAPI Hook_SetPixelShader(void* This, void* ps)
     }
     if (!g_active) return hr;
     g_curFogReg = info.fogSunReg;
-    if (info.fogSunReg >= 0) UpdateSunDirection();
-
     IDirect3DDevice9* dev = static_cast<IDirect3DDevice9*>(This);
+    if (info.fogSunReg >= 0) UpdateSunDirection(dev);
+
     if (info.patched) {
         D3DVIEWPORT9 vp = {};
         void* use = nullptr;
