@@ -3,6 +3,16 @@
 Goal (user idea): a neural pass built for this game that cleans up, denoises and improves the picture, ideally on any
 GPU. All of this is from public headers, documentation and release file lists. No NVIDIA binary was run or analyzed.
 
+## Design rule (user, 2026-12-12): a finisher, not a definer
+Replicate the idea, but feed it much better input than a plain game frame. Lighting comes from our ray tracing, detail
+from upscaled textures, shape from tessellation, edges from DLAA/DLSS or render scale. The network only polishes.
+- It predicts a small correction to the frame, with a hard limit on how far a pixel may change.
+- It runs before the HUD, with a mask to protect the HUD and weapon, and a strength setting down to zero.
+- Turning it off must leave a picture that is already good.
+- Training target: the same scene rendered far more expensively (very high render scale, many rays per pixel), so the
+  model learns to close a small gap rather than invent a look. Getting matching pairs (static camera, settings switched
+  between frames) is the first thing to prove.
+
 ## What NVIDIA's public Streamline says about DLSS neural rendering
 - `sl_core_types.h` (already in our vendored copy): feature `kFeatureDLSS_NR = 1004`, plugin name `dlss_nr`.
 - Buffers: `kBufferTypeUpliftInputColor` (70), `kBufferTypeUpliftOutputColor` (71, may be the same image as the input),
