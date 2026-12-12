@@ -451,7 +451,7 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 66; // v65->v66: [Plugins] comment explains secured vs unsecured mode (comment-only, refreshes the template). v64->v65: [Plugins] comment rewritten for UNSECURED MODE (comment-only, refreshes the template). v63->v64: RayTracing comment rewritten (comment-only, refreshes the template). v62->v63: ModernizeSandstormFx comment EXPERIMENTAL -> BETA (comment-only, refreshes the template). v61->v62: [Developer] DiagnosticLogging and HangWatchdog added. v60->v61: RayTracedAOComposite added. v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
+constexpr unsigned long kCurrentConfigVersion = 67; // v66->v67: [Plugins] NcpCoreEnabled and NetcodeSecurityEnabled added (loader-only keys, let a player run NSP without NCP or NCP without NSP). v65->v66: [Plugins] comment explains secured vs unsecured mode (comment-only, refreshes the template). v64->v65: [Plugins] comment rewritten for UNSECURED MODE (comment-only, refreshes the template). v63->v64: RayTracing comment rewritten (comment-only, refreshes the template). v62->v63: ModernizeSandstormFx comment EXPERIMENTAL -> BETA (comment-only, refreshes the template). v61->v62: [Developer] DiagnosticLogging and HangWatchdog added. v60->v61: RayTracedAOComposite added. v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
                                                     // v53->v54: [Video] RayTracing* settings (ray-traced lighting, in development).
                                                     // v50->v51: [General] CheckForUpdates (loader update checker).
                                                     // v49->v50: master-sequencer skip reset (see above).
@@ -1004,6 +1004,18 @@ void WriteDefaultConfig(const char* path)
         "; 1 = UNSECURED MODE: every DLL in the folder loads with full access to the game and this\n"
         "; mod, a warning shows on every launch and the build watermark says so.\n"
         "Enabled=%d\n"
+        "; Turns the main mod (controller support, visual enhancements, overlay) on or off. Read by\n"
+        "; the loader (d3d9.dll) before the core mod is loaded, so 0 means the core DLL never loads\n"
+        "; at all -- just the loader, forwarding straight to the real d3d9, plus whichever plugins\n"
+        "; (including the netcode security plugin below) are separately enabled. 1 = on (default).\n"
+        "NcpCoreEnabled=%d\n"
+        "; Turns the first-party netcode security plugin on or off, independently of the main mod --\n"
+        "; this is one of the \"first-party plugins this mod ships\" the secured-mode comment above\n"
+        "; refers to. Lets you run just the security fixes on an otherwise-vanilla game\n"
+        "; (NcpCoreEnabled=0, NetcodeSecurityEnabled=1), just the main mod with no security fixes\n"
+        "; (NcpCoreEnabled=1, NetcodeSecurityEnabled=0), or both/neither. Also read by the loader,\n"
+        "; before any plugin loads. 1 = on (default).\n"
+        "NetcodeSecurityEnabled=%d\n"
         "\n"
         "[Video]\n"
         "; ---- Graphics API and DLSS ---------------------------------------\n"
@@ -1317,6 +1329,8 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.overlayFontFamilyCondensed,
         g_modConfig.overlayFontItalic ? 1 : 0,
         g_modConfig.pluginsEnabled ? 1 : 0,
+        g_modConfig.ncpCoreEnabled ? 1 : 0,
+        g_modConfig.netcodeSecurityEnabled ? 1 : 0,
         GraphicsApiName(g_modConfig.graphicsApi),
         g_modConfig.streamlineEnabled ? 1 : 0,
         g_modConfig.dlssModeX64,
@@ -1687,6 +1701,8 @@ void LoadModConfig()
     }
     ReadBool(path, "Options", "UseCustomOptionsScreen", g_modConfig.useCustomOptionsScreen);
     ReadBool(path, "Plugins", "Enabled", g_modConfig.pluginsEnabled);
+    ReadBool(path, "Plugins", "NcpCoreEnabled", g_modConfig.ncpCoreEnabled);
+    ReadBool(path, "Plugins", "NetcodeSecurityEnabled", g_modConfig.netcodeSecurityEnabled);
     ReadBool(path, "Vibration", "Enabled", g_modConfig.vibrationEnabled);
     ReadFloat(path, "Vibration", "FireIntensity", g_modConfig.vibrationFireIntensity);
     ClampFloatSetting("Vibration", "FireIntensity", g_modConfig.vibrationFireIntensity, 0.0f, 3.4e38f);

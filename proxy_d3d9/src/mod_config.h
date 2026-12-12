@@ -1418,6 +1418,14 @@ struct ModConfig
     // existing at all.
     bool pluginsEnabled = false;
 
+    bool ncpCoreEnabled = true;        // 2026-12-12: [Plugins] NcpCoreEnabled. Only written to the
+        // template here; the loader (d3d9.dll, loader/src/loader_main.cpp) reads it straight from
+        // the ini, before this core DLL is even loaded -- same "loader-only key, core still writes
+        // its default+comment" pattern as checkForUpdates above.
+    bool netcodeSecurityEnabled = true; // 2026-12-12: [Plugins] NetcodeSecurityEnabled. Same
+        // loader-only pattern as ncpCoreEnabled -- read by loader/src/plugin_host.cpp before the
+        // greenlit netcode security plugin loads.
+
     // DISPROVEN 2026-12-07 (known_issues_x64.md issue #4): x64's FUN_140196ad0 matches x86's
     // FUN_00698f10 exactly once the x64 light struct's +0x18 growth is accounted for. The
     // activator this skips (FUN_1401dfd80 == x86 FUN_00521ba0) is UNCONDITIONAL in x86 too;

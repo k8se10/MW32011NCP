@@ -10,6 +10,23 @@
 
 #pragma once
 
+// NSP's own release version, independent of MW32011NCP's own `-x64` versioning
+// (added 2026-12-12, direct instruction: "add nsp to have its own independent
+// versioning just version 1/2/3/ etc"). NSP ships three ways (standalone DLL,
+// NCP plugin, manually-placed plugin -- see netcode_fixes.h's own header
+// comment above and security/README.md's "Relationship to MW32011NCP"
+// section) but all three build from this exact shared source, so one version
+// number here covers every distribution shape at once. Plain integers, no
+// architecture suffix (NSP has never shipped an x86 build and isn't exposed
+// to the x86/x64 recompile break NCP's own versioning works around) and no
+// semver (there is exactly one component here -- the fix set -- so "how many
+// times has the fix set changed" is the only axis that matters). Bump this,
+// and add a matching `## vN` heading to security/PATCHNOTES.md's own
+// Unreleased section, every time a new finding is fixed or an existing fix
+// changes behavior -- same "update in the same pass" discipline as NCP's own
+// kModVersionString (CLAUDE.md's "Keeping this file current" section).
+constexpr const char* kNspVersionString = "v1";
+
 struct FixHostServices {
     // Thin wrapper around MH_CreateHook+MH_EnableHook (standalone) or
     // MW3NCP_PluginAPI::InstallHook (plugin). Returns 1 on success, 0 on failure.

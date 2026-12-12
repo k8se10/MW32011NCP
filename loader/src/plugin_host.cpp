@@ -26,15 +26,26 @@ MW3NCP_OnDirect3DCreate9Fn g_afterFns[kMaxEventModules] = {};
 int g_eventModuleCount = 0;
 
 // Greenlit plugins: load even with [Plugins] Enabled=0 (first-party, shipped in the release zip).
-constexpr const char* kTrustedPluginFilenames[] = { "mw32011nsp_security.dll" };
+// Each also gets its OWN individual [Plugins] ini key (default 1, i.e. unchanged behavior for
+// anyone who's never touched it) -- added 2026-12-12, direct instruction: "add config toggles for
+// our internal secured plugins individually so people can use nsp without ncp on and vice versa."
+// This is deliberately a per-plugin key, not one shared "greenlit plugins on/off" switch, since the
+// whole point is independent control -- a future second greenlit plugin gets its own row here, not
+// a shared flag with this one. See loader_main.cpp's matching [General] NcpCoreEnabled for the core
+// mod's own half of this same ask.
+struct GreenlitPlugin { const char* filename; const char* iniKey; };
+constexpr GreenlitPlugin kGreenlitPlugins[] = {
+    { "mw32011nsp_security.dll", "NetcodeSecurityEnabled" },
+};
 constexpr const char* kCorePluginFilename = "mw32011ncp.dll"; // loaded by loader_main.cpp, not as an API plugin
 
-bool IsTrusted(const char* filename)
+// Returns the greenlit entry for `filename`, or nullptr if it isn't one.
+const GreenlitPlugin* FindGreenlit(const char* filename)
 {
-    for (const char* t : kTrustedPluginFilenames) {
-        if (_stricmp(filename, t) == 0) return true;
+    for (const GreenlitPlugin& g : kGreenlitPlugins) {
+        if (_stricmp(filename, g.filename) == 0) return &g;
     }
-    return false;
+    return nullptr;
 }
 
 // Whitelisting is by NAME and by SIGNATURE: a greenlit plugin must carry <dll>.sig, a 64-byte ECDSA P-256 signature
@@ -374,12 +385,22 @@ void LoadPlugins()
         if (_stricmp(fd.cFileName, kCorePluginFilename) == 0) continue;
         char fullPath[MAX_PATH];
         sprintf_s(fullPath, "%splugins\\%s", GameDir(), fd.cFileName);
-        bool trusted = IsTrusted(fd.cFileName);
+        const GreenlitPlugin* greenlit = FindGreenlit(fd.cFileName);
+        bool trusted = greenlit != nullptr;
         HANDLE hold = INVALID_HANDLE_VALUE;
         if (trusted && !VerifyFirstPartySignature(fullPath, &hold)) {
             Log("[plugin-loader] \"%s\" has a greenlit name but NO valid first-party signature -- treated as third-party%s", fd.cFileName,
                 enabled ? "" : " and NOT loaded ([Plugins] Enabled=0)");
             trusted = false;
+            greenlit = nullptr;
+        }
+        // Individual per-plugin toggle (default 1): lets a player turn off just this one greenlit
+        // plugin while leaving the rest of the mod (and any other greenlit plugin) untouched --
+        // e.g. [Plugins] NetcodeSecurityEnabled=0 to run the core mod without NSP's fixes.
+        if (greenlit && GetPrivateProfileIntA("Plugins", greenlit->iniKey, 1, configPath) == 0) {
+            Log("[plugin-loader] \"%s\" is greenlit but disabled via [Plugins] %s=0 -- not loaded",
+                fd.cFileName, greenlit->iniKey);
+            continue;
         }
         if (!trusted && !enabled) continue;
         if (trusted) Log("[plugin-loader] \"%s\" is greenlit and its first-party signature verified -- loading regardless of [Plugins] Enabled (%d)", fd.cFileName, enabled ? 1 : 0);

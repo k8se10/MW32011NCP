@@ -81,6 +81,26 @@ void InitGameDir()
 
 void LoadCore()
 {
+    char configPath[MAX_PATH];
+    sprintf_s(configPath, "%smw3ncp_config.ini", g_gameDir);
+    // Default 1 -- unchanged behavior for everyone who's never touched this key. Added 2026-12-12
+    // (direct instruction: "add config toggles for our internal secured plugins individually so
+    // people can use nsp without ncp on and vice versa", then "ncp itself has to be toggleable with
+    // that too" -- same [Plugins] section as the greenlit-plugin toggles below, not a separate
+    // [General] key, since this is the other half of the identical ask) so a player can run just
+    // the netcode security plugin (see plugin_host.cpp's own matching NetcodeSecurityEnabled key)
+    // on an otherwise-vanilla game, with no controller/visual-enhancement core mod running at all --
+    // "so people can use security if they want vanilla." NCP and NSP are already independent peers
+    // at the code level (loader_main.cpp's own header comment, "each works with or without the
+    // other") -- this just exposes that as a real config switch instead of "delete the DLL
+    // yourself." Read directly here, in the loader, since the core mod that would normally parse
+    // this file hasn't loaded yet (that's the whole point of the switch).
+    if (GetPrivateProfileIntA("Plugins", "NcpCoreEnabled", 1, configPath) == 0) {
+        Log("core mod disabled via [Plugins] NcpCoreEnabled=0 in mw3ncp_config.ini -- running without it "
+            "(system d3d9, plugins only)");
+        return;
+    }
+
     char path[MAX_PATH];
     sprintf_s(path, "%splugins\\mw32011ncp.dll", g_gameDir);
     if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) {
