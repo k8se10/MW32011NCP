@@ -22,12 +22,12 @@ Status is for Campaign/Survival on the x64 line. See [[Known Issues]] for detail
 | Left trigger (LT) | Aim down sights (hold to aim) | ✅ Confirmed live |
 | Left stick click (L3) | Sprint; while aiming with a sniper rifle, Hold Breath | ✅ Confirmed live |
 | A | Jump (stands up first if crouched or prone) | ✅ Confirmed live |
-| B | Crouch/Prone (tap = crouch, hold = prone, ladder below); goes back in menus | ✅ Confirmed live |
+| B | Crouch/Prone (tap = crouch, hold = prone, ladder below); goes back in menus | ✅ Confirmed live. Known regression in `v0.0.6-x64`: can stop responding until another action clears a stuck flag; fixed for the next release |
 | X | Tap = Reload, hold = Interact (use, pick up, buy) | ✅ Confirmed live. In `v0.0.4-x64`, tapping X near a dropped weapon swaps it instantly; fixed for the next release |
 | Right stick click (R3) | Melee | ✅ Confirmed live |
 | Left bumper (LB) | Tactical | ✅ Confirmed live |
 | Right bumper (RB) | Lethal | ✅ Confirmed live |
-| Y | Tap = weapon switch; hold (Survival, between waves) = ready up | ✅ Confirmed live |
+| Y | Tap = weapon switch; hold (Survival, between waves) = ready up | ✅ Confirmed live. Known cosmetic bug in `v0.0.6-x64`: the on-screen prompt can disappear once a teammate readies (holding Y still works); fixed for the next release |
 | D-pad | Action slots: killstreaks, attachments, squadmate call-in (loadout-dependent) | ✅ Confirmed live |
 | Start | Opens and closes the pause menu; skips cutscenes | ✅ Confirmed live |
 | Back | Scoreboard (does nothing in Campaign/Survival, which have no scoreboard) | ✅ Works as the game does |

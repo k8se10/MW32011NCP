@@ -37,13 +37,21 @@ The main repo's [README](https://github.com/k8se10/MW32011NCP#readme) is authori
 - **Visual and performance:** Vulkan rendering, NVIDIA DLSS/DLAA, internal render scale, motion blur (all look inputs), forced anisotropic filtering and lighting, frame pacing, the x64 performance fixes
 - **Vibration**, plus native DualSense stick input (Bluetooth confirmed)
 
+Two known regressions in `v0.0.6-x64`, fixed in the repo but not yet released: Crouch/Prone can stop responding
+until another action clears a stuck flag, and the Survival ready-up prompt can disappear once a teammate readies
+(holding Y still works). See [[Known Issues]].
+
 ### 🟡 Build-verified, not yet live-tested
 - The plugin API, DualSense gyro aim, FSR sharpening, forced shadows
+
+### 🟢 Opt-in
+- AI texture upscaling (`TextureRenderRes`, off by default; first loads with it on are slow while the cache fills)
+- Ray-traced lighting (`[Video] RayTracing*`, off by default; settings, AO and bounce light only so far)
 
 ### ⬜ Not done yet
 - Multiplayer in-game controller movement, aiming, firing, Sprint and Hold Breath — built, but held back from every release so far (movement jitter bug)
 - Sentry-placement and Campaign QTE prompt **text** (the controls work)
-- the Custom Options screen's vanilla-setting tabs, SMAA, AI texture upscaling
+- the Custom Options screen's vanilla-setting tabs, SMAA
 
 See [[Known Issues]] for detail and for the fixes waiting on the next release.
 
