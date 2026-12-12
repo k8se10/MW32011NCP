@@ -26,6 +26,14 @@ NVIDIA, AMD and Intel alike, with or without ray tracing hardware.
 - The time budget is set by the weakest cards we support; strength and network size need tiers.
 - Better lighting comes mainly from re-baked lightmaps (`baked_rt_lighting.md`), which cost nothing extra at run time.
 
+## We own the upstream data (user, 2026-12-12)
+The whole chain is ours (game hooks, our DXVK fork, our lighting), so the pass need not infer what other techniques
+have to guess, and depends on no vendor feature to get its inputs. Where the data exists in the game or in our
+renderer, we hand it to the network directly: depth, normals, albedo, motion, lighting and masks for HUD and weapon.
+This removes the albedo limitation noted below for ready-made denoisers: our fork can write extra buffers from the
+game's own draws. Each buffer still has to be built and validated (motion vectors are not yet), so "available to us"
+does not mean "done".
+
 ## What NVIDIA's public Streamline says about DLSS neural rendering
 - `sl_core_types.h` (already in our vendored copy): feature `kFeatureDLSS_NR = 1004`, plugin name `dlss_nr`.
 - Buffers: `kBufferTypeUpliftInputColor` (70), `kBufferTypeUpliftOutputColor` (71, may be the same image as the input),
@@ -58,7 +66,7 @@ new work would be the three tags above plus whatever options the header defines.
 | Shape | The existing curved-surface tessellation | A screen pass cannot reliably reshape silhouettes |
 
 - A small open model exists ([lvk-oidn-denoiser](https://huggingface.co/rokuz7/lvk-oidn-denoiser), Apache-2.0, about
-  1 ms on an RTX 4090 by its own figures) but expects albedo and normals. The game gives us no albedo, so it would
+  1 ms on an RTX 4090 by its own figures) but expects albedo and normals. The game does not hand out albedo today; we would capture it in our fork, or
   need retraining.
 - ncnn as we use it today goes through the CPU, so it is too slow to run every frame.
 - Training pairs would have to be captured from the game. Captures are game content and stay out of the repository.
