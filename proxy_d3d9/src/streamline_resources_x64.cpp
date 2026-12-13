@@ -353,17 +353,38 @@ VkImageView GetOrCreateViewX64(VkImage image, VkFormat format, uint32_t mipLevel
     VkImageAspectFlags aspect, VkImage& cachedImage, VkImageView& cachedView,
     const char* logPrefix, const char* label)
 {
-    if (image == cachedImage && cachedView != VK_NULL_HANDLE) {
-        return cachedView;
-    }
-
     VkDevice device = GetDxvkVkDeviceX64();
     if (device == VK_NULL_HANDLE) return VK_NULL_HANDLE;
 
-    if (cachedView != VK_NULL_HANDLE) {
-        g_vkDestroyImageView(device, cachedView, nullptr);
-        cachedView = VK_NULL_HANDLE;
+    // One view per image, reused. The colour and depth inputs alternate between two images within a frame, and a
+    // one-slot cache destroyed and re-created views several times per frame, with the driver handing the same
+    // handle to a view of the other image (issue #29). An entry unused for 250 ms is dropped: the image behind it
+    // may be gone (resolution change, DXVK relocation) and its handle reused. Callers submit DLSS work and wait
+    // for it, so no dropped view is still in use.
+    struct ViewSlot {
+        VkDevice device; VkImage image; VkImageView view; VkFormat format;
+        uint32_t mips, layers; VkImageAspectFlags aspect; ULONGLONG lastUsed;
+    };
+    static ViewSlot s_slots[16] = {};
+    const ULONGLONG now = GetTickCount64();
+    ViewSlot* victim = &s_slots[0];
+    for (ViewSlot& slot : s_slots) {
+        if (slot.view != VK_NULL_HANDLE && slot.device == device && slot.image == image && slot.format == format &&
+            slot.mips == mipLevels && slot.layers == arrayLayers && slot.aspect == aspect) {
+            if (now - slot.lastUsed <= 250) {
+                slot.lastUsed = now;
+                cachedImage = image;
+                cachedView = slot.view;
+                return slot.view;
+            }
+            victim = &slot;
+            break;
+        }
+        if (victim->view != VK_NULL_HANDLE && (slot.view == VK_NULL_HANDLE || slot.lastUsed < victim->lastUsed)) victim = &slot;
     }
+    // A view from an earlier device is only forgotten: that device (and its views) is gone.
+    if (victim->view != VK_NULL_HANDLE && victim->device == device) g_vkDestroyImageView(device, victim->view, nullptr);
+    *victim = {};
 
     VkImageViewCreateInfo viewInfo{};
     viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
@@ -386,13 +407,17 @@ VkImageView GetOrCreateViewX64(VkImage image, VkFormat format, uint32_t mipLevel
         return VK_NULL_HANDLE;
     }
 
+    *victim = { device, image, view, format, mipLevels, arrayLayers, aspect, now };
     cachedImage = image;
     cachedView = view;
-    char buf[250];
-    sprintf_s(buf, "%s Created a real %s VkImageView (0x%llx) for image 0x%llx (format=%d).",
-        logPrefix, label, reinterpret_cast<unsigned long long>(view),
-        reinterpret_cast<unsigned long long>(image), static_cast<int>(format));
-    LogFromController(buf);
+    static long long s_created = 0;
+    if (++s_created <= 20 || s_created % 1000 == 0) {
+        char buf[250];
+        sprintf_s(buf, "%s Created a real %s VkImageView (0x%llx) for image 0x%llx (format=%d, created=%lld).",
+            logPrefix, label, reinterpret_cast<unsigned long long>(view),
+            reinterpret_cast<unsigned long long>(image), static_cast<int>(format), s_created);
+        LogFromController(buf);
+    }
     return view;
 }
 
