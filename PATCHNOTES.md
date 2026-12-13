@@ -91,6 +91,7 @@ patch history is preserved in
 5. **MP's real bind-name table dumped; confirmed which remaining controller controls need no new RE for MP.** Melee, Lethal, Tactical, Jump and Interact turn out to need zero new signatures for MP (raw usercmd button bits, same struct Movement/Look already use) -- ready to wire once the movement jitter (issue #42) is fixed. Weapnext and D-pad action slots still need their own native-function RE; MP's weapnext case number (0x4c) is confirmed different from SP's (0x42), a landmine avoided before it was ever wired. `re_notes/x64_migration/mp_port_plan.md`.
 
 ---
+6. **Ray-traced sun shadows break the view when enabled (EXPERIMENTAL, off by default).** With `RayTracedSunShadows=1` the field of view was wrong, the first-person weapon was invisible, the pause screen showed a different aim position than the live view, and the image ghosted everywhere; with it off everything was normal, and the tessellation budget and the mid-frame composite were ruled out by bisect. The shadows themselves drew. The cause is not found; the suspects (the mid-frame sun-only trace, the bind-time shader and texture swap, the observing hooks) are listed in `re_notes/known_issues_x64.md` issue #42. The config comment now warns about it.
 
 ## v0.0.6-x64 — Alpha (2026-12-10) — Hotfix for v0.0.5-x64
 

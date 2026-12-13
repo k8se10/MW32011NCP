@@ -12416,6 +12416,20 @@ A second dump from the same session, `iw5sp.exe.19700.dmp`, is a jump to address
 
 Next steps if it recurs: keep the dump before rebuilding so it symbolizes against the matching PDB, and note the map or video playing at the time.
 
+## 42. RT sun shadows break the view (wrong field of view, missing weapon, ghosting) (2026-12-13)
+
+**Status:** Open. The feature is off by default (`[Video] RayTracedSunShadows=0`) and marked EXPERIMENTAL; nothing ships with it on.
+
+Found by bisect on the developer's machine: with the mid-frame composite off (`RayTracingCompositeMidFrame=0`) and the tessellation frame budget at 0, the view was still wrong (field of view off, first-person weapon invisible, the pause screen showing a different aim position than the live view, ghosting everywhere); with `RayTracedSunShadows=0` it was normal. So the cause is inside the sun-shadow code, not the tessellation budget and not the composite. Earlier test runs of the same feature showed correct-looking shadows (hard-edged, one frame behind until the pre-lit trace was added), so the breakage came in with a later piece. The cause is not found.
+
+What the feature does that could change the view, in the order I would bisect (each behind its own switch):
+1. The sun-only trace (`rt_ao_x64.cpp` `RunRtSunOnly`) runs from the first sun-shadow shader bind of a frame: it flushes DXVK's queue (`FlushRenderingCommands`), locks the submission queue and waits on the GPU in the middle of the lit pass, and it reads the engine camera at that moment. The log showed all 20,000 counted sun-shadow shader binds fall before the main view's SSAO step, none after, so the first-person weapon draws inside the same stretch (and may be what triggers the trace, with the weapon view's camera).
+2. The patched shader copies, swapped in at bind time with `SetPixelShader` and constant `c223`, and the stage-5 texture swap and restore (`SetTexture` filter).
+3. The vertex-shader and constant hooks (`CreateVertexShader`, `SetVertexShader`, `SetPixelShaderConstantF`) that only observe.
+4. Whether the weapon draws with the patched copy (its pixels read the world's visibility), which would explain a dark or missing weapon but not the field of view.
+
+Known by-product, separate: the weapon is drawn before the AO step, so the ray-traced AO/GI composite (and any screen-space effect keyed on that step) cannot exclude it by timing; see the weapon-artifact entry in `PATCHNOTES.md`.
+
 ## 33. TextureCacheBuilder wrote its cache to `tools\texture_upscale_cache\`, not the game folder (2026-12-10)
 
 **Status:** Resolved (2026-12-10, build-verified, not yet run end to end). Found by the developer.
