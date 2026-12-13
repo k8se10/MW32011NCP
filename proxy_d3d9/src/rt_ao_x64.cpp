@@ -1230,7 +1230,8 @@ extern "C" void RtSetSunDirectionX64(float x, float y, float z)
 // second). mainW/mainH = the engine image size the trace was made for; any view with another aspect is not the main view.
 extern "C" void* RtGetSunVisibilityTextureX64(int* mainW, int* mainH)
 {
-    if (!g_sunTex || g_sunStampMs == 0 || GetTickCount64() - g_sunStampMs > 500) return nullptr;
+    // Availability goes false after a device recreation, when this texture still belongs to the old device.
+    if (!IsRayTracingAvailableX64() || !g_sunTex || g_sunStampMs == 0 || GetTickCount64() - g_sunStampMs > 500) return nullptr;
     if (mainW) *mainW = g_sunMainW;
     if (mainH) *mainH = g_sunMainH;
     return g_sunTex;
