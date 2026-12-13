@@ -272,6 +272,26 @@ void main()
                             atomicAdd(fc.testedCount, 1u);
                             if (nearer) atomicAdd(fc.foreignCount, 1u);
                         }
+                        // The opposite case: the engine shows something FARTHER than the ray hit. That is the see-through
+                        // part of an alpha-tested card (leaves, grass, fences), which is solid in the traced scene. Trace
+                        // again from just before the engine's depth and shade the surface that is really visible.
+                        if (!nearer && ez / scale > viewZ * 1.03 + 4.0) {
+                            float along = max(dot(dir, pc.fwd.xyz), 0.05);
+                            float from = max(ez / scale / along * 0.98 - 2.0, t + 0.1);
+                            rayQueryEXT cq;
+                            rayQueryInitializeEXT(cq, tlas, gl_RayFlagsOpaqueEXT, 0xFF, pc.origin.xyz, from, dir, pc.origin.w);
+                            while (rayQueryProceedEXT(cq)) { }
+                            foreign = true; // unless the second ray lands where the engine says the surface is
+                            if (rayQueryGetIntersectionTypeEXT(cq, true) != gl_RayQueryCommittedIntersectionNoneEXT) {
+                                float t2 = rayQueryGetIntersectionTEXT(cq, true);
+                                if (abs(t2 * along - ez / scale) < ez / scale * 0.06 + 8.0) {
+                                    t = t2;
+                                    n = hitNormal(cq, dir);
+                                    viewZ = t2 * along;
+                                    foreign = false;
+                                }
+                            }
+                        }
                     }
                 }
             }
