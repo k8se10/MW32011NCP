@@ -96,21 +96,21 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#28](#28-the-texture-preloader-filled-the-engines-42000-entry-asset-table-2026-12-08) — The texture preloader filled the engine's 42000-entry asset table; new assets then overwrote slot 0 (corruption, raw localized keys) — **Partially Resolved (build-verified, not live-tested)** ([Git issue #333](https://github.com/k8se10/MW32011NCP/issues/333))
 
 - [#30](#30-hangs-and-a-black-screen-with-every-visual-enhancement-on-2026-12-10) — Hangs (boot, level load) and a black screen with every visual enhancement on — **Investigating** ([Git issue #369](https://github.com/k8se10/MW32011NCP/issues/369))
-- [#31](#31-corner-overlay-text-build-watermark-status-line-caching-bar-is-unreadable-below-1440p-2026-12-10) — Corner overlay text is unreadable below 1440p — **Partially Resolved (built, not checked on screen)**
-- [#32](#32-rare-crash-in-the-games-bink-video-decoder-2026-12-10) — Rare crash in the game's Bink video decoder during the startup movies — **Investigating**
-- [#33](#33-texturecachebuilder-wrote-its-cache-to-toolstexture_upscale_cache-not-the-game-folder-2026-12-10) — TextureCacheBuilder wrote its cache to the wrong folder — **Resolved (build-verified)**
-- [#34](#34-dxvk-shader-compiling-on-the-fly-stutters-when-texture-upscaling-is-on-on-a-map-not-yet-cached-2026-12-10) — Shader compiling stutters on an uncached map with texture upscaling on — **Open**
-- [#35](#35-severe-slowdown-on-entering-every-map-then-about-a-minute-of-stutter-before-it-settles-2026-12-10) — Severe slowdown and stutter for about a minute on entering every map — **Open**
-- [#36](#36-controller-glyphs-need-a-complete-audit-across-every-screen-2026-12-10) — Controller glyphs need a complete audit across every screen — **Open**
-- [#37](#37-survival-ready-up-prompt-disappears-when-a-teammate-readies-though-holding-y-still-works-2026-12-10) — Survival ready-up prompt disappears when a teammate readies — **Partially Resolved (awaiting a live test)**
-- [#38](#38-the-crouch-bug-is-back-crouch-only-works-after-another-action-such-as-a-knife-2026-12-10) — Crouch only works after another action — **Partially Resolved (awaiting a live test)**
-- [#39](#39-turret-placement-prompt-showed-the-interact-glyph-instead-of-fire-2026-12-11) — Turret placement prompt showed the interact glyph instead of Fire — **Resolved (in code, not tested in game)**
-- [#40](#40-ac-130-gun-switching-root-cause-found-in-the-script-probably-already-fixed-2026-12-11) — AC-130 gun switching: probably already fixed — **Resolved (likely, not confirmed in game)**
-- [#41](#41-the-install-call-for-the-mp-gameplay-hooks-is-commented-out-but-the-mp-notice-and-docs-say-sprint-and-hold-breath-work-2026-12-11) — Multiplayer gameplay hooks are not installed; claims corrected — **Partially Resolved**
-- [#42](#42-mp-movement-stepping-jitter-the-dedup-fixs-own-premise-may-be-backwards----the-real-cmd-sequence-counter-contradicts-the-same-tick-called-twice-theory-2026-12-12) — Multiplayer movement "stepping" jitter — **Open**
-- [#43](#43-killstreaks-and-campaign-prompts-offline-pass-and-what-still-needs-a-live-test-2026-12-12) — Killstreaks and Campaign prompts: what still needs a live test — **Partially Resolved**
-- [#44](#44-dlss-and-ray-tracing-held-the-destroyed-device-after-a-device-recreation-2026-12-13) — DLSS and ray tracing held the destroyed device after a device recreation — **Partially Resolved (not tested in game)**
-- [#45](#45-rt-sun-shadows-break-the-view-wrong-field-of-view-missing-weapon-ghosting-2026-12-13) — Ray-traced sun shadows break the view — **Open (experimental, off by default)**
+- [#31](#31-corner-overlay-text-build-watermark-status-line-caching-bar-is-unreadable-below-1440p-2026-12-10) — Corner overlay text is unreadable below 1440p — **Partially Resolved (built, not checked on screen)** ([Git issue #410](https://github.com/k8se10/MW32011NCP/issues/410))
+- [#32](#32-rare-crash-in-the-games-bink-video-decoder-2026-12-10) — Rare crash in the game's Bink video decoder during the startup movies — **Investigating** ([Git issue #411](https://github.com/k8se10/MW32011NCP/issues/411))
+- [#33](#33-texturecachebuilder-wrote-its-cache-to-toolstexture_upscale_cache-not-the-game-folder-2026-12-10) — TextureCacheBuilder wrote its cache to the wrong folder — **Resolved (build-verified)** ([Git issue #412](https://github.com/k8se10/MW32011NCP/issues/412))
+- [#34](#34-dxvk-shader-compiling-on-the-fly-stutters-when-texture-upscaling-is-on-on-a-map-not-yet-cached-2026-12-10) — Shader compiling stutters on an uncached map with texture upscaling on — **Open** ([Git issue #413](https://github.com/k8se10/MW32011NCP/issues/413))
+- [#35](#35-severe-slowdown-on-entering-every-map-then-about-a-minute-of-stutter-before-it-settles-2026-12-10) — Severe slowdown and stutter for about a minute on entering every map — **Open** ([Git issue #414](https://github.com/k8se10/MW32011NCP/issues/414))
+- [#36](#36-controller-glyphs-need-a-complete-audit-across-every-screen-2026-12-10) — Controller glyphs need a complete audit across every screen — **Open** ([Git issue #415](https://github.com/k8se10/MW32011NCP/issues/415))
+- [#37](#37-survival-ready-up-prompt-disappears-when-a-teammate-readies-though-holding-y-still-works-2026-12-10) — Survival ready-up prompt disappears when a teammate readies — **Partially Resolved (awaiting a live test)** ([Git issue #416](https://github.com/k8se10/MW32011NCP/issues/416))
+- [#38](#38-the-crouch-bug-is-back-crouch-only-works-after-another-action-such-as-a-knife-2026-12-10) — Crouch only works after another action — **Partially Resolved (awaiting a live test)** ([Git issue #417](https://github.com/k8se10/MW32011NCP/issues/417))
+- [#39](#39-turret-placement-prompt-showed-the-interact-glyph-instead-of-fire-2026-12-11) — Turret placement prompt showed the interact glyph instead of Fire — **Resolved (in code, not tested in game)** ([Git issue #418](https://github.com/k8se10/MW32011NCP/issues/418))
+- [#40](#40-ac-130-gun-switching-root-cause-found-in-the-script-probably-already-fixed-2026-12-11) — AC-130 gun switching: probably already fixed — **Resolved (likely, not confirmed in game)** ([Git issue #419](https://github.com/k8se10/MW32011NCP/issues/419))
+- [#41](#41-the-install-call-for-the-mp-gameplay-hooks-is-commented-out-but-the-mp-notice-and-docs-say-sprint-and-hold-breath-work-2026-12-11) — Multiplayer gameplay hooks are not installed; claims corrected — **Partially Resolved** ([Git issue #420](https://github.com/k8se10/MW32011NCP/issues/420))
+- [#42](#42-mp-movement-stepping-jitter-the-dedup-fixs-own-premise-may-be-backwards----the-real-cmd-sequence-counter-contradicts-the-same-tick-called-twice-theory-2026-12-12) — Multiplayer movement "stepping" jitter — **Open** ([Git issue #421](https://github.com/k8se10/MW32011NCP/issues/421))
+- [#43](#43-killstreaks-and-campaign-prompts-offline-pass-and-what-still-needs-a-live-test-2026-12-12) — Killstreaks and Campaign prompts: what still needs a live test — **Partially Resolved** ([Git issue #422](https://github.com/k8se10/MW32011NCP/issues/422))
+- [#44](#44-dlss-and-ray-tracing-held-the-destroyed-device-after-a-device-recreation-2026-12-13) — DLSS and ray tracing held the destroyed device after a device recreation — **Partially Resolved (not tested in game)** ([Git issue #423](https://github.com/k8se10/MW32011NCP/issues/423))
+- [#45](#45-rt-sun-shadows-break-the-view-wrong-field-of-view-missing-weapon-ghosting-2026-12-13) — Ray-traced sun shadows break the view — **Open (experimental, off by default)** ([Git issue #424](https://github.com/k8se10/MW32011NCP/issues/424))
 ---
 
 ## 1. CRITICAL: MW3 (2011) recompiled to x64 -- mod completely broken, every hardcoded address invalidated
@@ -12420,6 +12420,8 @@ Developer: still flickers with `DlssTestNoHistory=1` (an earlier "no flicker" re
 
 ## 31. Corner overlay text (build watermark, status line, caching bar) is unreadable below 1440p (2026-12-10)
 
+([Git issue #410](https://github.com/k8se10/MW32011NCP/issues/410))
+
 **Status:** Partially Resolved (2026-12-11). Watermark and cache-bar text now have a ~12 px drawn-height floor below 1080p (`EffectiveAmbientFontPx`, `overlay_hud.cpp`) and the watermark is more opaque; built, not checked on screen. Other corner text is unchanged.
 
 Cause (read from the code, not yet changed): `DrawBuildWatermark` draws the watermark and the "Status:" line at a fixed 13 px, and `DrawTextureCacheStatusBar` draws the caching bar at 14 px, both on a 1920x1080 design grid scaled linearly with resolution (`overlay_hud.cpp`). That is about 17 px at 1440p, 13 px at 1080p and smaller below. The watermark is also drawn at about 25% opacity in dark grey, which makes it harder to read at low resolutions.
@@ -12427,6 +12429,8 @@ Cause (read from the code, not yet changed): `DrawBuildWatermark` draws the wate
 Planned fix: clamp the on-screen text height to a minimum of about 12-14 real pixels and raise the opacity slightly. Not scheduled; the development hiatus runs to about 2026-12-17.
 
 ## 32. Rare crash in the game's Bink video decoder (2026-12-10)
+
+([Git issue #411](https://github.com/k8se10/MW32011NCP/issues/411))
 
 **Status:** Investigating (two dumps, not reproduced on demand). Reported by the developer as uncommon. Both times in the first minute of a launch, while the startup movies play.
 
@@ -12448,6 +12452,8 @@ Planned, in order: (1) from the next dump, read the registered frame-buffer stru
 
 ## 45. RT sun shadows break the view (wrong field of view, missing weapon, ghosting) (2026-12-13)
 
+([Git issue #424](https://github.com/k8se10/MW32011NCP/issues/424))
+
 **Status:** Open. The feature is off by default (`[Video] RayTracedSunShadows=0`) and marked EXPERIMENTAL; nothing ships with it on.
 
 Found by bisect on the developer's machine: with the mid-frame composite off (`RayTracingCompositeMidFrame=0`) and the tessellation frame budget at 0, the view was still wrong (field of view off, first-person weapon invisible, the pause screen showing a different aim position than the live view, ghosting everywhere); with `RayTracedSunShadows=0` it was normal. So the cause is inside the sun-shadow code, not the tessellation budget and not the composite. Earlier test runs of the same feature showed correct-looking shadows (hard-edged, one frame behind until the pre-lit trace was added), so the breakage came in with a later piece. The cause is not found.
@@ -12467,6 +12473,8 @@ Correction (static, 2026-12-13): an earlier line here said the first-person weap
 
 ## 33. TextureCacheBuilder wrote its cache to `tools\texture_upscale_cache\`, not the game folder (2026-12-10)
 
+([Git issue #412](https://github.com/k8se10/MW32011NCP/issues/412))
+
 **Status:** Resolved (2026-12-10, build-verified, not yet run end to end). Found by the developer.
 
 Cause: the release zip places the builder at `<game>\tools\TextureCacheBuilder.exe`. Its staging folder and `main\*.iwd` scan already resolved the game folder correctly (`GetExeDir` falls back to the parent folder), but the shared `TextureUpscaleCache::EnsureCacheDir` (compiled into both the mod and the builder) used the exe's own folder. In the game that is the game folder; in the builder it was `tools\`. Everything the builder cached therefore landed in `tools\texture_upscale_cache\`, and the mod, which reads `<game>\texture_upscale_cache\`, never saw it.
@@ -12477,11 +12485,15 @@ Existing stray cache: a developer test left 6 files (7.5 MB) in `tools\texture_u
 
 ## 34. DXVK shader compiling on the fly stutters when texture upscaling is on, on a map not yet cached (2026-12-10)
 
+([Git issue #413](https://github.com/k8se10/MW32011NCP/issues/413))
+
 **Status:** Open. Reported by the developer after about 2 hours of live-streamed play on `v0.0.5-x64`.
 
 With `GraphicsApi=Vulkan` and AI texture upscaling on, a map whose textures are not yet cached stutters while DXVK compiles shaders as they are first used, on top of the upscaler's own GPU work. Not measured yet. To check: whether it is shader compiles (DXVK state cache, `DXVK_LOG_LEVEL`) or the upscaler, by testing the same uncached map with `TextureRenderRes=1x`, and a second visit to the same map.
 
 ## 35. Severe slowdown on entering every map, then about a minute of stutter before it settles (2026-12-10)
+
+([Git issue #414](https://github.com/k8se10/MW32011NCP/issues/414))
 
 **Status:** Open. Same report. Every map: heavy slowdown on entry, stutter for roughly a minute, then normal play. Likely related to the load-time image pass and cache read-ahead in issue #30, and possibly to shader compiling (issue #34). Not yet separated. To check: time the slowdown with `TextureRenderRes=1x`, with the read-ahead off, and under `GraphicsApi=LegacyD3D9`.
 
@@ -12489,6 +12501,8 @@ With `GraphicsApi=Vulkan` and AI texture upscaling on, a map whose textures are 
 Diagnostics were off and these log lines carry no timestamps, so the log cannot show the cause. The developer reports the stutter is not the ESRGAN upscaler; treat it as ruled out and look in the engine and mod hooks that run at map entry. Next: one map entry with `DiagnosticLogging=1` and `HangWatchdog=1` to get a timed trace and hang dumps.
 
 ## 36. Controller glyphs need a complete audit across every screen (2026-12-10)
+
+([Git issue #415](https://github.com/k8se10/MW32011NCP/issues/415))
 
 **Status:** Open. Same report: many glyph fixes are needed across the game's screens (menus, Survival, Campaign, Spec Ops). Plan: walk each screen with a controller, list every prompt that still shows a keyboard key or sits in the wrong place, and fix them as one pass. Related earlier work: the x64 glyph substitution notes under issue #1 and `re_notes/x64_feature_parity_audit.md`.
 
@@ -12504,6 +12518,8 @@ Diagnostics were off and these log lines carry no timestamps, so the log cannot 
 
 ## 37. Survival ready-up prompt disappears when a teammate readies, though holding Y still works (2026-12-10)
 
+([Git issue #416](https://github.com/k8se10/MW32011NCP/issues/416))
+
 **Status:** Partially Resolved (2026-12-11): fixed in code and built, awaiting a live test. This is the same behaviour the Nucleus Co-op user reported (GitHub issue #3), now confirmed by the developer. In co-op, once a teammate has readied up, the native "Hold Y to ready up" prompt vanishes for the other player. Holding Y still readies them. Likely the native prompt is hidden by the game itself once a teammate is ready, so our glyph substitution has nothing to draw over. Related: the ready-up detection signals in issue #5/#1 (`survival_player_ready`, `survival_all_ready`).
 
 ### Investigation (2026-12-11)
@@ -12513,6 +12529,8 @@ The x64 prompt is replaced in two halves with different tests. `Hook_HudElemText
 
 ## 38. The crouch bug is back: crouch only works after another action such as a knife (2026-12-10)
 
+([Git issue #417](https://github.com/k8se10/MW32011NCP/issues/417))
+
 **Status:** Partially Resolved (2026-12-11): fixed in code and built, awaiting a live test. Same report: crouch does nothing until something else is pressed first, for example a melee. This is the "needs an initial click" gap that was thought fixed twice (issue #1 and the stuck-kbutton sweep, `ForceReleaseStuckKbuttonsX64`). The trigger point or timing of that sweep may no longer fire in some situations on `v0.0.5-x64`. Not yet reproduced from logs.
 
 ### Investigation (2026-12-11): an x86 fix that was not ported
@@ -12520,17 +12538,23 @@ x86 had this symptom with a confirmed cause (2026-08-02, `known_issues.md` BUG-0
 
 ## 39. Turret placement prompt showed the interact glyph instead of Fire (2026-12-11)
 
+([Git issue #418](https://github.com/k8se10/MW32011NCP/issues/418))
+
 **Status:** Resolved in code (2026-12-11), not tested in game. Found by the x86 bug audit (x86 issue #58).
 
 The first version of this entry said the prompt was never substituted. That was wrong: the x64 text hook already matches "Hold/Press ^N<key>^7 to place ..." as a use-prompt (`isUseHint`), but it always resolved the icon through `TryGetPickupGlyphAssetName` (the interact button). The turret prompt ("Press ^3Left Mouse^7 to place the turret.") is bound to Fire, so it would have shown the interact icon. x86 resolved it through the Fire action. x64 now uses `TryGetSentryPlaceGlyphAssetName` (Fire) and the condensed font for prompts containing "^7 to place", as x86 does.
 
 ## 40. AC-130 gun switching: root cause found in the script, probably already fixed (2026-12-11)
 
+([Git issue #419](https://github.com/k8se10/MW32011NCP/issues/419))
+
 **Status:** Resolved in code (likely), not confirmed in game. Found by the x86 bug audit (x86 issue #40).
 
 The AC-130 scripts were extracted from `paris_ac130.ff` with the rebased OpenAssetTools build and decompiled (read-only, game not launched). The gun switch is `_id_5CDD` in the mission's ac130 script: `notifyoncommand( "LISTEN_switch_weapons", "weapnext" )`, then it cycles `level._id_5C38` (25mm, 40mm, 105mm) and plays `ac130_weapon_switch`, gated on the flag `FLAG_ac130_change_weapons_enabled`. So the switch is driven by the `weapnext` command notify, not by native weapon inventory switching. Before 2026-12-07, controller Y called the native weapnext function directly, which never sends that notify (the same bypass that broke QTE jumps). Since 2026-12-07, Y presses the native `weapnext` bind (case 0x42) through `DispatchBindEdgeX64`, which also sends the bind notify, so the gunship script should now see it. Needs one in-game check on Iron Lady / Fire Mission.
 
 ## 41. The install call for the MP gameplay hooks is commented out, but the MP notice and docs say Sprint and Hold Breath work (2026-12-11)
+
+([Git issue #420](https://github.com/k8se10/MW32011NCP/issues/420))
 
 **Status:** Partially Resolved. Option (b) applied to every player-facing claim this pass found: the in-game Multiplayer
 notice (`kMultiplayerModalText`, `dllmain.cpp`), the welcome modal's early-release blurb (`BuildWelcomeModalText`,
@@ -12546,6 +12570,8 @@ Since commit `49769586b` (2026-12-08) the in-game Multiplayer notice, the welcom
 **What to decide:** either (a) restore the call (this also turns on the MP movement, look, Fire, ADS and Reload hooks, which were held back for the jitter bug, so it is not just Sprint), or (b) change the notice, welcome text, README and wiki back to "menu navigation only" until MP gameplay ships. Before option (a), fix MP Reload: `kReloadStructInsnOffsetMP` resolves to MP's `+usereload` kbutton (case 0xb), not `+reload`, the same bug SP had (issue #21, fixed on SP in `687acc248`); restoring the call as is would give MP the "tap X to swap a dropped weapon" behavior. Nothing was changed for this entry. If Sprint was seen working in a real MP match, there is a second install path that this search missed, and this entry is wrong. See issue #42 for a new RE lead on the movement jitter itself that blocks option (a).
 
 ## 42. MP movement "stepping" jitter: the dedup fix's own premise may be backwards -- the real cmd-sequence counter contradicts the "same tick called twice" theory (2026-12-12)
+
+([Git issue #421](https://github.com/k8se10/MW32011NCP/issues/421))
 
 **Status:** Open. New static RE finding, no code changed. Read-only analysis against the real on-disk `iw5mp.exe`, no game launch, no live debugger. Relevant to issue #41's "fix MP movement before restoring the hook" prerequisite.
 
@@ -12576,6 +12602,8 @@ To test: restore the `InstallMpAnchorAndSprintHooksX64()` call in `dllmain.cpp` 
 
 ## 43. Killstreaks and Campaign prompts: offline pass, and what still needs a live test (2026-12-12)
 
+([Git issue #422](https://github.com/k8se10/MW32011NCP/issues/422))
+
 **Status:** Partially Resolved
 
 Traced from zone scripts and static analysis only, with nothing run. MP streak input contracts, the Campaign command
@@ -12593,6 +12621,8 @@ Still open, in order:
 2. **MP, blocked on hook install (#41, #42):** all MP wiring. Map selection also needs a mouse-movement feed.
 
 ## 44. DLSS and ray tracing held the destroyed device after a device recreation (2026-12-13)
+
+([Git issue #423](https://github.com/k8se10/MW32011NCP/issues/423))
 
 **Status:** Partially Resolved. Guarded (features switch off), build-verified, not tested in game.
 
