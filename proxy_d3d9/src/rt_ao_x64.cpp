@@ -31,6 +31,7 @@ extern "C" void RtGiMarkCompositedX64();          // overlay_hud.cpp (2026-12-13
 extern "C" void* GetFrameSceneColorSurfaceX64();  // streamline_resources_x64.cpp
 extern "C" void* GetFrameDepthSurfaceX64(int index);
 extern "C" void* RtGetWeaponDepthSurfaceX64();      // viewmodel_mask_x64.cpp
+extern "C" void RtDescribeWeaponDepthX64(char* out, size_t size);
 extern "C" bool GetEngineViewMatricesX64(float outView[16], float outProj[16], float outOrigin[3]); // streamline_camera_x64.cpp
 extern "C" bool IsMenuActiveX64_Exported();       // analog_input_hooks_x64.cpp
 
@@ -722,6 +723,19 @@ void PrepareWeaponMask(RecordCtx& ctx, uint32_t width, uint32_t height)
                 VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, false, g_gpu.hwDepth,
                 "RT weapon mask depth buffer"))
             return;
+        if (i >= 0 && !g_exactMaskBad) {
+            static int s_fallbackLogs = 0;
+            static ULONGLONG s_lastFallbackMs = 0;
+            const ULONGLONG nowMs = GetTickCount64();
+            if (s_fallbackLogs < 40 && nowMs - s_lastFallbackMs > 1000) {
+                s_lastFallbackMs = nowMs;
+                ++s_fallbackLogs;
+                char why[200], line[260];
+                RtDescribeWeaponDepthX64(why, sizeof(why));
+                sprintf_s(line, "weapon mask fell back to the threshold: %s.", why);
+                LogAo(line);
+            }
+        }
         ctx.hwDepthImage = image;
         ctx.hwDepthLayout = layout;
         ctx.hwDepthAspects = VK_IMAGE_ASPECT_DEPTH_BIT |

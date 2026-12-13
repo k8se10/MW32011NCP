@@ -32,6 +32,8 @@ IDirect3DDevice9* g_snapDevice = nullptr;
 D3DSURFACE_DESC g_snapDesc = {};
 ULONGLONG g_snapStampMs = 0;
 unsigned long long g_calls = 0;
+ULONGLONG g_lastListMs = 0;          // when the viewmodel list last ran
+const char* g_snapFail = "no snapshot yet"; // why the last snapshot attempt did not produce a copy (null = it did)
 
 void Log(const char* m)
 {
@@ -49,6 +51,7 @@ void Snapshot()
 {
     IDirect3DDevice9* dev = static_cast<IDirect3DDevice9*>(GetLastKnownRenderDevice());
     if (!dev) return;
+    g_snapFail = "no depth-stencil bound, or it is multisampled";
     IDirect3DSurface9* ds = nullptr;
     if (FAILED(dev->GetDepthStencilSurface(&ds)) || !ds) return;
     D3DSURFACE_DESC d = {};
@@ -67,9 +70,10 @@ void Snapshot()
         sprintf_s(b, "weapon depth snapshot surface created: %ux%u (%.0f MB).", d.Width, d.Height, d.Width * d.Height * 4.0 / 1048576.0);
         Log(b);
     }
+    g_snapFail = "snapshot surface or depth copy failed";
     ID3D9VkExtTessellationX64* ext = nullptr;
     if (FAILED(dev->QueryInterface(IID_ID3D9VkExtTessellation_X64, reinterpret_cast<void**>(&ext))) || !ext) return;
-    if (SUCCEEDED(ext->CopyBoundDepthStencil(g_snap))) g_snapStampMs = GetTickCount64();
+    if (SUCCEEDED(ext->CopyBoundDepthStencil(g_snap))) { g_snapStampMs = GetTickCount64(); g_snapFail = nullptr; }
     ext->Release();
 }
 
@@ -79,6 +83,7 @@ void Hook_ViewmodelList(void* view, void* list, void* state, void* extra)
     g_orig(view, list, state, extra);
     g_inList = false;
     ++g_calls;
+    g_lastListMs = GetTickCount64();
     if (g_calls == 1 || g_calls == 2000) {
         char b[120];
         sprintf_s(b, "viewmodel list drawn %llu time(s).", g_calls);
@@ -94,6 +99,14 @@ extern "C" bool RtInViewmodelListX64() { return g_inList; }
 extern "C" void* RtGetWeaponDepthSurfaceX64()
 {
     return (g_snap && GetTickCount64() - g_snapStampMs < 100) ? g_snap : nullptr;
+}
+
+// Why there is no fresh weapon-only copy (for the composite's fallback log line).
+extern "C" void RtDescribeWeaponDepthX64(char* out, size_t size)
+{
+    const ULONGLONG now = GetTickCount64();
+    snprintf(out, size, "viewmodel list last ran %llu ms ago, last copy %llu ms ago%s%s", g_lastListMs ? now - g_lastListMs : 0ull,
+             g_snapStampMs ? now - g_snapStampMs : 0ull, g_snapFail ? ", last attempt: " : "", g_snapFail ? g_snapFail : "");
 }
 
 // Default-pool surface: must not outlive a device Reset.
