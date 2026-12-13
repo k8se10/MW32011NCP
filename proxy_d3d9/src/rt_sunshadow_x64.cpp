@@ -192,7 +192,16 @@ void UpdateSunDirection(IDirect3DDevice9* dev)
     ++s_binds;
     if (g_dirLogged && (s_binds & 255u) != 0) return; // known: re-read now and then in case a script changes the light
     float v[4] = {};
-    if (FAILED(dev->GetPixelShaderConstantF(static_cast<UINT>(g_curFogReg), v, 1))) return;
+    const HRESULT ghr = dev->GetPixelShaderConstantF(static_cast<UINT>(g_curFogReg), v, 1);
+    static int s_getLogs = 0;
+    if (s_getLogs < 4) {
+        ++s_getLogs;
+        char gb[200];
+        sprintf_s(gb, "read fogSunDir (c%d) from the device: hr=0x%08lX value=(%.3f, %.3f, %.3f, %.3f).", g_curFogReg,
+                  static_cast<unsigned long>(ghr), v[0], v[1], v[2], v[3]);
+        Log(gb);
+    }
+    if (FAILED(ghr)) return;
     float x = v[0], y = v[1], z = v[2];
     const float len = sqrtf(x * x + y * y + z * z);
     static int s_rejectLogs = 0;
@@ -260,6 +269,16 @@ HRESULT WINAPI Hook_SetPixelShader(void* This, void* ps)
         ReleaseSRWLockShared(&g_lock);
     }
     if (!g_active) return hr;
+    {
+        static unsigned s_calls = 0;
+        ++s_calls;
+        if (s_calls == 1 || s_calls == 2000 || s_calls == 200000) {
+            char cb[160];
+            sprintf_s(cb, "SetPixelShader hook calls so far: %u (this one: known=%d patched=%d fogReg=%d).", s_calls,
+                      ps ? 1 : 0, info.patched ? 1 : 0, info.fogSunReg);
+            Log(cb);
+        }
+    }
     g_curFogReg = info.fogSunReg;
     IDirect3DDevice9* dev = static_cast<IDirect3DDevice9*>(This);
     if (info.fogSunReg >= 0) UpdateSunDirection(dev);
@@ -278,6 +297,16 @@ HRESULT WINAPI Hook_SetPixelShader(void* This, void* ps)
             g_origSetPsF(This, kPatchConstReg, c, 1);
         } else {
             use = GetWhiteTexture(dev);
+        }
+        {
+            static int s_patchedBinds = 0;
+            if (s_patchedBinds < 4) {
+                ++s_patchedBinds;
+                char pb[200];
+                sprintf_s(pb, "patched shader bound: viewport %lux%lu, visibility texture %s.", vp.Width, vp.Height,
+                          use ? (use == g_white ? "white (lit)" : "the traced one") : "none");
+                Log(pb);
+            }
         }
         g_boundS5 = use;
         g_curPatched = true;
