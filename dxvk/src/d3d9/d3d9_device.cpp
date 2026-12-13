@@ -233,6 +233,11 @@ namespace dxvk {
   HRESULT STDMETHODCALLTYPE D3D9DeviceEx::TestCooperativeLevel() {
     D3D9DeviceLock lock = LockDevice();
 
+    // MW32011DXVK fork: a lost Vulkan device cannot be reset, only replaced. Say so, so a host can recreate
+    // the D3D9 device (without this a game keeps drawing into the dead device and shows a black screen).
+    if (unlikely(m_dxvkDevice->getDeviceStatus() != VK_SUCCESS))
+      return D3DERR_DEVICEREMOVED;
+
     // Equivelant of D3D11/DXGI present tests. We can always present.
     if (likely(m_deviceLostState == D3D9DeviceLostState::Ok)) {
       return D3D_OK;
