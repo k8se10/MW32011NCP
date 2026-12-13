@@ -354,6 +354,17 @@ HRESULT WINAPI Hook_SetPixelShader(void* This, void* ps)
     if (info.variant) UpdateSunDirectionFromShadowMatrix(dev);
     // After the main view's lit pass, sun-shadow draws belong to later views (the weapon): engine shader, engine shadows.
     const bool laterView = info.variant && RtSunMainViewLitDoneX64();
+    if (info.variant) {
+        // Which side of the main view's SSAO step the sun-shadow binds fall on (the first-person weapon should be "after").
+        static unsigned s_before = 0, s_after = 0;
+        if (laterView) ++s_after; else ++s_before;
+        const unsigned total = s_before + s_after;
+        if (total == 500 || total == 20000 || total == 200000) {
+            char lb[160];
+            sprintf_s(lb, "sun-shadow shader binds: %u before the main view's SSAO step (traced shadows), %u after it (engine shadows).", s_before, s_after);
+            Log(lb);
+        }
+    }
     if (info.variant && !laterView) RtRunSunOnlyTraceX64(); // this frame's visibility, before the lit pass reads it
     if (info.variant && !laterView) {
         // Only while a fresh trace exists, and only for the main view; otherwise the engine's own shader runs untouched.
