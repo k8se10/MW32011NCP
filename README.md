@@ -405,6 +405,9 @@ box to type into — pick one by name instead of guessing a substring.
 <details>
 <summary><b>How to make the game sharper with render scale</b></summary>
 
+> [!WARNING]
+> **Recommendation:** with AI texture upscaling on (`TextureRenderRes` above `1x`) and a monitor above 1080p, don't run `InternalRenderScalePercent` above `100` unless your graphics card has 18 GB of VRAM or more. At 1440p, 150% with 4x textures uses about 18 GB; what doesn't fit spills into system RAM, and the slower handoffs show up as hitching.
+
 The game draws its 3D scene smaller than your screen, which looks soft above 1080p. Render scale fixes that.
 
 1. In `[Video]`, set `InternalRenderScalePercent=100` to render at your screen's real resolution.
@@ -484,6 +487,9 @@ Campaign/Survival only. Filtering and lighting are confirmed working; forced sha
 
 <details>
 <summary><b>How to turn on AI texture upscaling</b></summary>
+
+> [!WARNING]
+> **Recommendation:** with AI texture upscaling on (`TextureRenderRes` above `1x`) and a monitor above 1080p, don't run `InternalRenderScalePercent` above `100` unless your graphics card has 18 GB of VRAM or more. At 1440p, 150% with 4x textures uses about 18 GB; what doesn't fit spills into system RAM, and the slower handoffs show up as hitching.
 
 `[Video] TextureRenderRes` upscales the game's textures with a Real-ESRGAN model (`2x`, `3x` or `4x`) and caches the
 result. It's a real, working, opt-in feature, off by default.

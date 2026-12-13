@@ -138,6 +138,8 @@ default), curved surfaces (preview, off by default) and the
 `NCPConfigurator.exe` settings window with presets. Ray-traced lighting is
 planned for `v0.0.7-x64` and stays off.
 
+**Recommendation:** with AI texture upscaling on (`TextureRenderRes` above `1x`) and a monitor above 1080p, don't run `InternalRenderScalePercent` above `100` unless your graphics card has 18 GB of VRAM or more. At 1440p, 150% with 4x textures uses about 18 GB; what doesn't fit spills into system RAM, and the slower handoffs show up as hitching.
+
 **Built, not yet confirmed live**: the plugin API's hook and memory access on
 x64, DualSense gyro-aim (preview), FSR sharpening, forced shadows, and
 keyboard/mouse safe mode (a toggle that disables all controller input while
