@@ -12374,6 +12374,9 @@ Next steps when it next shows: note the map, whether a pause or level change cam
 ### Round 1 (2026-12-09): pixel shader constants were left overwritten
 `DrawFullScreenPass` (motion blur, FSR, SMAA, dust) restored shader, textures, viewport, stream and several render states, but never the pixel shader constants it overwrote (c0-c1 for the older passes, c0-c12 for the dust pass). The engine tracks which constants it has uploaded and skips unchanged ones, so a surface drawn right after could use our values until the engine next changed them. That fits "momentary, random, hits whatever surface comes next" and flapping cloth, which has changing per-draw constants and is easy to notice. Fix: save c0-c15 before the pass and restore them after (`overlay_hud.cpp`). Built and deployed, not yet confirmed. If the flash still happens, the other overlay draws that set pixel shader state (the glyph and text passes) are the next suspects, then the texture cache.
 
+### Round 2 (2026-12-13): it is DLSS
+Developer confirmed: with `StreamlineEnabled=0` the flicker is gone. It is not only the flapping tarps: still jeeps do it too, so not animation and not the model lighting cache (which was already off). So the pixel constant fix in round 1 was not the cause. Leads, none proven: no sub-pixel jitter; the motion vector buffer is all zero and `cameraMotionIncluded` is false; Streamline warns once that `clipToPrevClip` is invalid; sampled input/output brightness differs by up to about 11% (14 samples). Next test: `[Developer] DlssTestNoHistory=1` (history reset every frame).
+
 ## 30. Hangs and a black screen with every visual enhancement on (2026-12-10)
 
 ([Git issue #369](https://github.com/k8se10/MW32011NCP/issues/369))

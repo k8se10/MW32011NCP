@@ -30,6 +30,7 @@
 // game's own internal one).
 
 #include <windows.h>
+#include "mod_config.h"
 #include <cstdio>
 #include <cmath>
 #include "../third_party/streamline/include/sl.h"
@@ -460,6 +461,9 @@ void UpdateStreamlineCameraMatricesX64(const float pos[3], const float fwd[3],
         // simply resumes normally from THIS frame's own state next tick.
     }
 
+    // [Developer] DlssTestNoHistory: throw away DLSS's history every frame, to tell a temporal artifact (history,
+    // motion vectors, missing jitter) from one in this frame's own inputs.
+    if (g_modConfig.dlssTestNoHistory) constants.reset = sl::Boolean::eTrue;
     bool ok = StreamlineSetConstantsX64(constants);
     if (heartbeat) {
         char cbuf[150];
@@ -688,6 +692,9 @@ void UpdateStreamlineCameraFromEngineViewX64(void* engineState)
         g_haveStreamlinePrevFrameX64 = true;
     }
 
+    // [Developer] DlssTestNoHistory: throw away DLSS's history every frame, to tell a temporal artifact (history,
+    // motion vectors, missing jitter) from one in this frame's own inputs.
+    if (g_modConfig.dlssTestNoHistory) constants.reset = sl::Boolean::eTrue;
     bool ok = StreamlineSetConstantsX64(constants);
     if (heartbeat) {
         // Worst case ~370 chars (fov/near/far bounded above; aspect and the
