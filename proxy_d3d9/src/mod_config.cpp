@@ -452,7 +452,7 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 76; // v75->v76: [Video] CurvedSurfacesFrameBudget added (tessellation safety). // v74->v75: RayTracedSunShadows is real now (default off, comment added). v73->v74 follows. // v73->v74: [Developer] RayTracingDepthAwareUpsample added (A/B switch for the new composite). v72->v73: [Developer] LevelStartGateClear added (replaces the synthetic ESC at level start, test switch). v71->v72: [Developer] LightmapTestMarkEnabled added (NR Stage 2 test switch). v70->v71: [Video] PreferredGpuName added (multi-GPU machines). v69->v70: [Firewall] UnscopedCopyBoundsMode added (security plugin). v68->v69: [Firewall] Mode added (security plugin). v67->v68: [Video] GraphicsApi comment updated -- Vulkan is no longer SP-only, it now works on Multiplayer too (comment-only, refreshes the template). v66->v67: [Plugins] NcpCoreEnabled and NetcodeSecurityEnabled added (loader-only keys, let a player run NSP without NCP or NCP without NSP). v65->v66: [Plugins] comment explains secured vs unsecured mode (comment-only, refreshes the template). v64->v65: [Plugins] comment rewritten for UNSECURED MODE (comment-only, refreshes the template). v63->v64: RayTracing comment rewritten (comment-only, refreshes the template). v62->v63: ModernizeSandstormFx comment EXPERIMENTAL -> BETA (comment-only, refreshes the template). v61->v62: [Developer] DiagnosticLogging and HangWatchdog added. v60->v61: RayTracedAOComposite added. v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
+constexpr unsigned long kCurrentConfigVersion = 77; // v76->v77: [Developer] RayTracingCompositeMidFrame added (experimental, off). // v75->v76: [Video] CurvedSurfacesFrameBudget added (tessellation safety). // v74->v75: RayTracedSunShadows is real now (default off, comment added). v73->v74 follows. // v73->v74: [Developer] RayTracingDepthAwareUpsample added (A/B switch for the new composite). v72->v73: [Developer] LevelStartGateClear added (replaces the synthetic ESC at level start, test switch). v71->v72: [Developer] LightmapTestMarkEnabled added (NR Stage 2 test switch). v70->v71: [Video] PreferredGpuName added (multi-GPU machines). v69->v70: [Firewall] UnscopedCopyBoundsMode added (security plugin). v68->v69: [Firewall] Mode added (security plugin). v67->v68: [Video] GraphicsApi comment updated -- Vulkan is no longer SP-only, it now works on Multiplayer too (comment-only, refreshes the template). v66->v67: [Plugins] NcpCoreEnabled and NetcodeSecurityEnabled added (loader-only keys, let a player run NSP without NCP or NCP without NSP). v65->v66: [Plugins] comment explains secured vs unsecured mode (comment-only, refreshes the template). v64->v65: [Plugins] comment rewritten for UNSECURED MODE (comment-only, refreshes the template). v63->v64: RayTracing comment rewritten (comment-only, refreshes the template). v62->v63: ModernizeSandstormFx comment EXPERIMENTAL -> BETA (comment-only, refreshes the template). v61->v62: [Developer] DiagnosticLogging and HangWatchdog added. v60->v61: RayTracedAOComposite added. v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
                                                     // v53->v54: [Video] RayTracing* settings (ray-traced lighting, in development).
                                                     // v50->v51: [General] CheckForUpdates (loader update checker).
                                                     // v49->v50: master-sequencer skip reset (see above).
@@ -1284,6 +1284,9 @@ void WriteDefaultConfig(const char* path)
         "; pattern at level start, to prove a lightmap swap reaches the screen. The level looks wrong on\n"
         "; purpose where that lightmap applies.\n"
         "LightmapTestMarkEnabled=%d\n"
+        "; EXPERIMENTAL, known to break the view (wrong field of view, missing weapon, ghosting): run the ray-traced AO/GI\n"
+        "; composite right after the main view's AO pass instead of at the end of the frame. 0 = off (default), 1 = on.\n"
+        "RayTracingCompositeMidFrame=%d\n"
         "; Ray-traced lighting composite: 1 = enlarge the traced image using the depth image so shading does not\n"
         "; smear across silhouettes (default), 0 = the old plain filtering. For A/B testing the composite.\n"
         "RayTracingDepthAwareUpsample=%d\n"
@@ -1444,6 +1447,7 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.overlayTestCycleAllVariants ? 1 : 0,
         g_modConfig.overlayTestShowAllModals ? 1 : 0,
         g_modConfig.lightmapTestMarkEnabled ? 1 : 0,
+        g_modConfig.rayTracingCompositeMidFrame ? 1 : 0,
         g_modConfig.rayTracingDepthAwareUpsample ? 1 : 0,
         g_modConfig.textureUpscaleWorkerThreads,
         g_modConfig.autoExitOnCacheCompleteEnabled ? 1 : 0,
@@ -1785,6 +1789,7 @@ void LoadModConfig()
     ReadBool(path, "Developer", "TestCycleAllVariants", g_modConfig.overlayTestCycleAllVariants);
     ReadBool(path, "Developer", "TestShowAllModals", g_modConfig.overlayTestShowAllModals);
     ReadBool(path, "Developer", "LightmapTestMarkEnabled", g_modConfig.lightmapTestMarkEnabled);
+    ReadBool(path, "Developer", "RayTracingCompositeMidFrame", g_modConfig.rayTracingCompositeMidFrame);
     ReadBool(path, "Developer", "RayTracingDepthAwareUpsample", g_modConfig.rayTracingDepthAwareUpsample);
     {
         int v = GetPrivateProfileIntA("Developer", "VisualFxClcStateTestValue",

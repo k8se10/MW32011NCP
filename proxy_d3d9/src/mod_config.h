@@ -419,6 +419,7 @@ struct ModConfig
                                      // lighting shaders sample, before any real bake is attempted. Never
                                      // enable for normal play; the level looks wrong on purpose wherever
                                      // that one lightmap applies.
+    bool rayTracingCompositeMidFrame = false; // EXPERIMENTAL (2026-12-13): composite right after the main view's AO pass instead of at the end of the frame; broke the view in testing, off
     bool rayTracingDepthAwareUpsample = true; // [Developer] RayTracingDepthAwareUpsample (2026-12-12). 1 = the ray-traced lighting composite weights traced pixels by depth; 0 = plain bilinear (the old filtering). A/B switch for the new composite.
     bool overlayTestShowAllModals = false; // STRICTLY A TESTING TOGGLE, default off (v0.0.3-x64).
                                      // When on, queues every real dismiss-required modal this mod

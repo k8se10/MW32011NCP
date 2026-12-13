@@ -835,7 +835,7 @@ void RunRtAo()
 
     if (giOn) {
         g_giStampMs = GetTickCount64();
-        RtGiCompositeAtMainViewEndX64(device); // draw the composite now, before the weapon view
+        if (g_modConfig.rayTracingCompositeMidFrame) RtGiCompositeAtMainViewEndX64(device); // experimental, off by default
     }
     if (sunOn) { g_sunStampMs = GetTickCount64(); g_sunMainW = width; g_sunMainH = height; }
     if (g_sunTexW > 0) { g_sunMainW = width; g_sunMainH = height; }
