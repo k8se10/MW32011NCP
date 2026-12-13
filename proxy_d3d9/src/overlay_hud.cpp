@@ -8533,13 +8533,13 @@ void DrawTextureCacheStatusBar(void* device)
                                        g_textureCacheStatusBarLastFontHeight, kBarFontHeightPx, FontRole::Default))
         return;
     const float barScale = static_cast<float>(kBarFontHeightPx) / 20.0f; // EnsureLeftAlignedTextTexture's own baseline is 20px
-    // Bottom-left, mirroring the build watermark's own bottom-right placement --
-    // both are ambient/low-priority overlays, deliberately kept out of the
-    // gameplay-hint/HUD-hint area used elsewhere in this file.
-    constexpr float kBarLeftMarginPx = 20.0f;
-    constexpr float kBarBottomMarginPx = 15.0f;
-    const float drawX = kBarLeftMarginPx;
-    const float drawY = 1080.0f - kBarBottomMarginPx - static_cast<float>(kTextureHeight) * barScale;
+    // The very top-right corner (2026-12-13, direct request): at bottom-left it was drawn over the money counter.
+    // Right-aligned by the text's measured width (the quad is wider than the text and drawn scaled by barScale).
+    constexpr float kBarRightMarginPx = 6.0f;
+    constexpr float kBarTopMarginPx = 2.0f;
+    const int textWidthPx = MeasureTextWidthPx(text, g_modConfig.overlayFontItalic, kBarFontHeightPx, FontRole::Default);
+    const float drawX = 1920.0f - kBarRightMarginPx - static_cast<float>(textWidthPx) * barScale;
+    const float drawY = kBarTopMarginPx;
     // Slightly more visible than the watermark's own 25% grey -- this is
     // real, actionable status (a background pass is actively running),
     // not a passive build stamp.
