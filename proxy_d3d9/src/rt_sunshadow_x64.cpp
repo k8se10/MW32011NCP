@@ -29,10 +29,12 @@
 #include "../third_party/minhook/include/MinHook.h"
 #include "mod_config.h"
 #include "rt_sunshadow_patch.h"
+#include "rt_debug_x64.h"
 
 extern void LogFromController(const char* msg);
 extern "C" void RtSetSunDirectionX64(float x, float y, float z);       // rt_ao_x64.cpp
 extern "C" void* RtGetSunVisibilityTextureX64(int* mainW, int* mainH); // rt_ao_x64.cpp
+extern "C" bool RtGetSunTraceCameraX64(RtCameraX64* out);               // rt_ao_x64.cpp
 
 namespace {
 
@@ -43,7 +45,7 @@ constexpr int kVtSetPixelShader = 107;
 constexpr int kVtSetPixelShaderConstantF = 109;
 constexpr int kVtSetTexture = 65;
 constexpr DWORD kShadowStage = 5;
-constexpr int kPatchConstReg = 223; // ps_3_0 has c0..c223; the engine never sets the last one
+constexpr int kPatchConstBase = 221; // c221..c223: the reprojection rows (ps_3_0 has c0..c223; the engine never sets these)
 
 typedef HRESULT(WINAPI* CreatePs_t)(void*, const DWORD*, void**);
 typedef HRESULT(WINAPI* SetPs_t)(void*, void*);
@@ -139,7 +141,7 @@ bool TryPatch(const DWORD* fn, size_t len, std::vector<uint32_t>& out)
 {
     const uint32_t* t = reinterpret_cast<const uint32_t*>(fn);
     if (!RtSunShadow::IsSunShadowShader(t, len)) return false;
-    return RtSunShadow::PatchSunShadowShader(t, len, kPatchConstReg, out);
+    return RtSunShadow::PatchSunShadowShader(t, len, kPatchConstBase, out);
 }
 
 // No SEH here (it holds a std::vector); the caller wraps it.
@@ -307,8 +309,8 @@ void UpdateSunDirectionFromShadowMatrix(IDirect3DDevice9* dev)
 HRESULT WINAPI Hook_SetPixelShaderConstantF(void* This, UINT start, const float* data, UINT count)
 {
     HRESULT hr = g_origSetPsF(This, start, data, count);
-    if (data && start < 224 && start != static_cast<UINT>(kPatchConstReg)) {
-        const UINT n = (start + count > 224) ? 224 - start : count;
+    if (data && start < static_cast<UINT>(kPatchConstBase)) {
+        const UINT n = (start + count > static_cast<UINT>(kPatchConstBase)) ? static_cast<UINT>(kPatchConstBase) - start : count;
         memcpy(g_psConst[start], data, n * 16);
     }
     return hr;
@@ -319,6 +321,59 @@ void SetS5(IDirect3DDevice9* dev, void* tex)
     g_internalSet = true;
     dev->SetTexture(kShadowStage, static_cast<IDirect3DBaseTexture9*>(tex));
     g_internalSet = false;
+}
+
+// The three constants the patched shaders use to turn their sun coordinate s (= worldRel * sunMatrix, camera-relative world
+// position, see the vertex shaders: the same register feeds the clip transform and the fog distance) into a screen position
+// in the camera the visibility texture was traced from:
+//   sun matrix rows r_i . p + t_i = s_i  =>  p = sum_i a_i (s_i - t_i), a_i = r_i / |r_i|^2   (the rows are orthogonal)
+//   p is relative to the lit pass's camera; relative to the trace camera it is p + (O_lit - O_trace)
+//   x_v, y_v, z_v = right / up / fwd of the trace camera dotted with that;  uv = 0.5 + 0.5 x_v/(z_v tanX), 0.5 - 0.5 y_v/(z_v tanY)
+// All three are of the form (dot3(s, row.xyz) + row.w) so the shader needs only dp3/add, one rcp and one mul.
+bool ComputeReprojection(IDirect3DDevice9* dev, float outC[3][4])
+{
+    if (g_curVsLookupReg < 0 || g_curVsLookupReg + 4 > 256 || !dev) return false;
+    float m[4][4] = {};
+    if (FAILED(dev->GetVertexShaderConstantF(static_cast<UINT>(g_curVsLookupReg), &m[0][0], 4))) return false;
+    RtCameraX64 tc = {}, lc = {};
+    if (!RtGetSunTraceCameraX64(&tc) || !RtGetEngineCameraX64(lc)) return false;
+    double a[3][3], t[3], len2[3];
+    for (int i = 0; i < 3; ++i) {
+        len2[i] = double(m[i][0]) * m[i][0] + double(m[i][1]) * m[i][1] + double(m[i][2]) * m[i][2];
+        if (!(len2[i] > 1e-18)) return false;
+        for (int k = 0; k < 3; ++k) a[i][k] = m[i][k] / len2[i];
+        t[i] = m[i][3];
+    }
+    auto d3 = [](const double* u, const double* v) { return u[0] * v[0] + u[1] * v[1] + u[2] * v[2]; };
+    auto row = [&](int i) { return a[i]; };
+    // Orthogonality of the sun matrix rows (an orthographic sun projection): anything else is not the sun's matrix.
+    for (int i = 0; i < 3; ++i)
+        for (int j = i + 1; j < 3; ++j) {
+            const double dij = double(m[i][0]) * m[j][0] + double(m[i][1]) * m[j][1] + double(m[i][2]) * m[j][2];
+            if (fabs(dij) > 0.05 * sqrt(len2[i] * len2[j])) return false;
+        }
+    double c[3];
+    for (int k = 0; k < 3; ++k)
+        c[k] = -(a[0][k] * t[0] + a[1][k] * t[1] + a[2][k] * t[2]) + (double(lc.origin[k]) - double(tc.origin[k]));
+    const double R[3] = { tc.right[0], tc.right[1], tc.right[2] }, U[3] = { tc.up[0], tc.up[1], tc.up[2] },
+                 F[3] = { tc.fwd[0], tc.fwd[1], tc.fwd[2] };
+    double cx[3], cy[3], cz[3];
+    for (int i = 0; i < 3; ++i) { cx[i] = d3(row(i), R); cy[i] = d3(row(i), U); cz[i] = d3(row(i), F); }
+    const double dx = d3(c, R), dy = d3(c, U), dz = d3(c, F);
+    if (!(tc.tanX > 1e-3f) || !(tc.tanY > 1e-3f)) return false;
+    const double kx = 0.5 / tc.tanX, ky = 0.5 / tc.tanY;
+    for (int i = 0; i < 3; ++i) {
+        outC[0][i] = float(0.5 * cz[i] + kx * cx[i]);
+        outC[1][i] = float(0.5 * cz[i] - ky * cy[i]);
+        outC[2][i] = float(cz[i]);
+    }
+    outC[0][3] = float(0.5 * dz + kx * dx);
+    outC[1][3] = float(0.5 * dz - ky * dy);
+    outC[2][3] = float(dz);
+    for (int r = 0; r < 3; ++r)
+        for (int q = 0; q < 4; ++q)
+            if (!std::isfinite(outC[r][q])) return false;
+    return true;
 }
 
 HRESULT WINAPI Hook_SetPixelShader(void* This, void* ps)
@@ -372,8 +427,18 @@ HRESULT WINAPI Hook_SetPixelShader(void* This, void* ps)
         }
         if (gotVp && vp.Width > 0 && vp.Height > 0 && vp.MinZ == 0.0f && vp.MaxZ == 1.0f &&
             fabs(static_cast<double>(vp.Width) * mh - static_cast<double>(vp.Height) * mw) < 0.02 * vp.Height * mw) {
-            const float c[4] = { 1.0f / static_cast<float>(vp.Width), 1.0f / static_cast<float>(vp.Height), 0.0f, 0.0f };
-            g_origSetPsF(This, kPatchConstReg, c, 1);
+            static float s_lastC[3][4] = {};
+            static ULONGLONG s_lastCMs = 0;
+            float c[3][4];
+            bool haveC = ComputeReprojection(dev, c);
+            if (haveC) { memcpy(s_lastC, c, sizeof(c)); s_lastCMs = GetTickCount64(); }
+            else if (s_lastCMs && GetTickCount64() - s_lastCMs < 100) { memcpy(c, s_lastC, sizeof(c)); haveC = true; } // same frame, a draw whose vertex shader had no lookup matrix
+            if (!haveC) {
+                // No usable sun matrix for this draw: the engine's own shader runs.
+                if (g_curPatched) { g_curPatched = false; g_boundS5 = nullptr; SetS5(dev, g_engineS5); }
+                return hr;
+            }
+            g_origSetPsF(This, kPatchConstBase, &c[0][0], 3);
             g_origSetPs(This, info.variant);
             g_boundS5 = vis;
             g_curPatched = true;

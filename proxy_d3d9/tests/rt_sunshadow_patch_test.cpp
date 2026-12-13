@@ -27,7 +27,7 @@ int main(int argc, char** argv)
     {
         std::vector<uint32_t> out;
         const uint32_t junk[4] = { 0xFFFF0200u, 0, 0, 0xFFFF };
-        if (RtSunShadow::IsSunShadowShader(junk, 4) || RtSunShadow::PatchSunShadowShader(junk, 4, 223, out)) { printf("FAIL: junk accepted\n"); ++failures; }
+        if (RtSunShadow::IsSunShadowShader(junk, 4) || RtSunShadow::PatchSunShadowShader(junk, 4, 221, out)) { printf("FAIL: junk accepted\n"); ++failures; }
         if (RtSunShadow::IsSunShadowShader(nullptr, 0)) { printf("FAIL: null accepted\n"); ++failures; }
     }
     const std::string dir = argc > 1 ? argv[1] : "D:\\SteamLibrary\\steamapps\\common\\Call of Duty Modern Warfare 3\\shader_dump";
@@ -42,10 +42,10 @@ int main(int argc, char** argv)
         if (in.empty() || !RtSunShadow::IsSunShadowShader(in.data(), in.size())) continue;
         ++sun;
         std::vector<uint32_t> out;
-        if (!RtSunShadow::PatchSunShadowShader(in.data(), in.size(), 223, out)) { printf("FAIL: could not patch %s\n", fd.cFileName); ++failures; continue; }
+        if (!RtSunShadow::PatchSunShadowShader(in.data(), in.size(), 221, out)) { printf("FAIL: could not patch %s\n", fd.cFileName); ++failures; continue; }
         ++patched;
-        // Structure: header kept, 7 tokens added, same tail, no texldl-from-s5 left, END last.
-        if (out.size() != in.size() + 7) { printf("FAIL: %s size %zu vs %zu\n", fd.cFileName, out.size(), in.size()); ++failures; }
+        // Structure: header kept, 31 tokens added (6 dp3/add pairs of 4, rcp 3, mul 4), same tail, no texldl-from-s5 left, END last.
+        if (out.size() != in.size() + 31) { printf("FAIL: %s size %zu vs %zu\n", fd.cFileName, out.size(), in.size()); ++failures; }
         if (out.back() != 0xFFFF) { printf("FAIL: %s not END-terminated\n", fd.cFileName); ++failures; }
         if (RtSunShadow::IsSunShadowShader(out.data(), out.size())) { printf("FAIL: %s still has texldl from s5\n", fd.cFileName); ++failures; }
         if (!sampleDir.empty() && saved < 3) {

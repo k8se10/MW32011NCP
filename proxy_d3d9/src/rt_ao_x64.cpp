@@ -315,7 +315,7 @@ struct RecordCtx
     VkImageLayout giLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     VkImage sunImage = VK_NULL_HANDLE;   // the sun visibility texture the trace result is copied into (null = sun shadows off)
     VkImageLayout sunLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    bool sunPass = false;       // a second dispatch (mode 6, sun visibility only) with the predicted next-frame camera
+    bool sunPass = false;       // a second dispatch (mode 6, sun visibility only)
     PushConstants pcSun = {};
     bool skipEngineCopy = false; // reduced-resolution trace for the composite: the engine's own (empty) AO image is left alone
 };
@@ -410,7 +410,7 @@ void Record(VkCommandBuffer cmd, void* ctxPtr)
         &pass, 0, nullptr, 0, nullptr);
 
     if (ctx->sunPass) {
-        // Sun visibility for the NEXT frame's camera (see PredictCamera): same bound pipeline, other push constants.
+        // Sun visibility only: same bound pipeline, mode 6 push constants.
         rt.cmdPushConstants(cmd, g_gpu.pipeLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(PushConstants), &ctx->pcSun);
         rt.cmdDispatch(cmd, gx, gy, 1);
         rt.cmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1,
@@ -574,6 +574,8 @@ int g_sunTexW = 0, g_sunTexH = 0;
 int g_sunMainW = 0, g_sunMainH = 0; // the engine image the trace was sized from (its aspect identifies the main view)
 ULONGLONG g_sunStampMs = 0;
 float g_sunDir[3] = {};
+RtCameraX64 g_sunTraceCam = {};   // the camera the current sun visibility texture was traced from
+bool g_sunTraceCamValid = false;
 bool g_sunDirKnown = false;
 
 bool EnsureSunBuffer(int width, int height)
@@ -622,37 +624,6 @@ bool EnsureSunTexture(IDirect3DDevice9* device, int width, int height, VkImage* 
 
 // Runs right after the engine's SSAO calc + blur: whatever render target is bound now is the
 // image the engine's apply pass will sample, so that is the one to overwrite.
-// The lit pass of a frame runs before the SSAO step this trace hangs off, so a sun visibility traced for THIS frame's
-// camera is read one frame late and the shadows trail the view. Instead the sun trace uses the camera extrapolated one
-// frame ahead (this frame's camera plus its change since the previous frame), so the texture matches the view the lit pass
-// is about to draw. A jump (teleport, cut) skips the extrapolation. Everything stays inside the one AO submission.
-void PredictCamera(const RtCameraX64& cur, const RtCameraX64& prev, bool prevValid, RtCameraX64& out)
-{
-    out = cur;
-    if (!prevValid) return;
-    auto dot3 = [](const float* a, const float* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
-    auto norm3 = [&](float* v) { const float l = sqrtf(dot3(v, v)); if (l > 1e-6f) { v[0] /= l; v[1] /= l; v[2] /= l; } };
-    const float dx = cur.origin[0] - prev.origin[0], dy = cur.origin[1] - prev.origin[1], dz = cur.origin[2] - prev.origin[2];
-    if (dx * dx + dy * dy + dz * dz > 400.0f * 400.0f) return; // a teleport or cut
-    if (dot3(cur.fwd, prev.fwd) < 0.94f) return;               // more than about 20 degrees in one frame: a cut
-    for (int i = 0; i < 3; ++i) {
-        out.origin[i] = cur.origin[i] + (cur.origin[i] - prev.origin[i]);
-        out.fwd[i] = cur.fwd[i] + (cur.fwd[i] - prev.fwd[i]);
-        out.right[i] = cur.right[i] + (cur.right[i] - prev.right[i]);
-        out.up[i] = cur.up[i] + (cur.up[i] - prev.up[i]);
-    }
-    norm3(out.fwd);
-    const float rf = dot3(out.right, out.fwd);
-    for (int i = 0; i < 3; ++i) out.right[i] -= out.fwd[i] * rf;
-    norm3(out.right);
-    const float uf = dot3(out.up, out.fwd), ur = dot3(out.up, out.right);
-    for (int i = 0; i < 3; ++i) out.up[i] -= out.fwd[i] * uf + out.right[i] * ur;
-    norm3(out.up);
-    auto clampTan = [](float v, float c) { return v < 0.5f * c ? 0.5f * c : (v > 1.5f * c ? 1.5f * c : v); };
-    out.tanX = clampTan(cur.tanX + (cur.tanX - prev.tanX), cur.tanX);
-    out.tanY = clampTan(cur.tanY + (cur.tanY - prev.tanY), cur.tanY);
-}
-
 void RunRtAo()
 {
     if (g_disabled || !g_modConfig.rayTracingEnabled || !g_modConfig.rayTracedAO || !IsRayTracingAvailableX64())
@@ -849,17 +820,11 @@ void RunRtAo()
     }
 
     if (sunOn) {
-        RtCameraX64 pred = {};
-        PredictCamera(cam, g_prevCam, g_prevValid, pred);
+        // Second dispatch with the same camera, sun visibility only (mode 6). The patched sun-shadow shaders reproject each
+        // fragment into THIS camera's screen (see rt_sunshadow_x64.cpp), so the camera only has to be remembered, not predicted.
         ctx.sunPass = true;
         ctx.pcSun = ctx.pc;
-        memcpy(ctx.pcSun.origin, pred.origin, sizeof(float) * 3);
-        memcpy(ctx.pcSun.right, pred.right, sizeof(float) * 3);
-        ctx.pcSun.right[3] = pred.tanX;
-        memcpy(ctx.pcSun.up, pred.up, sizeof(float) * 3);
-        ctx.pcSun.up[3] = pred.tanY;
-        memcpy(ctx.pcSun.fwd, pred.fwd, sizeof(float) * 3);
-        ctx.pcSun.dims[2] = 6; // sun visibility only
+        ctx.pcSun.dims[2] = 6;
     }
     LARGE_INTEGER f, t0, t1;
     QueryPerformanceFrequency(&f);
@@ -877,7 +842,7 @@ void RunRtAo()
         g_giStampMs = GetTickCount64();
         if (g_modConfig.rayTracingCompositeMidFrame) RtGiCompositeAtMainViewEndX64(device); // experimental, off by default
     }
-    if (sunOn) { g_sunStampMs = GetTickCount64(); g_sunMainW = width; g_sunMainH = height; }
+    if (sunOn) { g_sunStampMs = GetTickCount64(); g_sunMainW = width; g_sunMainH = height; g_sunTraceCam = cam; g_sunTraceCamValid = true; }
     if (g_sunTexW > 0) { g_sunMainW = width; g_sunMainH = height; }
 
     // This frame's statistics -> next frame's depth calibration; this frame's camera and history -> next frame.
@@ -1060,4 +1025,12 @@ extern "C" void* RtGetSunVisibilityTextureX64(int* mainW, int* mainH)
     if (mainW) *mainW = g_sunMainW;
     if (mainH) *mainH = g_sunMainH;
     return g_sunTex;
+}
+
+// The camera the sun visibility texture was traced from (the patched shaders reproject into it).
+extern "C" bool RtGetSunTraceCameraX64(RtCameraX64* out)
+{
+    if (!out || !g_sunTraceCamValid) return false;
+    *out = g_sunTraceCam;
+    return true;
 }
