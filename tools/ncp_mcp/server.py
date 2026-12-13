@@ -611,7 +611,7 @@ def cl_build(folder: Path, arguments: str) -> tuple[bool, list[str]]:
 def compile_plugin(name: str) -> tuple[Path, list[str]]:
     d = plugin_dir(name)
     sources = " ".join(f'"{p.name}"' for p in [*sorted(d.glob("*.c")), *sorted(d.glob("*.cpp"))])
-    ok, messages = cl_build(d, f'/O2 /W3 /EHsc /LD /I"..\\..\\include" /I"..\\common" {sources} /Fe:{name}.dll /link /DEBUG user32.lib')
+    ok, messages = cl_build(d, f'/O2 /W3 /EHsc /LD /I"..\\..\\include" /I"..\\common" {sources} /Fe:{name}.dll /link /DEBUG user32.lib gdi32.lib')
     if not ok:
         raise Denied("compile failed: " + " | ".join(messages))
     return d / f"{name}.dll", messages
@@ -623,8 +623,9 @@ def plugin_build(name: str) -> str:
     return {"dll": str(dll), "messages": messages, "verified": "build-verified only; NOT tested in game"}
 
 
-@tool("plugin_preview", "build", "Run an example plugin in the offline harness (no game; a 3D test room unless image is given) and save the last frame. turn (degrees) also saves a frame after turning the camera, to check world anchoring. settings are ini values such as {'PartyFx.Effect': 3}; notify is 'name@frame'; image is an optional BMP. Also checks that a D3D9 reset works.")
-def plugin_preview(name: str, settings: dict | None = None, frames: int = 90, notify: str = "", image: str = "", turn: int = 0) -> str:
+@tool("plugin_preview", "build", "Run an example plugin in the offline harness (no game; a 3D test room unless image is given) and save the last frame. turn (degrees) also saves a frame after turning the camera, to check world anchoring. settings are ini values such as {'Section.Key': 3}; with_plugins loads more example plugins; ui is a list of menu changes 'plugin.key=value@frame'; menu opens the plugin menu at that frame; clicks are 'x,y@frame'; notify is 'name@frame'; image is an optional BMP. Also checks that a D3D9 reset works.")
+def plugin_preview(name: str, settings: dict | None = None, frames: int = 90, notify: str = "", image: str = "", turn: int = 0, with_plugins: list | None = None,
+                   ui: list | None = None, menu: int = -1, clicks: list | None = None) -> str:
     dll, _ = compile_plugin(name)
     exe = HARNESS / "harness.exe"
     if not exe.exists() or exe.stat().st_mtime < (HARNESS / "harness.cpp").stat().st_mtime:
@@ -644,6 +645,14 @@ def plugin_preview(name: str, settings: dict | None = None, frames: int = 90, no
         cmd += ["--image", image]
     if turn:
         cmd += ["--turn", str(int(turn))]
+    for other in with_plugins or []:
+        cmd += ["--with", str(compile_plugin(other)[0])]
+    for change in ui or []:
+        cmd += ["--ui", str(change)]
+    if menu >= 0:
+        cmd += ["--menu", str(int(menu))]
+    for click in clicks or []:
+        cmd += ["--click", str(click)]
     rc, out = run(cmd, timeout=120)
     def as_png(source: Path) -> str | None:
         if not source.exists():

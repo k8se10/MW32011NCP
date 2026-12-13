@@ -47,19 +47,17 @@ struct Frame {
     IDirect3DDevice9* device = nullptr;
     IDirect3DStateBlock9* state = nullptr;
     IDirect3DTexture9* scene = nullptr; // copy of the finished frame
-    IDirect3DTexture9* prev = nullptr;  // our own last output, for trails
     UINT width = 0, height = 0;
 
     void Release()
     {
         SafeRelease(state);
         SafeRelease(scene);
-        SafeRelease(prev);
         width = height = 0;
         device = nullptr;
     }
 
-    // Makes the state block and, when wantCopies, the two render-target textures match the current back buffer.
+    // Makes the state block and, when wantCopies, the scene copy match the current render target.
     bool Ensure(IDirect3DDevice9* dev, IDirect3DSurface9* target, bool wantCopies)
     {
         D3DSURFACE_DESC d = {};
@@ -72,13 +70,8 @@ struct Frame {
         }
         if (!state && FAILED(dev->CreateStateBlock(D3DSBT_ALL, &state))) return false;
         if (!wantCopies) return true;
-        IDirect3DTexture9** textures[2] = { &scene, &prev };
-        for (IDirect3DTexture9** t : textures) {
-            if (!*t && FAILED(dev->CreateTexture(width, height, 1, D3DUSAGE_RENDERTARGET, d.Format, D3DPOOL_DEFAULT,
-                                                 t, nullptr)))
-                return false;
-        }
-        return true;
+        return scene || SUCCEEDED(dev->CreateTexture(width, height, 1, D3DUSAGE_RENDERTARGET, d.Format,
+                                                     D3DPOOL_DEFAULT, &scene, nullptr));
     }
 };
 
@@ -114,15 +107,26 @@ inline void Set2DStates(IDirect3DDevice9* dev, UINT width, UINT height, bool ble
     dev->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
 }
 
-// Runs shader over the whole render target. s0 = the image, s1 = last output, s2 = depth (world passes).
+// Runs shader over the whole render target. s0 = the image, s1 = that effect's last output (when history is given;
+// created here, the caller releases it on device reset), s2 = depth (world passes).
 // c0 = time, aspect, strength; c1 = texel; c2 onward = extra (extraCount float4 values).
 inline void FullScreenPass(IDirect3DDevice9* dev, Frame& f, IDirect3DPixelShader9* shader, float seconds,
                            float strength, IDirect3DBaseTexture9* depth = nullptr, const float* extra = nullptr,
-                           UINT extraCount = 0)
+                           UINT extraCount = 0, IDirect3DTexture9** history = nullptr)
 {
     IDirect3DSurface9* target = nullptr;
     if (FAILED(dev->GetRenderTarget(0, &target))) return;
     if (f.Ensure(dev, target, true) && Copy(dev, target, f.scene)) {
+        if (history) {
+            D3DSURFACE_DESC have = {}, want = {};
+            target->GetDesc(&want);
+            if (*history && (FAILED((*history)->GetLevelDesc(0, &have)) || have.Width != want.Width ||
+                             have.Height != want.Height))
+                SafeRelease(*history);
+            if (!*history)
+                dev->CreateTexture(want.Width, want.Height, 1, D3DUSAGE_RENDERTARGET, want.Format, D3DPOOL_DEFAULT,
+                                   history, nullptr);
+        }
         f.state->Capture();
         Set2DStates(dev, f.width, f.height, false);
         for (DWORD s = 0; s < 2; ++s) {
@@ -134,7 +138,7 @@ inline void FullScreenPass(IDirect3DDevice9* dev, Frame& f, IDirect3DPixelShader
             dev->SetSamplerState(s, D3DSAMP_SRGBTEXTURE, FALSE);
         }
         dev->SetTexture(0, f.scene);
-        dev->SetTexture(1, f.prev);
+        dev->SetTexture(1, history ? *history : nullptr);
         if (depth) { // exact texels, no filtering across edges
             dev->SetSamplerState(2, D3DSAMP_MINFILTER, D3DTEXF_POINT);
             dev->SetSamplerState(2, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
@@ -159,7 +163,7 @@ inline void FullScreenPass(IDirect3DDevice9* dev, Frame& f, IDirect3DPixelShader
         dev->SetTexture(1, nullptr);
         dev->SetTexture(2, nullptr);
         f.state->Apply();
-        Copy(dev, target, f.prev);
+        if (history && *history) Copy(dev, target, *history);
     }
     target->Release();
 }

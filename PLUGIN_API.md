@@ -72,4 +72,5 @@ The first-party plugins use the bus. The security plugin publishes `nsp.event` e
 ## Examples
 
 - [`plugin_api/examples/hello_ncp/`](plugin_api/examples/hello_ncp/): a small plugin that uses both halves of the API.
+- [`plugin_api/examples/plugin_menu/`](plugin_api/examples/plugin_menu/) and [`plugin_api/examples/fun_effects/`](plugin_api/examples/fun_effects/): one shared in-game settings window (F8), and a plugin that fills it with effects, all off by default.
 - [`tools/example_plugin_rgb_text/`](tools/example_plugin_rgb_text/): "RGB Text" rainbow-cycles every piece of text and glyph the mod draws, and reacts to security events on the bus. Build the `x64` configuration, copy `rgb_text_plugin.dll` into `plugins\`, set `[Plugins] Enabled=1`. It is a demo you build yourself and is not in the release zip.

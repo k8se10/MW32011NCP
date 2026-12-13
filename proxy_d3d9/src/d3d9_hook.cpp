@@ -299,6 +299,31 @@ bool g_leftMouseButtonHeld = false;
 // reading live values throughout -- so the real menu's hover/selection can't drift
 // with the mouse anymore while editing, without needing to know any internal engine
 // memory layout.
+// A plugin's own menu has the input (core API SetUiCapture): the game sees a still cursor and no new key or button
+// presses, and may not capture, clip or warp the mouse. The engine re-centres the cursor every frame for mouse look,
+// so the position it reads back is the last one it asked for: no movement.
+volatile LONG g_pluginUiCaptureTick = 0; // 0 = off; the menu renews it every frame, so a dead menu cannot keep it
+bool PluginUiCapture()
+{
+    const DWORD tick = static_cast<DWORD>(g_pluginUiCaptureTick);
+    return tick != 0 && GetTickCount() - tick < 1000;
+}
+volatile LONG g_uiWheel = 0;
+bool g_rightMouseButtonHeld = false;
+POINT g_gameCursorTarget = {};
+bool g_haveGameCursorTarget = false;
+
+typedef BOOL(WINAPI* SetCursorPos_t)(int, int);
+SetCursorPos_t g_origSetCursorPos = nullptr;
+
+BOOL WINAPI Hook_SetCursorPos(int x, int y)
+{
+    g_gameCursorTarget = { x, y };
+    g_haveGameCursorTarget = true;
+    if (PluginUiCapture()) return TRUE;
+    return g_origSetCursorPos ? g_origSetCursorPos(x, y) : FALSE;
+}
+
 typedef BOOL(WINAPI* GetCursorPos_t)(LPPOINT);
 GetCursorPos_t g_origGetCursorPos = nullptr;
 POINT g_lastRealCursorPos = {};
@@ -307,6 +332,10 @@ bool g_getCursorPosHookInstalled = false;
 
 BOOL WINAPI Hook_GetCursorPos(LPPOINT lpPoint)
 {
+    if (PluginUiCapture() && (g_haveGameCursorTarget || g_haveLastRealCursorPos)) {
+        if (lpPoint) *lpPoint = g_haveGameCursorTarget ? g_gameCursorTarget : g_lastRealCursorPos;
+        return TRUE;
+    }
     if (IsGlyphPositionEditModeActive() && g_haveLastRealCursorPos) {
         if (lpPoint) *lpPoint = g_lastRealCursorPos;
         return TRUE;
@@ -326,6 +355,12 @@ void InstallGetCursorPosHook()
     g_getCursorPosHookInstalled = true;
     MH_Initialize(); // idempotent -- harmless if analog_input_hooks.cpp already called this
     HMODULE user32 = GetModuleHandleA("user32.dll");
+    void* realSetCursorPos = user32 ? reinterpret_cast<void*>(GetProcAddress(user32, "SetCursorPos")) : nullptr;
+    if (!realSetCursorPos ||
+        MH_CreateHook(realSetCursorPos, reinterpret_cast<void*>(&Hook_SetCursorPos),
+                      reinterpret_cast<void**>(&g_origSetCursorPos)) != MH_OK ||
+        MH_EnableHook(realSetCursorPos) != MH_OK)
+        LogFromController("[ui-capture] SetCursorPos hook failed; plugin menus cannot hold the cursor");
     void* realGetCursorPos = user32 ? reinterpret_cast<void*>(GetProcAddress(user32, "GetCursorPos")) : nullptr;
     if (!realGetCursorPos) {
         LogFromController("[glyph-editor] GetCursorPos hook: GetProcAddress(user32.dll, \"GetCursorPos\") failed");
@@ -371,7 +406,7 @@ bool g_mouseCaptureHooksInstalled = false;
 
 HWND WINAPI Hook_SetCapture(HWND hWnd)
 {
-    if (IsGlyphPositionEditModeActive()) {
+    if (IsGlyphPositionEditModeActive() || PluginUiCapture()) {
         return nullptr; // never grant the real game mouse capture while editing
     }
     if (!g_origSetCapture) return nullptr;
@@ -380,7 +415,7 @@ HWND WINAPI Hook_SetCapture(HWND hWnd)
 
 BOOL WINAPI Hook_ClipCursor(const RECT* lpRect)
 {
-    if (IsGlyphPositionEditModeActive()) {
+    if (IsGlyphPositionEditModeActive() || PluginUiCapture()) {
         // Force the cursor free regardless of what the real game asked to clip to --
         // if it's already confined from before editing started, this releases it;
         // if it wasn't, this is a harmless no-op. Doesn't call g_origClipCursor at
@@ -610,7 +645,19 @@ LRESULT CALLBACK HookWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         g_leftMouseButtonHeld = true;
     } else if (msg == WM_LBUTTONUP) {
         g_leftMouseButtonHeld = false;
+    } else if (msg == WM_RBUTTONDOWN) {
+        g_rightMouseButtonHeld = true;
+    } else if (msg == WM_RBUTTONUP) {
+        g_rightMouseButtonHeld = false;
+    } else if (msg == WM_MOUSEWHEEL) {
+        InterlockedExchangeAdd(&g_uiWheel, GET_WHEEL_DELTA_WPARAM(wParam));
     }
+    // Presses stop here while a plugin menu is open; releases still reach the game so nothing stays held.
+    if (PluginUiCapture() &&
+        (msg == WM_KEYDOWN || msg == WM_CHAR || msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN ||
+         msg == WM_MBUTTONDOWN || msg == WM_XBUTTONDOWN || msg == WM_LBUTTONDBLCLK || msg == WM_RBUTTONDBLCLK ||
+         msg == WM_MOUSEWHEEL))
+        return 0;
     InjectMenuInputTick();
 
 #if defined(_M_X64) || defined(_WIN64)
@@ -1519,4 +1566,34 @@ extern "C" void HookD3D9CreateDevice(void* realD3D9)
         sprintf_s(buf, "[d3d9-hook] MH_EnableHook(CreateDevice) = %d", static_cast<int>(e));
         LogFromController(buf);
     }
+}
+
+// ---- plugin UI input (core_plugin_api_x64.cpp) ------------------------------------------------------------------
+extern "C" int NcpPluginUiCaptureX64() { return PluginUiCapture(); }
+
+extern "C" void NcpSetPluginUiCaptureX64(int on)
+{
+    if (on) {
+        InstallGetCursorPosHook();
+        InstallMouseCaptureSuppressionHooks();
+        if (g_origClipCursor) g_origClipCursor(nullptr);
+        ReleaseCapture();
+    }
+    if (!PluginUiCapture()) InterlockedExchange(&g_uiWheel, 0);
+    InterlockedExchange(&g_pluginUiCaptureTick, on ? static_cast<LONG>(GetTickCount() | 1) : 0);
+}
+
+extern "C" int NcpGetUiMouseX64(int* x, int* y, int* width, int* height, int* left, int* right, int* wheel)
+{
+    HWND window = GetGameWindow();
+    RECT client = {};
+    if (!window || !g_haveMouseMovePos || !GetClientRect(window, &client)) return 0;
+    *x = g_lastMouseMoveClientX;
+    *y = g_lastMouseMoveClientY;
+    *width = client.right;
+    *height = client.bottom;
+    *left = g_leftMouseButtonHeld;
+    *right = g_rightMouseButtonHeld;
+    *wheel = InterlockedExchange(&g_uiWheel, 0) / WHEEL_DELTA;
+    return 1;
 }

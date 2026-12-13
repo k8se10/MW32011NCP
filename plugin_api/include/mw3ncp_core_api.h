@@ -77,6 +77,15 @@ typedef struct MW3NCP_MapHit {
     int isStaticModel; // 0 = a world surface
 } MW3NCP_MapHit;
 
+// The mouse, for a plugin's own on-screen menu. x and y are in the window's client area (width by height), which can
+// differ in size from the back buffer.
+typedef struct MW3NCP_UiMouse {
+    int x, y;
+    int width, height;
+    int leftDown, rightDown;
+    int wheel; // notches since the last call
+} MW3NCP_UiMouse;
+
 // XInput button bits, as in <xinput.h> (XINPUT_GAMEPAD_*), reported by GetControllerState.
 typedef struct MW3NCP_ControllerState {
     unsigned int connected;      // 1 when a controller is connected and polling
@@ -229,6 +238,13 @@ typedef struct MW3NCP_CoreAPI {
     int (*GetMapLight)(int index, MW3NCP_MapLight* out);
     // Nearest surface along the ray within maxDistance. direction does not need to be normalised.
     int (*RaycastMap)(const float origin[3], const float direction[3], float maxDistance, MW3NCP_MapHit* out);
+
+    // ---- A plugin's own menu (v3) ---------------------------------------------------------------------------------
+    // While on, the game gets no new key or button presses, its view does not turn and controller gameplay input is
+    // held. Call with 1 every frame while the menu is open (it lapses after a second without that, so a broken menu cannot
+    // lock the player out) and with 0 when it closes. One flag for all plugins.
+    void (*SetUiCapture)(int on);
+    int (*GetUiMouse)(MW3NCP_UiMouse* out); // 1 when out was filled
 } MW3NCP_CoreAPI;
 
 #ifdef __cplusplus

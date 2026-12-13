@@ -230,3 +230,4 @@ security/signing/*private*
 
 # Built example plugins and the plugin harness
 plugin_api/examples/**/*.dll
+plugin_api/examples/**/*.ini

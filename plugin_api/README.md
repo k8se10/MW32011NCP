@@ -29,9 +29,8 @@ The mod does ship first-party plugins of its own (today the netcode security plu
 | [`docs/native-binds.md`](docs/native-binds.md) | Bind-dispatcher case numbers and the commands scripts wait for. |
 | [`docs/safety.md`](docs/safety.md) | Risk, UNSECURED MODE, threading rules, what is and is not supported. |
 | [`examples/hello_ncp/`](examples/hello_ncp/) | A small plugin that uses both halves of the API. |
-| [`examples/party_fx/`](examples/party_fx/) | Ten screen effects and five anchored in the world. Page Up / Page Down, Home off, Insert re-places. |
-| [`examples/kill_party/`](examples/kill_party/) | World-space confetti and fireworks on kills and new waves. End for a test burst. |
-| [`examples/map_scope/`](examples/map_scope/) | Shows the map's entities and lights in place, and the coordinates you aim at. Delete toggles. |
+| [`examples/plugin_menu/`](examples/plugin_menu/) | One settings window (F8) for every plugin that speaks [`mw3ncp_ui_protocol.h`](include/mw3ncp_ui_protocol.h). |
+| [`examples/fun_effects/`](examples/fun_effects/) | Screen and world effects, kill and wave celebrations, a map viewer. All off by default; set from the menu or `fun_effects.ini`. |
 | [`../tools/plugin_harness/`](../tools/plugin_harness/) | Runs a plugin against a test room without the game. |
 | [`../tools/example_plugin_rgb_text/`](../tools/example_plugin_rgb_text/) | "RGB Text": recolors text and glyphs, and turns red on a security event from the bus. |
 

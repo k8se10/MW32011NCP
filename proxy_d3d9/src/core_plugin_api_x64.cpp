@@ -24,6 +24,8 @@
 #include "map_data_x64.h"
 
 extern "C" HWND GetGameWindow();                 // d3d9_hook.cpp
+extern "C" void NcpSetPluginUiCaptureX64(int on); // d3d9_hook.cpp
+extern "C" int NcpGetUiMouseX64(int* x, int* y, int* width, int* height, int* left, int* right, int* wheel);
 extern "C" void RequestPluginSceneAccessX64();    // rt_ao_x64.cpp
 extern "C" bool GetDustSceneCameraX64(RtCameraX64* out); // rt_ao_x64.cpp
 extern "C" void* AcquireEngineFloatZTextureX64(); // rt_ao_x64.cpp
@@ -332,6 +334,15 @@ int Core_RaycastMap(const float* origin, const float* direction, float maxDistan
            MapDataRaycastX64(origin, direction, maxDistance, *reinterpret_cast<MapHitX64*>(out));
 }
 
+// ---- a plugin's menu (v3) ----
+
+void Core_SetUiCapture(int on) { NcpSetPluginUiCaptureX64(on); }
+int Core_GetUiMouse(MW3NCP_UiMouse* out)
+{
+    return out && NcpGetUiMouseX64(&out->x, &out->y, &out->width, &out->height, &out->leftDown, &out->rightDown,
+                                   &out->wheel);
+}
+
 // ---- plugin intercommunication (v2) ----
 
 // The immediate caller's own module file name, e.g. "my_plugin.dll" -- UNCHANGED_REFCOUNT so this never pins a
@@ -475,6 +486,8 @@ MW3NCP_CoreAPI g_coreApi = {
     &Core_GetMapLightCount,
     &Core_GetMapLight,
     &Core_RaycastMap,
+    &Core_SetUiCapture,
+    &Core_GetUiMouse,
 };
 
 } // namespace

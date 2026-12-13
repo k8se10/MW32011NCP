@@ -1,27 +1,22 @@
-// map_scope -- shows what the loaded map file contains, in place in the world.
-//
-// Diamonds are the map's lights (in their own colour), crosses are its entities (one colour per class), and the ring
-// is where a ray from the middle of the screen first hits the map. Things behind walls are drawn faintly. Delete
-// switches it off and on, and reports the map, counts and the coordinates you are aiming at.
-#include <windows.h>
-#include <d3d9.h>
+// The loaded map's lights (diamonds) and entities (crosses) drawn in place, and a ring where a ray from the middle
+// of the screen hits. Things behind walls are drawn faintly. Off by default.
+#pragma once
 #include <math.h>
 #include <stdio.h>
+#include "fx_common.h"
 
-#include "mw3ncp_plugin_api.h"
-#include "../../include/mw3ncp_core_api.h"
-#include "../common/fx_common.h"
-
-namespace {
+namespace mapview {
 
 const MW3NCP_PluginAPI* g_api;
 const MW3NCP_CoreAPI* g_core;
+
 struct Vertex { float x, y, z, rhw; DWORD color; };
 constexpr int kMaxVertices = 24000;
 Vertex g_vertices[kMaxVertices];
 int g_count;
 fx::Frame g_frame;
-bool g_on = true, g_keyDown, g_report = true;
+bool g_entities, g_lights, g_aim; // settings
+bool g_report;
 
 struct View { MW3NCP_Camera cam; float w, h; };
 
@@ -104,11 +99,7 @@ void Report(const View& v)
 
 void OnScenePass(void* devicePointer)
 {
-    if (fx::KeyPressed(g_api, VK_DELETE, g_keyDown)) {
-        g_on = !g_on;
-        g_report = g_on;
-    }
-    if (!g_on || g_core->GetMapState() != 2) return;
+    if (!(g_entities || g_lights || g_aim || g_report) || g_core->GetMapState() != 2) return;
     View v = {};
     if (!g_core->GetSceneCamera(&v.cam)) return;
     IDirect3DDevice9* dev = static_cast<IDirect3DDevice9*>(devicePointer);
@@ -122,7 +113,7 @@ void OnScenePass(void* devicePointer)
     if (g_report) { g_report = false; Report(v); }
 
     g_count = 0;
-    const int lights = g_core->GetMapLightCount();
+    const int lights = g_lights ? g_core->GetMapLightCount() : 0;
     for (int i = 0; i < lights; ++i) {
         MW3NCP_MapLight l;
         if (!g_core->GetMapLight(i, &l) || l.type == 1) continue; // the sun has no place
@@ -133,7 +124,7 @@ void OnScenePass(void* devicePointer)
         const DWORD color = D3DCOLOR_XRGB(static_cast<int>(c[0]), static_cast<int>(c[1]), static_cast<int>(c[2]));
         Diamond(v, l.origin, 10.0f, Occlusion(v, l.origin, color));
     }
-    const int entities = g_core->GetMapEntityCount();
+    const int entities = g_entities ? g_core->GetMapEntityCount() : 0;
     for (int i = 0; i < entities; ++i) {
         MW3NCP_MapEntity e;
         if (!g_core->GetMapEntity(i, &e) || !e.hasOrigin) continue;
@@ -143,7 +134,7 @@ void OnScenePass(void* devicePointer)
         Cross3(v, e.origin, 9.0f, Occlusion(v, e.origin, ClassColor(e.classname)));
     }
     MW3NCP_MapHit hit;
-    if (g_core->RaycastMap(v.cam.origin, v.cam.forward, 20000.0f, &hit)) {
+    if (g_aim && g_core->RaycastMap(v.cam.origin, v.cam.forward, 20000.0f, &hit)) {
         float u[3] = { -hit.normal[1], hit.normal[0], 0.0f };
         float len = sqrtf(u[0] * u[0] + u[1] * u[1]);
         if (len < 0.01f) { u[0] = 1.0f; u[1] = 0.0f; len = 1.0f; }
@@ -177,25 +168,6 @@ void OnScenePass(void* devicePointer)
     g_frame.state->Apply();
 }
 
-void OnDeviceReset(void*) { g_frame.Release(); }
+void Reset() { g_frame.Release(); }
 
-} // namespace
-
-extern "C" __declspec(dllexport) int __cdecl MW3NCP_PluginInit(const MW3NCP_PluginAPI* api)
-{
-    g_api = api;
-    if (api->apiVersion < 2) return 0;
-    g_core = api->GetCoreApi();
-    if (!g_core || g_core->coreApiVersion < 3 || !g_core->RequestSceneAccess() || !g_core->RequestMapData()) return 0;
-    g_core->AddScenePassCallback(&OnScenePass);
-    g_core->AddDeviceResetCallback(&OnDeviceReset);
-    return 1;
-}
-
-extern "C" __declspec(dllexport) void __cdecl MW3NCP_PluginShutdown()
-{
-    if (!g_core) return;
-    g_core->RemoveScenePassCallback(&OnScenePass);
-    g_core->RemoveDeviceResetCallback(&OnDeviceReset);
-    g_frame.Release();
-}
+} // namespace mapview

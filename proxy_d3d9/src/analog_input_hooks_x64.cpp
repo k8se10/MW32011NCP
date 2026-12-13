@@ -93,6 +93,7 @@
 #include "rumble.h" // Rumble_Install()/Rumble_Tick() -- 2026-09-12 x64 port, see
                      // rumble.cpp's own "x64 PORT" block for the full RE trail
 #include "dvar_write_x64.h" // QueueDvar*WriteX64/InstallDvarWriteX64 -- 2026-09-27, the real x64
+extern "C" int NcpPluginUiCaptureX64(); // d3d9_hook.cpp
                             // dvar write path (known_issues_x64.md issue #6)
 #include "game_exe_detect.h" // GetDetectedGameExecutable() -- 2026-09-27, MP menu-navigation
                      // port: InstallMenuNavigationHooksX64() needs to pick between the SP and
@@ -5540,7 +5541,7 @@ void __fastcall Hook_MovementTick(void* param1, unsigned int param2)
     // no stick look/movement, and every gameplay button reads as released (clean
     // release edges, nothing left held). Start is polled separately (PollPauseToggleX64)
     // and menu navigation reads the controller itself, so neither is affected.
-    const bool menuOpenX64 = IsMenuActiveX64_Exported();
+    const bool menuOpenX64 = IsMenuActiveX64_Exported() || NcpPluginUiCaptureX64(); // or a plugin's menu
     if (param1 && g_pitchAccum && g_yawAccum && !g_modConfig.disableControllerInputX64 && !menuOpenX64) {
         float leftX, leftY, rightX, rightY;
         if (Controller_GetLeftStick(leftX, leftY) && Controller_GetRightStick(rightX, rightY)) {

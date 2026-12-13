@@ -21,6 +21,7 @@
 #include <vector>
 #include "mw3ncp_plugin_api.h"
 #include "mw3ncp_core_api.h"
+#include "mw3ncp_ui_protocol.h"
 
 namespace {
 
@@ -59,6 +60,30 @@ int RemoveNotify(MW3NCP_GscNotifyCallback f) { return Remove(g_notifies, f); }
 int RequestSceneAccess() { return 1; }
 int AddScene(MW3NCP_FrameCallback f) { return Add(g_scenes, f); }
 int RemoveScene(MW3NCP_FrameCallback f) { return Remove(g_scenes, f); }
+
+// ---- message bus, menu input ----
+std::vector<std::pair<std::string, MW3NCP_PluginMessageCallback>> g_subscribers;
+int Subscribe(const char* topic, MW3NCP_PluginMessageCallback f) { g_subscribers.push_back({ topic, f }); return 1; }
+int Unsubscribe(const char* topic, MW3NCP_PluginMessageCallback f)
+{
+    for (size_t i = 0; i < g_subscribers.size(); ++i)
+        if (g_subscribers[i].first == topic && g_subscribers[i].second == f) {
+            g_subscribers.erase(g_subscribers.begin() + i);
+            return 1;
+        }
+    return 0;
+}
+int Publish(const char* topic, const void* data, unsigned int size)
+{
+    const auto copy = g_subscribers;
+    for (const auto& s : copy)
+        if (s.first == topic || s.first == "*") s.second(topic, data, size, "harness");
+    return 1;
+}
+MW3NCP_UiMouse g_mouse = {};
+bool g_captured;
+void SetUiCapture(int on) { g_captured = on != 0; }
+int GetUiMouse(MW3NCP_UiMouse* out) { *out = g_mouse; return 1; }
 
 MW3NCP_CoreAPI g_core = {};
 const MW3NCP_CoreAPI* GetCore() { return &g_core; }
@@ -275,12 +300,32 @@ int main(int argc, char** argv)
     const char* d3d9Path = nullptr;
     int frames = 90;
     std::vector<std::pair<std::string, int>> notifies;
+    std::vector<std::string> others;
+    struct Ui { std::string plugin, key; int value, frame; };
+    std::vector<Ui> uiSets;
+    struct Click { int x, y, frame; };
+    std::vector<Click> clicks;
+    int openFrame = -1;
     float turn = 0.0f;
     for (int i = 3; i + 1 < argc; i += 2) {
         const std::string option = argv[i], value = argv[i + 1];
         if (option == "--image") imagePath = argv[i + 1];
         else if (option == "--d3d9") d3d9Path = argv[i + 1];
         else if (option == "--frames") frames = atoi(value.c_str());
+        else if (option == "--with") others.push_back(value);
+        else if (option == "--menu") openFrame = atoi(value.c_str());
+        else if (option == "--ui") { // plugin.key=value@frame
+            char plugin[32], key[32];
+            Ui u = {};
+            if (sscanf_s(value.c_str(), "%31[^.].%31[^=]=%d@%d", plugin, 32, key, 32, &u.value, &u.frame) != 4) return 2;
+            u.plugin = plugin;
+            u.key = key;
+            uiSets.push_back(u);
+        } else if (option == "--click") { // x,y@frame in back buffer pixels
+            Click c = {};
+            if (sscanf_s(value.c_str(), "%d,%d@%d", &c.x, &c.y, &c.frame) != 3) return 2;
+            clicks.push_back(c);
+        }
         else if (option == "--turn") turn = static_cast<float>(atof(value.c_str()));
         else if (option == "--set" && value.find('=') != std::string::npos)
             g_config[value.substr(0, value.find('='))] = atoi(value.c_str() + value.find('=') + 1);
@@ -348,6 +393,12 @@ int main(int argc, char** argv)
     g_core.GetMapLightCount = &LightCount;
     g_core.GetMapLight = &Light;
     g_core.RaycastMap = &Raycast;
+    g_core.PluginMessageSubscribe = &Subscribe;
+    g_core.PluginMessageUnsubscribe = &Unsubscribe;
+    g_core.PluginMessagePublish = &Publish;
+    g_core.SetUiCapture = &SetUiCapture;
+    g_core.GetUiMouse = &GetUiMouse;
+    g_mouse = { -1, -1, image.w, image.h, 0, 0, 0 };
     MW3NCP_PluginAPI api = {};
     api.apiVersion = MW3NCP_PLUGIN_API_VERSION;
     api.Log = &Log;
@@ -359,6 +410,14 @@ int main(int argc, char** argv)
     if (!plugin) { printf("cannot load %s (%lu)\n", argv[1], GetLastError()); return 2; }
     auto init = reinterpret_cast<MW3NCP_PluginInitFn>(GetProcAddress(plugin, "MW3NCP_PluginInit"));
     Check(init && init(&api) == 1, "the plugin accepted the API");
+    std::vector<HMODULE> loaded = { plugin };
+    for (const std::string& path : others) {
+        HMODULE other = LoadLibraryA(path.c_str());
+        auto otherInit = other ? reinterpret_cast<MW3NCP_PluginInitFn>(GetProcAddress(other, "MW3NCP_PluginInit"))
+                               : nullptr;
+        Check(otherInit && otherInit(&api) == 1, "a second plugin accepted the API");
+        if (other) loaded.push_back(other);
+    }
 
     IDirect3DSurface9* source = nullptr;
     device->CreateOffscreenPlainSurface(image.w, image.h, D3DFMT_X8R8G8B8, D3DPOOL_SYSTEMMEM, &source, nullptr);
@@ -386,6 +445,19 @@ int main(int argc, char** argv)
             for (const auto& notify : notifies)
                 if (notify.second == n)
                     for (auto f : g_notifies) f(notify.first.c_str(), 0);
+            if (openFrame == n) { const int on = 1; Publish(MW3NCP_UI_OPEN, &on, sizeof(on)); }
+            for (const Ui& u : uiSets)
+                if (u.frame == n) {
+                    MW3NCP_UiSet set = {};
+                    strncpy_s(set.plugin, u.plugin.c_str(), _TRUNCATE);
+                    strncpy_s(set.key, u.key.c_str(), _TRUNCATE);
+                    set.value = u.value;
+                    Publish(MW3NCP_UI_SET, &set, sizeof(set));
+                }
+            for (const Click& c : clicks) { // held for two frames
+                if (c.frame == n) { g_mouse.x = c.x; g_mouse.y = c.y; g_mouse.leftDown = 1; }
+                if (c.frame + 2 == n) g_mouse.leftDown = 0;
+            }
             IDirect3DSurface9* back = nullptr;
             device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back);
             device->UpdateSurface(source, nullptr, back, nullptr);
@@ -430,8 +502,11 @@ int main(int argc, char** argv)
     Check(SUCCEEDED(hr), "the device reset after the plugin released its resources");
     if (SUCCEEDED(hr)) render(5);
 
-    auto shutdown = reinterpret_cast<MW3NCP_PluginShutdownFn>(GetProcAddress(plugin, "MW3NCP_PluginShutdown"));
-    if (shutdown) shutdown();
+    for (HMODULE m : loaded) {
+        auto shutdown = reinterpret_cast<MW3NCP_PluginShutdownFn>(GetProcAddress(m, "MW3NCP_PluginShutdown"));
+        if (shutdown) shutdown();
+    }
+    Check(!g_captured && g_subscribers.empty(), "input capture released and subscriptions removed");
     Check(g_frames.empty() && g_resets.empty() && g_notifies.empty() && g_scenes.empty(),
           "shutdown removed every callback");
     printf("%s\n", g_failures ? "HARNESS FAILED" : "harness passed");

@@ -1,17 +1,16 @@
-// kill_party -- confetti on every death, fireworks when a Survival wave starts, rainbow mod text while it lasts.
-//
-// Two layers. In the world: paper that bursts in front of you, falls, stays lying on the floor and is hidden behind
-// walls, and fireworks that hang where they went off. On screen: two confetti cannons in the bottom corners.
-// Runs next to party_fx. End fires a test burst.
+// Confetti on a death, fireworks on a new Survival wave, rainbow mod text while it lasts. Each off by default.
+// Two layers: paper in the world that falls, lands and is hidden behind walls, and two cannons on the screen.
+#pragma once
 #include <math.h>
 #include <stdlib.h>
 #include "fx_common.h"
 
-namespace {
+namespace celebrate {
 
 const MW3NCP_PluginAPI* g_api;
 const MW3NCP_CoreAPI* g_core;
 fx::Frame g_frame;
+bool g_confetti, g_fireworks, g_rainbow; // settings
 
 struct Particle { float x, y, vx, vy, spin, angle, size, life, maxLife; DWORD color; bool spark; };
 struct Vertex { float x, y, z, rhw; DWORD color; };
@@ -24,7 +23,7 @@ Vertex g_vertices[kMaxParticles * 6];
 volatile LONG g_pendingBursts, g_pendingWaves;
 float g_lastFrame, g_partyUntil, g_nextFirework;
 int g_fireworksLeft;
-bool g_endDown;
+volatile LONG g_test;
 
 // World-space particles: positions in game units, tested against the scene depth so geometry hides them.
 struct WorldParticle { float p[3], v[3], floor, spin, angle, tilt, size, life, maxLife; DWORD color; bool spark; };
@@ -274,14 +273,14 @@ void OnFrame(void* devicePointer)
     if (dt < 0.0f || dt > 0.05f) dt = 0.05f;
 
     static float s_lastBurst = -10.0f;
-    const bool test = fx::KeyPressed(g_api, VK_END, g_endDown);
-    if ((InterlockedExchange(&g_pendingBursts, 0) > 0 && now - s_lastBurst > 0.6f) || test) {
+    const bool test = InterlockedExchange(&g_test, 0) != 0;
+    if (((InterlockedExchange(&g_pendingBursts, 0) > 0 && g_confetti) && now - s_lastBurst > 0.6f) || test) {
         s_lastBurst = now;
         Confetti(w, h);
         InterlockedIncrement(&g_worldConfetti);
         g_partyUntil = now + 2.5f;
     }
-    if (InterlockedExchange(&g_pendingWaves, 0) > 0 || test) {
+    if ((InterlockedExchange(&g_pendingWaves, 0) > 0 && g_fireworks) || test) {
         g_fireworksLeft = 7;
         g_nextFirework = now;
         g_partyUntil = now + 5.0f;
@@ -293,7 +292,7 @@ void OnFrame(void* devicePointer)
     }
     // Only on a change, so another plugin's color override is left alone outside a celebration.
     static bool s_rainbow = false;
-    if ((now < g_partyUntil) != s_rainbow) {
+    if ((g_rainbow && now < g_partyUntil) != s_rainbow) {
         s_rainbow = !s_rainbow;
         g_api->SetTextGlyphColorOverride(s_rainbow ? &Rainbow : nullptr);
     }
@@ -349,42 +348,13 @@ void OnFrame(void* devicePointer)
     g_frame.state->Apply();
 }
 
-void OnDeviceReset(void*)
+void Test() { InterlockedIncrement(&g_test); }
+
+void Reset()
 {
     g_frame.Release();
     g_sceneFrame.Release();
     fx::SafeRelease(g_clipShader);
 }
 
-} // namespace
-
-extern "C" __declspec(dllexport) int MW3NCP_PluginInit(const MW3NCP_PluginAPI* api)
-{
-    if (!api || api->apiVersion < 2) return 0;
-    g_api = api;
-    g_core = api->GetCoreApi();
-    if (!g_core || g_core->coreApiVersion < 3) {
-        api->Log("[kill_party] needs NCP's Core API version 3 (device-reset callback)");
-        return 0;
-    }
-    if (g_core->GetGameExecutable() != MW3NCP_GAME_SP) {
-        api->Log("[kill_party] single player only; not starting");
-        return 0;
-    }
-    g_core->AddFrameCallback(&OnFrame);
-    g_core->AddDeviceResetCallback(&OnDeviceReset);
-    g_core->AddGscNotifyCallback(&OnNotify);
-    if (g_core->RequestSceneAccess()) g_core->AddScenePassCallback(&OnScenePass);
-    g_core->RequestMapData();
-    g_core->ShowToast("kill_party loaded: End for a test burst", 5000);
-    return 1;
-}
-
-extern "C" __declspec(dllexport) void MW3NCP_PluginShutdown(void)
-{
-    if (!g_core) return;
-    g_core->RemoveFrameCallback(&OnFrame);
-    g_core->RemoveDeviceResetCallback(&OnDeviceReset);
-    g_core->RemoveGscNotifyCallback(&OnNotify);
-    g_core->RemoveScenePassCallback(&OnScenePass);
-}
+} // namespace celebrate

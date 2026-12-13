@@ -52,7 +52,7 @@ NCP's policy on GSC is read and trigger, not inject: this API lets you observe s
 
 ## World space (v3, single player)
 
-Call `RequestSceneAccess` in `MW3NCP_PluginInit` first. `examples/party_fx` shows full-screen passes that rebuild world positions from depth, `examples/kill_party` world-space particles.
+Call `RequestSceneAccess` in `MW3NCP_PluginInit` first. `examples/fun_effects` shows full-screen passes that rebuild world positions from depth, and world-space particles.
 
 | Function | Notes |
 |---|---|
@@ -64,7 +64,7 @@ World position of the pixel at (u, v) with depth d: `origin + (forward + right *
 
 ## The loaded map (v3, single player)
 
-Read from the map's assets, so it covers the whole level. Call `RequestMapData` once. It needs no ray tracing. See `examples/map_scope`.
+Read from the map's assets, so it covers the whole level. Call `RequestMapData` once. It needs no ray tracing. See `examples/fun_effects/map_view.h`.
 
 | Function | Notes |
 |---|---|
@@ -109,3 +109,8 @@ These are published by first-party plugins; the shapes live in `plugin_api/inclu
 
 The main mod listens to `nsp.event` itself and shows a notice (at most every 15 seconds) for enforced events. The RGB Text example plugin turns its text red for four seconds on an enforced event. Both work only while the main mod and the security plugin are loaded together; each works the same alone.
 
+## A plugin menu
+
+`SetUiCapture(1)`, called every frame while your window is open, stops new key and button presses reaching the game, holds its view still and pauses controller gameplay input. It lapses after a second without a call; `SetUiCapture(0)` ends it at once. `GetUiMouse` gives the cursor, buttons and wheel.
+
+To add settings to the shared menu instead of drawing your own, include `mw3ncp_ui_protocol.h`, answer `MW3NCP_UI_QUERY` with one `MW3NCP_UI_SECTION` per page, and apply `MW3NCP_UI_SET`. See `examples/fun_effects`.
