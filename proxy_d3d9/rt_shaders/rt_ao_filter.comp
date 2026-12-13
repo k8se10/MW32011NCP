@@ -93,6 +93,16 @@ void composite(ivec2 p)
     }
     vec3 s = vec3(float((sv >> 16) & 255u), float((sv >> 8) & 255u), float(sv & 255u)) / 255.0;
 
+    // [Developer] RayTracingShowSkippedPixels (flag 8): tint red where the depth test gave no traced lighting.
+    if ((fc.hdr.x & 8u) != 0u) {
+        ivec2 nt = clamp(ivec2((vec2(p) + 0.5) / vec2(sceneSize) * vec2(giSize)), ivec2(0), giSize - 1);
+        if (gi.u[base + uint(nt.y * giSize.x + nt.x)] == 1u) {
+            uvec3 t8 = uvec3(mix(s, vec3(1.0, 0.0, 0.0), 0.6) * 255.0 + 0.5);
+            scene.u[idx] = (sv & 0xFF000000u) | (t8.r << 16) | (t8.g << 8) | t8.b;
+            return;
+        }
+    }
+
     vec2 uv = (vec2(p) + 0.5) / vec2(sceneSize);
     vec2 gp = uv * vec2(giSize) - 0.5;
     ivec2 t0 = ivec2(floor(gp));
@@ -156,6 +166,8 @@ void main()
     // Sky, or a pixel the depth test gave to a moving object: nothing to darken, no history to keep.
     if (c.w < 0.0 || g[2u * idx + 1u].y > 0.5) {
         if (haveFc && forTarget) { histOut.h[2u * idx] = vec2(1.0, 0.0); histOut.h[2u * idx + 1u] = vec2(0.0); }
+        // mark depth-test rejects for the developer view: adds nothing to the picture (alpha 0, blue 1/255)
+        if (giOn && c.w >= 0.0 && (fcb.hdr.x & 8u) != 0u) giBuf.u[giOutBase + idx] = 1u;
         pixels[idx] = 0u;
         return;
     }

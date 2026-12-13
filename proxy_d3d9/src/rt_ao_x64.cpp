@@ -79,7 +79,7 @@ struct FrameConstsGpu
     float prevRight[4]; // w = tan(fovX / 2)
     float prevUp[4];    // w = tan(fovY / 2)
     float prevFwd[4];
-    uint32_t hdr[4];    // flags (1 depth image, 2 depth scale calibrated, 4 history valid), size, scale bits, blend bits
+    uint32_t hdr[4];    // flags (1 depth image, 2 depth scale calibrated, 4 history valid, 8 show skipped), size, scale bits, blend bits
     uint32_t hist[4];   // xy = history written this frame, zw = history from last frame
     uint32_t dptr[4];   // xy = engine depth copy
     uint32_t foreignCount, testedCount, giLo, giHi; // gi* = address of the coloured GI buffers (0 = off)
@@ -91,7 +91,7 @@ struct FrameConstsGpu
     float jitter[4];       // xy = this frame's sub-pixel ray offset in trace pixels (anti-aliasing with the history)
 };
 static_assert(sizeof(FrameConstsGpu) == 1232, "must match the shader block");
-constexpr uint32_t kFlagDepth = 1, kFlagScale = 2, kFlagHistory = 4;
+constexpr uint32_t kFlagDepth = 1, kFlagScale = 2, kFlagHistory = 4, kFlagShowSkipped = 8;
 
 struct Gpu
 {
@@ -920,6 +920,7 @@ void RunRtAo()
             if (g_depthScale > 0.0f) flags |= kFlagScale;
         }
         if (temporal && g_prevValid) flags |= kFlagHistory;
+        if (g_modConfig.rayTracingShowSkippedPixels) flags |= kFlagShowSkipped;
         fcp->hdr[0] = flags;
         fcp->hdr[1] = static_cast<uint32_t>(g_gpu.depthW) | (static_cast<uint32_t>(g_gpu.depthH) << 16);
         const float scale = g_depthScale > 0.0f ? g_depthScale : 1.0f;
