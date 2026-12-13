@@ -80,6 +80,7 @@ extern bool GetStreamlineInternalRenderResolutionX64(uint32_t& outWidth, uint32_
 extern void TagStreamlineOutputColorX64(); // streamline_resources_x64.cpp -- must run
     // before evaluate, now that both are called from the same earlier per-frame point.
 extern void TagStreamlineMotionVectorsX64(); // streamline_resources_x64.cpp, same reason.
+extern void TagCompositeTargetAsColorInputX64(void* currentTarget); // streamline_resources_x64.cpp
 extern bool GetDlssOutputTextureSizeX64(uint32_t& outWidth, uint32_t& outHeight); // streamline_resources_x64.cpp, 2026-09-27
 extern bool ResolveMsaaSceneColorForDlssX64(void* device); // streamline_resources_x64.cpp, 2026-09-27 (ROUND 23)
 extern void UpdateStreamlineCameraFromEngineViewX64(void* engineState); // streamline_camera_x64.cpp, 2026-09-27 (ROUND 24)
@@ -1246,6 +1247,15 @@ void RunDlssEvaluateAndCompositeX64(void* device)
     // 2026-09-27 (ROUND 23): the engine's scene target is multisampled in real
     // configs; resolve it into a single-sampled texture DLSS can read. No-op
     // when the frame's scene colour was already single-sampled.
+    {
+        // Input = the image the result is copied back over (issue #29).
+        void** vtbl = *reinterpret_cast<void***>(device);
+        void* target = nullptr;
+        if (SUCCEEDED(reinterpret_cast<GetRenderTargetFnX64>(vtbl[kGetRenderTargetVtableIndexX64])(device, 0, &target)) && target) {
+            TagCompositeTargetAsColorInputX64(target);
+            reinterpret_cast<IUnknown*>(target)->Release();
+        }
+    }
     if (!ResolveMsaaSceneColorForDlssX64(device)) return;
 
     bool evaluated = EvaluateStreamlineDlssX64();

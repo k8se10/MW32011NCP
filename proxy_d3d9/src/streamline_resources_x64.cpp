@@ -1176,6 +1176,28 @@ extern "C" void* GetFrameDepthSurfaceX64(int index)
     return (index >= 0 && index < 4) ? g_rtDepthSeenX64[index] : nullptr;
 }
 
+// DLSS's result is copied over the render target that is current when it runs, so its input must be that same image.
+// The tag made at bind time is "the last scene target bound", which can be a different one (issue #29: a frame now
+// and then showing a darker version of the scene). The log line says whether the two really differed.
+void TagCompositeTargetAsColorInputX64(void* currentTarget)
+{
+    void* before = g_frameSceneColorMsaaSurfaceX64 ? g_frameSceneColorMsaaSurfaceX64 : g_frameSceneColorSurfaceX64;
+    TagColorResourceForFrame(currentTarget);
+    void* after = g_frameSceneColorMsaaSurfaceX64 ? g_frameSceneColorMsaaSurfaceX64 : g_frameSceneColorSurfaceX64;
+    static long long s_frames = 0, s_differed = 0, s_refused = 0;
+    ++s_frames;
+    if (after != currentTarget) ++s_refused;
+    else if (before != currentTarget) ++s_differed;
+    else if (s_frames % 2000 != 0) return;
+    const long long n = after != currentTarget ? s_refused : s_differed;
+    if (s_frames % 2000 == 0 || n <= 5 || n % 500 == 0) {
+        char buf[240];
+        sprintf_s(buf, "[x64-dlss-input] frame %lld: tagged input differed from the composite target on %lld frame(s); "
+            "the target was not usable as input on %lld.", s_frames, s_differed, s_refused);
+        LogFromController(buf);
+    }
+}
+
 extern "C" void* GetFrameSceneColorSurfaceX64()
 {
     return g_frameSceneColorSurfaceX64;

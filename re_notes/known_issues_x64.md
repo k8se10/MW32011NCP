@@ -12377,6 +12377,9 @@ Next steps when it next shows: note the map, whether a pause or level change cam
 ### Round 2 (2026-12-13): it is DLSS
 Developer confirmed: with `StreamlineEnabled=0` the flicker is gone. It is not only the flapping tarps: still jeeps do it too, so not animation and not the model lighting cache (which was already off). So the pixel constant fix in round 1 was not the cause. Leads, none proven: no sub-pixel jitter; the motion vector buffer is all zero and `cameraMotionIncluded` is false; Streamline warns once that `clipToPrevClip` is invalid; sampled input/output brightness differs by up to about 11% (14 samples). Next test: `[Developer] DlssTestNoHistory=1` (history reset every frame).
 
+### Round 3 (2026-12-13): not the history
+Developer: still flickers with `DlssTestNoHistory=1` (an earlier "no flicker" report was withdrawn), so it is not temporal accumulation or motion vectors; it is in what DLSS gets or returns for a single frame. Code finding: the colour input was "the last scene target bound" (engine ids 1-4, two different images seen alternating in the log), while the output is copied over whatever target is current when DLSS runs. Candidate fix: tag the current target at composite time; `[x64-dlss-input]` logs how often the two actually differed. Not yet tested.
+
 ## 30. Hangs and a black screen with every visual enhancement on (2026-12-10)
 
 ([Git issue #369](https://github.com/k8se10/MW32011NCP/issues/369))
