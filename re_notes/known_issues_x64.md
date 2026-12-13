@@ -11935,6 +11935,8 @@ Two real, independent, compounding cost drivers, both now confirmed with hard nu
 
 ([Git issue #287](https://github.com/k8se10/MW32011NCP/issues/287))
 
+**Update (2026-12-13):** real expansion has been enabled and in use since 2026-12-08 (later faults: issues #25 to #28). The status below is from the day it shipped.
+
 **Status: Root-caused (static-only, no live attach) and a real replacement mechanism shipped, build-verified, deployed. `ImagePoolRealExpansion` is off by default in the live config pending a live firing-confirmation check -- see this entry's own "Real struct-size RE" and "Real fix shipped" sections below.**
 
 **Direct live report, 2026-09-29, after this feature's own memory-pressure gate (`MaxMemoryUsagePercentForProactiveFeatures`, this file's neighboring PATCHNOTES entry) was built and shipped specifically to fix the PRIOR incident (unbounded RAM/VRAM growth, see PATCHNOTES.md's `Unreleased` section, item 17): "its worse than before hadd to hard reste the whole pc."** Confirmed real via Event Viewer, not taken on faith: `Get-WinEvent` against the `System` log found a genuine `Microsoft-Windows-Kernel-Power` Event ID 41 ("The system has rebooted without cleanly shutting down first... stopped responding, crashed, or lost power unexpectedly") at 19:00:19 the same day -- the identical diagnostic signature this project already has one real, confirmed precedent for: the `ForceD3D9On12` incident (`PATCHNOTES.md`/this file's own 2026-08-29-era history), which was traced to the same Kernel-Power 41 pattern and resulted in that feature being **permanently removed**, not just gated, after the fix attempt (disabling it) alone wasn't trusted to be sufficient given the severity.
@@ -12421,6 +12423,13 @@ A second dump from the same session, `iw5sp.exe.19700.dmp`, is a jump to address
 `iw5sp.exe.1908.dmp`, about 28 seconds after process start, before the main menu. Identical fault: read of `0x500` at `bink2w64!BinkOpenXAudio2+0x1b49d` (the same offset as the first dump), called from `BinkDoFramePlane` via `BinkGoto` and `iw5sp+0x1a1bc0` on a game decode thread. No `mw32011ncp.dll` or `mw32011nsp_security.dll` frame is on the stack. The build was a dev build of v0.0.6-x64 with RT sun shadows and the tessellation frame budget enabled, but neither runs during the startup movies (`proxy_d3d9.log` shows only texture-cache substitution lines and early frames before the crash). Two dumps with the same offset suggest a deterministic bug in Bink's plane decode for some frame state rather than random corruption, but the cause is still unknown. A relaunch after the crash is expected to work.
 
 Next steps if it recurs: keep the dump before rebuilding so it symbolizes against the matching PDB, and note the map or video playing at the time.
+
+### Static analysis of the faulting instruction (2026-12-13, `bink2w64.dll` disassembly)
+The fault is in an internal plane decoder (function RVA `0x3ee40`; the "BinkOpenXAudio2" symbol in the dumps is only the nearest export, so audio is not involved). At RVA `0x3f5dd`: `mov rcx, [r11 + r9]`, inside a per-block opcode switch. `r9` is a plane pointer taken from the stack and `r11` is a row pitch; the faulting address `0x500` means `r9 = 0` and `r11 = 1280`, a 1280-pixel-wide plane. So the decoder was told to copy a block from a reference (previous) frame plane whose pointer is null.
+
+That points at the frame buffers, not at the video file: either `BinkGoto` decoded a frame that depends on a previous one before that buffer existed, or one of the plane pointers the game registers was null (a failed texture lock or allocation at that moment).
+
+Planned, in order: (1) from the next dump, read the registered frame-buffer structure to see which plane is null and whether all of them are; (2) if they come from locked textures, check whether the lock ran while the device was not ready (startup, DXVK) and whether it also happens under `LegacyD3D9`; (3) only if it keeps happening, a narrow guard around the game's decode thread call (`iw5sp+0x1a1bc0`) that skips the frame when a plane is null. Skipping the intro movies avoids it in the meantime, since both dumps are from the startup movies.
 
 ## 45. RT sun shadows break the view (wrong field of view, missing weapon, ghosting) (2026-12-13)
 
