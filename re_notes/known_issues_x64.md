@@ -12405,11 +12405,14 @@ Planned fix: clamp the on-screen text height to a minimum of about 12-14 real pi
 
 ## 32. Rare crash in the game's Bink video decoder (2026-12-10)
 
-**Status:** Investigating (one dump, not reproduced). Reported by the developer as uncommon. Seen once, in the first minute of a launch.
+**Status:** Investigating (two dumps, not reproduced on demand). Reported by the developer as uncommon. Both times in the first minute of a launch, while the startup movies play.
 
 `iw5sp.exe.18392.dmp` (Windows WER dump): a null read (`0x500`) inside `bink2w64.dll` on a decode thread started by the game's own code (`iw5sp+0x1a1bc0`, via `BinkGoto`/`BinkDoFramePlane`). No mod code is on the faulting stack. Whether the mod contributes (memory pressure, a hooked loader path) is unknown.
 
 A second dump from the same session, `iw5sp.exe.19700.dmp`, is a jump to address 0 inside the NVIDIA driver (`nvoglv64`) reached through the Vulkan loader from a call in `mw32011ncp.dll` (offset `+0x97047`). It was not symbolized because the build has since been replaced. The same session's log shows `slAllocateResources(feature=0) FAILED (result=25)` (a DLSS allocation failure), which may be related. This fits the rare device-loss class in issue #30.
+
+### Second occurrence, 2026-12-13
+`iw5sp.exe.1908.dmp`, about 28 seconds after process start, before the main menu. Identical fault: read of `0x500` at `bink2w64!BinkOpenXAudio2+0x1b49d` (the same offset as the first dump), called from `BinkDoFramePlane` via `BinkGoto` and `iw5sp+0x1a1bc0` on a game decode thread. No `mw32011ncp.dll` or `mw32011nsp_security.dll` frame is on the stack. The build was a dev build of v0.0.6-x64 with RT sun shadows and the tessellation frame budget enabled, but neither runs during the startup movies (`proxy_d3d9.log` shows only texture-cache substitution lines and early frames before the crash). Two dumps with the same offset suggest a deterministic bug in Bink's plane decode for some frame state rather than random corruption, but the cause is still unknown. A relaunch after the crash is expected to work.
 
 Next steps if it recurs: keep the dump before rebuilding so it symbolizes against the matching PDB, and note the map or video playing at the time.
 
