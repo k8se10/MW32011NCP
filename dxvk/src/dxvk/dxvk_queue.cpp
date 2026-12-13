@@ -176,18 +176,24 @@ namespace dxvk {
       // On success, pass it on to the queue thread
       { std::unique_lock<dxvk::mutex> lock(m_mutex);
 
-        bool doForward = (status == VK_SUCCESS) ||
-          (entry.present.presenter && status != VK_ERROR_DEVICE_LOST);
+        // MW32011DXVK fork: after a device loss, entries are still passed to the
+        // finish thread. It skips the GPU wait, releases their resources and signals
+        // their frames. Dropping them (upstream) leaves those resources "in use" for
+        // good, so anything waiting on one (a lock, a device reset) never returns.
+        bool lost = status == VK_ERROR_DEVICE_LOST;
+        bool isPresent = entry.present.presenter != nullptr;
+        bool doForward = (status == VK_SUCCESS) || lost || isPresent;
 
-        if (doForward) {
-          m_finishQueue.push(std::move(entry));
-        } else {
+        if (status != VK_SUCCESS && (lost || !isPresent)) {
           Logger::err(str::format("DxvkSubmissionQueue: Command submission failed: ", status));
           m_lastError = status;
 
-          if (status != VK_ERROR_DEVICE_LOST)
+          if (!lost)
             m_device->waitForIdle();
         }
+
+        if (doForward)
+          m_finishQueue.push(std::move(entry));
 
         m_submitQueue.pop();
         m_submitCond.notify_all();

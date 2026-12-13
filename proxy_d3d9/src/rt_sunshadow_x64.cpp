@@ -406,7 +406,7 @@ HRESULT WINAPI Hook_SetPixelShader(void* This, void* ps)
 
     bool useVariant = false;
     if (info.variant) UpdateSunDirectionFromShadowMatrix(dev);
-    if (info.variant && !RtInViewmodelListX64()) { // the weapon keeps the engine's own shadows
+    if (info.variant && !g_modConfig.rtSunShadowTestNoSwap && !RtInViewmodelListX64()) { // the weapon keeps the engine's own shadows
         // Only while a fresh trace exists, and only for the main view; otherwise the engine's own shader runs untouched.
         D3DVIEWPORT9 vp = {};
         int mw = 0, mh = 0;
