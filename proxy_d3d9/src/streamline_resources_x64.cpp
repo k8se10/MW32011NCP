@@ -1164,6 +1164,13 @@ HRESULT STDMETHODCALLTYPE Hook_SetRenderTargetX64(void* device, DWORD renderTarg
 
 } // namespace
 
+// The single-sampled scene colour target the engine bound this frame (null if none yet, or multisampled). Raw and
+// non-owning; valid only on the render thread within the frame. Used by the RT composite to draw before the weapon view.
+extern "C" void* GetFrameSceneColorSurfaceX64()
+{
+    return g_frameSceneColorSurfaceX64;
+}
+
 // The engine's FLOAT_Z render target surface if the engine bound it within the last half second
 // (so this frame's float-Z pass has run), else null. Render thread only.
 extern "C" void* GetEngineFloatZSurfaceX64()

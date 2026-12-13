@@ -27,6 +27,8 @@ extern "C" void* GetEngineFloatZSurfaceX64();   // streamline_resources_x64.cpp:
 RtCameraX64 g_dustSceneCam = {};
 ULONGLONG g_dustSceneCamStampMs = 0;
 
+extern "C" bool RtGiCompositeAtMainViewEndX64(void* device); // overlay_hud.cpp (2026-12-13)
+
 namespace {
 
 void LogAo(const char* msg)
@@ -831,7 +833,10 @@ void RunRtAo()
         return;
     }
 
-    if (giOn) g_giStampMs = GetTickCount64();
+    if (giOn) {
+        g_giStampMs = GetTickCount64();
+        RtGiCompositeAtMainViewEndX64(device); // draw the composite now, before the weapon view
+    }
     if (sunOn) { g_sunStampMs = GetTickCount64(); g_sunMainW = width; g_sunMainH = height; }
     if (g_sunTexW > 0) { g_sunMainW = width; g_sunMainH = height; }
     g_sunOnlyFresh = false; // the lit pass of the next frame traces its own
