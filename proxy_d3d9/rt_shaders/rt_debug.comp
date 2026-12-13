@@ -228,7 +228,7 @@ void main()
         bool sunOn = false;
         if (pc.fc.x != 0u || pc.fc.y != 0u) {
             uvec2 sa = FrameConsts(pc.fc.xy).sunAddr.xy;
-            if (sa.x != 0u || sa.y != 0u) { sunBuf = GiBuf(sa); sunOn = true; }
+            if ((sa.x != 0u || sa.y != 0u) && sunOnlyMode) { sunBuf = GiBuf(sa); sunOn = true; }
         }
         if (sunOn) sunBuf.u[pixelIndex] = 0xFFFFFFFFu;
         if (!hit) {

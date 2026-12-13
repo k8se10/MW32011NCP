@@ -252,7 +252,6 @@ extern "C" bool TryGetInLevelFlagX64(int* outValue);
 extern "C" void GetMotionBlurDeltasX64(float* outYawDeg, float* outPitchDeg);
 extern "C" void* RtGetDustExposureTextureX64(void* d3d9Device, float* origin3, float* invExtent3, float windX, float windY); // rt_scene_x64.cpp
 extern "C" void* GetFrameSceneColorSurfaceX64();                     // streamline_resources_x64.cpp (2026-12-13)
-extern "C" void RtSunFrameEndX64();                                  // rt_ao_x64.cpp (2026-12-13)
 extern "C" void InstallRtSunShadowHooksX64(void* realDevice);    // rt_sunshadow_x64.cpp (2026-12-12)
 extern "C" void InstallRtDiagX64(void* realDevice);          // rt_diag_x64.cpp (dev-only, needs dump_shaders.txt)
 extern "C" void RtDiagOnFrameEndX64();                       // rt_diag_x64.cpp
@@ -8607,7 +8606,6 @@ extern "C" void NcpPluginRaiseFrameX64(void* device); // core_plugin_api_x64.cpp
 HRESULT WINAPI Hook_EndScene(void* device)
 {
     RtDiagOnFrameEndX64(); // developer-only counters, inert unless dump_shaders.txt exists
-    RtSunFrameEndX64();    // RT sun shadows: a new frame starts (re-arms the pre-lit trace)
     // Set inside the map-change-detection block below, consumed AFTER the
     // real g_origEndScene call further down this same function -- declared
     // here at function scope (not nested) so both sites can see it. See the

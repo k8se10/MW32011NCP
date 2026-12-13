@@ -12428,6 +12428,8 @@ What the feature does that could change the view, in the order I would bisect (e
 3. The vertex-shader and constant hooks (`CreateVertexShader`, `SetVertexShader`, `SetPixelShaderConstantF`) that only observe.
 4. Whether the weapon draws with the patched copy (its pixels read the world's visibility), which would explain a dark or missing weapon but not the field of view.
 
+**2026-12-13, direct fixes applied (untested):** the mid-frame sun-only trace is removed (its flush, queue lock and GPU wait inside the lit pass are the leading suspect, since both earlier hangs began with a DLSS fence timeout) and replaced by a predicted-camera sun dispatch inside the AO submission; the patched shader is only used for viewports with the standard 0..1 depth range. If the view is still wrong after this, the remaining suspects are items 2 and 3 above.
+
 Known by-product, separate: the weapon is drawn before the AO step, so the ray-traced AO/GI composite (and any screen-space effect keyed on that step) cannot exclude it by timing; see the weapon-artifact entry in `PATCHNOTES.md`.
 
 ## 33. TextureCacheBuilder wrote its cache to `tools\texture_upscale_cache\`, not the game folder (2026-12-10)

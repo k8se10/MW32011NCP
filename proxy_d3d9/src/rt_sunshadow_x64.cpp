@@ -33,8 +33,6 @@
 extern void LogFromController(const char* msg);
 extern "C" void RtSetSunDirectionX64(float x, float y, float z);       // rt_ao_x64.cpp
 extern "C" void* RtGetSunVisibilityTextureX64(int* mainW, int* mainH); // rt_ao_x64.cpp
-extern "C" void RtRunSunOnlyTraceX64();                                // rt_ao_x64.cpp
-extern "C" bool RtSunMainViewLitDoneX64();                             // rt_ao_x64.cpp
 
 namespace {
 
@@ -352,26 +350,27 @@ HRESULT WINAPI Hook_SetPixelShader(void* This, void* ps)
 
     bool useVariant = false;
     if (info.variant) UpdateSunDirectionFromShadowMatrix(dev);
-    // After the main view's lit pass, sun-shadow draws belong to later views (the weapon): engine shader, engine shadows.
-    const bool laterView = info.variant && RtSunMainViewLitDoneX64();
     if (info.variant) {
-        // Which side of the main view's SSAO step the sun-shadow binds fall on (the first-person weapon should be "after").
-        static unsigned s_before = 0, s_after = 0;
-        if (laterView) ++s_after; else ++s_before;
-        const unsigned total = s_before + s_after;
-        if (total == 500 || total == 20000 || total == 200000) {
-            char lb[160];
-            sprintf_s(lb, "sun-shadow shader binds: %u before the main view's SSAO step (traced shadows), %u after it (engine shadows).", s_before, s_after);
-            Log(lb);
-        }
-    }
-    if (info.variant && !laterView) RtRunSunOnlyTraceX64(); // this frame's visibility, before the lit pass reads it
-    if (info.variant && !laterView) {
         // Only while a fresh trace exists, and only for the main view; otherwise the engine's own shader runs untouched.
         D3DVIEWPORT9 vp = {};
         int mw = 0, mh = 0;
         void* vis = RtGetSunVisibilityTextureX64(&mw, &mh);
-        if (vis && mw > 0 && mh > 0 && SUCCEEDED(dev->GetViewport(&vp)) && vp.Width > 0 && vp.Height > 0 &&
+        const bool gotVp = vis && mw > 0 && mh > 0 && SUCCEEDED(dev->GetViewport(&vp));
+        if (gotVp) {
+            // A first-person weapon is typically drawn with a squeezed depth range ("depth hack"); log the ranges seen.
+            static float s_seenMin[6], s_seenMax[6];
+            static int s_seen = 0;
+            bool known = false;
+            for (int q = 0; q < s_seen; ++q) known |= (s_seenMin[q] == vp.MinZ && s_seenMax[q] == vp.MaxZ);
+            if (!known && s_seen < 6) {
+                s_seenMin[s_seen] = vp.MinZ; s_seenMax[s_seen] = vp.MaxZ; ++s_seen;
+                char zb[160];
+                sprintf_s(zb, "sun-shadow draw with viewport %lux%lu depth range %.3f..%.3f%s.", vp.Width, vp.Height, vp.MinZ, vp.MaxZ,
+                          (vp.MinZ != 0.0f || vp.MaxZ != 1.0f) ? " (not the standard 0..1: uses the engine's own shadows)" : "");
+                Log(zb);
+            }
+        }
+        if (gotVp && vp.Width > 0 && vp.Height > 0 && vp.MinZ == 0.0f && vp.MaxZ == 1.0f &&
             fabs(static_cast<double>(vp.Width) * mh - static_cast<double>(vp.Height) * mw) < 0.02 * vp.Height * mw) {
             const float c[4] = { 1.0f / static_cast<float>(vp.Width), 1.0f / static_cast<float>(vp.Height), 0.0f, 0.0f };
             g_origSetPsF(This, kPatchConstReg, c, 1);
