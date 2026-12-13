@@ -111,7 +111,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#43](#43-killstreaks-and-campaign-prompts-offline-pass-and-what-still-needs-a-live-test-2026-12-12) — Killstreaks and Campaign prompts: what still needs a live test — **Partially Resolved** ([Git issue #422](https://github.com/k8se10/MW32011NCP/issues/422))
 - [#44](#44-dlss-and-ray-tracing-held-the-destroyed-device-after-a-device-recreation-2026-12-13) — DLSS and ray tracing held the destroyed device after a device recreation — **Partially Resolved (not tested in game)** ([Git issue #423](https://github.com/k8se10/MW32011NCP/issues/423))
 - [#45](#45-rt-sun-shadows-break-the-view-wrong-field-of-view-missing-weapon-ghosting-2026-12-13) — Ray-traced sun shadows break the view — **Open (experimental, off by default)** ([Git issue #424](https://github.com/k8se10/MW32011NCP/issues/424))
-- [#46](#46-ray-traced-lighting-is-skipped-on-about-half-the-screen-2026-12-13) — Ray-traced lighting is skipped on about half the screen — **Investigating**
+- [#46](#46-ray-traced-lighting-is-skipped-on-about-half-the-screen-2026-12-13) — Ray-traced lighting is skipped on about half the screen — **Investigating** ([Git issue #426](https://github.com/k8se10/MW32011NCP/issues/426))
 ---
 
 ## 1. CRITICAL: MW3 (2011) recompiled to x64 -- mod completely broken, every hardcoded address invalidated
@@ -12634,6 +12634,8 @@ Done: on the second successful HAL `CreateDevice`, `g_streamlineInitialized`, th
 Planned real fix: full teardown and rebind. (1) Free every mod object on the old device while it is still alive, which needs a hook before the engine releases it, not after `CreateDevice`; (2) `slShutdown`, `slInit`, `slSetVulkanInfo` against the new device; (3) reset every "resolved once" static in the Streamline, ray tracing and timing files into one per-device context struct that is thrown away as a whole. Test with a resolution change under DLSS.
 
 ## 46. Ray-traced lighting is skipped on about half the screen (2026-12-13)
+
+([Git issue #426](https://github.com/k8se10/MW32011NCP/issues/426))
 
 **Status:** Investigating. Developer view added, build-verified, not yet looked at in game.
 
