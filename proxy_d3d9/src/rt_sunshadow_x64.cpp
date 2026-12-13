@@ -33,6 +33,8 @@
 extern void LogFromController(const char* msg);
 extern "C" void RtSetSunDirectionX64(float x, float y, float z);       // rt_ao_x64.cpp
 extern "C" void* RtGetSunVisibilityTextureX64(int* mainW, int* mainH); // rt_ao_x64.cpp
+extern "C" void RtRunSunOnlyTraceX64();                                // rt_ao_x64.cpp
+extern "C" bool RtSunMainViewLitDoneX64();                             // rt_ao_x64.cpp
 
 namespace {
 
@@ -350,7 +352,10 @@ HRESULT WINAPI Hook_SetPixelShader(void* This, void* ps)
 
     bool useVariant = false;
     if (info.variant) UpdateSunDirectionFromShadowMatrix(dev);
-    if (info.variant) {
+    // After the main view's lit pass, sun-shadow draws belong to later views (the weapon): engine shader, engine shadows.
+    const bool laterView = info.variant && RtSunMainViewLitDoneX64();
+    if (info.variant && !laterView) RtRunSunOnlyTraceX64(); // this frame's visibility, before the lit pass reads it
+    if (info.variant && !laterView) {
         // Only while a fresh trace exists, and only for the main view; otherwise the engine's own shader runs untouched.
         D3DVIEWPORT9 vp = {};
         int mw = 0, mh = 0;

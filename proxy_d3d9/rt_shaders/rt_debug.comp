@@ -215,7 +215,10 @@ void main()
 
     bool hit = rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionNoneEXT;
 
-    if (mode == 4u || mode == 5u) {
+    if (mode >= 4u && mode <= 6u) {
+        // Mode 6 = sun visibility only (rt_ao_x64.cpp's RunRtSunOnly, run before the lit pass so the shadows are this
+        // frame's): no AO or GI work, no scratch writes, no depth statistics.
+        const bool sunOnlyMode = (mode == 6u);
         GiBuf giRaw;
         const bool giOn = giSlot(giRaw);
         if (giOn) giRaw.u[pixelIndex] = 0u;
@@ -229,8 +232,10 @@ void main()
         }
         if (sunOn) sunBuf.u[pixelIndex] = 0xFFFFFFFFu;
         if (!hit) {
-            g[2u * pixelIndex] = vec4(0.0, 0.0, 0.0, -1.0);
-            g[2u * pixelIndex + 1u] = vec4(1.0, 0.0, 0.0, 0.0);
+            if (!sunOnlyMode) {
+                g[2u * pixelIndex] = vec4(0.0, 0.0, 0.0, -1.0);
+                g[2u * pixelIndex + 1u] = vec4(1.0, 0.0, 0.0, 0.0);
+            }
             return;
         }
         float t = rayQueryGetIntersectionTEXT(rq, true);
@@ -254,7 +259,7 @@ void main()
                 if (ez > 0.0 && !isinf(ez) && !isnan(ez) && viewZ > 0.0) {
                     // The statistics come from every 8th pixel in each direction only: atomics on one small
                     // buffer from every pixel would serialise the whole dispatch.
-                    bool sampled = ((p.x | p.y) & 7) == 0;
+                    bool sampled = ((p.x | p.y) & 7) == 0 && !sunOnlyMode;
                     if (sampled) {
                         int bin = clamp(int(floor(log2(ez / viewZ) * 16.0)) + 128, 0, 255);
                         atomicAdd(fc.ratio[bin], 1u);
@@ -272,8 +277,10 @@ void main()
             }
         }
         if (foreign) {
-            g[2u * pixelIndex] = vec4(n, t);
-            g[2u * pixelIndex + 1u] = vec4(1.0, 1.0, viewZ, 0.0); // fully open, flagged
+            if (!sunOnlyMode) {
+                g[2u * pixelIndex] = vec4(n, t);
+                g[2u * pixelIndex + 1u] = vec4(1.0, 1.0, viewZ, 0.0); // fully open, flagged
+            }
             return;
         }
         vec3 pos = pc.origin.xyz + dir * t + n * 0.5; // lift off the surface
@@ -290,6 +297,8 @@ void main()
                     sunBuf.u[pixelIndex] = 0xFF000000u; // shadowed: rgb 0, alpha 1
             }
         }
+
+        if (sunOnlyMode) return;
 
         // Orthonormal basis around n (Duff et al.).
         float sgn = n.z >= 0.0 ? 1.0 : -1.0;

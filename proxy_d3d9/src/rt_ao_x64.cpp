@@ -313,6 +313,7 @@ struct RecordCtx
     VkImageLayout giLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     VkImage sunImage = VK_NULL_HANDLE;   // the sun visibility texture the trace result is copied into (null = sun shadows off)
     VkImageLayout sunLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    bool sunOnly = false;       // sun visibility only (trace + copy to the sun texture), run before the lit pass
     bool skipEngineCopy = false; // reduced-resolution trace for the composite: the engine's own (empty) AO image is left alone
 };
 
@@ -334,6 +335,23 @@ void ImageBarrier(const RtVulkanX64& rt, VkCommandBuffer cmd, VkImage image, VkI
     b.subresourceRange.baseArrayLayer = 0;
     b.subresourceRange.layerCount = 1;
     rt.cmdPipelineBarrier(cmd, srcStage, dstStage, 0, 0, nullptr, 0, nullptr, 1, &b);
+}
+
+void RecordSunCopy(const RtVulkanX64& rt, VkCommandBuffer cmd, RecordCtx* ctx)
+{
+    if (ctx->sunImage) {
+        ImageBarrier(rt, cmd, ctx->sunImage, ctx->sunLayout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_MEMORY_WRITE_BIT,
+            VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+        VkBufferImageCopy sr = {};
+        sr.bufferOffset = 0;
+        sr.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        sr.imageSubresource.layerCount = 1;
+        sr.imageExtent = { ctx->pc.dims[0], ctx->pc.dims[1], 1 };
+        rt.cmdCopyBufferToImage(cmd, g_gpu.sun.buffer, ctx->sunImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &sr);
+        ImageBarrier(rt, cmd, ctx->sunImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, ctx->sunLayout, VK_ACCESS_TRANSFER_WRITE_BIT,
+            VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+    }
 }
 
 void Record(VkCommandBuffer cmd, void* ctxPtr)
@@ -388,6 +406,15 @@ void Record(VkCommandBuffer cmd, void* ctxPtr)
     rt.cmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1,
         &pass, 0, nullptr, 0, nullptr);
 
+    if (ctx->sunOnly) {
+        VkMemoryBarrier toSunCopy = { VK_STRUCTURE_TYPE_MEMORY_BARRIER };
+        toSunCopy.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+        toSunCopy.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        rt.cmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &toSunCopy,
+            0, nullptr, 0, nullptr);
+        RecordSunCopy(rt, cmd, ctx);
+        return;
+    }
     if (ctx->timed) rt.cmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, g_gpu.timing, 1);
     rt.cmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_gpu.filterPipeline);
     rt.cmdDispatch(cmd, gx, gy, 1);
@@ -435,19 +462,7 @@ void Record(VkCommandBuffer cmd, void* ctxPtr)
             VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
             VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
     }
-    if (ctx->sunImage) {
-        ImageBarrier(rt, cmd, ctx->sunImage, ctx->sunLayout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_MEMORY_WRITE_BIT,
-            VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
-        VkBufferImageCopy sr = {};
-        sr.bufferOffset = 0;
-        sr.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        sr.imageSubresource.layerCount = 1;
-        sr.imageExtent = { ctx->pc.dims[0], ctx->pc.dims[1], 1 };
-        rt.cmdCopyBufferToImage(cmd, g_gpu.sun.buffer, ctx->sunImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &sr);
-        ImageBarrier(rt, cmd, ctx->sunImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, ctx->sunLayout, VK_ACCESS_TRANSFER_WRITE_BIT,
-            VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
-    }
+    RecordSunCopy(rt, cmd, ctx);
     if (ctx->timed) rt.cmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, g_gpu.timing, 3);
 }
 
@@ -556,6 +571,10 @@ IDirect3DDevice9* g_sunDevice = nullptr;
 int g_sunTexW = 0, g_sunTexH = 0;
 int g_sunMainW = 0, g_sunMainH = 0; // the engine image the trace was sized from (its aspect identifies the main view)
 ULONGLONG g_sunStampMs = 0;
+bool g_sunOnlyFresh = false;     // the sun-only trace already ran for this frame
+bool g_sunTraceDue = true;       // a new frame started since the last sun-only trace
+bool g_sunMainLitDone = false;   // the main view finished its lit pass (its SSAO step ran): later views (the weapon) are not traced
+ULONGLONG g_sunOnlyLastMs = 0;
 float g_sunDir[3] = {};
 bool g_sunDirKnown = false;
 
@@ -776,7 +795,7 @@ void RunRtAo()
     // RT sun shadows: one more output of the same trace (the sun direction comes from the engine's fog constants,
     // see rt_sunshadow_x64.cpp). The texture is the trace size; the patched sun-shadow shaders read it by screen UV.
     bool sunOn = false;
-    if (g_modConfig.rayTracedSunShadows && g_sunDirKnown && EnsureSunBuffer(width, height)) {
+    if (g_modConfig.rayTracedSunShadows && g_sunDirKnown && !g_sunOnlyFresh && EnsureSunBuffer(width, height)) {
         VkImage simg = VK_NULL_HANDLE;
         VkImageLayout slay = VK_IMAGE_LAYOUT_UNDEFINED;
         if (EnsureSunTexture(device, traceW, traceH, &simg, &slay)) {
@@ -814,6 +833,9 @@ void RunRtAo()
 
     if (giOn) g_giStampMs = GetTickCount64();
     if (sunOn) { g_sunStampMs = GetTickCount64(); g_sunMainW = width; g_sunMainH = height; }
+    if (g_sunTexW > 0) { g_sunMainW = width; g_sunMainH = height; }
+    g_sunOnlyFresh = false; // the lit pass of the next frame traces its own
+    g_sunMainLitDone = true; // everything drawn after this in the frame (the first-person weapon view) keeps the engine's own shadows
 
     // This frame's statistics -> next frame's depth calibration; this frame's camera and history -> next frame.
     {
@@ -901,6 +923,103 @@ void __fastcall Hook_SsaoCalcBlur(void* view)
         if (RtGetEngineCameraX64(c)) { g_dustSceneCam = c; g_dustSceneCamStampMs = GetTickCount64(); }
     }
     RunRtAo();
+}
+
+// RT sun shadows, traced BEFORE the lit pass (2026-12-13). The engine draws the lit opaque list before it runs the
+// SSAO step the main trace is hooked on, so a visibility texture traced there is always one frame old and the shadows
+// trail the camera. This runs the same trace in sun-only mode (mode 6: primary hit + one sun ray per pixel, nothing
+// else) from the first sun-shadow shader bind of the frame, when the depth pass has been recorded; the submission
+// flushes DXVK's queued work first, so it sees this frame's depth and camera.
+bool RunRtSunOnly()
+{
+    if (g_disabled || !g_modConfig.rayTracingEnabled || !g_modConfig.rayTracedSunShadows || !g_sunDirKnown ||
+        !IsRayTracingAvailableX64() || !g_gpu.ready || g_sunTexW <= 0 || g_sunMainW <= 0)
+        return false;
+    VkAccelerationStructureKHR tlas = VK_NULL_HANDLE;
+    if (!RtGetSceneTlasX64(&tlas, nullptr) || !tlas) return false;
+    VkDeviceAddress table = 0;
+    if (!RtGetSceneGeometryTableX64(&table)) return false;
+    IDirect3DDevice9* device = static_cast<IDirect3DDevice9*>(GetLastKnownRenderDevice());
+    if (!device || device != g_sunDevice) return false;
+    const RtVulkanX64& rt = GetRtVulkanX64();
+    if (RtQueryVkDeviceOfD3D9X64(device) != rt.device) return false;
+    RtCameraX64 cam = {};
+    if (!RtGetEngineCameraX64(cam)) return false;
+    if (!EnsureSunBuffer(g_sunMainW, g_sunMainH)) return false;
+    VkImage simg = VK_NULL_HANDLE;
+    VkImageLayout slay = VK_IMAGE_LAYOUT_UNDEFINED;
+    if (!EnsureSunTexture(device, g_sunTexW, g_sunTexH, &simg, &slay)) return false;
+    UpdateDescriptors(tlas);
+
+    RecordCtx ctx = {};
+    ctx.sunOnly = true;
+    ctx.sunImage = simg;
+    ctx.sunLayout = slay;
+    bool haveDepth = false;
+    {
+        VkImage dimg = VK_NULL_HANDLE;
+        VkImageLayout dlay = VK_IMAGE_LAYOUT_UNDEFINED;
+        uint32_t dw = 0, dh = 0;
+        if (GetEngineDepthImage(&dimg, &dlay, &dw, &dh) && EnsureDepthBuffer(static_cast<int>(dw), static_cast<int>(dh))) {
+            ctx.depthImage = dimg;
+            ctx.depthLayout = dlay;
+            ctx.depthW = dw;
+            ctx.depthH = dh;
+            haveDepth = true;
+        }
+    }
+    const RtScalingX64 scaling = GetRtScalingX64();
+    FrameConstsGpu* fcp = static_cast<FrameConstsGpu*>(g_gpu.fc.mapped);
+    memset(fcp, 0, sizeof(*fcp));
+    {
+        uint32_t flags = 0;
+        if (haveDepth) {
+            flags |= kFlagDepth;
+            if (g_depthScale > 0.0f) flags |= kFlagScale;
+        }
+        fcp->hdr[0] = flags;
+        fcp->hdr[1] = static_cast<uint32_t>(g_gpu.depthW) | (static_cast<uint32_t>(g_gpu.depthH) << 16);
+        const float scale = g_depthScale > 0.0f ? g_depthScale : 1.0f;
+        memcpy(&fcp->hdr[2], &scale, 4);
+        const VkDeviceAddress da = g_gpu.depth.address;
+        fcp->dptr[0] = static_cast<uint32_t>(da);
+        fcp->dptr[1] = static_cast<uint32_t>(da >> 32);
+        ctx.pc.fc[0] = static_cast<uint32_t>(g_gpu.fc.address);
+        ctx.pc.fc[1] = static_cast<uint32_t>(g_gpu.fc.address >> 32);
+    }
+    memcpy(fcp->sunDir, g_sunDir, sizeof(float) * 3);
+    fcp->sunAddr[0] = static_cast<uint32_t>(g_gpu.sun.address);
+    fcp->sunAddr[1] = static_cast<uint32_t>(g_gpu.sun.address >> 32);
+    memcpy(ctx.pc.origin, cam.origin, sizeof(float) * 3);
+    ctx.pc.origin[3] = static_cast<float>(scaling.maxDistance);
+    memcpy(ctx.pc.right, cam.right, sizeof(float) * 3);
+    ctx.pc.right[3] = cam.tanX;
+    memcpy(ctx.pc.up, cam.up, sizeof(float) * 3);
+    ctx.pc.up[3] = cam.tanY;
+    memcpy(ctx.pc.fwd, cam.fwd, sizeof(float) * 3);
+    ctx.pc.fwd[3] = static_cast<float>(g_modConfig.rayTracingAORadius);
+    ctx.pc.dims[0] = static_cast<uint32_t>(g_sunTexW);
+    ctx.pc.dims[1] = static_cast<uint32_t>(g_sunTexH);
+    ctx.pc.dims[2] = 6;
+    ctx.pc.dims[3] = static_cast<uint32_t>(g_tickCount);
+    ctx.pc.params[0] = 1;
+    ctx.pc.params[1] = static_cast<uint32_t>(table);
+    ctx.pc.params[2] = static_cast<uint32_t>(table >> 32);
+    const RtSubmitResultX64 r = RtSubmitAndWaitX64(device, Record, &ctx, "rt-sun", 2000);
+    if (r != RtSubmitResultX64::Ok) {
+        g_disabled = true; // a timeout means the GPU may still be writing: never touch the buffers again
+        LogAo("The sun-only trace failed or timed out; RT off for this session.");
+        return false;
+    }
+    g_sunStampMs = GetTickCount64();
+    g_sunOnlyFresh = true;
+    g_sunOnlyLastMs = g_sunStampMs;
+    static bool s_logged = false;
+    if (!s_logged) {
+        s_logged = true;
+        LogAo("Sun shadows now trace before the lit pass (this frame's camera and depth, no one-frame lag).");
+    }
+    return true;
 }
 
 } // namespace
@@ -995,4 +1114,26 @@ extern "C" void* RtGetSunVisibilityTextureX64(int* mainW, int* mainH)
     if (mainW) *mainW = g_sunMainW;
     if (mainH) *mainH = g_sunMainH;
     return g_sunTex;
+}
+
+// Called from the shader-bind hook at the first sun-shadow shader of a frame: runs the sun-only trace if one is due.
+extern "C" void RtRunSunOnlyTraceX64()
+{
+    if (!g_sunTraceDue) return; // already traced for this frame
+    g_sunTraceDue = false;
+    RunRtSunOnly();
+}
+
+// True once the main view's lit pass is over for this frame: later sun-shadow draws (the first-person weapon, which is
+// not in the ray-traced scene and would receive the world's shadows) must run the engine's own shader.
+extern "C" bool RtSunMainViewLitDoneX64()
+{
+    return g_sunMainLitDone;
+}
+
+// Frame boundary (EndScene): the next frame's first sun-shadow draw traces again.
+extern "C" void RtSunFrameEndX64()
+{
+    g_sunTraceDue = true;
+    g_sunMainLitDone = false;
 }
