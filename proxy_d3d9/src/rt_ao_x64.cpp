@@ -85,8 +85,9 @@ struct FrameConstsGpu
     uint32_t sunAddr[4];   // xy = address of the sun visibility buffer (0 = off)
     float mask[4];         // weapon mask: proj[10], proj[14], 1 = 24-bit hardware depth
     uint32_t maskCount[4]; // [0] = sampled pixels the mask kept out of the composite
+    float jitter[4];       // xy = this frame's sub-pixel ray offset in trace pixels (anti-aliasing with the history)
 };
-static_assert(sizeof(FrameConstsGpu) == 1216, "must match the shader block");
+static_assert(sizeof(FrameConstsGpu) == 1232, "must match the shader block");
 constexpr uint32_t kFlagDepth = 1, kFlagScale = 2, kFlagHistory = 4;
 
 struct Gpu
@@ -252,7 +253,7 @@ bool EnsureGpu(int width, int height)
         if (!RtCreateBufferX64(px * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, g_gpu.readback, "RTAO readback"))
             return false;
         for (int i = 0; i < 2; ++i) {
-            if (!RtCreateBufferX64(px * 8, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+            if (!RtCreateBufferX64(px * 16, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
                     false, g_gpu.hist[i], "RTAO history"))
                 return false;
         }
@@ -919,7 +920,16 @@ void RunRtAo()
         fcp->hdr[0] = flags;
         fcp->hdr[1] = static_cast<uint32_t>(g_gpu.depthW) | (static_cast<uint32_t>(g_gpu.depthH) << 16);
         const float scale = g_depthScale > 0.0f ? g_depthScale : 1.0f;
-        const float blend = 0.2f; // weight of this frame's value once a history exists
+        const float blend = 0.12f; // weight of this frame's value once a history exists
+        if (temporal) {
+            // Anti-aliasing: each frame's rays go through a different point inside the pixel (Halton 2,3 over 8
+            // frames) and the history averages them.
+            auto halton = [](uint32_t i, uint32_t base) { float f = 1.0f, r = 0.0f; while (i) { f /= base; r += f * (i % base); i /= base; } return r; };
+            static uint32_t s_frame = 0;
+            const uint32_t k = (s_frame++ % 8u) + 1u;
+            fcp->jitter[0] = halton(k, 2) - 0.5f;
+            fcp->jitter[1] = halton(k, 3) - 0.5f;
+        }
         memcpy(&fcp->hdr[2], &scale, 4);
         memcpy(&fcp->hdr[3], &blend, 4);
         const VkDeviceAddress wr = g_gpu.hist[g_histCur].address, rd = g_gpu.hist[g_histCur ^ 1].address;
