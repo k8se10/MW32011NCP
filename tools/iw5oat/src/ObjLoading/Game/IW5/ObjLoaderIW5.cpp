@@ -13,6 +13,7 @@
 #include "Material/LoaderMaterialIW5.h"
 #include "Menu/LoaderMenuListIW5.h"
 #include "ObjLoading.h"
+#include "Maps/LoaderMapEntsIW5.h"
 #include "RawFile/LoaderRawFileIW5.h"
 #include "Script/LoaderScriptFileIW5.h"
 #include "StringTable/LoaderStringTableIW5.h"
@@ -158,6 +159,8 @@ namespace
         // collection.AddAssetCreator(std::make_unique<AssetLoaderImpactFx>(memory));
         // collection.AddAssetCreator(std::make_unique<AssetLoaderSurfaceFx>(memory));
         collection.AddAssetCreator(raw_file::CreateLoaderIW5(memory, searchPath));
+        collection.AddAssetCreator(map_ents::CreateLoaderIW5(memory, searchPath, zone));
+        collection.AddAssetCreator(map_ents::CreateAddonLoaderIW5(memory, searchPath, zone));
         collection.AddAssetCreator(script::CreateLoaderIW5(memory, searchPath));
         collection.AddAssetCreator(string_table::CreateLoaderIW5(memory, searchPath));
         collection.AddAssetCreator(leaderboard::CreateLoaderIW5(memory, searchPath));
