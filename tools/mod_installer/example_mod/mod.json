@@ -1,0 +1,11 @@
+{
+  "name": "hello_survival",
+  "version": "1",
+  "author": "NCP",
+  "zones": {
+    "so_survival_mp_dome": {
+      "add_scripts": ["maps/hello_survival.gsc"],
+      "hooks": [{"script": "maps/so_survival_mp_dome", "function": "main", "call": "maps\\hello_survival::init"}]
+    }
+  }
+}
