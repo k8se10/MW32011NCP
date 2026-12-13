@@ -21,7 +21,7 @@ layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer His
 layout(buffer_reference, std430, buffer_reference_align = 8) buffer HistOut { vec2 h[]; };
 layout(buffer_reference, std430, buffer_reference_align = 4) buffer GiBuf { uint u[]; };
 // Same block as rt_debug.comp (only the fields this pass reads matter).
-layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer FrameConsts {
+layout(buffer_reference, std430, buffer_reference_align = 16) buffer FrameConsts {
     vec4 prevOrigin;
     vec4 prevRight;
     vec4 prevUp;
@@ -30,6 +30,11 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Fr
     uvec4 hist;
     uvec4 dptr;
     uvec4 cnt;   // zw = address of the GI buffers (0 = coloured GI off)
+    uint ratio[256];
+    vec4 sunDir;
+    uvec4 sunAddr;
+    vec4 mask;       // weapon mask: x = proj[10], y = proj[14], z = 1 when the hardware depth is 24-bit (else float)
+    uvec4 maskCount; // x = sampled pixels masked (every 8th in each direction)
 };
 
 layout(push_constant) uniform PC
@@ -66,6 +71,24 @@ void composite(ivec2 p)
     uint base = uint(giSize.x * giSize.y);
     uint idx = uint(p.y * sceneSize.x + p.x);
     uint sv = scene.u[idx];
+
+    // Weapon mask: the engine's linear depth holds the world only; the scene's hardware depth also holds what was drawn
+    // afterwards (the first-person weapon and hands). Where the hardware depth is clearly nearer than the world surface
+    // would be, the traced values belong to something behind, so the pixel is left alone.
+    uvec2 hw = pc.gi.zw;
+    if ((hw.x != 0u || hw.y != 0u) && (fc.hdr.x & 1u) != 0u) {
+        uint raw = PixBuf(hw).u[idx];
+        float d = fc.mask.z > 0.5 ? float(raw & 0xFFFFFFu) / 16777215.0 : uintBitsToFloat(raw);
+        ivec2 ds = ivec2(int(fc.hdr.y & 0xFFFFu), int(fc.hdr.y >> 16));
+        ivec2 q = min(ivec2((vec2(p) + 0.5) / vec2(sceneSize) * vec2(ds)), ds - 1);
+        float zf = DepthBuf(fc.dptr.xy).f[q.y * ds.x + q.x];
+        if (!(zf > 0.0) || zf > 100000.0) zf = 100000.0;
+        float expected = fc.mask.x + fc.mask.y / max(zf * 0.9 - 4.0, 5.0);
+        if (d < expected - 0.000002) {
+            if (((p.x | p.y) & 7) == 0) atomicAdd(fc.maskCount.x, 1u);
+            return;
+        }
+    }
     vec3 s = vec3(float((sv >> 16) & 255u), float((sv >> 8) & 255u), float(sv & 255u)) / 255.0;
 
     vec2 uv = (vec2(p) + 0.5) / vec2(sceneSize);

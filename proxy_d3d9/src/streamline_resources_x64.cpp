@@ -230,6 +230,7 @@ VkImageView g_cachedDepthView = VK_NULL_HANDLE;
 // only reads the image's handle/create-info, no flush, no CS-thread sync.
 void* g_frameSceneDepthSurfaceX64 = nullptr;
 void* g_frameSceneColorSurfaceX64 = nullptr;
+void* g_rtDepthSeenX64[4] = {}; // depth-stencil surfaces bound this frame, newest first (for the RT composite weapon mask)
 // 2026-09-27 (ROUND 23): the engine's scene target (R_RENDERTARGET_SCENE, id 2)
 // is 4x MSAA in real configs (live log: engineRtId=2 samples=4), and the engine
 // resolves it with StretchRect into RESOLVED_SCENE/RESOLVED_POST_SUN -- which are
@@ -1126,6 +1127,10 @@ HRESULT STDMETHODCALLTYPE Hook_SetDepthStencilSurfaceX64(void* device, void* pNe
     // OLD, already-destroyed device that g_lastKnownRenderDevice still
     // pointed at.
     SetLastKnownRenderDevice(device);
+    if (pNewZStencil && RtWantsFloatZX64() && pNewZStencil != g_rtDepthSeenX64[0]) {
+        for (int i = 3; i > 0; --i) g_rtDepthSeenX64[i] = g_rtDepthSeenX64[i - 1];
+        g_rtDepthSeenX64[0] = pNewZStencil;
+    }
     if (pNewZStencil && IsStreamlineInitializedX64()) TagDepthResourceForFrame(pNewZStencil);
     return g_origSetDepthStencilSurface(device, pNewZStencil);
 }
@@ -1166,6 +1171,11 @@ HRESULT STDMETHODCALLTYPE Hook_SetRenderTargetX64(void* device, DWORD renderTarg
 
 // The single-sampled scene colour target the engine bound this frame (null if none yet, or multisampled). Raw and
 // non-owning; valid only on the render thread within the frame. Used by the RT composite to draw before the weapon view.
+extern "C" void* GetFrameDepthSurfaceX64(int index)
+{
+    return (index >= 0 && index < 4) ? g_rtDepthSeenX64[index] : nullptr;
+}
+
 extern "C" void* GetFrameSceneColorSurfaceX64()
 {
     return g_frameSceneColorSurfaceX64;
@@ -1295,6 +1305,7 @@ void ClearStreamlineFrameSurfacesX64()
 {
     g_frameSceneDepthSurfaceX64 = nullptr;
     g_frameSceneColorSurfaceX64 = nullptr;
+    for (void*& s : g_rtDepthSeenX64) s = nullptr;
     g_frameSceneColorMsaaSurfaceX64 = nullptr;
     g_taggedInputColorX64 = DlssTaggedImageX64{};
     g_taggedOutputColorX64 = DlssTaggedImageX64{};

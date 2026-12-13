@@ -29,6 +29,8 @@ ULONGLONG g_dustSceneCamStampMs = 0;
 
 extern "C" void RtGiMarkCompositedX64();          // overlay_hud.cpp (2026-12-13)
 extern "C" void* GetFrameSceneColorSurfaceX64();  // streamline_resources_x64.cpp
+extern "C" void* GetFrameDepthSurfaceX64(int index);
+extern "C" bool GetEngineViewMatricesX64(float outView[16], float outProj[16], float outOrigin[3]); // streamline_camera_x64.cpp
 extern "C" bool IsMenuActiveX64_Exported();       // analog_input_hooks_x64.cpp
 
 namespace {
@@ -79,8 +81,10 @@ struct FrameConstsGpu
     uint32_t ratio[256];
     float sunDir[4];       // xyz = unit vector toward the sun (RT sun shadows)
     uint32_t sunAddr[4];   // xy = address of the sun visibility buffer (0 = off)
+    float mask[4];         // weapon mask: proj[10], proj[14], 1 = 24-bit hardware depth
+    uint32_t maskCount[4]; // [0] = sampled pixels the mask kept out of the composite
 };
-static_assert(sizeof(FrameConstsGpu) == 1184, "must match the shader block");
+static_assert(sizeof(FrameConstsGpu) == 1216, "must match the shader block");
 constexpr uint32_t kFlagDepth = 1, kFlagScale = 2, kFlagHistory = 4;
 
 struct Gpu
@@ -100,6 +104,7 @@ struct Gpu
     RtBufferX64 hist[2];  // temporal history, vec2 (filtered occlusion, view z) per pixel; ping-pong
     RtBufferX64 depth;    // copy of the engine's linear depth image (float per pixel)
     RtBufferX64 sun;      // RT sun shadows: one A8R8G8B8 word per pixel (white = lit, black = shadowed), copied to the sun texture
+    RtBufferX64 hwDepth;  // copy of the scene depth-stencil's depth aspect (weapon mask)
     RtBufferX64 scene;    // copy of the scene colour for the in-place composite
     RtBufferX64 gi;       // coloured GI: per pixel one raw word (trace), then one filtered A8R8G8B8 word (copied to the GI texture)
     VkQueryPool timing = VK_NULL_HANDLE; // 4 GPU timestamps around the passes, diagnostic (null if unsupported)
@@ -321,6 +326,9 @@ struct RecordCtx
     VkImageLayout sunLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     bool sunPass = false;       // a second dispatch (mode 6, sun visibility only)
     PushConstants pcSun = {};
+    VkImage hwDepthImage = VK_NULL_HANDLE; // the scene's depth-stencil, for the composite's weapon mask (null = no mask)
+    VkImageLayout hwDepthLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VkImageAspectFlags hwDepthAspects = 0;
     VkImage sceneImage = VK_NULL_HANDLE; // the engine's scene colour, composited in place by mode 7 (null = no composite here)
     VkImageLayout sceneLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     PushConstants pcComp = {};
@@ -375,6 +383,28 @@ void RecordSceneComposite(const RtVulkanX64& rt, VkCommandBuffer cmd, RecordCtx*
     r.imageSubresource.layerCount = 1;
     r.imageExtent = { ctx->pcComp.dims[0], ctx->pcComp.dims[1], 1 };
     rt.cmdCopyImageToBuffer(cmd, ctx->sceneImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_gpu.scene.buffer, 1, &r);
+    if (ctx->hwDepthImage) {
+        VkImageMemoryBarrier b = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+        b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        b.image = ctx->hwDepthImage;
+        b.subresourceRange.aspectMask = ctx->hwDepthAspects;
+        b.subresourceRange.levelCount = 1;
+        b.subresourceRange.layerCount = 1;
+        b.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+        b.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        b.oldLayout = ctx->hwDepthLayout;
+        b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        rt.cmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
+        VkBufferImageCopy dr = r;
+        dr.imageSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+        rt.cmdCopyImageToBuffer(cmd, ctx->hwDepthImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_gpu.hwDepth.buffer, 1, &dr);
+        b.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        b.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+        b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        b.newLayout = ctx->hwDepthLayout;
+        rt.cmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
+    }
     VkMemoryBarrier toCompute = { VK_STRUCTURE_TYPE_MEMORY_BARRIER };
     toCompute.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
     toCompute.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
@@ -664,6 +694,54 @@ bool EnsureSunTexture(IDirect3DDevice9* device, int width, int height, VkImage* 
 
 // Runs right after the engine's SSAO calc + blur: whatever render target is bound now is the
 // image the engine's apply pass will sample, so that is the one to overwrite.
+// Weapon mask for the composite: the depth-stencil surface bound this frame that has the scene's size, plus the two
+// projection terms that turn a world distance into a hardware depth value.
+void PrepareWeaponMask(RecordCtx& ctx, uint32_t width, uint32_t height)
+{
+    float v[16] = {}, p[16] = {}, origin[3] = {};
+    if (!GetEngineViewMatricesX64(v, p, origin) || !g_gpu.fc.mapped || p[14] >= 0.0f) return;
+    for (int i = 0; i < 4; ++i) {
+        void* surf = GetFrameDepthSurfaceX64(i);
+        ID3D9VkInteropTextureX64* interop = nullptr;
+        if (!surf || !QueryInteropGuarded(surf, &interop)) continue;
+        VkImage image = VK_NULL_HANDLE;
+        VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
+        VkImageCreateInfo info = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+        const HRESULT hr = interop->GetVulkanImageInfo(&image, &layout, &info);
+        interop->Release();
+        const bool is24 = info.format == VK_FORMAT_D24_UNORM_S8_UINT || info.format == VK_FORMAT_X8_D24_UNORM_PACK32;
+        const bool isFloat = info.format == VK_FORMAT_D32_SFLOAT_S8_UINT || info.format == VK_FORMAT_D32_SFLOAT;
+        if (FAILED(hr) || image == VK_NULL_HANDLE || (!is24 && !isFloat) || info.samples != VK_SAMPLE_COUNT_1_BIT ||
+            info.extent.width != width || info.extent.height != height || !(info.usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT))
+            continue;
+        if (!g_gpu.hwDepth.buffer && !RtCreateBufferX64(g_sceneBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, false, g_gpu.hwDepth,
+                "RT weapon mask depth buffer"))
+            return;
+        ctx.hwDepthImage = image;
+        ctx.hwDepthLayout = layout;
+        ctx.hwDepthAspects = VK_IMAGE_ASPECT_DEPTH_BIT |
+            ((info.format == VK_FORMAT_D24_UNORM_S8_UINT || info.format == VK_FORMAT_D32_SFLOAT_S8_UINT) ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
+        ctx.pcComp.gi[2] = static_cast<uint32_t>(g_gpu.hwDepth.address);
+        ctx.pcComp.gi[3] = static_cast<uint32_t>(g_gpu.hwDepth.address >> 32);
+        FrameConstsGpu* fcp = static_cast<FrameConstsGpu*>(g_gpu.fc.mapped);
+        fcp->mask[0] = p[10];
+        fcp->mask[1] = p[14];
+        fcp->mask[2] = is24 ? 1.0f : 0.0f;
+        static bool s_logged = false;
+        if (!s_logged) {
+            s_logged = true;
+            char b[200];
+            sprintf_s(b, "Weapon mask on: scene depth %ux%u VkFormat %d, proj[10]=%.6f proj[14]=%.4f.", width, height,
+                static_cast<int>(info.format), p[10], p[14]);
+            LogAo(b);
+        }
+        return;
+    }
+    static bool s_missLogged = false;
+    if (!s_missLogged) { s_missLogged = true; LogAo("Weapon mask unavailable: no scene-sized depth surface was bound this frame."); }
+}
+
 // Fills ctx for the scene composite when it applies: the key is on, not in a menu, and the frame's scene target is a
 // single-sample 8-bit image that fits the buffer (allocated once, at the first size seen).
 bool PrepareSceneComposite(RecordCtx& ctx)
@@ -709,6 +787,9 @@ bool PrepareSceneComposite(RecordCtx& ctx)
     ctx.pcComp.params[3] = aoComp ? static_cast<uint32_t>(g_modConfig.rayTracingAOStrength) : 0u;
     ctx.pcComp.gi[0] = static_cast<uint32_t>(g_gpu.scene.address);
     ctx.pcComp.gi[1] = static_cast<uint32_t>(g_gpu.scene.address >> 32);
+    ctx.pcComp.gi[2] = 0;
+    ctx.pcComp.gi[3] = 0;
+    PrepareWeaponMask(ctx, info.extent.width, info.extent.height);
     return true;
 }
 
@@ -1003,6 +1084,11 @@ void RunRtAo()
                     (ts[3] - ts[0]) * ns * 1e-6);
                 LogAo(buf);
             }
+        }
+        if (ctx.hwDepthImage) {
+            sprintf_s(buf, "weapon mask: %.1f%% of sampled pixels left out of the composite.",
+                100.0 * fcp->maskCount[0] / (((ctx.pcComp.dims[0] + 7) / 8) * ((ctx.pcComp.dims[1] + 7) / 8)));
+            LogAo(buf);
         }
         sprintf_s(buf, "depth test: %s, engine/traced depth scale %.4f (peak share %.2f), %.1f%% of sampled pixels "
             "belong to moving objects; temporal history %lld frame(s).", haveDepth ? "depth image ok" : "NO depth image",
