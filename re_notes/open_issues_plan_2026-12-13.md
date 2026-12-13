@@ -75,6 +75,6 @@
 | #109 | Pause popup batch | Needs a per-screen discriminator; lowest priority |
 | #110 | Buy station stuck when crouched | One occurrence; if seen again capture the menu gate bit from the log |
 
-## Gaps in bookkeeping
+## Bookkeeping
 
-- The issue index at the top of `known_issues_x64.md` stops at #30, so #31 onwards are not mirrored to GitHub Issues. Adding the index lines publishes them; left for the developer to decide.
+- Entries #31 to #45 were added to the issue index on 2026-12-13, which mirrors them to GitHub Issues. #29 is still not indexed.

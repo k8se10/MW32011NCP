@@ -96,6 +96,21 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#28](#28-the-texture-preloader-filled-the-engines-42000-entry-asset-table-2026-12-08) — The texture preloader filled the engine's 42000-entry asset table; new assets then overwrote slot 0 (corruption, raw localized keys) — **Partially Resolved (build-verified, not live-tested)** ([Git issue #333](https://github.com/k8se10/MW32011NCP/issues/333))
 
 - [#30](#30-hangs-and-a-black-screen-with-every-visual-enhancement-on-2026-12-10) — Hangs (boot, level load) and a black screen with every visual enhancement on — **Investigating** ([Git issue #369](https://github.com/k8se10/MW32011NCP/issues/369))
+- [#31](#31-corner-overlay-text-build-watermark-status-line-caching-bar-is-unreadable-below-1440p-2026-12-10) — Corner overlay text is unreadable below 1440p — **Partially Resolved (built, not checked on screen)**
+- [#32](#32-rare-crash-in-the-games-bink-video-decoder-2026-12-10) — Rare crash in the game's Bink video decoder during the startup movies — **Investigating**
+- [#33](#33-texturecachebuilder-wrote-its-cache-to-toolstexture_upscale_cache-not-the-game-folder-2026-12-10) — TextureCacheBuilder wrote its cache to the wrong folder — **Resolved (build-verified)**
+- [#34](#34-dxvk-shader-compiling-on-the-fly-stutters-when-texture-upscaling-is-on-on-a-map-not-yet-cached-2026-12-10) — Shader compiling stutters on an uncached map with texture upscaling on — **Open**
+- [#35](#35-severe-slowdown-on-entering-every-map-then-about-a-minute-of-stutter-before-it-settles-2026-12-10) — Severe slowdown and stutter for about a minute on entering every map — **Open**
+- [#36](#36-controller-glyphs-need-a-complete-audit-across-every-screen-2026-12-10) — Controller glyphs need a complete audit across every screen — **Open**
+- [#37](#37-survival-ready-up-prompt-disappears-when-a-teammate-readies-though-holding-y-still-works-2026-12-10) — Survival ready-up prompt disappears when a teammate readies — **Partially Resolved (awaiting a live test)**
+- [#38](#38-the-crouch-bug-is-back-crouch-only-works-after-another-action-such-as-a-knife-2026-12-10) — Crouch only works after another action — **Partially Resolved (awaiting a live test)**
+- [#39](#39-turret-placement-prompt-showed-the-interact-glyph-instead-of-fire-2026-12-11) — Turret placement prompt showed the interact glyph instead of Fire — **Resolved (in code, not tested in game)**
+- [#40](#40-ac-130-gun-switching-root-cause-found-in-the-script-probably-already-fixed-2026-12-11) — AC-130 gun switching: probably already fixed — **Resolved (likely, not confirmed in game)**
+- [#41](#41-the-install-call-for-the-mp-gameplay-hooks-is-commented-out-but-the-mp-notice-and-docs-say-sprint-and-hold-breath-work-2026-12-11) — Multiplayer gameplay hooks are not installed; claims corrected — **Partially Resolved**
+- [#42](#42-mp-movement-stepping-jitter-the-dedup-fixs-own-premise-may-be-backwards----the-real-cmd-sequence-counter-contradicts-the-same-tick-called-twice-theory-2026-12-12) — Multiplayer movement "stepping" jitter — **Open**
+- [#43](#43-killstreaks-and-campaign-prompts-offline-pass-and-what-still-needs-a-live-test-2026-12-12) — Killstreaks and Campaign prompts: what still needs a live test — **Partially Resolved**
+- [#44](#44-dlss-and-ray-tracing-held-the-destroyed-device-after-a-device-recreation-2026-12-13) — DLSS and ray tracing held the destroyed device after a device recreation — **Partially Resolved (not tested in game)**
+- [#45](#45-rt-sun-shadows-break-the-view-wrong-field-of-view-missing-weapon-ghosting-2026-12-13) — Ray-traced sun shadows break the view — **Open (experimental, off by default)**
 ---
 
 ## 1. CRITICAL: MW3 (2011) recompiled to x64 -- mod completely broken, every hardcoded address invalidated
