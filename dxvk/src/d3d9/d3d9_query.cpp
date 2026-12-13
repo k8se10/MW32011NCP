@@ -131,6 +131,11 @@ namespace dxvk {
 
     bool flush = dwGetDataFlags & D3DGETDATA_FLUSH;
 
+    // MW32011DXVK fork: a lost Vulkan device never completes a query. Report it as lost (with or without
+    // D3DGETDATA_FLUSH), or a host that spins until the query is ready hangs for good.
+    if (unlikely(m_parent->GetDXVKDevice()->getDeviceStatus() != VK_SUCCESS))
+      return D3DERR_DEVICELOST;
+
     if (unlikely(m_parent->IsDeviceLost())) {
       return flush ? D3DERR_DEVICELOST : S_FALSE;
     }
