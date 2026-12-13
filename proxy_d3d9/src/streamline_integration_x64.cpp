@@ -641,6 +641,22 @@ bool TryInitStreamlineX64(IUnknown* d3d9Device)
 // zero purpose whenever Streamline isn't actually active, now that Vulkan
 // is SP's own default. See each call site's own comment for the specific
 // fix.
+// The game destroys the D3D9 device and creates a new one on a video-settings change (and vid_restart), and DXVK
+// makes a new VkDevice each time. Streamline, ray tracing and the handles cached above all belong to the old,
+// destroyed device, and re-registering would need a full Streamline restart, so they are switched off until the
+// next launch. Returns true if something was actually in use.
+extern "C" bool DisableVulkanFeaturesAfterDeviceRecreateX64()
+{
+    const bool wasInUse = g_streamlineInitialized || g_dxvkVkDeviceX64 != VK_NULL_HANDLE;
+    g_streamlineInitialized = false;
+    g_streamlineVulkanInfoSet = false;
+    g_dxvkVkInstanceX64 = VK_NULL_HANDLE;
+    g_dxvkVkDeviceX64 = VK_NULL_HANDLE;
+    g_dxvkVkQueueX64 = VK_NULL_HANDLE;
+    g_dxvkVkPhysDeviceX64 = VK_NULL_HANDLE;
+    return wasInUse;
+}
+
 extern "C" bool IsStreamlineInitializedX64()
 {
     return g_streamlineInitialized;

@@ -12561,3 +12561,13 @@ Still open, in order:
    stick-polling sequences, the river ride rapid taps, Start's `pause` notify, `BUTTON_LTRIG` polls, AC-130 gun switch.
 2. **MP, blocked on hook install (#41, #42):** all MP wiring. Map selection also needs a mouse-movement feed.
 
+## 44. DLSS and ray tracing held the destroyed device after a device recreation (2026-12-13)
+
+**Status:** Partially Resolved. Guarded (features switch off), build-verified, not tested in game.
+
+Found by code reading. The engine handles a video-settings change and `vid_restart` by destroying the D3D9 device and calling `CreateDevice` again, and DXVK creates a new `VkDevice` per D3D9 device. The mod resolved the Vulkan handles once (`ResolveAndCacheDxvkVulkanHandlesX64` returns early once set) and registered Streamline once, so DLSS, ray tracing and the GPU timing probe kept calling into the old `VkDevice`. Neither log available has two `CreateDevice` lines, so this was not observed live.
+
+Done: on the second successful HAL `CreateDevice`, `g_streamlineInitialized`, the cached handles and ray-tracing availability are cleared, and the player is told to restart. Command pools, fences and pipelines of the old device are left alone (they died with it).
+
+Planned real fix: full teardown and rebind. (1) Free every mod object on the old device while it is still alive, which needs a hook before the engine releases it, not after `CreateDevice`; (2) `slShutdown`, `slInit`, `slSetVulkanInfo` against the new device; (3) reset every "resolved once" static in the Streamline, ray tracing and timing files into one per-device context struct that is thrown away as a whole. Test with a resolution change under DLSS.
+

@@ -85,6 +85,7 @@ bool ResolveVulkanWaitIdleIfNeeded()
 
     VkInstance instance = GetDxvkVkInstanceX64();
     VkDevice device = GetDxvkVkDeviceX64();
+    // Both null again after a device recreation; anything resolved earlier belongs to the destroyed device.
     if (instance == VK_NULL_HANDLE || device == VK_NULL_HANDLE) return false; // not resolved yet this session -- not a failure, just early
 
     HMODULE vulkanModule = GetModuleHandleA("vulkan-1.dll");
@@ -147,6 +148,7 @@ long long g_markCount = 0;
 void GpuSyncMarkX64(const char* label)
 {
     if (!ResolveVulkanWaitIdleIfNeeded()) return;
+    if (GetDxvkVkQueueX64() == VK_NULL_HANDLE) return; // device recreated: the queue is gone
 
     VkQueue queue = GetDxvkVkQueueX64();
     if (queue == VK_NULL_HANDLE) return;

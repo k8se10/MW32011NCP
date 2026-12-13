@@ -171,6 +171,11 @@ extern "C" void InitRayTracingForDeviceX64()
     LogRt(buf);
 }
 
+extern "C" void DisableRayTracingAfterDeviceRecreateX64()
+{
+    g_rtAvailable = false;
+}
+
 bool IsRayTracingAvailableX64()
 {
     return g_rtAvailable;
