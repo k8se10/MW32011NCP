@@ -253,8 +253,38 @@ class Game:
         """Zones rebuilt from a game file that has since changed (update or Steam verify)."""
         return [zone for zone, entry in self.state["zones"].items() if digest(self.zone_file(zone)) != entry["original"]]
 
-    def apply(self, zones: set[str], mods: list[tuple[Path, dict]], tools: Path) -> None:
-        """Rebuild each zone with the given mods. Nothing is written until every zone builds."""
+    def patched_hooks(self, mods: list[tuple[Path, dict]], tools: Path) -> list[tuple[Path, dict]]:
+        """The game's patch_<zone> replaces some of a zone's scripts, so a hook into one of those is applied to the
+        patch zone as well; in the zone alone it would never run."""
+        listed: dict[str, set[str]] = {}
+        out = []
+        for base, manifest in mods:
+            manifest = json.loads(json.dumps(manifest))
+            for zone, edits in list(manifest["zones"].items()):
+                patch = f"patch_{zone}"
+                if zone.startswith("patch_") or not edits.get("hooks"):
+                    continue
+                if patch not in listed:
+                    try:
+                        path = self.zone_file(patch)
+                    except Refused:
+                        listed[patch] = set()
+                    else:
+                        result = subprocess.run([str(tools / "Unlinker.exe"), "--no-color", "--list", str(path)],
+                                                capture_output=True, text=True, errors="replace", timeout=600)
+                        if result.returncode != 0:
+                            raise Refused(f"could not read {patch}")
+                        listed[patch] = set(re.findall(r"(?m)^scriptfile, (\S+)", result.stdout))
+                hooks = [h for h in edits["hooks"] if h["script"] in listed[patch]]
+                if hooks:
+                    manifest["zones"].setdefault(patch, {}).setdefault("hooks", []).extend(hooks)
+            out.append((base, manifest))
+        return out
+
+    def apply(self, mods: list[tuple[Path, dict]], tools: Path) -> None:
+        """Rebuild every modded zone with the given mods. Nothing is written until every zone builds."""
+        mods = self.patched_hooks(mods, tools)
+        zones = set(self.state["zones"]) | {zone for _, manifest in mods for zone in manifest["zones"]}
         out_dir = self.mods / "zones"
         with tempfile.TemporaryDirectory(prefix="ncp_mod_") as temp:
             ready = []
@@ -350,9 +380,7 @@ def main() -> int:
                 if not args.yes and input("\nThese scripts will run inside your game. Install? [y/N] ").lower() != "y":
                     return 1
                 others = [m for m in game.installed() if m[1]["name"] != name]
-                previous = [m for m in game.installed() if m[1]["name"] == name]
-                zones = set(manifest["zones"]) | {z for m in previous for z in m[1]["zones"]}
-                game.apply(zones, others + [(base, manifest)], args.tools)
+                game.apply(others + [(base, manifest)], args.tools)
                 target = game.mods / "installed" / name
                 shutil.rmtree(target, ignore_errors=True)
                 shutil.copytree(base, target)
@@ -365,7 +393,7 @@ def main() -> int:
                 gone = [m for m in mods if m[1]["name"] == args.name]
                 if not gone:
                     raise Refused(f"{args.name} is not installed")
-                game.apply(set(gone[0][1]["zones"]), [m for m in mods if m[1]["name"] != args.name], args.tools)
+                game.apply([m for m in mods if m[1]["name"] != args.name], args.tools)
                 game.state["order"].remove(args.name)
                 game.save()
                 shutil.rmtree(game.mods / "installed" / args.name, ignore_errors=True)

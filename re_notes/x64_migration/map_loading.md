@@ -32,3 +32,7 @@
 1. Whether the game accepts a rebuilt zone. The retail overlay and the rebuild both start `IWffu100` (the unsigned magic) with version 1, so no signature is expected; size or checksum checks are unknown.
 2. The native load chain: which function picks a level's zones (`mp_*`, `so_*`, `patch_*`, `*_load`). Redirecting a zone does not need it: with `[General] ModZones=1` the mod's `CreateFile` hooks open `mods\zones\<name>.ff` in place of `zone\<language>\<name>.ff`, and log `[mod-zone]` when they do. Adding a zone the game never asks for would.
 3. New geometry. `gfxworld`, `clipmap`, `glassworld` and `pathdata` can be copied between zones but not built from source. Custom maps with new geometry need a map compiler, which does not exist here. Variants of existing maps (entities, scripts, placed models) do not.
+
+## Patch zones override the zone's own scripts (2026-12-13)
+
+`patch_so_survival_mp_dome.ff` carries its own `maps/so_survival_mp_dome` scriptfile, and it is the one that runs. A hook placed only in `so_survival_mp_dome.ff` loads (the `[mod-zone]` line appears) and does nothing. Confirmed by a live run of the first Outbreak build. Check `patch_<zone>.ff` and `patch_survival.ff` (which replaces the wave manager, script 1571) before editing a script; `tools/mod_installer` now hooks the patch copy too.
