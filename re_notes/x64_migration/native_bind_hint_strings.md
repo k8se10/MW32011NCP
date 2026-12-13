@@ -26,6 +26,8 @@ How the engine draws these: the marker is replaced by the player's key name, so 
 | Dead-quote tips | `DEADQUOTE_*` | `+smoke`, `+actionslot N` | Death-screen tips |
 | Grenade tips | `SCRIPT_GRENADE_SUICIDE_*` | `+frag` | Two-line tip |
 
+**2026-12-13:** the general matcher now exists behind `[Developer] GenericKeyPromptGlyphs` (default 0). It covers prompts of the form "Press|Hold ^3<key>^7 to ..." whose key name is in the default bind table. Not tested in game. The Chaos pickups (no colour codes), dog prompts and the death-screen tips are still not covered. Next: turn it on in a few Campaign missions, check each icon and its position, then make it the default.
+
 ## Why this matters
 
 - A general fix is possible: x64 already has `TryGetGlyphAssetNameForKeyName(keyName)` (used by the ready-up prompt), so a prompt of the form "Press|Hold ^N<key>^7 ..." can resolve its icon from the highlighted key name instead of a hard-coded action. That would cover most of the Campaign hints in one change. It has not been done, because each prompt also needs its position checked in game.

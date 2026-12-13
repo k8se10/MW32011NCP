@@ -1319,6 +1319,7 @@ struct ModConfig
     // the size of one shadow pixel in world units). 1 = the game's own value.
     float sunShadowDetail = 1.0f;
     bool dlssTestNoHistory = false; // [Developer] DlssTestNoHistory
+    bool genericKeyPromptGlyphs = false; // [Experimental] GenericKeyPromptGlyphs
     bool rtSunShadowTestNoSwap = false; // [Developer] RayTracedSunShadowsTestNoSwap (issue #45 bisect)
 
     // [Video] ForceHighQualityLighting (2026-08-29, same user request as

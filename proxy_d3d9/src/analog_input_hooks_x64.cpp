@@ -8658,7 +8658,25 @@ void Hook_DrawTextX64(
                 (strncmp(text, "Hold ^", 6) == 0 || strncmp(text, "Press ^", 7) == 0) &&
                 (strstr(text, "^7 to use ") != nullptr || strstr(text, "^7 to place") != nullptr);
 
-            if (isMantleHint || isPickupHint || isThrowbackHint || isUseHint) {
+            // Any other "Press|Hold ^N<key>^7 to ..." prompt (Campaign scripted hints, issue #36): the icon comes from
+            // the highlighted key name. Off by default until the positions have been checked in game. An unknown key
+            // name leaves the native text alone.
+            char keyPromptAsset[32] = {};
+            bool isKeyPromptHint = false;
+            if (g_modConfig.genericKeyPromptGlyphs && !isMantleHint && !isPickupHint && !isThrowbackHint && !isUseHint &&
+                (strncmp(text, "Hold ^", 6) == 0 || strncmp(text, "Press ^", 7) == 0) &&
+                strstr(text, "^7 to ") != nullptr && strstr(text, "to ready up") == nullptr) {
+                const ColorHighlightSpanX64 keySpan = FindColorHighlightSpanX64(text, strlen(text));
+                const char* open = strchr(text, '^');
+                const char* close = open ? strstr(open + 2, "^7") : nullptr;
+                if (keySpan.found && open && close && close > open + 2 && close - (open + 2) < 32) {
+                    char keyName[32] = {};
+                    memcpy(keyName, open + 2, static_cast<size_t>(close - (open + 2)));
+                    isKeyPromptHint = TryGetGlyphAssetNameForKeyName(keyName, keyPromptAsset, sizeof(keyPromptAsset));
+                }
+            }
+
+            if (isMantleHint || isPickupHint || isThrowbackHint || isUseHint || isKeyPromptHint) {
                 size_t textLen = strlen(text);
                 ColorHighlightSpanX64 span = FindColorHighlightSpanX64(text, textLen);
                 if (span.found) {
@@ -8666,7 +8684,8 @@ void Hook_DrawTextX64(
                     // Turret placement ("Press ^3Left Mouse^7 to place the turret.") is bound to Fire, not the
                     // interact key the other use-prompts show -- x86 resolved it the same way (issue #58).
                     const bool isSentryPlaceHint = isUseHint && strstr(text, "^7 to place") != nullptr;
-                    bool haveAssetName = isMantleHint ? TryGetMantleGlyphAssetName(assetName, sizeof(assetName))
+                    bool haveAssetName = isKeyPromptHint ? strcpy_s(assetName, sizeof(assetName), keyPromptAsset) == 0
+                        : isMantleHint ? TryGetMantleGlyphAssetName(assetName, sizeof(assetName))
                         : isThrowbackHint ? TryGetThrowbackGlyphAssetName(assetName, sizeof(assetName))
                         : isSentryPlaceHint ? TryGetSentryPlaceGlyphAssetName(assetName, sizeof(assetName))
                         : TryGetPickupGlyphAssetName(assetName, sizeof(assetName));
