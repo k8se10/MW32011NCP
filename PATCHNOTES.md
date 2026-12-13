@@ -101,6 +101,7 @@ patch history is preserved in
 10. **Momentary dark flicker traced to DLSS.** Turning Streamline off stops it. Added `[Developer] DlssTestNoHistory` (off by default) to test whether it comes from DLSS's memory of earlier frames. It does not (still flickers with history off). Candidate fix, not yet tested: DLSS now takes its colour input from the same render target its result is copied back over, instead of the last scene target bound, which could be a different version of the scene. See `known_issues_x64.md` issue #29.
 11. **Map zones can be rebuilt with edits (offline).** The zone tool can rebuild a Survival map's overlay zone with edited scripts and, with a new loader, an edited entity list. Not yet loaded by the game. See `re_notes/x64_migration/map_loading.md`.
 12. **Mod installer with backups (developer preview).** `tools/mod_installer` installs map mods that ship only their own scripts and small edits, rebuilding the zone from your own files. It backs up originals, shows a mod's code before installing and restores on removal. Tested on a copy of a zone; not yet loaded by the game.
+13. **Outbreak, a zombie-style Survival mode (first cut).** A mod for the installer, Survival Dome only: enemies do not shoot and hunt you in melee, faster and tougher each round, with its own round table. Builds; not yet played.
 
 ### Investigated, Not Yet Resolved
 1. **Stutter from DXVK shader compiling with texture upscaling on an uncached map.** Reported after about 2 hours of play. See `re_notes/known_issues_x64.md` issue #34.

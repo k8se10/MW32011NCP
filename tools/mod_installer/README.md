@@ -19,4 +19,11 @@ Or drag a mod onto `install_mod.bat`. Use `--game "<path>"` if the game is elsew
 
 The package format is described at the top of `ncp_mod.py`; `example_mod/` is the smallest one.
 
+## Mods here
+
+| Mod | What it is |
+|---|---|
+| `outbreak/` | A Survival mode on Dome, first cut: enemies do not shoot, they hunt you in melee, in rising numbers and speed, with hounds, exploding enemies and juggernaut brutes. Money, armouries and air support are unchanged. |
+| `example_mod/` | One line of text at map start. |
+
 **State:** install, merge, removal and restore are tested on a copy of a zone. No rebuilt zone has been loaded by the game yet.

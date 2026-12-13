@@ -1,0 +1,12 @@
+{
+  "name": "outbreak",
+  "version": "0.1",
+  "author": "NCP",
+  "zones": {
+    "so_survival_mp_dome": {
+      "add_scripts": ["maps/ncp_outbreak.gsc"],
+      "hooks": [{"script": "maps/so_survival_mp_dome", "function": "main", "call": "maps\\ncp_outbreak::init"}],
+      "table_rows": {"sp/so_survival/tier_2.csv": "rounds.csv"}
+    }
+  }
+}
