@@ -3,12 +3,12 @@
 // Design: re_notes/x64_migration/rt_design_dxvk.md section 5.3. The trace itself lives in rt_ao_x64.cpp (one extra
 // ray per visible pixel toward the sun, written to a screen-sized visibility texture). This file makes the engine
 // read that texture instead of its shadow map:
-//   * CreatePixelShader: every sun-shadow pixel shader is rewritten by RtSunShadow::PatchSunShadowShader so its
-//     shadow-map taps read a screen-space texture at sampler s5 (at vPos * c223); the patched shader is handed back
-//     to the engine in place of the original.
+//   * CreatePixelShader: every sun-shadow pixel shader gets a second, patched copy (RtSunShadow::PatchSunShadowShader)
+//     whose shadow-map taps read a screen-space texture at sampler s5 (at vPos * c223).
 //   * SetPixelShader: when a patched shader is bound, the visibility texture goes to s5 and c223 gets 1 / viewport
-//     size. Secondary views (other aspect than the main one) get a 1x1 white texture, i.e. fully lit. When the
-//     engine moves on to any other shader, its own s5 texture is put back (spot-light shadows share s5).
+//     size. The engine keeps its ORIGINAL shaders: the patched copy is only swapped in at bind time while a fresh
+//     trace exists and the view is the main one, so with no trace the game runs exactly as before. When the engine
+//     moves on to any other shader, its own s5 texture is put back (spot-light shadows share s5).
 //   * SetTexture (a stage-5 filter called from texture_viewport_capture's shared hook): while a patched shader is
 //     current, the engine's own s5 binding is swapped for ours, whichever order it sets state in.
 //   * SetPixelShaderConstantF: the sun direction is the engine's `fogSunDir` constant; its register is read from each
@@ -52,7 +52,7 @@ SetPs_t g_origSetPs = nullptr;
 SetPsF_t g_origSetPsF = nullptr;
 
 bool g_active = false;
-struct PsInfo { bool patched; int fogSunReg; };
+struct PsInfo { void* variant; int fogSunReg; }; // variant = the patched copy of a sun-shadow shader (the engine keeps the original)
 std::unordered_map<void*, PsInfo> g_ps;
 SRWLOCK g_lock = SRWLOCK_INIT;
 
@@ -62,7 +62,6 @@ int g_curFogReg = -1;
 void* g_engineS5 = nullptr;     // what the engine last bound at s5 (not ours)
 void* g_boundS5 = nullptr;      // what we have bound at s5 for the current patched shader
 bool g_internalSet = false;     // true while we call SetTexture ourselves
-IDirect3DTexture9* g_white = nullptr;
 bool g_dirLogged = false;
 int g_patchedCount = 0, g_failedCount = 0;
 float g_lastDir[3] = {};
@@ -142,10 +141,7 @@ void InspectAndPatch(void* This, const DWORD* fn, size_t len, void** out, PsInfo
     if (!g_active || !TryPatch(fn, len, patched)) return;
     void* np = nullptr;
     if (SUCCEEDED(g_origCreatePs(This, reinterpret_cast<const DWORD*>(patched.data()), &np)) && np) {
-        static_cast<IUnknown*>(*out)->Release();
-        *out = np;
-        result = np;
-        info.patched = true;
+        info.variant = np; // the engine keeps the original; the variant is swapped in at bind time while a trace is live
         ++g_patchedCount;
     } else {
         ++g_failedCount; // keep the original shader
@@ -156,7 +152,7 @@ HRESULT WINAPI Hook_CreatePixelShader(void* This, const DWORD* fn, void** out)
 {
     HRESULT hr = g_origCreatePs(This, fn, out);
     if (FAILED(hr) || !out || !*out || !fn) return hr;
-    PsInfo info = { false, -1 };
+    PsInfo info = { nullptr, -1 };
     void* result = *out;
     __try {
         const size_t len = ShaderLengthDwords(fn);
@@ -176,7 +172,7 @@ HRESULT WINAPI Hook_CreatePixelShader(void* This, const DWORD* fn, void** out)
     AcquireSRWLockExclusive(&g_lock);
     g_ps[result] = info;
     ReleaseSRWLockExclusive(&g_lock);
-    if (info.patched && g_patchedCount <= 3) {
+    if (info.variant && g_patchedCount <= 3) {
         char b[120];
         sprintf_s(b, "patched sun-shadow pixel shader #%d.", g_patchedCount);
         Log(b);
@@ -237,20 +233,6 @@ HRESULT WINAPI Hook_SetPixelShaderConstantF(void* This, UINT start, const float*
     return hr;
 }
 
-IDirect3DTexture9* GetWhiteTexture(IDirect3DDevice9* dev)
-{
-    if (g_white) return g_white;
-    IDirect3DTexture9* t = nullptr;
-    if (FAILED(dev->CreateTexture(1, 1, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &t, nullptr)) || !t) return nullptr;
-    D3DLOCKED_RECT lr;
-    if (SUCCEEDED(t->LockRect(0, &lr, nullptr, 0))) {
-        *static_cast<uint32_t*>(lr.pBits) = 0xFFFFFFFFu;
-        t->UnlockRect(0);
-    }
-    g_white = t;
-    return g_white;
-}
-
 void SetS5(IDirect3DDevice9* dev, void* tex)
 {
     g_internalSet = true;
@@ -261,57 +243,55 @@ void SetS5(IDirect3DDevice9* dev, void* tex)
 HRESULT WINAPI Hook_SetPixelShader(void* This, void* ps)
 {
     HRESULT hr = g_origSetPs(This, ps);
-    PsInfo info = { false, -1 };
+    if (!g_active) return hr;
+    PsInfo info = { nullptr, -1 };
+    bool known = false;
     if (ps) {
         AcquireSRWLockShared(&g_lock);
         auto it = g_ps.find(ps);
-        if (it != g_ps.end()) info = it->second;
+        if (it != g_ps.end()) { info = it->second; known = true; }
         ReleaseSRWLockShared(&g_lock);
     }
-    if (!g_active) return hr;
-    {
-        static unsigned s_calls = 0;
-        ++s_calls;
-        if (s_calls == 1 || s_calls == 2000 || s_calls == 200000) {
-            char cb[160];
-            sprintf_s(cb, "SetPixelShader hook calls so far: %u (this one: known=%d patched=%d fogReg=%d).", s_calls,
-                      ps ? 1 : 0, info.patched ? 1 : 0, info.fogSunReg);
-            Log(cb);
-        }
+    static unsigned s_calls = 0, s_known = 0, s_fog = 0, s_variant = 0;
+    ++s_calls;
+    if (known) ++s_known;
+    if (info.fogSunReg >= 0) ++s_fog;
+    if (info.variant) ++s_variant;
+    if (s_calls == 2000 || s_calls == 200000 || s_calls == 2000000) {
+        char cb[200];
+        sprintf_s(cb, "SetPixelShader hook: %u binds, %u known shaders, %u with fogSunDir, %u sun-shadow shaders; patched shaders created %d, failed %d.",
+                  s_calls, s_known, s_fog, s_variant, g_patchedCount, g_failedCount);
+        Log(cb);
     }
     g_curFogReg = info.fogSunReg;
     IDirect3DDevice9* dev = static_cast<IDirect3DDevice9*>(This);
     if (info.fogSunReg >= 0) UpdateSunDirection(dev);
 
-    if (info.patched) {
+    bool useVariant = false;
+    if (info.variant) {
+        // Only while a fresh trace exists, and only for the main view; otherwise the engine's own shader runs untouched.
         D3DVIEWPORT9 vp = {};
-        void* use = nullptr;
-        if (SUCCEEDED(dev->GetViewport(&vp)) && vp.Width > 0 && vp.Height > 0) {
-            int mw = 0, mh = 0;
-            void* vis = RtGetSunVisibilityTextureX64(&mw, &mh);
-            // The main view has the aspect of the image the trace was made for; other views stay fully lit.
-            const bool mainView = vis && mw > 0 && mh > 0 &&
-                fabs(static_cast<double>(vp.Width) * mh - static_cast<double>(vp.Height) * mw) < 0.02 * vp.Height * mw;
-            use = mainView ? vis : static_cast<void*>(GetWhiteTexture(dev));
+        int mw = 0, mh = 0;
+        void* vis = RtGetSunVisibilityTextureX64(&mw, &mh);
+        if (vis && mw > 0 && mh > 0 && SUCCEEDED(dev->GetViewport(&vp)) && vp.Width > 0 && vp.Height > 0 &&
+            fabs(static_cast<double>(vp.Width) * mh - static_cast<double>(vp.Height) * mw) < 0.02 * vp.Height * mw) {
             const float c[4] = { 1.0f / static_cast<float>(vp.Width), 1.0f / static_cast<float>(vp.Height), 0.0f, 0.0f };
             g_origSetPsF(This, kPatchConstReg, c, 1);
-        } else {
-            use = GetWhiteTexture(dev);
-        }
-        {
+            g_origSetPs(This, info.variant);
+            g_boundS5 = vis;
+            g_curPatched = true;
+            SetS5(dev, vis);
+            useVariant = true;
             static int s_patchedBinds = 0;
-            if (s_patchedBinds < 4) {
+            if (s_patchedBinds < 3) {
                 ++s_patchedBinds;
-                char pb[200];
-                sprintf_s(pb, "patched shader bound: viewport %lux%lu, visibility texture %s.", vp.Width, vp.Height,
-                          use ? (use == g_white ? "white (lit)" : "the traced one") : "none");
+                char pb[160];
+                sprintf_s(pb, "patched sun-shadow shader bound with the traced visibility texture (viewport %lux%lu).", vp.Width, vp.Height);
                 Log(pb);
             }
         }
-        g_boundS5 = use;
-        g_curPatched = true;
-        if (use) SetS5(dev, use);
-    } else if (g_curPatched) {
+    }
+    if (!useVariant && g_curPatched) {
         g_curPatched = false;
         g_boundS5 = nullptr;
         SetS5(dev, g_engineS5); // give spot shadows (and anything else at s5) the engine's own texture back
