@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """ncp_mod: install and remove MW3 (x64) zone mods, with backups.
 
-A mod package carries only its own scripts and small edits. The zone the game loads is rebuilt on this machine from
-the player's own files with the zone tool (Unlinker/Linker), so no game content is shared. The original zone is
-copied to <game>\\mods\\backup before the first change and every rebuild starts from that copy, so removing a mod
-rebuilds with whatever is left, and removing the last one puts the original back.
+A mod package carries only its own scripts and small edits. The zone is rebuilt on this machine from the player's own
+files with the zone tool (Unlinker/Linker), so no game content is shared. The result is written to <game>\\mods\\zones,
+which the NCP mod loads in place of the game's own file ([General] ModZones, switched on by install). The game's files
+are never changed. Each changed script, entity list and table has its original saved under <game>\\mods\\backup.
+Removing a mod rebuilds with whatever is left; removing the last one deletes the rebuilt zone.
 
 A package is a folder or .zip with mod.json:
 
@@ -228,42 +229,18 @@ class Game:
             else {"order": [], "zones": {}}
 
     def zone_file(self, zone: str) -> Path:
+        """The game's own zone, only ever read."""
         for folder in sorted((self.root / "zone").iterdir()):
             path = folder / f"{zone}.ff"
             if path.is_file():
                 return path
         raise Refused(f"the game has no zone {zone}")
 
-    def pristine(self, zone: str) -> Path:
-        """The untouched zone. Taken before the first change; retaken if something else (Steam) replaced the file."""
-        live = self.zone_file(zone)
-        backup = self.mods / "backup" / zone / f"{zone}.ff"
-        entry = self.state["zones"].get(zone)
-        if backup.is_file() and entry and digest(live) in (entry["original"], entry["built"]):
-            if digest(backup) != entry["original"]:
-                raise Refused(f"the backup of {zone} is damaged; use Steam's verify and delete {backup.parent}")
-            return backup
-        if backup.is_file() and entry:
-            print(f"  {zone} was replaced outside this tool (game update or verify); backing up the new file")
-        elif backup.is_file():
-            raise Refused(f"{backup} exists but is not recorded; move it away first")
-        backup.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(live, backup)
-        original = digest(backup)
-        self.state["zones"][zone] = {"original": original, "built": original}
-        self.save()
-        return backup
-
     def save(self) -> None:
         self.mods.mkdir(exist_ok=True)
         temp = self.state_path.with_suffix(".tmp")
         temp.write_text(json.dumps(self.state, indent=2), encoding="utf-8")
         os.replace(temp, self.state_path)
-
-    def put(self, source: Path, live: Path) -> None:
-        temp = live.with_suffix(".ff.ncp-new")
-        shutil.copy2(source, temp)
-        os.replace(temp, live)
 
     def installed(self) -> list[tuple[Path, dict]]:
         out = []
@@ -272,28 +249,59 @@ class Game:
             out.append((base, json.loads((base / "mod.json").read_text(encoding="utf-8"))))
         return out
 
+    def stale(self) -> list[str]:
+        """Zones rebuilt from a game file that has since changed (update or Steam verify)."""
+        return [zone for zone, entry in self.state["zones"].items() if digest(self.zone_file(zone)) != entry["original"]]
+
     def apply(self, zones: set[str], mods: list[tuple[Path, dict]], tools: Path) -> None:
-        """Rebuild each zone from its backup with the given mods. Nothing is written until every zone builds."""
+        """Rebuild each zone with the given mods. Nothing is written until every zone builds."""
+        out_dir = self.mods / "zones"
         with tempfile.TemporaryDirectory(prefix="ncp_mod_") as temp:
             ready = []
             for zone in sorted(zones):
-                original = self.pristine(zone)
+                original = self.zone_file(zone)
                 users = [m for m in mods if zone in m[1]["zones"]]
                 if not users:
-                    ready.append((zone, original, {}))
+                    ready.append((zone, None, {}))
                     continue
                 work = Path(temp) / zone
                 work.mkdir()
                 built, originals = build_zone(zone, original, users, tools, work)
                 ready.append((zone, built, originals))
             for zone, built, originals in ready:
+                target = out_dir / f"{zone}.ff"
+                if built is None:
+                    target.unlink(missing_ok=True)
+                    self.state["zones"].pop(zone, None)
+                    print(f"  {zone}: the game loads its own file again")
+                    continue
                 for name, text in originals.items():  # per asset backups, for reading and comparing
-                    out = self.mods / "backup" / zone / "assets" / name
+                    out = self.mods / "backup" / zone / name
                     out.parent.mkdir(parents=True, exist_ok=True)
                     out.write_text(text, encoding="utf-8", errors="surrogateescape", newline="\n")
-                self.put(built, self.zone_file(zone))
-                self.state["zones"][zone]["built"] = digest(self.zone_file(zone))
-                print(f"  {zone}: {'rebuilt' if originals or any(zone in m[1]['zones'] for m in mods) else 'original restored'}")
+                out_dir.mkdir(parents=True, exist_ok=True)
+                temp_file = target.with_suffix(".ff.new")
+                shutil.copy2(built, temp_file)
+                os.replace(temp_file, target)
+                self.state["zones"][zone] = {"original": digest(self.zone_file(zone))}
+                print(f"  {zone}: rebuilt into mods\\zones")
+
+
+def enable_mod_zones(root: Path) -> None:
+    ini = root / "mw3ncp_config.ini"
+    if not ini.is_file():
+        print("  note: no mw3ncp_config.ini yet; set ModZones=1 under [General] after the first launch with NCP")
+        return
+    text = ini.read_bytes()
+    new, count = re.subn(rb"(?m)^ModZones=\d+", b"ModZones=1", text)
+    if not count:  # a config from before the setting existed
+        end = b"\r\n" if b"\r\n" in text else b"\n"
+        new, count = re.subn(rb"(?m)^\[General\]\r?\n", lambda m: m.group(0) + b"ModZones=1" + end, text)
+    if not count:
+        print("  note: set ModZones=1 under [General] in mw3ncp_config.ini")
+    elif new != text:
+        ini.write_bytes(new)
+        print("  switched on [General] ModZones in mw3ncp_config.ini")
 
 
 def show(base: Path, manifest: dict) -> None:
@@ -330,6 +338,8 @@ def main() -> int:
             if args.command == "list":
                 for _, manifest in game.installed():
                     print(f"{manifest['name']} {manifest.get('version', '')}: {', '.join(manifest['zones'])}")
+                for zone in game.stale():
+                    print(f"  {zone}: the game's file has changed since it was rebuilt; reinstall its mods")
                 return 0
             if subprocess.run(["tasklist"], capture_output=True, text=True).stdout.lower().count("iw5sp.exe"):
                 raise Refused("close the game first")
@@ -348,6 +358,7 @@ def main() -> int:
                 shutil.copytree(base, target)
                 game.state["order"] = [n for n in game.state["order"] if n != name] + [name]
                 game.save()
+                enable_mod_zones(game.root)
                 print(f"installed {name}")
             else:
                 mods = game.installed()

@@ -489,10 +489,48 @@ BOOL WINAPI Hook_ReadFile(HANDLE file, LPVOID buffer, DWORD bytesToRead, LPDWORD
     return result;
 }
 
+// [General] ModZones: a rebuilt zone in <game>\mods\zones is opened in place of the game's own file of the same
+// name (tools/mod_installer writes them). Reads only, single player only, never a multiplayer zone; the game's files
+// are not modified. Lives here because these are the mod's CreateFile hooks.
+bool ModZonePath(const char* path, DWORD desiredAccess, DWORD creationDisposition, char (&out)[MAX_PATH])
+{
+    if (!g_modConfig.modZones || path == nullptr || creationDisposition != OPEN_EXISTING ||
+        (desiredAccess & GENERIC_WRITE) != 0 || GetDetectedGameExecutable() != GameExecutable::SP)
+        return false;
+    const size_t length = strlen(path);
+    if (length < 4 || length >= MAX_PATH || _stricmp(path + length - 3, ".ff") != 0) return false;
+
+    char folded[MAX_PATH];
+    for (size_t i = 0; i <= length; ++i)
+        folded[i] = path[i] == '/' ? '\\' : static_cast<char>(tolower(static_cast<unsigned char>(path[i])));
+    if (strncmp(folded, "zone\\", 5) != 0 && strstr(folded, "\\zone\\") == nullptr) return false;
+    const char* slash = strrchr(folded, '\\');
+    const char* name = slash ? slash + 1 : folded;
+    if (strncmp(name, "mp_", 3) == 0 || strstr(name, "_mp.ff") != nullptr) return false;
+
+    char game[MAX_PATH];
+    const DWORD got = GetModuleFileNameA(nullptr, game, MAX_PATH);
+    if (got == 0 || got >= MAX_PATH) return false;
+    char* end = strrchr(game, '\\');
+    if (end == nullptr) return false;
+    end[1] = 0;
+    if (_snprintf_s(out, _TRUNCATE, "%smods\\zones\\%s", game, name) < 0) return false;
+    if (GetFileAttributesA(out) == INVALID_FILE_ATTRIBUTES) return false;
+
+    char line[MAX_PATH + 64];
+    sprintf_s(line, sizeof(line), "[mod-zone] loading %s in place of the game's %s", out, name);
+    LogFromController(line);
+    return true;
+}
+
 HANDLE WINAPI Hook_CreateFileA(LPCSTR filename, DWORD desiredAccess, DWORD shareMode,
     LPSECURITY_ATTRIBUTES security, DWORD creationDisposition, DWORD flagsAndAttributes, HANDLE templateFile)
 {
     if (g_realCreateFileA == nullptr) return INVALID_HANDLE_VALUE;
+    char modZone[MAX_PATH];
+    if (ModZonePath(filename, desiredAccess, creationDisposition, modZone))
+        return g_realCreateFileA(modZone, desiredAccess, shareMode, security, creationDisposition, flagsAndAttributes,
+            templateFile);
     const HANDLE result = g_realCreateFileA(filename, desiredAccess, shareMode, security,
         creationDisposition, flagsAndAttributes, templateFile);
     StoreFilePathA(result, filename);
@@ -503,6 +541,15 @@ HANDLE WINAPI Hook_CreateFileW(LPCWSTR filename, DWORD desiredAccess, DWORD shar
     LPSECURITY_ATTRIBUTES security, DWORD creationDisposition, DWORD flagsAndAttributes, HANDLE templateFile)
 {
     if (g_realCreateFileW == nullptr) return INVALID_HANDLE_VALUE;
+    if (g_modConfig.modZones && filename != nullptr) {
+        char narrow[MAX_PATH], modZone[MAX_PATH];
+        wchar_t wide[MAX_PATH];
+        if (WideCharToMultiByte(CP_ACP, 0, filename, -1, narrow, MAX_PATH, nullptr, nullptr) != 0 &&
+            ModZonePath(narrow, desiredAccess, creationDisposition, modZone) &&
+            MultiByteToWideChar(CP_ACP, 0, modZone, -1, wide, MAX_PATH) != 0)
+            return g_realCreateFileW(wide, desiredAccess, shareMode, security, creationDisposition, flagsAndAttributes,
+                templateFile);
+    }
     const HANDLE result = g_realCreateFileW(filename, desiredAccess, shareMode, security,
         creationDisposition, flagsAndAttributes, templateFile);
     StoreFilePathW(result, filename);

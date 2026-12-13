@@ -568,6 +568,7 @@ struct ModConfig
         // toggle -- read-only, never changes what's drawn.
     bool checkForUpdates = true; // 2026-12-08: [General] CheckForUpdates. Only written to the template here; the
         // loader (d3d9.dll, loader/src/update_checker.cpp) reads it straight from the ini.
+    bool modZones = false; // [General] ModZones: load rebuilt zones from <game>\mods\zones (tools/mod_installer)
     bool disableControllerInputX64 = false; // 2026-09-16 -- a hot-reloadable "K+M safe
         // mode" for the x64 line, added directly for keyboard/mouse players: this
         // project's own live testing has always been controller-first, and K+M's own

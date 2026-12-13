@@ -29,6 +29,6 @@
 
 ## Not yet known
 
-1. Whether the game accepts a rebuilt zone. The retail overlay and the rebuild both start `IWffu100` (the unsigned magic) with version 1, so no signature is expected; size or checksum checks are unknown. Testing needs a launch, with the original file backed up, or a way to load a zone from the mod's own folder.
-2. The native load chain: which function picks a level's zones (`mp_*`, `so_*`, `patch_*`, `*_load`), and whether the mod can add or redirect a zone without touching the game files.
+1. Whether the game accepts a rebuilt zone. The retail overlay and the rebuild both start `IWffu100` (the unsigned magic) with version 1, so no signature is expected; size or checksum checks are unknown.
+2. The native load chain: which function picks a level's zones (`mp_*`, `so_*`, `patch_*`, `*_load`). Redirecting a zone does not need it: with `[General] ModZones=1` the mod's `CreateFile` hooks open `mods\zones\<name>.ff` in place of `zone\<language>\<name>.ff`, and log `[mod-zone]` when they do. Adding a zone the game never asks for would.
 3. New geometry. `gfxworld`, `clipmap`, `glassworld` and `pathdata` can be copied between zones but not built from source. Custom maps with new geometry need a map compiler, which does not exist here. Variants of existing maps (entities, scripts, placed models) do not.
