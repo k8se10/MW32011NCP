@@ -53,6 +53,8 @@
 #include "mod_config.h" // g_modConfig.internalRenderScalePercent
 #include "overlay_hud.h" // GetLastKnownRenderDevice/GetRealScreenSize
 
+extern "C" bool PluginSceneAccessWantedX64(); // rt_ao_x64.cpp
+
 extern void LogFromController(const char* msg); // dllmain.cpp
 extern "C" bool IsStreamlineInitializedX64(); // streamline_integration_x64.cpp,
     // 2026-09-26 -- see its own comment for the full rationale. MSVC (unlike
@@ -1139,7 +1141,8 @@ ULONGLONG g_floatZStampMsX64 = 0;
 
 bool RtWantsFloatZX64()
 {
-    return (g_modConfig.rayTracingEnabled && g_modConfig.rayTracedAO) || g_modConfig.modernizeSandstormFx;
+    return (g_modConfig.rayTracingEnabled && g_modConfig.rayTracedAO) || g_modConfig.modernizeSandstormFx ||
+           PluginSceneAccessWantedX64();
 }
 
 HRESULT STDMETHODCALLTYPE Hook_SetDepthStencilSurfaceX64(void* device, void* pNewZStencil)

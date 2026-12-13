@@ -257,6 +257,9 @@ extern "C" void GetMotionBlurDeltasX64(float* outYawDeg, float* outPitchDeg);
 extern "C" void* RtGetDustExposureTextureX64(void* d3d9Device, float* origin3, float* invExtent3, float windX, float windY); // rt_scene_x64.cpp
 extern "C" void InstallViewmodelHookX64();                             // viewmodel_mask_x64.cpp (2026-12-13)
 extern "C" void RtReleaseViewmodelResourcesX64();
+extern "C" void NcpPluginRaiseDeviceResetX64(void* device); // core_plugin_api_x64.cpp
+extern "C" void NcpPluginRaiseScenePassX64(void* device);   // core_plugin_api_x64.cpp
+extern "C" void MapDataFrameTickX64();                       // map_data_x64.cpp
 extern "C" void PollDeviceRecoveryX64(void* device);                  // device_recovery_x64.cpp (2026-12-13)
 extern "C" void InstallRtSunShadowHooksX64(void* realDevice);    // rt_sunshadow_x64.cpp (2026-12-12)
 extern "C" void InstallRtDiagX64(void* realDevice);          // rt_diag_x64.cpp (dev-only, needs dump_shaders.txt)
@@ -4867,6 +4870,19 @@ bool RunDustPassIfWanted(void* device)
 }
 
 bool g_motionBlurRanThisFrame = false;
+bool g_pluginSceneRanThisFrame = false;
+
+// Plugin scene passes: after the 3D scene, before the HUD, only in a level with no menu open.
+void RunPluginScenePassIfPlaying(void* device)
+{
+    if (g_pluginSceneRanThisFrame) return;
+    if (IsMenuActiveX64_Exported()) return;
+    int inLevel = 0, clcState = 0;
+    if (!TryGetInLevelFlagX64(&inLevel) || inLevel <= 0) return;
+    if (!TryGetClcStateX64(&clcState) || clcState == 0) return;
+    g_pluginSceneRanThisFrame = true;
+    NcpPluginRaiseScenePassX64(device);
+}
 bool g_rtGiRanThisFrame = false;
 
 // ---- Ray-traced coloured GI composite (2026-12-09) ---------------------------------------------------
@@ -5170,6 +5186,7 @@ extern "C" void TriggerMotionBlurFromEngineHook()
     RtDebugCaptureCameraX64();
     RunPreDlssRtGiPassIfEnabled(device);
     RunDlssEvaluateAndCompositeX64(device);
+    RunPluginScenePassIfPlaying(device); // before motion blur, so world effects blur with the scene
     // 2026-12-09: the dust and motion blur passes run AFTER the DLSS composite, on the upscaled image. DLSS
     // replaces the scene target with its own output, so a pass drawn before it was overwritten (the dust
     // disappeared the moment DLAA started working) and DLSS would also have treated the effect as scene detail.
@@ -8274,6 +8291,7 @@ HRESULT WINAPI Hook_Reset(void* device, void* pPresentationParameters)
 {
 #if defined(_M_X64) || defined(_WIN64)
     RtReleaseViewmodelResourcesX64(); // default-pool depth copy: gone before the device resets
+    NcpPluginRaiseDeviceResetX64(device); // plugins drop their default-pool resources too
 #endif
     LogFromController("[overlay-hud] Reset() called -- releasing this project's own cached textures first");
     ReleaseAllCachedTextures();
@@ -8980,6 +8998,8 @@ HRESULT WINAPI Hook_EndScene(void* device)
     // it here correctly re-arms the guard for the NEXT frame's call(s), not
     // this one.
     g_motionBlurRanThisFrame = false;
+    g_pluginSceneRanThisFrame = false;
+    MapDataFrameTickX64();
     g_rtGiRanThisFrame = false;
 
     ++g_endSceneFireCount;
@@ -9124,7 +9144,8 @@ HRESULT WINAPI Hook_EndScene(void* device)
 #endif
 
 #if defined(_M_X64) || defined(_WIN64)
-    NcpPluginRaiseFrameX64(device); // plugin API v2 frame callbacks, after NCP's own overlay
+    // Plugin frame callbacks, after NCP's own overlay. Not on the offscreen blur/tint passes, which also end scenes.
+    if (IsRenderingToBackBuffer(device)) NcpPluginRaiseFrameX64(device);
 #endif
     HRESULT gpuSyncHr = g_origEndScene(device);
 

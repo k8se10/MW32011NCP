@@ -7086,6 +7086,32 @@ void __fastcall Hook_MotionBlurTrigger(void* viewportCtx)
     g_origMotionBlurTrigger(viewportCtx);
 }
 
+// Installs the post-scene, pre-HUD trigger hook once. Also used when a plugin asks for scene access, which happens
+// after InstallAnalogInputHooksX64 has already decided what to install.
+extern "C" void InstallSceneTriggerHookX64()
+{
+    if (g_origMotionBlurTrigger) return;
+    SigScan::Result r = SigScan::FindPatternInMainModule(kMotionBlurTriggerSignature);
+    if (!r.found) {
+        LogFromController("[x64-motionblur] FATAL: the post-scene trigger signature did not resolve; motion blur, "
+            "dust, DLSS compositing and plugin scene passes will not run this session.");
+        return;
+    }
+    void* target = reinterpret_cast<void*>(r.address);
+    MH_STATUS status = MH_CreateHook(target, reinterpret_cast<void*>(&Hook_MotionBlurTrigger),
+                                     reinterpret_cast<void**>(&g_origMotionBlurTrigger));
+    if (status == MH_OK) status = MH_EnableHook(target);
+    char buf[200];
+    if (status != MH_OK) {
+        g_origMotionBlurTrigger = nullptr;
+        sprintf_s(buf, "[x64-motionblur] FATAL: MinHook failed on the post-scene trigger @ 0x%llX (status=%d)",
+                  static_cast<unsigned long long>(r.address), static_cast<int>(status));
+    } else {
+        sprintf_s(buf, "[x64-motionblur] Post-scene trigger hook installed (motion blur, dust, DLSS, plugin scene passes).");
+    }
+    LogFromController(buf);
+}
+
 // ---- PURE DIAGNOSTIC hooks, 2026-09-23 -- damage-triggered-lag investigation
 // (known_issues_x64.md, "InternalRenderScalePercent + real health damage ->
 // stutter" round) -- CHANGE ZERO BEHAVIOR. Both always call straight through to
@@ -11998,33 +12024,7 @@ void InstallAnalogInputHooksX64()
     // Widened 2026-12-09: the ray tracing debug view captures its camera at this same boundary.
     if (g_modConfig.motionBlurEnabled || g_modConfig.fsrSharpenEnabled || g_modConfig.streamlineEnabled ||
         g_modConfig.modernizeSandstormFx || (g_modConfig.rayTracingEnabled && g_modConfig.rayTracingDebugView > 0)) {
-        SigScan::Result r = SigScan::FindPatternInMainModule(kMotionBlurTriggerSignature);
-        if (!r.found) {
-            LogFromController("[x64-motionblur] FATAL: motion-blur trigger signature did not resolve -- "
-                "MotionBlurEnabled will have no visible effect this session (gates/delta-feed are wired, "
-                "but nothing will call into them)");
-        } else {
-            void* target = reinterpret_cast<void*>(r.address);
-            MH_STATUS createStatus = MH_CreateHook(target, reinterpret_cast<void*>(&Hook_MotionBlurTrigger),
-                                                    reinterpret_cast<void**>(&g_origMotionBlurTrigger));
-            if (createStatus != MH_OK) {
-                char buf[160];
-                sprintf_s(buf, "[x64-motionblur] FATAL: MH_CreateHook failed for motion-blur trigger @ 0x%llX (status=%d)",
-                           static_cast<unsigned long long>(r.address), static_cast<int>(createStatus));
-                LogFromController(buf);
-            } else {
-                MH_STATUS enableStatus = MH_EnableHook(target);
-                if (enableStatus != MH_OK) {
-                    char buf[160];
-                    sprintf_s(buf, "[x64-motionblur] FATAL: MH_EnableHook failed for motion-blur trigger @ 0x%llX (status=%d)",
-                               static_cast<unsigned long long>(r.address), static_cast<int>(enableStatus));
-                    LogFromController(buf);
-                } else {
-                    LogFromController("[x64-motionblur] Motion blur trigger hook installed and enabled -- "
-                        "FUN_14018def0 (x64 equivalent of x86's FUN_00693ff0).");
-                }
-            }
-        }
+        InstallSceneTriggerHookX64();
     } else {
         LogFromController("[x64-motionblur] Motion blur/FSR both disabled at startup -- trigger hook NOT "
             "installed this session (2026-09-22 isolation test: installation itself is now conditional, "

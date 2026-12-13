@@ -9,7 +9,7 @@ the permission policy. See README.md.
 """
 from __future__ import annotations
 
-import functools, json, os, re, shutil, struct, subprocess, sys, time
+import functools, json, os, re, shutil, struct, subprocess, sys, tempfile, time
 from glob import glob
 from pathlib import Path
 
@@ -576,6 +576,106 @@ def build(target: str, configuration: str = "Release", release_flag: bool = Fals
     if release_flag:
         res["REMINDER"] = "Release-flagged build deployed. Run tools/package_release.ps1, then rebuild this target WITHOUT release_flag so the install is a dev build again."
     return res
+
+
+# --------------------------------------------------------------------------------------------- plugins
+EXAMPLES = ROOT / "plugin_api/examples"
+HARNESS = ROOT / "tools/plugin_harness"
+FIRST_PARTY_DLLS = {"mw32011ncp", "mw32011nsp_security", "d3d9"}
+
+
+def plugin_dir(name: str) -> Path:
+    d = EXAMPLES / name
+    if not re.fullmatch(r"[a-z0-9_]+", name) or name in FIRST_PARTY_DLLS or not d.is_dir() or not [*d.glob("*.c"), *d.glob("*.cpp")]:
+        have = sorted(p.name for p in EXAMPLES.iterdir() if p.is_dir() and [*p.glob("*.c"), *p.glob("*.cpp")])
+        raise Denied(f"unknown plugin {name!r}; one of {have}")
+    return d
+
+
+def vcvars() -> str:
+    hits = sorted(glob("C:/Program Files/Microsoft Visual Studio/*/*/VC/Auxiliary/Build/vcvars64.bat"))
+    if not hits:
+        raise Denied("vcvars64.bat not found under Program Files\\Microsoft Visual Studio.")
+    return hits[-1]
+
+
+def cl_build(folder: Path, arguments: str) -> tuple[bool, list[str]]:
+    """Run cl.exe (x64) in folder with a fixed command line. No project or script from the plugin folder runs."""
+    with tempfile.TemporaryDirectory() as tmp:
+        bat = Path(tmp) / "cl.bat"
+        bat.write_text(f'@echo off\ncall "{vcvars()}" >nul\ncd /d "{folder}"\ncl /nologo {arguments}\n', encoding="mbcs")
+        rc, out = run(["cmd", "/c", str(bat)], timeout=int(P.get("build_timeout_s")))
+    return rc == 0, [l.strip() for l in out.splitlines() if re.search(r"\b(error|warning)\b", l, re.I)][:30]
+
+
+def compile_plugin(name: str) -> tuple[Path, list[str]]:
+    d = plugin_dir(name)
+    sources = " ".join(f'"{p.name}"' for p in [*sorted(d.glob("*.c")), *sorted(d.glob("*.cpp"))])
+    ok, messages = cl_build(d, f'/O2 /W3 /EHsc /LD /I"..\\..\\include" /I"..\\common" {sources} /Fe:{name}.dll /link /DEBUG user32.lib')
+    if not ok:
+        raise Denied("compile failed: " + " | ".join(messages))
+    return d / f"{name}.dll", messages
+
+
+@tool("plugin_build", "build", "Compile plugin_api/examples/<name> into <name>.dll (x64, fixed compiler flags).")
+def plugin_build(name: str) -> str:
+    dll, messages = compile_plugin(name)
+    return {"dll": str(dll), "messages": messages, "verified": "build-verified only; NOT tested in game"}
+
+
+@tool("plugin_preview", "build", "Run an example plugin in the offline harness (no game; a 3D test room unless image is given) and save the last frame. turn (degrees) also saves a frame after turning the camera, to check world anchoring. settings are ini values such as {'PartyFx.Effect': 3}; notify is 'name@frame'; image is an optional BMP. Also checks that a D3D9 reset works.")
+def plugin_preview(name: str, settings: dict | None = None, frames: int = 90, notify: str = "", image: str = "", turn: int = 0) -> str:
+    dll, _ = compile_plugin(name)
+    exe = HARNESS / "harness.exe"
+    if not exe.exists() or exe.stat().st_mtime < (HARNESS / "harness.cpp").stat().st_mtime:
+        ok, messages = cl_build(HARNESS, '/EHsc /O2 /W3 /I"..\\..\\plugin_api\\include" harness.cpp /Fe:harness.exe user32.lib')
+        if not ok:
+            raise Denied("harness compile failed: " + " | ".join(messages))
+    out_dir = Path(tempfile.gettempdir()) / "ncp_plugin_previews"
+    out_dir.mkdir(exist_ok=True)
+    tag = "_".join(f"{v}" for v in (settings or {}).values())
+    bmp = out_dir / f"{name}{('_' + re.sub(r'[^0-9A-Za-z_]', '', tag)) if tag else ''}.bmp"
+    cmd = [str(exe), str(dll), str(bmp), "--frames", str(max(1, min(frames, 600)))]
+    for key, value in (settings or {}).items():
+        cmd += ["--set", f"{key}={int(value)}"]
+    if notify:
+        cmd += ["--notify", notify]
+    if image:
+        cmd += ["--image", image]
+    if turn:
+        cmd += ["--turn", str(int(turn))]
+    rc, out = run(cmd, timeout=120)
+    def as_png(source: Path) -> str | None:
+        if not source.exists():
+            return None
+        try:
+            from PIL import Image
+            png = source.with_name(source.name[:-4].replace(".bmp", "_") + ".png")
+            with Image.open(source) as picture:
+                picture.convert("RGB").save(png)
+            return str(png)
+        except Exception:
+            return str(source)
+    return {"passed": rc == 0, "image": as_png(bmp),
+            "turned": as_png(Path(str(bmp) + ".turned.bmp")) if turn else None, "output": out.splitlines()[-20:]}
+
+
+@tool("plugin_deploy", "build", "Copy a built example plugin into the game's plugins folder (remove=true takes it out). It only loads with [Plugins] Enabled=1, which is UNSECURED MODE.")
+def plugin_deploy(name: str, remove: bool = False) -> str:
+    d = plugin_dir(name)
+    running = game_running()
+    if running:
+        raise Denied(f"{', '.join(running)} is running; ask the user to close the game.")
+    target = GAME / "plugins" / f"{name}.dll"
+    if remove:
+        existed = target.exists()
+        target.unlink(missing_ok=True)
+        return {"removed": existed, "path": str(target)}
+    if not (d / f"{name}.dll").exists():
+        raise Denied("build it first with plugin_build.")
+    shutil.copy2(d / f"{name}.dll", target)
+    enabled = parse_ini().get(("Plugins", "Enabled"), {}).get("value")
+    return {"deployed": str(target), "note": "Not loaded until [Plugins] Enabled=1 (UNSECURED MODE).", "plugins_enabled": enabled}
 
 
 # --------------------------------------------------------------------------------------------- git (hygiene-enforcing)

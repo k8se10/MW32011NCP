@@ -1,6 +1,6 @@
 # Core API reference (`mw3ncp_core_api.h`)
 
-The NCP mod's own services. Get the table inside `MW3NCP_PluginInit` with `api->GetCoreApi()`. It returns NULL if `plugins\mw32011ncp.dll` is not installed, so check it. `coreApiVersion` is 2 today (v1: identity/config/live state/input/UI/events/resolved addresses; v2 added plugin intercommunication, below). The table only grows at the end, so a plugin built against the v1 header keeps working unmodified — check `coreApiVersion` before calling a v2 function.
+The NCP mod's own services. Get the table inside `MW3NCP_PluginInit` with `api->GetCoreApi()`. It returns NULL if `plugins\mw32011ncp.dll` is not installed, so check it. `coreApiVersion` is 3 today (v1: identity/config/live state/input/UI/events/resolved addresses; v2 added plugin intercommunication, below; v3 added the device-reset callback). The table only grows at the end, so a plugin built against the v1 header keeps working unmodified — check `coreApiVersion` before calling a v2 function.
 
 All functions are plain C, never throw, and return 0 or NULL on bad input.
 
@@ -40,7 +40,8 @@ All functions are plain C, never throw, and return 0 or NULL on bad input.
 
 | Function | Callback runs |
 |---|---|
-| `AddFrameCallback(fn)` / `RemoveFrameCallback(fn)` | Once per frame on the render thread, after NCP's overlay and just before the game's `EndScene`. `fn(void* IDirect3DDevice9)`. |
+| `AddFrameCallback(fn)` / `RemoveFrameCallback(fn)` | On the render thread, after NCP's overlay and just before the game's `EndScene`, while the back buffer is the render target (normally once per frame; time animations from a clock). `fn(void* IDirect3DDevice9)`. |
+| `AddDeviceResetCallback(fn)` / `RemoveDeviceResetCallback(fn)` (v3) | Right before the game resets the D3D9 device, and right after it replaces it. Release every `D3DPOOL_DEFAULT` resource and state block there, or changing resolution fails. Recreate them in your next frame callback. |
 | `AddGscNotifyCallback(fn)` / `RemoveGscNotifyCallback(fn)` | For every script notify with a resolvable name, on the script thread. `fn(const char* name, unsigned ownerId)`. |
 
 There is no limit on the number of plugins, callbacks or message subscribers. A callback that faults is removed and the fault is logged, so one bad plugin cannot take every frame down. `Remove...` and `PluginMessageUnsubscribe` wait for a call already running on another thread (up to 2 seconds), so after they return your callback is not running; calling them from inside the callback returns at once. Do not hold a lock your callback needs while removing it. Keep callbacks fast: the GSC callback fires thousands of times a minute, so compare the name first and return.
@@ -48,6 +49,30 @@ There is no limit on the number of plugins, callbacks or message subscribers. A 
 `ownerId` is the script entity id the notify was sent on. Names to know: `death`, `wave_started`, `wave_ended`, `armory_open`, `armory_opened`, `armory_closed`, `survival_player_ready`, `survival_all_ready`.
 
 NCP's policy on GSC is read and trigger, not inject: this API lets you observe script notifies. It does not let you add script bytecode.
+
+## World space (v3, single player)
+
+Call `RequestSceneAccess` in `MW3NCP_PluginInit` first. `examples/party_fx` shows full-screen passes that rebuild world positions from depth, `examples/kill_party` world-space particles.
+
+| Function | Notes |
+|---|---|
+| `AddScenePassCallback(fn)` / `RemoveScenePassCallback(fn)` | Once per frame after the 3D scene and before the HUD, in a level with no menu open. The render target is the scene image. |
+| `GetSceneCamera(out)` | Origin, right/up/forward and half-FOV tangents. |
+| `AcquireSceneDepthTexture()` | R32F linear depth along forward, in game units; 0 or very large is sky. `Release()` it before the callback returns. |
+
+World position of the pixel at (u, v) with depth d: `origin + (forward + right * ((2u - 1) * tanHalfFovX) + up * ((1 - 2v) * tanHalfFovY)) * d`.
+
+## The loaded map (v3, single player)
+
+Read from the map's assets, so it covers the whole level. Call `RequestMapData` once. It needs no ray tracing. See `examples/map_scope`.
+
+| Function | Notes |
+|---|---|
+| `GetMapState()` | 0 no level, 1 loading (entities and lights usable), 2 ready. |
+| `GetMapName(out, size)` | For example `maps/mp/mp_dome.d3dbsp`. |
+| `GetMapEntityCount` / `GetMapEntity` | Class name, target names, model, origin and angles: spawn points, script points, triggers. |
+| `GetMapLightCount` / `GetMapLight` | Type (1 sun, 2 spot, 3 omni), colour, position, direction, radius, cone. |
+| `RaycastMap(origin, direction, maxDistance, out)` | Nearest drawn surface: position, normal, distance, world or static model. This is render geometry, not collision: invisible clip walls are not in it, and moving objects and characters are not either. |
 
 ## Resolved addresses (`GetNcpAddress`)
 

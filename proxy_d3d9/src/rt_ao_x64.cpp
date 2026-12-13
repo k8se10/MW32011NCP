@@ -26,8 +26,11 @@ extern "C" void* GetEngineFloatZSurfaceX64();   // streamline_resources_x64.cpp:
 // the main view is being drawn: the SSAO pass below runs for that view only, so it is captured here.
 RtCameraX64 g_dustSceneCam = {};
 ULONGLONG g_dustSceneCamStampMs = 0;
+bool g_pluginSceneAccess = false; // a plugin asked for the scene camera and depth
 
 extern "C" void RtGiMarkCompositedX64();          // overlay_hud.cpp (2026-12-13)
+extern "C" void InstallRtAoHookX64();             // below
+extern "C" void InstallSceneTriggerHookX64();     // analog_input_hooks_x64.cpp
 extern "C" void* GetFrameSceneColorSurfaceX64();  // streamline_resources_x64.cpp
 extern "C" void* GetFrameDepthSurfaceX64(int index);
 extern "C" void* RtGetWeaponDepthSurfaceX64();      // viewmodel_mask_x64.cpp
@@ -1135,7 +1138,7 @@ void RunRtAo()
 void __fastcall Hook_SsaoCalcBlur(void* view)
 {
     g_origSsaoCalcBlur(view);
-    if (g_modConfig.modernizeSandstormFx) {
+    if (g_modConfig.modernizeSandstormFx || g_pluginSceneAccess) {
         RtCameraX64 c = {};
         if (RtGetEngineCameraX64(c)) { g_dustSceneCam = c; g_dustSceneCamStampMs = GetTickCount64(); }
     }
@@ -1150,6 +1153,16 @@ extern "C" bool GetDustSceneCameraX64(RtCameraX64* out)
     if (!out || GetTickCount64() - g_dustSceneCamStampMs > 250) return false;
     *out = g_dustSceneCam;
     return true;
+}
+
+extern "C" bool PluginSceneAccessWantedX64() { return g_pluginSceneAccess; }
+
+// A plugin asked for scene passes, the camera and the depth image (core_plugin_api_x64.cpp).
+extern "C" void RequestPluginSceneAccessX64()
+{
+    g_pluginSceneAccess = true;
+    InstallRtAoHookX64();
+    InstallSceneTriggerHookX64();
 }
 
 // The engine's linear depth target as a texture (AddRef'd, caller Releases), or null if it is not fresh.
@@ -1194,7 +1207,8 @@ extern "C" void RtGetGiTextureSizeX64(int* w, int* h)
 
 extern "C" void InstallRtAoHookX64()
 {
-    if (!(g_modConfig.rayTracingEnabled && g_modConfig.rayTracedAO) && !g_modConfig.modernizeSandstormFx) return;
+    if (!(g_modConfig.rayTracingEnabled && g_modConfig.rayTracedAO) && !g_modConfig.modernizeSandstormFx &&
+        !g_pluginSceneAccess) return;
     if (g_origSsaoCalcBlur) return;
 
     SigScan::Result r = SigScan::FindPatternInMainModule(kSsaoCalcBlurSignature);

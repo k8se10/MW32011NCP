@@ -41,6 +41,7 @@ Dangerous actions (`git_commit`, `git_push`, release-flagged builds, enabling `[
 | Repo | `repo_read`, `repo_search` |
 | Tracker and docs | `issues_index`, `issue_get`, `versions_db`, `patchnotes_unreleased`, `patchnotes_check`, `patchnotes_add`, `docs_hygiene_check`, `plugin_api_info` |
 | Build | `build_list`, `build` |
+| Plugins | `plugin_build`, `plugin_preview` (offline harness, saves a picture), `plugin_deploy` |
 | Git | `git_status`, `git_diff`, `git_stage`, `git_unstage`, `git_commit`, `git_push` |
 
 Build output is build-verified, not tested in game, and the server says so in its results.

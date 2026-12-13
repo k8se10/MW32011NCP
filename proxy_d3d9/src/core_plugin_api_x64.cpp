@@ -20,8 +20,13 @@
 #include "controller_input.h"
 #include "game_exe_detect.h"
 #include "overlay_hud.h"
+#include "rt_debug_x64.h" // RtCameraX64, RtGetEngineCameraX64
+#include "map_data_x64.h"
 
 extern "C" HWND GetGameWindow();                 // d3d9_hook.cpp
+extern "C" void RequestPluginSceneAccessX64();    // rt_ao_x64.cpp
+extern "C" bool GetDustSceneCameraX64(RtCameraX64* out); // rt_ao_x64.cpp
+extern "C" void* AcquireEngineFloatZTextureX64(); // rt_ao_x64.cpp
 extern "C" bool IsMenuActiveX64_Exported();      // analog_input_hooks_x64.cpp
 extern "C" int NcpBridge_IsGameplayPaused();     // analog_input_hooks_x64.cpp
 extern "C" int NcpBridge_IsInSurvival();
@@ -60,6 +65,9 @@ struct Registry {
 
 Registry<MW3NCP_FrameCallback> g_frameCallbacks;
 Registry<MW3NCP_GscNotifyCallback> g_gscCallbacks;
+Registry<MW3NCP_DeviceResetCallback> g_resetCallbacks;
+Registry<MW3NCP_FrameCallback> g_sceneCallbacks;
+thread_local bool t_inScenePass = false;
 
 struct RunningScope { const void* slot; RunningScope* outer; };
 thread_local RunningScope* t_running = nullptr; // slots this thread is inside, to allow self-removal
@@ -256,6 +264,74 @@ int Core_RemoveGscNotifyCallback(MW3NCP_GscNotifyCallback cb) { return RemoveSlo
 
 void* Core_GetNcpAddress(const char* name) { return name ? NcpBridge_GetAddress(name) : nullptr; }
 
+int Core_AddDeviceResetCallback(MW3NCP_DeviceResetCallback cb) { return AddSlot(g_resetCallbacks, cb, ""); }
+int Core_RemoveDeviceResetCallback(MW3NCP_DeviceResetCallback cb) { return RemoveSlot(g_resetCallbacks, cb, nullptr); }
+
+// ---- world space (v3) ----
+
+int Core_RequestSceneAccess()
+{
+    if (GetDetectedGameExecutable() != GameExecutable::SP) return 0;
+    RequestPluginSceneAccessX64();
+    return 1;
+}
+int Core_AddScenePassCallback(MW3NCP_FrameCallback cb) { return AddSlot(g_sceneCallbacks, cb, ""); }
+int Core_RemoveScenePassCallback(MW3NCP_FrameCallback cb) { return RemoveSlot(g_sceneCallbacks, cb, nullptr); }
+
+int Core_GetSceneCamera(MW3NCP_Camera* out)
+{
+    if (!out) return 0;
+    RtCameraX64 c = {};
+    // The camera captured while the main view drew; inside a scene pass the live engine camera is that view too.
+    if (!GetDustSceneCameraX64(&c) && !(t_inScenePass && RtGetEngineCameraX64(c))) return 0;
+    for (int i = 0; i < 3; ++i) {
+        out->origin[i] = c.origin[i];
+        out->right[i] = c.right[i];
+        out->up[i] = c.up[i];
+        out->forward[i] = c.fwd[i];
+    }
+    out->tanHalfFovX = c.tanX;
+    out->tanHalfFovY = c.tanY;
+    return 1;
+}
+
+void* Core_AcquireSceneDepthTexture() { return AcquireEngineFloatZTextureX64(); }
+
+// ---- the loaded map (v3) ----
+
+static_assert(sizeof(MW3NCP_MapEntity) == sizeof(MapEntityX64), "entity layout");
+static_assert(sizeof(MW3NCP_MapLight) == sizeof(MapLightX64), "light layout");
+static_assert(sizeof(MW3NCP_MapHit) == sizeof(MapHitX64), "hit layout");
+
+int Core_RequestMapData()
+{
+    if (GetDetectedGameExecutable() != GameExecutable::SP) return 0;
+    MapDataRequestX64();
+    return 1;
+}
+int Core_GetMapState() { return MapDataStateX64(); }
+int Core_GetMapName(char* out, int size)
+{
+    if (!out || size <= 0) return 0;
+    strncpy_s(out, static_cast<size_t>(size), MapDataLevelNameX64(), _TRUNCATE);
+    return static_cast<int>(strlen(out));
+}
+int Core_GetMapEntityCount() { return MapDataEntityCountX64(); }
+int Core_GetMapEntity(int index, MW3NCP_MapEntity* out)
+{
+    return out && MapDataEntityX64(index, *reinterpret_cast<MapEntityX64*>(out));
+}
+int Core_GetMapLightCount() { return MapDataLightCountX64(); }
+int Core_GetMapLight(int index, MW3NCP_MapLight* out)
+{
+    return out && MapDataLightX64(index, *reinterpret_cast<MapLightX64*>(out));
+}
+int Core_RaycastMap(const float* origin, const float* direction, float maxDistance, MW3NCP_MapHit* out)
+{
+    return origin && direction && out &&
+           MapDataRaycastX64(origin, direction, maxDistance, *reinterpret_cast<MapHitX64*>(out));
+}
+
 // ---- plugin intercommunication (v2) ----
 
 // The immediate caller's own module file name, e.g. "my_plugin.dll" -- UNCHANGED_REFCOUNT so this never pins a
@@ -384,6 +460,21 @@ MW3NCP_CoreAPI g_coreApi = {
     &Core_PluginMessagePublish,
     &Core_SharedBlobGet,
     &Core_SharedBlobSet,
+    &Core_AddDeviceResetCallback,
+    &Core_RemoveDeviceResetCallback,
+    &Core_RequestSceneAccess,
+    &Core_AddScenePassCallback,
+    &Core_RemoveScenePassCallback,
+    &Core_GetSceneCamera,
+    &Core_AcquireSceneDepthTexture,
+    &Core_RequestMapData,
+    &Core_GetMapState,
+    &Core_GetMapName,
+    &Core_GetMapEntityCount,
+    &Core_GetMapEntity,
+    &Core_GetMapLightCount,
+    &Core_GetMapLight,
+    &Core_RaycastMap,
 };
 
 } // namespace
@@ -436,6 +527,37 @@ extern "C" void NcpPluginRaiseFrameX64(void* device)
             LogFromController("[plugin-api] a frame callback faulted and was removed");
         }
     }
+}
+
+// Raised from Hook_Reset (before the real Reset) and after the engine recreates its device.
+extern "C" void NcpPluginRaiseDeviceResetX64(void* device)
+{
+    if (g_resetCallbacks.count == 0) return;
+    const auto list = g_resetCallbacks.Snapshot();
+    if (!list) return;
+    for (const auto& s : *list) {
+        // Same shape as a frame callback (one device pointer), so the same guarded call.
+        if (!Dispatch(*s, [device](MW3NCP_DeviceResetCallback cb) { return CallFrame(cb, device); })) {
+            Core_RemoveDeviceResetCallback(s->cb);
+            LogFromController("[plugin-api] a device-reset callback faulted and was removed");
+        }
+    }
+}
+
+// Raised between the 3D scene and the HUD (overlay_hud.cpp).
+extern "C" void NcpPluginRaiseScenePassX64(void* device)
+{
+    if (g_sceneCallbacks.count == 0) return;
+    const auto list = g_sceneCallbacks.Snapshot();
+    if (!list) return;
+    t_inScenePass = true;
+    for (const auto& s : *list) {
+        if (!Dispatch(*s, [device](MW3NCP_FrameCallback cb) { return CallFrame(cb, device); })) {
+            Core_RemoveScenePassCallback(s->cb);
+            LogFromController("[plugin-api] a scene-pass callback faulted and was removed");
+        }
+    }
+    t_inScenePass = false;
 }
 
 // Raised from Hook_VmNotify (analog_input_hooks_x64.cpp) for every notify whose name resolves.

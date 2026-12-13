@@ -22,7 +22,9 @@ extern "C" {
 // v1 (2026-12-11): identity, config, live state, input, UI, events, GetNcpAddress.
 // v2 (2026-12-12): plugin intercommunication -- a message bus (PluginMessage*) and a shared blob store
 // (SharedBlob*) so plugins can talk to each other and to the mod without knowing who else is loaded.
-#define MW3NCP_CORE_API_VERSION 2u
+// v3 (2026-12-13): AddDeviceResetCallback, so a plugin that owns GPU resources can release them; frame callbacks
+// now run only while the back buffer is the render target (they used to run on the offscreen blur passes too).
+#define MW3NCP_CORE_API_VERSION 3u
 
 // Which game executable NCP is running in.
 #define MW3NCP_GAME_UNKNOWN 0
@@ -38,6 +40,43 @@ extern "C" {
 #define MW3NCP_MODAL_CHOICE_CONFIRMED 1 // Enter / Space / click / A
 #define MW3NCP_MODAL_CHOICE_CANCELLED 2 // Esc / B
 
+// The main view's camera, in game units (1 unit is about an inch, Z is up). A pixel at screen position (u, v), with
+// u and v from 0 to 1, whose scene depth is d, is at the world position
+//   origin + (forward + right * ((2u - 1) * tanHalfFovX) + up * ((1 - 2v) * tanHalfFovY)) * d
+typedef struct MW3NCP_Camera {
+    float origin[3];
+    float right[3], up[3], forward[3]; // unit vectors
+    float tanHalfFovX, tanHalfFovY;
+} MW3NCP_Camera;
+
+// One entity placed in the map file (spawn points, triggers, script points, props the scripts use).
+typedef struct MW3NCP_MapEntity {
+    char classname[64];
+    char targetname[64];
+    char target[64];
+    char model[64];
+    float origin[3];
+    float angles[3];
+    int hasOrigin;
+} MW3NCP_MapEntity;
+
+// One light placed in the map.
+typedef struct MW3NCP_MapLight {
+    int type; // 1 sun, 2 spot, 3 omni
+    float color[3];
+    float origin[3];
+    float direction[3];
+    float radius;
+    float cosHalfFovOuter, cosHalfFovInner;
+} MW3NCP_MapLight;
+
+typedef struct MW3NCP_MapHit {
+    float position[3];
+    float normal[3]; // faces the ray's start
+    float distance;
+    int isStaticModel; // 0 = a world surface
+} MW3NCP_MapHit;
+
 // XInput button bits, as in <xinput.h> (XINPUT_GAMEPAD_*), reported by GetControllerState.
 typedef struct MW3NCP_ControllerState {
     unsigned int connected;      // 1 when a controller is connected and polling
@@ -48,8 +87,9 @@ typedef struct MW3NCP_ControllerState {
     float rightX, rightY;
 } MW3NCP_ControllerState;
 
-// Called on the game's render thread once per frame, after NCP drew its own overlay and just before the game's real
-// EndScene. device is the IDirect3DDevice9* (it is a DXVK device under GraphicsApi=Vulkan). You may issue draw calls
+// Called on the game's render thread after NCP drew its own overlay and just before the game's real EndScene, only
+// while the back buffer is the render target. That is normally once per frame, but the game can end more than one
+// back-buffer scene in a frame, so time animations from a clock, not by counting calls. device is the IDirect3DDevice9* (it is a DXVK device under GraphicsApi=Vulkan). You may issue draw calls
 // on it; restore any state you change. Keep it fast.
 typedef void (*MW3NCP_FrameCallback)(void* d3dDevice);
 
@@ -60,6 +100,12 @@ typedef void (*MW3NCP_FrameCallback)(void* d3dDevice);
 // cannot cancel it. (NCP's policy on GSC: reading and observing existing script state is allowed, injecting new
 // script behavior is not part of this API.)
 typedef void (*MW3NCP_GscNotifyCallback)(const char* name, unsigned int ownerId);
+
+// Called right before the game resets its D3D9 device (resolution or video-settings change), and right after it has
+// thrown the device away and made a new one. Release every D3DPOOL_DEFAULT resource and state block you hold on
+// device, or the reset fails and the game cannot change its video mode. Create them again in your next frame
+// callback. On the recreation path device is the NEW device: release what you hold, do not draw.
+typedef void (*MW3NCP_DeviceResetCallback)(void* d3dDevice);
 
 // Called when a message is published (PluginMessagePublish) on a topic you subscribed to (PluginMessageSubscribe),
 // on the thread of whoever published it -- usually a frame or GSC callback, but do not assume one. senderName is
@@ -150,6 +196,39 @@ typedef struct MW3NCP_CoreAPI {
     // success, 0 if the name doesn't exist (for a delete), the store is full, or size exceeds 64 KiB.
     unsigned int (*SharedBlobGet)(const char* name, void* out, unsigned int outSize);
     int (*SharedBlobSet)(const char* name, const void* data, unsigned int size);
+
+    // ---- Device lifetime (v3) ----------------------------------------------------------------------------------
+    int (*AddDeviceResetCallback)(MW3NCP_DeviceResetCallback callback);
+    int (*RemoveDeviceResetCallback)(MW3NCP_DeviceResetCallback callback);
+
+    // ---- World space (v3, single player) -------------------------------------------------------------------------
+    // Call RequestSceneAccess once in MW3NCP_PluginInit before using the three functions below; it switches on the
+    // camera and depth capture they need. Returns 0 under Multiplayer.
+    int (*RequestSceneAccess)(void);
+    // Called once per frame after the 3D scene is drawn and before the HUD, in a level with no menu open. The
+    // render target is the scene image (its size can differ from the screen's with render scaling), so what you
+    // draw sits under the HUD and crosshair. Restore any state you change.
+    int (*AddScenePassCallback)(MW3NCP_FrameCallback callback);
+    int (*RemoveScenePassCallback)(MW3NCP_FrameCallback callback);
+    int (*GetSceneCamera)(MW3NCP_Camera* out); // 1 when out was filled; call from a scene pass
+    // The scene's linear depth as an R32F IDirect3DTexture9*: distance along the camera's forward axis in game
+    // units, sampled by screen position (point filtering). 0 or a very large value means sky. NULL until the game
+    // has drawn it. Adds a reference: Release it before your callback returns, do not keep it.
+    void* (*AcquireSceneDepthTexture)(void);
+
+    // ---- The loaded map (v3, single player) -----------------------------------------------------------------------
+    // Read from the map's own assets, not from the screen: it covers the whole level, behind you included. Call
+    // RequestMapData once (PluginInit). State: 0 no level, 1 loading (entities and lights usable), 2 ready
+    // (RaycastMap usable). The geometry is what gets drawn (world surfaces and static models), not collision.
+    int (*RequestMapData)(void); // 0 under Multiplayer
+    int (*GetMapState)(void);
+    int (*GetMapName)(char* out, int size); // e.g. "maps/mp/mp_dome.d3dbsp"; returns the length
+    int (*GetMapEntityCount)(void);
+    int (*GetMapEntity)(int index, MW3NCP_MapEntity* out);
+    int (*GetMapLightCount)(void);
+    int (*GetMapLight)(int index, MW3NCP_MapLight* out);
+    // Nearest surface along the ray within maxDistance. direction does not need to be normalised.
+    int (*RaycastMap)(const float origin[3], const float direction[3], float maxDistance, MW3NCP_MapHit* out);
 } MW3NCP_CoreAPI;
 
 #ifdef __cplusplus

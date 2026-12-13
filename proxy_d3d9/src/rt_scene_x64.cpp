@@ -12,6 +12,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "map_data_x64.h"
 #include "mod_config.h"
 #include "rt_device_x64.h"
 #include "signature_scan.h"
@@ -275,6 +276,7 @@ struct CutoutMask
 };
 struct CutoutSet
 {
+    bool disabled = false;
     std::unordered_map<uintptr_t, uint32_t> byMaterial; // Material* -> 0 opaque, else 1 + mask index
     std::vector<CutoutMask> masks;
     uint32_t named = 0, unreadable = 0;
@@ -351,6 +353,7 @@ bool BuildMask(void* texture, CutoutMask& m)
 // 0 = opaque (or unreadable), else 1 + mask index.
 uint32_t MaskForMaterial(uintptr_t material, CutoutSet& set)
 {
+    if (set.disabled) return 0; // geometry only: no texture reads
     if (!material) return 0;
     auto found = set.byMaterial.find(material);
     if (found != set.byMaterial.end()) return found->second;
@@ -1608,6 +1611,62 @@ bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
 }
 
 } // namespace
+
+extern "C" uintptr_t RtCurrentWorldX64()
+{
+    uintptr_t world = 0;
+    if (!ResolveWorldSlot() || !SafeRead(g_worldSlot, world)) return 0;
+    return world;
+}
+
+bool RtGatherMapGeometryX64(uintptr_t world, MapGeometryX64& out, char* levelName, size_t levelNameSize)
+{
+    uintptr_t namePtr = 0;
+    if (!SafeRead(world + kWorldName, namePtr) || !namePtr || levelNameSize < 2) return false;
+    SafeCopy(levelName, reinterpret_cast<const void*>(namePtr), levelNameSize - 1);
+    levelName[levelNameSize - 1] = 0;
+
+    GeomX64 worldGeom;
+    CutoutSet cutouts;
+    cutouts.disabled = true;
+    char report[300] = {};
+    if (!GatherWorld(world, worldGeom, cutouts, report, sizeof(report))) return false;
+    out.meshes.push_back({ std::move(worldGeom.positions), std::move(worldGeom.indices) });
+
+    uint32_t smodelCount = 0;
+    uintptr_t drawInsts = 0;
+    if (!SafeRead(world + kWorldDpvs + kDpvsSmodelCount, smodelCount) ||
+        !SafeRead(world + kWorldDpvs + kDpvsSmodelDrawInsts, drawInsts) || !drawInsts || !smodelCount ||
+        smodelCount > kMaxSmodels)
+        return true;
+    std::vector<uint8_t> raw(static_cast<size_t>(smodelCount) * kSmodelStride);
+    if (!SafeCopy(raw.data(), reinterpret_cast<const void*>(drawInsts), raw.size())) return true;
+    std::unordered_map<uintptr_t, int> meshOf; // XModel* -> mesh index, -1 = unusable
+    for (uint32_t i = 0; i < smodelCount; ++i) {
+        const uint8_t* in = raw.data() + static_cast<size_t>(i) * kSmodelStride;
+        uintptr_t model = 0;
+        memcpy(&model, in + kSmodelModel, sizeof(model));
+        if (!model) continue;
+        auto it = meshOf.find(model);
+        if (it == meshOf.end()) {
+            GeomX64 g;
+            int slot = -1;
+            if (out.meshes.size() <= kMaxModels && GatherModel(model, g, cutouts)) {
+                slot = static_cast<int>(out.meshes.size());
+                out.meshes.push_back({ std::move(g.positions), std::move(g.indices) });
+            }
+            it = meshOf.emplace(model, slot).first;
+        }
+        if (it->second < 0) continue;
+        MapGeometryX64::Instance inst = {};
+        inst.mesh = it->second;
+        memcpy(inst.origin, in, sizeof(float) * 3);
+        memcpy(inst.axis, in + 12, sizeof(float) * 9);
+        memcpy(&inst.scale, in + 48, sizeof(float));
+        out.instances.push_back(inst);
+    }
+    return true;
+}
 
 // Dust pass: the shelter map as a volume texture (null if there is none for this level), plus the constants
 // the shader needs: grid origin and 1 / (extent) per axis.

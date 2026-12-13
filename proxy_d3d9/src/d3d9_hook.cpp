@@ -63,6 +63,7 @@ extern bool ResolveAndCacheDxvkVulkanHandlesX64(IUnknown* d3d9Device); // stream
     // 2026-09-26 -- real DXVK Vulkan instance/device/queue resolution, independent of Streamline.
 extern "C" void InitTessellationForDeviceX64(IUnknown* d3d9Device); // tessellation_x64.cpp (2026-12-08)
 extern "C" void InitRayTracingForDeviceX64(); // rt_device_x64.cpp (2026-12-08)
+extern "C" void NcpPluginRaiseDeviceResetX64(void* device); // core_plugin_api_x64.cpp
 extern "C" void DisableRayTracingAfterDeviceRecreateX64(); // rt_device_x64.cpp
 extern "C" bool DisableVulkanFeaturesAfterDeviceRecreateX64(); // streamline_integration_x64.cpp
 extern bool TryInitStreamlineX64(IUnknown* d3d9Device); // streamline_integration_x64.cpp,
@@ -1409,6 +1410,7 @@ HRESULT WINAPI Hook_CreateDevice(void* This, UINT Adapter, DWORD DeviceType,
                 // DLSS and ray tracing hold the destroyed device's Vulkan objects; stop using them.
                 static bool s_toldPlayer = false;
                 DisableRayTracingAfterDeviceRecreateX64();
+                NcpPluginRaiseDeviceResetX64(*ppReturnedDeviceInterface); // plugins drop the old device's resources
                 if (DisableVulkanFeaturesAfterDeviceRecreateX64() && !s_toldPlayer) {
                     s_toldPlayer = true;
                     LogFromController("[d3d9-hook] Device recreated: DLSS and ray tracing are off until the game is restarted.");

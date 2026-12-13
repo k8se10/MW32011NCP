@@ -801,6 +801,20 @@ void LogAssetPoolImageStatsX64()
 }
 
 extern "C" void ResolveAssetPoolGlobalsX64_Exported() { ResolveAssetPoolGlobalsX64(); }
+
+// Loaded assets of one type, newest slots not preferred; returns how many were written. Read-only (map_data_x64.cpp).
+extern "C" int CollectLoadedAssetsX64(int assetType, void** out, int max)
+{
+    if (!g_assetPoolResolvedX64) ResolveAssetPoolGlobalsX64();
+    if (!g_assetPoolResolvedX64 || !g_assetSlotArrayX64) return 0;
+    int found = 0;
+    for (int i = 1; i < kAssetPoolSlotCountX64 && found < max; ++i) {
+        const uint8_t* slot = g_assetSlotArrayX64 + static_cast<size_t>(i) * kAssetPoolSlotStrideX64;
+        void* data = *reinterpret_cast<void* const*>(slot + 0x08);
+        if (data && *reinterpret_cast<const int32_t*>(slot) == assetType) out[found++] = data;
+    }
+    return found;
+}
 extern "C" void LogAssetPoolImageStatsX64_Exported() { LogAssetPoolImageStatsX64(); }
 
 // ---- Image asset-pool exhaustion overflow (2026-09-29) ---------------------------
