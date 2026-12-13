@@ -251,7 +251,6 @@ extern "C" bool TryGetClcStateX64(int* outValue);
 extern "C" bool TryGetInLevelFlagX64(int* outValue);
 extern "C" void GetMotionBlurDeltasX64(float* outYawDeg, float* outPitchDeg);
 extern "C" void* RtGetDustExposureTextureX64(void* d3d9Device, float* origin3, float* invExtent3, float windX, float windY); // rt_scene_x64.cpp
-extern "C" void* GetFrameSceneColorSurfaceX64();                     // streamline_resources_x64.cpp (2026-12-13)
 extern "C" void InstallRtSunShadowHooksX64(void* realDevice);    // rt_sunshadow_x64.cpp (2026-12-12)
 extern "C" void InstallRtDiagX64(void* realDevice);          // rt_diag_x64.cpp (dev-only, needs dump_shaders.txt)
 extern "C" void RtDiagOnFrameEndX64();                       // rt_diag_x64.cpp
@@ -4966,67 +4965,12 @@ void RunPreDlssRtGiPassIfEnabled(void* device)
     if (RunRtGiCompositeIfWanted(device)) g_rtGiRanThisFrame = true;
 }
 
-// The composite at the right moment (2026-12-13): called from rt_ao_x64.cpp right after the main view's ray-traced AO
-// pass, i.e. after the lit scene and before the first-person weapon view, onto the scene colour target. The weapon is
-// not in the traced scene, so a composite over the finished picture (the old position) put the world's occlusion and
-// bounce light behind the weapon onto the weapon itself (a tank's outline across the hand). Here the weapon is not drawn
-// yet, so nothing needs masking, and the GI texture is this frame's. The engine's render target, viewport and the few
-// constants and textures the pass touches are saved and put back.
-extern "C" bool RtGiCompositeAtMainViewEndX64(void* device)
+// rt_ao_x64.cpp composited the AO/GI onto the scene image at the main view's AO step (before the weapon), so the
+// end-of-frame draw must not run: not this frame, and not on a later frame where that step was skipped.
+extern "C" void RtGiMarkCompositedX64()
 {
-    if (!device || g_rtGiRanThisFrame) return g_rtGiRanThisFrame;
-    const bool aoComp = g_modConfig.rayTracingAOComposite && g_modConfig.rayTracingAOStrength > 0;
-    if ((g_modConfig.rayTracingGIStrength <= 0 && !aoComp) || !g_modConfig.rayTracingEnabled) return false;
-#if defined(_M_X64) || defined(_WIN64)
-    if (IsMenuActiveX64_Exported()) return false;
-    int inLevel = 0;
-    if (!TryGetInLevelFlagX64(&inLevel) || inLevel <= 0) return false;
-    int clcState = 0;
-    if (!TryGetClcStateX64(&clcState) || clcState == 0) return false;
-#endif
-    void* scene = GetFrameSceneColorSurfaceX64();
-    if (!scene) return false;
-    void** vt = *reinterpret_cast<void***>(device);
-    auto getRt = reinterpret_cast<GetRenderTarget_t>(vt[kGetRenderTargetVtableIndex]);
-    auto setRt = reinterpret_cast<SetRenderTarget_t>(vt[kSetRenderTargetVtableIndex]);
-    auto getVp = reinterpret_cast<GetViewport_t>(vt[kGetViewportVtableIndex]);
-    auto setVp = reinterpret_cast<SetViewport_t>(vt[kSetViewportVtableIndex]);
-    auto getPsC = reinterpret_cast<GetPixelShaderConstantF_t>(vt[kGetPixelShaderConstantFVtableIndex]);
-    auto setPsC = reinterpret_cast<SetPixelShaderConstantF_t>(vt[kSetPixelShaderConstantFVtableIndex]);
-    auto getTex = reinterpret_cast<GetTexture_t>(vt[kGetTextureVtableIndex]);
-    auto setTex = reinterpret_cast<SetTexture_t>(vt[kSetTextureVtableIndex]);
-    void* savedRt = nullptr;
-    if (FAILED(getRt(device, 0, &savedRt)) || !savedRt) return false;
-    D3DViewport9 savedVp = {};
-    const bool haveVp = SUCCEEDED(getVp(device, &savedVp));
-    float savedC[2][4] = {};
-    getPsC(device, 0, &savedC[0][0], 2);
-    void* savedT1 = nullptr;
-    void* savedT2 = nullptr;
-    getTex(device, 1, &savedT1);
-    getTex(device, 2, &savedT2);
-
-    bool ran = false;
-    if (SUCCEEDED(setRt(device, 0, scene))) {
-        ran = RunRtGiCompositeIfWanted(device);
-        setRt(device, 0, savedRt);
-    }
-    if (haveVp) setVp(device, &savedVp);
-    setPsC(device, 0, &savedC[0][0], 2);
-    setTex(device, 1, savedT1);
-    setTex(device, 2, savedT2);
-    // GetTexture and GetRenderTarget AddRef on success; IUnknown::Release sits at slot 2 on every D3D9 interface.
-    if (savedT1) reinterpret_cast<Release_t>((*reinterpret_cast<void***>(savedT1))[2])(savedT1);
-    if (savedT2) reinterpret_cast<Release_t>((*reinterpret_cast<void***>(savedT2))[2])(savedT2);
-    reinterpret_cast<Release_t>((*reinterpret_cast<void***>(savedRt))[kSurfaceReleaseVtableIndex])(savedRt);
-    if (ran) {
-        g_rtGiRanThisFrame = true;
-        if (!g_rtGiMidFrameEverRan) {
-            g_rtGiMidFrameEverRan = true;
-            LogFromController("[rt-gi] composite now runs right after the main view's AO pass, before the weapon view (no weapon artifacts, this frame's GI).");
-        }
-    }
-    return ran;
+    g_rtGiRanThisFrame = true;
+    g_rtGiMidFrameEverRan = true;
 }
 
 // Scene-only passes (run BEFORE the HUD/menus/our overlay are drawn, so AA never touches UI text):

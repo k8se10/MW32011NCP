@@ -27,7 +27,9 @@ extern "C" void* GetEngineFloatZSurfaceX64();   // streamline_resources_x64.cpp:
 RtCameraX64 g_dustSceneCam = {};
 ULONGLONG g_dustSceneCamStampMs = 0;
 
-extern "C" bool RtGiCompositeAtMainViewEndX64(void* device); // overlay_hud.cpp (2026-12-13)
+extern "C" void RtGiMarkCompositedX64();          // overlay_hud.cpp (2026-12-13)
+extern "C" void* GetFrameSceneColorSurfaceX64();  // streamline_resources_x64.cpp
+extern "C" bool IsMenuActiveX64_Exported();       // analog_input_hooks_x64.cpp
 
 namespace {
 
@@ -98,6 +100,7 @@ struct Gpu
     RtBufferX64 hist[2];  // temporal history, vec2 (filtered occlusion, view z) per pixel; ping-pong
     RtBufferX64 depth;    // copy of the engine's linear depth image (float per pixel)
     RtBufferX64 sun;      // RT sun shadows: one A8R8G8B8 word per pixel (white = lit, black = shadowed), copied to the sun texture
+    RtBufferX64 scene;    // copy of the scene colour for the in-place composite
     RtBufferX64 gi;       // coloured GI: per pixel one raw word (trace), then one filtered A8R8G8B8 word (copied to the GI texture)
     VkQueryPool timing = VK_NULL_HANDLE; // 4 GPU timestamps around the passes, diagnostic (null if unsupported)
     int depthW = 0, depthH = 0;
@@ -105,7 +108,8 @@ struct Gpu
     bool ready = false;
 };
 Gpu g_gpu;
-bool g_disabled = false; // a failure or timeout: stay off for the rest of the session
+bool g_disabled = false;
+VkDeviceSize g_sceneBytes = 0; // size of g_gpu.scene // a failure or timeout: stay off for the rest of the session
 long long g_tickCount = 0;
 
 // Temporal state carried between frames.
@@ -317,6 +321,9 @@ struct RecordCtx
     VkImageLayout sunLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     bool sunPass = false;       // a second dispatch (mode 6, sun visibility only)
     PushConstants pcSun = {};
+    VkImage sceneImage = VK_NULL_HANDLE; // the engine's scene colour, composited in place by mode 7 (null = no composite here)
+    VkImageLayout sceneLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    PushConstants pcComp = {};
     bool skipEngineCopy = false; // reduced-resolution trace for the composite: the engine's own (empty) AO image is left alone
 };
 
@@ -355,6 +362,38 @@ void RecordSunCopy(const RtVulkanX64& rt, VkCommandBuffer cmd, RecordCtx* ctx)
             VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
             VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
     }
+}
+
+// The AO/GI composite on the scene colour itself: image -> buffer, compute (mode 7), buffer -> image. No D3D9 state of the
+// engine's is involved, which the D3D9 draw it replaces could not avoid.
+void RecordSceneComposite(const RtVulkanX64& rt, VkCommandBuffer cmd, RecordCtx* ctx)
+{
+    ImageBarrier(rt, cmd, ctx->sceneImage, ctx->sceneLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_MEMORY_WRITE_BIT,
+        VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+    VkBufferImageCopy r = {};
+    r.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    r.imageSubresource.layerCount = 1;
+    r.imageExtent = { ctx->pcComp.dims[0], ctx->pcComp.dims[1], 1 };
+    rt.cmdCopyImageToBuffer(cmd, ctx->sceneImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_gpu.scene.buffer, 1, &r);
+    VkMemoryBarrier toCompute = { VK_STRUCTURE_TYPE_MEMORY_BARRIER };
+    toCompute.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+    toCompute.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+    rt.cmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &toCompute,
+        0, nullptr, 0, nullptr);
+    rt.cmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_gpu.filterPipeline);
+    rt.cmdPushConstants(cmd, g_gpu.pipeLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(PushConstants), &ctx->pcComp);
+    rt.cmdDispatch(cmd, (ctx->pcComp.dims[0] + 7) / 8, (ctx->pcComp.dims[1] + 7) / 8, 1);
+    VkMemoryBarrier back = { VK_STRUCTURE_TYPE_MEMORY_BARRIER };
+    back.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+    back.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    rt.cmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &back,
+        0, nullptr, 0, nullptr);
+    ImageBarrier(rt, cmd, ctx->sceneImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+    rt.cmdCopyBufferToImage(cmd, g_gpu.scene.buffer, ctx->sceneImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
+    ImageBarrier(rt, cmd, ctx->sceneImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, ctx->sceneLayout, VK_ACCESS_TRANSFER_WRITE_BIT,
+        VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+        VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
 }
 
 void Record(VkCommandBuffer cmd, void* ctxPtr)
@@ -465,6 +504,7 @@ void Record(VkCommandBuffer cmd, void* ctxPtr)
             VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
     }
     RecordSunCopy(rt, cmd, ctx);
+    if (ctx->sceneImage) RecordSceneComposite(rt, cmd, ctx);
     if (ctx->timed) rt.cmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, g_gpu.timing, 3);
 }
 
@@ -624,6 +664,54 @@ bool EnsureSunTexture(IDirect3DDevice9* device, int width, int height, VkImage* 
 
 // Runs right after the engine's SSAO calc + blur: whatever render target is bound now is the
 // image the engine's apply pass will sample, so that is the one to overwrite.
+// Fills ctx for the scene composite when it applies: the key is on, not in a menu, and the frame's scene target is a
+// single-sample 8-bit image that fits the buffer (allocated once, at the first size seen).
+bool PrepareSceneComposite(RecordCtx& ctx)
+{
+    if (!g_modConfig.rayTracingCompositeMidFrame || !ctx.giImage || IsMenuActiveX64_Exported()) return false;
+    const bool aoComp = g_modConfig.rayTracingAOComposite && g_modConfig.rayTracingAOStrength > 0;
+    if (g_modConfig.rayTracingGIStrength <= 0 && !aoComp) return false;
+    void* surf = GetFrameSceneColorSurfaceX64();
+    if (!surf) return false;
+    ID3D9VkInteropTextureX64* interop = nullptr;
+    if (!QueryInteropGuarded(surf, &interop)) return false;
+    VkImage image = VK_NULL_HANDLE;
+    VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VkImageCreateInfo info = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+    const HRESULT hr = interop->GetVulkanImageInfo(&image, &layout, &info);
+    interop->Release();
+    const VkImageUsageFlags need = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    if (FAILED(hr) || image == VK_NULL_HANDLE || info.format != VK_FORMAT_B8G8R8A8_UNORM || info.samples != VK_SAMPLE_COUNT_1_BIT ||
+        (info.usage & need) != need || info.extent.width < 64 || info.extent.height < 64 || info.extent.width > 8192 ||
+        info.extent.height > 8192)
+        return false;
+    const VkDeviceSize bytes = static_cast<VkDeviceSize>(info.extent.width) * info.extent.height * 4;
+    if (!g_gpu.scene.buffer) {
+        if (!RtCreateBufferX64(bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, false, g_gpu.scene, "RT scene composite buffer"))
+            return false;
+        g_sceneBytes = bytes;
+        char b[160];
+        sprintf_s(b, "Composite now runs on the scene image at the main view's AO step (%ux%u, %.0f MB buffer), before the weapon.",
+            info.extent.width, info.extent.height, bytes / 1048576.0);
+        LogAo(b);
+    }
+    if (bytes > g_sceneBytes) return false;
+    ctx.sceneImage = image;
+    ctx.sceneLayout = layout;
+    ctx.pcComp = ctx.pc;
+    ctx.pcComp.dims[0] = info.extent.width;
+    ctx.pcComp.dims[1] = info.extent.height;
+    ctx.pcComp.dims[2] = 7;
+    ctx.pcComp.params[0] = ctx.pc.dims[0]; // the GI image's size = the trace size
+    ctx.pcComp.params[1] = ctx.pc.dims[1];
+    ctx.pcComp.params[2] = static_cast<uint32_t>(g_modConfig.rayTracingGIStrength);
+    ctx.pcComp.params[3] = aoComp ? static_cast<uint32_t>(g_modConfig.rayTracingAOStrength) : 0u;
+    ctx.pcComp.gi[0] = static_cast<uint32_t>(g_gpu.scene.address);
+    ctx.pcComp.gi[1] = static_cast<uint32_t>(g_gpu.scene.address >> 32);
+    return true;
+}
+
 void RunRtAo()
 {
     if (g_disabled || !g_modConfig.rayTracingEnabled || !g_modConfig.rayTracedAO || !IsRayTracingAvailableX64())
@@ -826,6 +914,7 @@ void RunRtAo()
         ctx.pcSun = ctx.pc;
         ctx.pcSun.dims[2] = 6;
     }
+    const bool composited = PrepareSceneComposite(ctx);
     LARGE_INTEGER f, t0, t1;
     QueryPerformanceFrequency(&f);
     QueryPerformanceCounter(&t0);
@@ -838,9 +927,9 @@ void RunRtAo()
         return;
     }
 
+    if (composited) RtGiMarkCompositedX64(); // the end-of-frame composite must not apply it a second time
     if (giOn) {
         g_giStampMs = GetTickCount64();
-        if (g_modConfig.rayTracingCompositeMidFrame) RtGiCompositeAtMainViewEndX64(device); // experimental, off by default
     }
     if (sunOn) { g_sunStampMs = GetTickCount64(); g_sunMainW = width; g_sunMainH = height; g_sunTraceCam = cam; g_sunTraceCamValid = true; }
     if (g_sunTexW > 0) { g_sunMainW = width; g_sunMainH = height; }
