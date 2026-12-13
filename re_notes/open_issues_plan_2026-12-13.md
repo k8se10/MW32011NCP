@@ -28,7 +28,7 @@
 | # | Subject | Where it stands | Planned fix or next step | Needs live |
 |---|---|---|---|---|
 | 1 | x64 port umbrella | Parity items tracked in `x64_feature_parity_audit.md` | Close as an umbrella once its remaining rows have their own entries; remove x86-only code by `v0.1.0-x64` | No |
-| 2 | Anti-aliasing / modern renderer | DLSS shipped; SMAA parked | DLSS still gets no camera motion (zero motion vectors, no jitter): build camera motion vectors from depth and the two view-projection matrices, then jitter, each behind a switch | Yes |
+| 2 | Anti-aliasing / modern renderer | DLSS shipped; SMAA parked | DLSS already gets camera motion: the buffer is zero and `cameraMotionIncluded=false`, so Streamline derives it from depth and the engine's real matrices (`streamline_camera_x64.cpp`). Missing: projection jitter (needed for real edge anti-aliasing) and motion for moving objects. Plan: jitter first, behind a switch, checked with DLAA; object motion later | Yes |
 | 4 | Stutter scaling with render scale | Main cause fixed (blur substep caps, shadow activation now opt-in) | Re-measure on the current build and close or restate | Yes |
 | 6 | Force* video dvars | Writes confirmed by read-back | `sm_fastSunShadow` untested; turn `ForceHighQualityShadows` on once and compare | Yes |
 | 8 | Vanilla Campaign slowdown report | Not reproducible here | Ask the reporter for a log with `FrametimeBenchmarkLogging`; `Hook_MemDetectFix` is the first thing to rule in or out | Reporter |
