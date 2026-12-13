@@ -123,7 +123,11 @@ void InstallDepthStencilHookX64(void* realDevice); // streamline_resources_x64.c
 #include "motion_blur_ps.h" // Phase E visual-suite -- see that file's own header comment
 #include "rt_gi_composite_ps.h" // ray-traced coloured bounce light, see re_notes/shaders/rt_gi_composite.hlsl
 #include "dust_volume_ps.h"  // Dome's depth-aware wind-blown dust, see re_notes/shaders/dust_volume.hlsl
-#include "mw3ncp_plugin_api.h" // MW3NCP_ColorOverrideFn -- see this file's own g_pluginTextGlyphColorOverride comment
+#include "dvar_write_x64.h"
+#include "mw3ncp_plugin_api.h"
+#if defined(_M_X64)
+extern "C" void* FindDvarX64_Exported(const char* name); // analog_input_hooks_x64.cpp
+#endif // MW3NCP_ColorOverrideFn -- see this file's own g_pluginTextGlyphColorOverride comment
 
 #pragma comment(lib, "windowscodecs.lib")
 #pragma comment(lib, "ole32.lib")
@@ -5357,6 +5361,29 @@ void ApplyForcedHighQualityShadowsIfEnabled()
     LogFromController("[shadow-quality-force] wrote sm_fastSunShadow = 0 (ForceHighQualityShadows)");
 }
 
+// [Video] SunShadowDetail. Missions set sm_sunSampleSizeNear themselves, per section, so this divides whatever the
+// game last chose instead of forcing one number: a value we did not write is the game's new choice. Twice a second.
+void ApplySunShadowDetail()
+{
+#if defined(_M_X64)
+    static ULONGLONG s_next = 0;
+    static float s_base = 0.0f, s_written = 0.0f;
+    const ULONGLONG now = GetTickCount64();
+    if (now < s_next) return;
+    s_next = now + 500;
+    const float detail = g_modConfig.sunShadowDetail;
+    if (detail == 1.0f && s_written == 0.0f) return; // never touched: stay inert
+    const void* dvar = FindDvarX64_Exported("sm_sunSampleSizeNear");
+    if (!dvar) return;
+    const float current = *reinterpret_cast<const float*>(static_cast<const char*>(dvar) + 0x10);
+    if (s_written == 0.0f || fabsf(current - s_written) > 0.0001f) s_base = current;
+    float wanted = s_base / detail;
+    if (wanted < 1.0f / 64.0f) wanted = 1.0f / 64.0f; // the setting's own lower limit
+    if (fabsf(current - wanted) > 0.0001f) QueueDvarFloatWriteX64("sm_sunSampleSizeNear", wanted);
+    s_written = detail == 1.0f ? 0.0f : wanted;
+#endif
+}
+
 void ApplyForcedHighQualityLightingIfEnabled()
 {
     if (g_modConfig.forceHighQualityLighting == g_forcedLightingLastApplied) return;
@@ -9057,6 +9084,7 @@ HRESULT WINAPI Hook_EndScene(void* device)
     // [Video] ForceHighQualityShadows/ForceHighQualityLighting -- same
     // timing rationale as ForceAnisotropicFiltering directly above.
     ApplyForcedHighQualityShadowsIfEnabled();
+    ApplySunShadowDetail();
     ApplyForcedHighQualityLightingIfEnabled();
 
     // [Video] FpsLimitEnabled -- REMOVED ENTIRELY 2026-08-29 (issue #99,

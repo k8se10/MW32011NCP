@@ -1315,6 +1315,10 @@ struct ModConfig
     // Off by default.
     bool forceHighQualityShadows = false;
 
+    // [Video] SunShadowDetail: sharpness of the game's own sun shadow map (divides sm_sunSampleSizeNear,
+    // the size of one shadow pixel in world units). 1 = the game's own value.
+    float sunShadowDetail = 1.0f;
+
     // [Video] ForceHighQualityLighting (2026-08-29, same user request as
     // above) -- writes the real native r_cacheModelLighting/
     // r_cacheSModelLighting dvars to 0 via SetDvarBool. Both are confirmed

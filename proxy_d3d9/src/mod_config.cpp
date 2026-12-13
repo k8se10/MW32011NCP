@@ -452,7 +452,7 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 80; // v79->v80: VRAM guidance on render scale and texture upscaling (comment-only). // v78->v79: RayTracingCompositeMidFrame rewritten as a compute composite (comment-only). // v77->v78: RayTracedSunShadows comment now warns it breaks the view (comment-only). // v76->v77: [Developer] RayTracingCompositeMidFrame added (experimental, off). // v75->v76: [Video] CurvedSurfacesFrameBudget added (tessellation safety). // v74->v75: RayTracedSunShadows is real now (default off, comment added). v73->v74 follows. // v73->v74: [Developer] RayTracingDepthAwareUpsample added (A/B switch for the new composite). v72->v73: [Developer] LevelStartGateClear added (replaces the synthetic ESC at level start, test switch). v71->v72: [Developer] LightmapTestMarkEnabled added (NR Stage 2 test switch). v70->v71: [Video] PreferredGpuName added (multi-GPU machines). v69->v70: [Firewall] UnscopedCopyBoundsMode added (security plugin). v68->v69: [Firewall] Mode added (security plugin). v67->v68: [Video] GraphicsApi comment updated -- Vulkan is no longer SP-only, it now works on Multiplayer too (comment-only, refreshes the template). v66->v67: [Plugins] NcpCoreEnabled and NetcodeSecurityEnabled added (loader-only keys, let a player run NSP without NCP or NCP without NSP). v65->v66: [Plugins] comment explains secured vs unsecured mode (comment-only, refreshes the template). v64->v65: [Plugins] comment rewritten for UNSECURED MODE (comment-only, refreshes the template). v63->v64: RayTracing comment rewritten (comment-only, refreshes the template). v62->v63: ModernizeSandstormFx comment EXPERIMENTAL -> BETA (comment-only, refreshes the template). v61->v62: [Developer] DiagnosticLogging and HangWatchdog added. v60->v61: RayTracedAOComposite added. v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
+constexpr unsigned long kCurrentConfigVersion = 81; // v80->v81: [Video] SunShadowDetail added (sharper native sun shadows). v79->v80: VRAM guidance on render scale and texture upscaling (comment-only). // v78->v79: RayTracingCompositeMidFrame rewritten as a compute composite (comment-only). // v77->v78: RayTracedSunShadows comment now warns it breaks the view (comment-only). // v76->v77: [Developer] RayTracingCompositeMidFrame added (experimental, off). // v75->v76: [Video] CurvedSurfacesFrameBudget added (tessellation safety). // v74->v75: RayTracedSunShadows is real now (default off, comment added). v73->v74 follows. // v73->v74: [Developer] RayTracingDepthAwareUpsample added (A/B switch for the new composite). v72->v73: [Developer] LevelStartGateClear added (replaces the synthetic ESC at level start, test switch). v71->v72: [Developer] LightmapTestMarkEnabled added (NR Stage 2 test switch). v70->v71: [Video] PreferredGpuName added (multi-GPU machines). v69->v70: [Firewall] UnscopedCopyBoundsMode added (security plugin). v68->v69: [Firewall] Mode added (security plugin). v67->v68: [Video] GraphicsApi comment updated -- Vulkan is no longer SP-only, it now works on Multiplayer too (comment-only, refreshes the template). v66->v67: [Plugins] NcpCoreEnabled and NetcodeSecurityEnabled added (loader-only keys, let a player run NSP without NCP or NCP without NSP). v65->v66: [Plugins] comment explains secured vs unsecured mode (comment-only, refreshes the template). v64->v65: [Plugins] comment rewritten for UNSECURED MODE (comment-only, refreshes the template). v63->v64: RayTracing comment rewritten (comment-only, refreshes the template). v62->v63: ModernizeSandstormFx comment EXPERIMENTAL -> BETA (comment-only, refreshes the template). v61->v62: [Developer] DiagnosticLogging and HangWatchdog added. v60->v61: RayTracedAOComposite added. v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
                                                     // v53->v54: [Video] RayTracing* settings (ray-traced lighting, in development).
                                                     // v50->v51: [General] CheckForUpdates (loader update checker).
                                                     // v49->v50: master-sequencer skip reset (see above).
@@ -1118,6 +1118,10 @@ void WriteDefaultConfig(const char* path)
         "; Turns off the game's \"fast sun shadow\" shortcut for better shadows (shadow map\n"
         "; resolution is not changed). 0 = off (default), 1 = on.\n"
         "ForceHighQualityShadows=%d\n"
+        "; Sharpness of the game's own sun shadows: each step up makes shadow pixels smaller, so\n"
+        "; edges look less blocky. The sharp area around you gets smaller by the same factor, so far\n"
+        "; shadows can turn softer. 1 = the game's own (default), 2 = twice as sharp. Range 1 to 4.\n"
+        "SunShadowDetail=%.2f\n"
         "; Recomputes model lighting every frame instead of reusing cached results. More\n"
         "; accurate, with a performance cost. 0 = off (default), 1 = on.\n"
         "ForceHighQualityLighting=%d\n"
@@ -1395,6 +1399,7 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.motionBlurCenterFalloff,
         g_modConfig.forceAnisotropicFiltering ? 1 : 0,
         g_modConfig.forceHighQualityShadows ? 1 : 0,
+        g_modConfig.sunShadowDetail,
         g_modConfig.forceHighQualityLighting ? 1 : 0,
         g_modConfig.occlusionLodScaleFixX64 ? 1 : 0,
         g_modConfig.reverbWetScaleX64,
@@ -1948,6 +1953,8 @@ void LoadModConfig()
     ClampFloatSetting("Video", "MotionBlurCenterFalloff", g_modConfig.motionBlurCenterFalloff, 0.0f, 1.0f);
     ReadBool(path, "Video", "ForceAnisotropicFiltering", g_modConfig.forceAnisotropicFiltering);
     ReadBool(path, "Video", "ForceHighQualityShadows", g_modConfig.forceHighQualityShadows);
+    ReadFloat(path, "Video", "SunShadowDetail", g_modConfig.sunShadowDetail);
+    ClampFloatSetting("Video", "SunShadowDetail", g_modConfig.sunShadowDetail, 1.0f, 4.0f);
     ReadBool(path, "Video", "ForceHighQualityLighting", g_modConfig.forceHighQualityLighting);
     ReadBool(path, "Video", "FramePacingEnabled", g_modConfig.framePacingEnabled);
     ReadBool(path, "Video", "WaitCoalescingEnabled", g_modConfig.waitCoalescingEnabled);
