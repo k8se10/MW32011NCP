@@ -37,6 +37,8 @@ extern "C" void* RtGetSunVisibilityTextureX64(int* mainW, int* mainH); // rt_ao_
 namespace {
 
 constexpr int kVtCreatePixelShader = 106;
+constexpr int kVtCreateVertexShader = 91;
+constexpr int kVtSetVertexShader = 92;
 constexpr int kVtSetPixelShader = 107;
 constexpr int kVtSetPixelShaderConstantF = 109;
 constexpr int kVtSetTexture = 65;
@@ -46,10 +48,17 @@ constexpr int kPatchConstReg = 223; // ps_3_0 has c0..c223; the engine never set
 typedef HRESULT(WINAPI* CreatePs_t)(void*, const DWORD*, void**);
 typedef HRESULT(WINAPI* SetPs_t)(void*, void*);
 typedef HRESULT(WINAPI* SetPsF_t)(void*, UINT, const float*, UINT);
+typedef HRESULT(WINAPI* CreateVs_t)(void*, const DWORD*, void**);
+typedef HRESULT(WINAPI* SetVs_t)(void*, void*);
 
 CreatePs_t g_origCreatePs = nullptr;
 SetPs_t g_origSetPs = nullptr;
 SetPsF_t g_origSetPsF = nullptr;
+CreateVs_t g_origCreateVs = nullptr;
+SetVs_t g_origSetVs = nullptr;
+std::unordered_map<void*, int> g_vsLookupReg; // vertex shader -> register of its shadowLookupMatrix (first of 4)
+SRWLOCK g_vsLock = SRWLOCK_INIT;
+int g_curVsLookupReg = -1;
 
 bool g_active = false;
 struct PsInfo { void* variant; int fogSunReg; }; // variant = the patched copy of a sun-shadow shader (the engine keeps the original)
@@ -223,6 +232,78 @@ void UpdateSunDirection(IDirect3DDevice9* dev)
     }
 }
 
+HRESULT WINAPI Hook_CreateVertexShader(void* This, const DWORD* fn, void** out)
+{
+    HRESULT hr = g_origCreateVs(This, fn, out);
+    if (FAILED(hr) || !out || !*out || !fn) return hr;
+    int reg = -1;
+    __try {
+        const size_t len = ShaderLengthDwords(fn);
+        if (len) reg = FindConstantRegister(fn, len, "shadowLookupMatrix");
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        reg = -1;
+    }
+    if (reg >= 0) {
+        AcquireSRWLockExclusive(&g_vsLock);
+        g_vsLookupReg[*out] = reg;
+        ReleaseSRWLockExclusive(&g_vsLock);
+    }
+    return hr;
+}
+
+HRESULT WINAPI Hook_SetVertexShader(void* This, void* vs)
+{
+    HRESULT hr = g_origSetVs(This, vs);
+    int reg = -1;
+    if (vs) {
+        AcquireSRWLockShared(&g_vsLock);
+        auto it = g_vsLookupReg.find(vs);
+        if (it != g_vsLookupReg.end()) reg = it->second;
+        ReleaseSRWLockShared(&g_vsLock);
+    }
+    g_curVsLookupReg = reg;
+    return hr;
+}
+
+// The sun is an orthographic shadow projection, so the third row of its lookup matrix (the depth axis) is the sun
+// direction up to scale and sign. Read while a sun-shadow pixel shader is being bound, from the vertex shader bound with it.
+void UpdateSunDirectionFromShadowMatrix(IDirect3DDevice9* dev)
+{
+    if (g_curVsLookupReg < 0 || g_curVsLookupReg + 4 > 256 || !dev) return;
+    static unsigned s_binds = 0;
+    ++s_binds;
+    if (g_dirLogged && (s_binds & 1023u) != 0) return;
+    float m[4][4] = {};
+    const HRESULT hr = dev->GetVertexShaderConstantF(static_cast<UINT>(g_curVsLookupReg), &m[0][0], 4);
+    static int s_logs = 0;
+    auto len3 = [](const float* r) { return sqrtf(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]); };
+    const float l0 = len3(m[0]), l1 = len3(m[1]), l2 = len3(m[2]);
+    if (s_logs < 4) {
+        ++s_logs;
+        char b[240];
+        sprintf_s(b, "sun shadow matrix (vs c%d) hr=0x%08lX rows: (%.4f %.4f %.4f %.4f) (%.4f %.4f %.4f %.4f) (%.4f %.4f %.4f %.4f).",
+                  g_curVsLookupReg, static_cast<unsigned long>(hr), m[0][0], m[0][1], m[0][2], m[0][3], m[1][0], m[1][1],
+                  m[1][2], m[1][3], m[2][0], m[2][1], m[2][2], m[2][3]);
+        Log(b);
+    }
+    if (FAILED(hr) || !(l0 > 1e-9f) || !(l1 > 1e-9f) || !(l2 > 1e-9f)) return;
+    // An orthographic sun matrix has mutually perpendicular axis rows; anything else is not the sun's matrix.
+    auto dot3 = [](const float* a, const float* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+    if (fabsf(dot3(m[0], m[2])) > 0.05f * l0 * l2 || fabsf(dot3(m[1], m[2])) > 0.05f * l1 * l2 || fabsf(dot3(m[0], m[1])) > 0.05f * l0 * l1)
+        return;
+    float x = m[2][0] / l2, y = m[2][1] / l2, z = m[2][2] / l2;
+    if (z < 0.0f) { x = -x; y = -y; z = -z; } // toward the sun, which is above the horizon
+    if (fabsf(x - g_lastDir[0]) < 1e-4f && fabsf(y - g_lastDir[1]) < 1e-4f && fabsf(z - g_lastDir[2]) < 1e-4f) return;
+    g_lastDir[0] = x; g_lastDir[1] = y; g_lastDir[2] = z;
+    RtSetSunDirectionX64(x, y, z);
+    if (!g_dirLogged) {
+        g_dirLogged = true;
+        char b[160];
+        sprintf_s(b, "sun direction from the sun shadow matrix: (%.3f, %.3f, %.3f).", x, y, z);
+        Log(b);
+    }
+}
+
 HRESULT WINAPI Hook_SetPixelShaderConstantF(void* This, UINT start, const float* data, UINT count)
 {
     HRESULT hr = g_origSetPsF(This, start, data, count);
@@ -268,6 +349,7 @@ HRESULT WINAPI Hook_SetPixelShader(void* This, void* ps)
     if (info.fogSunReg >= 0) UpdateSunDirection(dev);
 
     bool useVariant = false;
+    if (info.variant) UpdateSunDirectionFromShadowMatrix(dev);
     if (info.variant) {
         // Only while a fresh trace exists, and only for the main view; otherwise the engine's own shader runs untouched.
         D3DVIEWPORT9 vp = {};
@@ -331,6 +413,8 @@ extern "C" void InstallRtSunShadowHooksX64(void* realDevice)
     hook(vt[kVtCreatePixelShader], reinterpret_cast<void*>(&Hook_CreatePixelShader), reinterpret_cast<void**>(&g_origCreatePs), "CreatePixelShader");
     hook(vt[kVtSetPixelShader], reinterpret_cast<void*>(&Hook_SetPixelShader), reinterpret_cast<void**>(&g_origSetPs), "SetPixelShader");
     hook(vt[kVtSetPixelShaderConstantF], reinterpret_cast<void*>(&Hook_SetPixelShaderConstantF), reinterpret_cast<void**>(&g_origSetPsF), "SetPixelShaderConstantF");
+    hook(vt[kVtCreateVertexShader], reinterpret_cast<void*>(&Hook_CreateVertexShader), reinterpret_cast<void**>(&g_origCreateVs), "CreateVertexShader");
+    hook(vt[kVtSetVertexShader], reinterpret_cast<void*>(&Hook_SetVertexShader), reinterpret_cast<void**>(&g_origSetVs), "SetVertexShader");
     g_active = ok;
     Log(ok ? "RT sun shadow hooks installed (sun-shadow pixel shaders are patched as the engine creates them)."
            : "RT sun shadow hooks incomplete.");
