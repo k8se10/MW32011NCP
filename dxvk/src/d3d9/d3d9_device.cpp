@@ -3152,6 +3152,20 @@ namespace dxvk {
 
     const auto* tessVariant = GetDrawTessVariant(PrimitiveType);
 
+    // MW32011DXVK fork: a per-frame cap on tessellated source triangles. Whatever is past it stays flat for the rest
+    // of the frame (the draw itself is unchanged), so a frame full of curved surfaces cannot hand the GPU more work
+    // than it can finish before the driver gives up on it.
+    if (unlikely(tessVariant) && m_tessFrameBudget) {
+      if (m_tessFrameTriangles + PrimitiveCount > m_tessFrameBudget) {
+        m_tessStatsFrameBudgetDraws++;
+        m_tessStatsSkipped[D3D9TessPatchSkipFrameBudget]++;
+        m_tessStatsDirty = true;
+        tessVariant = nullptr;
+      } else {
+        m_tessFrameTriangles += PrimitiveCount;
+      }
+    }
+
     // MW32011DXVK fork: crack-free variants draw 9-point patches from their
     // own index data; a draw that can't have them isn't tessellated at all.
     D3D9TessPatchRange patchRange;
@@ -4331,6 +4345,8 @@ namespace dxvk {
           HWND hDestWindowOverride,
     const RGNDATA* pDirtyRegion,
           DWORD dwFlags) {
+
+    m_tessFrameTriangles = 0u; // a new frame's tessellation budget
 
     if (m_cursor.IsSoftwareCursor()) {
       D3D9_SOFTWARE_CURSOR* pSoftwareCursor = m_cursor.GetSoftwareCursor();
@@ -8565,7 +8581,9 @@ namespace dxvk {
 
     // Version 1 descriptors end before Flags
     constexpr UINT SizeV1 = UINT(offsetof(D3D9VkExtTessellationDesc, Flags));
-    const bool isV2 = pDesc->Size == sizeof(D3D9VkExtTessellationDesc);
+    constexpr UINT SizeV2 = UINT(offsetof(D3D9VkExtTessellationDesc, MaxTrianglesPerFrame));
+    const bool isV3 = pDesc->Size == sizeof(D3D9VkExtTessellationDesc);
+    const bool isV2 = isV3 || pDesc->Size == SizeV2;
 
     if (!isV2 && pDesc->Size != SizeV1)
       return D3DERR_INVALIDCALL;
@@ -8583,6 +8601,7 @@ namespace dxvk {
     params.config.segmentsPerNdc = std::max(pDesc->SegmentsPerNdc, 0.0f);
     params.config.adjacentNormals = isV2 && (pDesc->Flags & D3D9VK_TESSELLATION_FLAG_CRACK_FREE);
 
+    m_tessFrameBudget = isV3 ? pDesc->MaxTrianglesPerFrame : 0u;
     m_tessNormalDeclType = isV2 ? pDesc->NormalDeclType : -1;
     m_tessFallbackToPlain = isV2 && (pDesc->Flags & D3D9VK_TESSELLATION_FLAG_FALLBACK_TO_PLAIN);
     m_tessParams = params;
@@ -9093,6 +9112,7 @@ namespace dxvk {
       ", out of range ", s[D3D9TessPatchSkipRange],
       ", no CPU data ", s[D3D9TessPatchSkipNoData],
       ", over build budget ", s[D3D9TessPatchSkipBudget],
+      ", kept flat by the per-frame budget (", m_tessFrameBudget, " triangles) ", s[D3D9TessPatchSkipFrameBudget],
       "; rebuilt after data changed ", m_tessStatsRebuilt,
       "; CPU copies of dynamic buffers ", m_tessShadowBuffers, " (", m_tessShadowBytes >> 10, " KiB)"));
   }

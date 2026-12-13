@@ -314,6 +314,10 @@ struct D3D9VkExtTessellationDesc {
    * after SegmentsPerNdc, is still accepted: flags 0, any normal type. */
   UINT  Flags;             ///< D3D9VK_TESSELLATION_FLAG_*
   INT   NormalDeclType;    ///< D3DDECLTYPE NORMAL0 must have, or -1 for any
+  /* Version 3 (MW32011DXVK, 2026-12-13). A version 2 descriptor, which ends
+   * after NormalDeclType, is still accepted: no frame budget. */
+  UINT  MaxTrianglesPerFrame; ///< Source triangles that may be tessellated per frame (0 = unlimited);
+                              ///< draws past it stay flat for that frame, so one frame cannot hang the GPU
 };
 
 /**

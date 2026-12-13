@@ -24,6 +24,8 @@ Streamline's own `sl.interposer.dll` can sit in front of DXVK's
 `vkCreateInstance`/`vkCreateDevice` calls for its mandatory swapchain hooks.
 Both off by default, so behavior is unchanged unless set.
 
+**Per-frame tessellation budget (2026-12-13):** `D3D9VkExtTessellationDesc` version 3 adds `MaxTrianglesPerFrame`. The device counts the source triangles it tessellates each frame (reset at `PresentEx`); a draw past the limit is drawn flat for the rest of the frame. 0 = unlimited, and a version 1 or 2 descriptor is still accepted (no budget). The stats line gains a `kept flat by the per-frame budget` count.
+
 ### What's New
 1. **`dxvk.enableNvCudaInteropNative` (default `False`).** Upstream enables
    `VK_NVX_binary_import`/`VK_NVX_image_view_handle` only under winevulkan,

@@ -1807,6 +1807,7 @@ namespace dxvk {
       D3D9TessPatchSkipRange,
       D3D9TessPatchSkipNoData,
       D3D9TessPatchSkipBudget,
+      D3D9TessPatchSkipFrameBudget,
       D3D9TessPatchSkipCount
     };
 
@@ -1828,6 +1829,9 @@ namespace dxvk {
     VkDeviceSize                    m_tessPatchBytes = 0u;
     dxvk::high_resolution_clock::time_point m_tessBudgetWindow = { };
     uint64_t                        m_tessBudgetTriangles = 0u;
+    uint32_t                        m_tessFrameBudget = 0u;     // source triangles per frame, 0 = unlimited
+    uint32_t                        m_tessFrameTriangles = 0u;  // source triangles tessellated this frame
+    uint64_t                        m_tessStatsFrameBudgetDraws = 0u; // draws kept flat because the frame budget was used up
     dxvk::high_resolution_clock::time_point m_tessStatsTime = { };
     uint64_t                        m_tessStatsBuilt = 0u;
     uint64_t                        m_tessStatsRebuilt = 0u;

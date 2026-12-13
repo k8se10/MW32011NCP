@@ -871,6 +871,7 @@ struct ModConfig
     bool curvedSurfacesWorld = true;       // also world BSP + static props (needs curvedSurfacesEnabled)
     float curvedSurfacesStrength = 1.0f;   // 0..2, 1 = full PN curvature
     int curvedSurfacesMaxDetail = 8;       // max tessellation factor, 1..64
+    int curvedSurfacesFrameBudget = 300;   // thousands of source triangles tessellated per frame, 0 = unlimited (2026-12-13)
 
     // [Video] RayTracing* (2026-12-08, in development, OFF by default).
     // Ray-traced lighting on MW32011DXVK's VkDevice (ray queries, opt-in

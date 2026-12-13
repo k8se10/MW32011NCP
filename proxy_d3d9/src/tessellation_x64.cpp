@@ -168,6 +168,7 @@ void RunWithTessellation(SurfTypeDrawFn original, void* context, void* iter, boo
     if (!world)
         desc.Flags |= D3D9VK_TESS_FLAG_FALLBACK_TO_PLAIN_X64;
     desc.NormalDeclType = kD3DDeclTypeUByte4;
+    desc.MaxTrianglesPerFrame = static_cast<UINT>(g_modConfig.curvedSurfacesFrameBudget) * 1000u;
 
     if (FAILED(ext->SetDrawTessellation(&desc))) {
         original(context, iter);

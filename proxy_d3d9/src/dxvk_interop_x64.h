@@ -212,9 +212,12 @@ struct D3D9VkExtTessellationDescX64 {
     // Version 2 (2026-12-08). MW32011DXVK still accepts a 52-byte version 1.
     UINT  Flags;             // D3D9VK_TESS_FLAG_*_X64
     INT   NormalDeclType;    // D3DDECLTYPE NORMAL0 must have, or -1 for any
+    // Version 3 (2026-12-13). MW32011DXVK still accepts a 60-byte version 2.
+    UINT  MaxTrianglesPerFrame; // source triangles tessellated per frame, 0 = unlimited; past it draws stay flat
 };
-static_assert(sizeof(D3D9VkExtTessellationDescX64) == 60, "D3D9VkExtTessellationDescX64 must match DXVK's D3D9VkExtTessellationDesc layout");
+static_assert(sizeof(D3D9VkExtTessellationDescX64) == 64, "D3D9VkExtTessellationDescX64 must match DXVK's D3D9VkExtTessellationDesc layout");
 static_assert(offsetof(D3D9VkExtTessellationDescX64, Flags) == 52, "D3D9VkExtTessellationDescX64 layout drift");
+static_assert(offsetof(D3D9VkExtTessellationDescX64, MaxTrianglesPerFrame) == 60, "D3D9VkExtTessellationDescX64 layout drift");
 
 // Crack-free curves: neighbouring triangles bend shared edges identically, so
 // hard edges and seams don't open gaps (needs static index/vertex buffers).
