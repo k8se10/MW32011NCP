@@ -30,6 +30,7 @@ ULONGLONG g_dustSceneCamStampMs = 0;
 extern "C" void RtGiMarkCompositedX64();          // overlay_hud.cpp (2026-12-13)
 extern "C" void* GetFrameSceneColorSurfaceX64();  // streamline_resources_x64.cpp
 extern "C" void* GetFrameDepthSurfaceX64(int index);
+extern "C" void* RtGetWeaponDepthSurfaceX64();      // viewmodel_mask_x64.cpp
 extern "C" bool GetEngineViewMatricesX64(float outView[16], float outProj[16], float outOrigin[3]); // streamline_camera_x64.cpp
 extern "C" bool IsMenuActiveX64_Exported();       // analog_input_hooks_x64.cpp
 
@@ -114,7 +115,8 @@ struct Gpu
 };
 Gpu g_gpu;
 bool g_disabled = false;
-VkDeviceSize g_sceneBytes = 0; // size of g_gpu.scene // a failure or timeout: stay off for the rest of the session
+VkDeviceSize g_sceneBytes = 0; // size of g_gpu.scene
+bool g_exactMaskBad = false;    // the weapon-only depth copy proved not to be weapon-only // a failure or timeout: stay off for the rest of the session
 long long g_tickCount = 0;
 
 // Temporal state carried between frames.
@@ -700,8 +702,10 @@ void PrepareWeaponMask(RecordCtx& ctx, uint32_t width, uint32_t height)
 {
     float v[16] = {}, p[16] = {}, origin[3] = {};
     if (!GetEngineViewMatricesX64(v, p, origin) || !g_gpu.fc.mapped || p[14] >= 0.0f) return;
-    for (int i = 0; i < 4; ++i) {
-        void* surf = GetFrameDepthSurfaceX64(i);
+    // Index -1: the weapon-only copy taken right after the viewmodel list (exact silhouette). Only if that is missing, or
+    // turned out not to be weapon-only, fall back to the scene depth with a distance threshold.
+    for (int i = g_exactMaskBad ? 0 : -1; i < 4; ++i) {
+        void* surf = i < 0 ? RtGetWeaponDepthSurfaceX64() : GetFrameDepthSurfaceX64(i);
         ID3D9VkInteropTextureX64* interop = nullptr;
         if (!surf || !QueryInteropGuarded(surf, &interop)) continue;
         VkImage image = VK_NULL_HANDLE;
@@ -728,11 +732,13 @@ void PrepareWeaponMask(RecordCtx& ctx, uint32_t width, uint32_t height)
         fcp->mask[0] = p[10];
         fcp->mask[1] = p[14];
         fcp->mask[2] = is24 ? 1.0f : 0.0f;
-        static bool s_logged = false;
-        if (!s_logged) {
-            s_logged = true;
+        fcp->mask[3] = i < 0 ? 1.0f : 0.0f;
+        static int s_loggedMode = -1;
+        const int mode = i < 0 ? 1 : 0;
+        if (s_loggedMode != mode) {
+            s_loggedMode = mode;
             char b[200];
-            sprintf_s(b, "Weapon mask on: scene depth %ux%u VkFormat %d, proj[10]=%.6f proj[14]=%.4f.", width, height,
+            sprintf_s(b, "Weapon mask on (%s): depth %ux%u VkFormat %d, proj[10]=%.6f proj[14]=%.4f.", mode ? "weapon-only copy" : "threshold", width, height,
                 static_cast<int>(info.format), p[10], p[14]);
             LogAo(b);
         }
@@ -1086,9 +1092,13 @@ void RunRtAo()
             }
         }
         if (ctx.hwDepthImage) {
-            sprintf_s(buf, "weapon mask: %.1f%% of sampled pixels left out of the composite.",
-                100.0 * fcp->maskCount[0] / (((ctx.pcComp.dims[0] + 7) / 8) * ((ctx.pcComp.dims[1] + 7) / 8)));
+            const double share = 100.0 * fcp->maskCount[0] / (((ctx.pcComp.dims[0] + 7) / 8) * ((ctx.pcComp.dims[1] + 7) / 8));
+            sprintf_s(buf, "weapon mask: %.1f%% of sampled pixels left out of the composite.", share);
             LogAo(buf);
+            if (fcp->mask[3] > 0.5f && share > 60.0) {
+                g_exactMaskBad = true;
+                LogAo("The weapon-only depth copy covered most of the screen (not weapon-only); using the threshold mask instead.");
+            }
         }
         sprintf_s(buf, "depth test: %s, engine/traced depth scale %.4f (peak share %.2f), %.1f%% of sampled pixels "
             "belong to moving objects; temporal history %lld frame(s).", haveDepth ? "depth image ok" : "NO depth image",

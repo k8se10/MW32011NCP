@@ -8576,6 +8576,49 @@ namespace dxvk {
   }
 
 
+  HRESULT D3D9DeviceEx::CopyBoundDepthStencil(IDirect3DSurface9* pDestination) {
+    D3D9DeviceLock lock = LockDevice();
+
+    D3D9Surface* src = m_state.depthStencil.ptr();
+    D3D9Surface* dst = static_cast<D3D9Surface*>(pDestination);
+
+    if (!src || !dst)
+      return D3DERR_INVALIDCALL;
+
+    D3D9CommonTexture* srcInfo = src->GetCommonTexture();
+    D3D9CommonTexture* dstInfo = dst->GetCommonTexture();
+
+    Rc<DxvkImage> srcImage = srcInfo->GetImage();
+    Rc<DxvkImage> dstImage = dstInfo->GetImage();
+
+    if (srcImage == nullptr || dstImage == nullptr || srcImage == dstImage
+     || srcImage->info().format != dstImage->info().format
+     || srcImage->info().sampleCount != VK_SAMPLE_COUNT_1_BIT
+     || dstImage->info().sampleCount != VK_SAMPLE_COUNT_1_BIT
+     || srcImage->info().extent.width != dstImage->info().extent.width
+     || srcImage->info().extent.height != dstImage->info().extent.height)
+      return D3DERR_INVALIDCALL;
+
+    VkImageAspectFlags aspects = lookupFormatInfo(srcImage->info().format)->aspectMask;
+    VkImageSubresourceLayers srcLayers = { aspects, 0u, 0u, 1u };
+    VkImageSubresourceLayers dstLayers = { aspects, 0u, 0u, 1u };
+
+    EmitCs([
+      cSrcImage  = std::move(srcImage),
+      cDstImage  = std::move(dstImage),
+      cSrcLayers = srcLayers,
+      cDstLayers = dstLayers
+    ] (DxvkContext* ctx) {
+      ctx->copyImage(
+        cDstImage, cDstLayers, VkOffset3D { 0, 0, 0 },
+        cSrcImage, cSrcLayers, VkOffset3D { 0, 0, 0 },
+        cDstImage->mipLevelExtent(0u));
+    });
+
+    return D3D_OK;
+  }
+
+
   HRESULT D3D9DeviceEx::SetDrawTessellation(const D3D9VkExtTessellationDesc* pDesc) {
     D3D9DeviceLock lock = LockDevice();
 

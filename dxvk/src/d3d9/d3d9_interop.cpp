@@ -429,4 +429,10 @@ namespace dxvk {
     return m_device->SetDrawTessellation(pDesc);
   }
 
+
+  HRESULT STDMETHODCALLTYPE D3D9VkExtTessellationImpl::CopyBoundDepthStencil(
+          IDirect3DSurface9* pDestination) {
+    return m_device->CopyBoundDepthStencil(pDestination);
+  }
+
 }

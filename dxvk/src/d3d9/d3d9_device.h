@@ -1219,6 +1219,8 @@ namespace dxvk {
      */
     HRESULT SetDrawTessellation(const D3D9VkExtTessellationDesc* pDesc);
 
+    HRESULT CopyBoundDepthStencil(IDirect3DSurface9* pDestination);
+
     D3D9Adapter* GetAdapter() const {
       return m_adapter;
     }

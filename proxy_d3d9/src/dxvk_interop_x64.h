@@ -227,8 +227,11 @@ constexpr UINT D3D9VK_TESS_FLAG_CRACK_FREE_X64 = 0x1u;
 constexpr UINT D3D9VK_TESS_FLAG_FALLBACK_TO_PLAIN_X64 = 0x2u;
 static_assert(offsetof(D3D9VkExtTessellationDescX64, NormalMultiplyByW) == 36, "D3D9VkExtTessellationDescX64 layout drift");
 
+struct IDirect3DSurface9;
 struct ID3D9VkExtTessellationX64 : public IUnknown {
     virtual BOOL STDMETHODCALLTYPE IsTessellationSupported() = 0;
     virtual HRESULT STDMETHODCALLTYPE SetDrawTessellation(
         const D3D9VkExtTessellationDescX64* pDesc) = 0;
+    // MW32011DXVK: copy the bound depth-stencil into a matching depth-stencil surface (2026-12-13).
+    virtual HRESULT STDMETHODCALLTYPE CopyBoundDepthStencil(IDirect3DSurface9* pDestination) = 0;
 };

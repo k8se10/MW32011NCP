@@ -191,6 +191,9 @@ namespace dxvk {
     HRESULT STDMETHODCALLTYPE SetDrawTessellation(
       const D3D9VkExtTessellationDesc* pDesc);
 
+    HRESULT STDMETHODCALLTYPE CopyBoundDepthStencil(
+      IDirect3DSurface9* pDestination);
+
   private:
 
     D3D9DeviceEx* m_device;

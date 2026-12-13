@@ -247,6 +247,9 @@
          header comment. -->
     <!-- x64-only, 2026-12-09: developer-only shader/draw diagnostics for the RT work, inert unless
          dump_shaders.txt exists beside the exe. See that file's own header comment. -->
+    <ClCompile Include="src\viewmodel_mask_x64.cpp" Condition="'$(Platform)'=='x64'">
+      <ExcludedFromBuild Condition="'$(Platform)'!='x64'">true</ExcludedFromBuild>
+    </ClCompile>
     <ClCompile Include="src\device_recovery_x64.cpp" Condition="'$(Platform)'=='x64'">
       <ExcludedFromBuild Condition="'$(Platform)'!='x64'">true</ExcludedFromBuild>
     </ClCompile>

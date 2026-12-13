@@ -84,7 +84,9 @@ void composite(ivec2 p)
         float zf = DepthBuf(fc.dptr.xy).f[q.y * ds.x + q.x];
         if (!(zf > 0.0) || zf > 100000.0) zf = 100000.0;
         float expected = fc.mask.x + fc.mask.y / max(zf * 0.9 - 4.0, 5.0);
-        if (d < expected - 0.000002) {
+        // mask.w: the buffer is the copy made right after the weapon list, so anything not at the clear value is weapon.
+        bool weapon = fc.mask.w > 0.5 ? d < 0.9999999 : d < expected - 0.000002;
+        if (weapon) {
             if (((p.x | p.y) & 7) == 0) atomicAdd(fc.maskCount.x, 1u);
             return;
         }

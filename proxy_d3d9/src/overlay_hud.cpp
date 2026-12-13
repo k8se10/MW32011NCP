@@ -251,6 +251,8 @@ extern "C" bool TryGetClcStateX64(int* outValue);
 extern "C" bool TryGetInLevelFlagX64(int* outValue);
 extern "C" void GetMotionBlurDeltasX64(float* outYawDeg, float* outPitchDeg);
 extern "C" void* RtGetDustExposureTextureX64(void* d3d9Device, float* origin3, float* invExtent3, float windX, float windY); // rt_scene_x64.cpp
+extern "C" void InstallViewmodelHookX64();                             // viewmodel_mask_x64.cpp (2026-12-13)
+extern "C" void RtReleaseViewmodelResourcesX64();
 extern "C" void PollDeviceRecoveryX64(void* device);                  // device_recovery_x64.cpp (2026-12-13)
 extern "C" void InstallRtSunShadowHooksX64(void* realDevice);    // rt_sunshadow_x64.cpp (2026-12-12)
 extern "C" void InstallRtDiagX64(void* realDevice);          // rt_diag_x64.cpp (dev-only, needs dump_shaders.txt)
@@ -8243,6 +8245,9 @@ namespace { // reopens -- everything from here back to this file's own real clos
 
 HRESULT WINAPI Hook_Reset(void* device, void* pPresentationParameters)
 {
+#if defined(_M_X64) || defined(_WIN64)
+    RtReleaseViewmodelResourcesX64(); // default-pool depth copy: gone before the device resets
+#endif
     LogFromController("[overlay-hud] Reset() called -- releasing this project's own cached textures first");
     ReleaseAllCachedTextures();
     HRESULT hr = g_origReset(device, pPresentationParameters);
@@ -9416,6 +9421,7 @@ void InstallEndSceneHook(void* realDevice)
 
 #if defined(_M_X64) || defined(_WIN64)
     InstallRtDiagX64(realDevice);
+    InstallViewmodelHookX64();               // weapon silhouette for the RT composite
     InstallRtSunShadowHooksX64(realDevice); // RT sun shadows (rt_sunshadow_x64.cpp), only when enabled
     InstallDepthStencilHookX64(realDevice); // real resource-tagging groundwork,
         // 2026-09-24 -- guarded internally (g_origSetDepthStencilSurface), safe

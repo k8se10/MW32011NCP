@@ -362,6 +362,15 @@ ID3D9VkExtTessellation : public IUnknown {
    */
   virtual HRESULT STDMETHODCALLTYPE SetDrawTessellation(
     const D3D9VkExtTessellationDesc* pDesc) = 0;
+
+  /**
+   * \brief Copies the bound depth-stencil surface (MW32011DXVK)
+   *
+   * Recorded in the device's command stream at this point; no flush, no state change. The destination must be a
+   * depth-stencil surface of the same size and format, single-sampled.
+   */
+  virtual HRESULT STDMETHODCALLTYPE CopyBoundDepthStencil(
+    IDirect3DSurface9*               pDestination) = 0;
 };
 
 #ifndef _MSC_VER
