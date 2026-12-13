@@ -341,7 +341,7 @@ bool BuildMask(void* texture, CutoutMask& m)
         m.alpha.resize(static_cast<size_t>(m.w) * m.h);
         for (uint32_t y = 0; y < m.h; ++y)
             for (uint32_t x = 0; x < m.w; ++x)
-                m.alpha[static_cast<size_t>(y) * m.w + x] = src[(static_cast<size_t>(y) * step * w + x * step) * 4 + 3];
+                m.alpha[static_cast<size_t>(y) * m.w + x] = src[(static_cast<size_t>(y) * step * w + static_cast<size_t>(x) * step) * 4 + 3];
     }
     free(rgba);
     free(bytes);
