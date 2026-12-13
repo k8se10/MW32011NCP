@@ -12422,7 +12422,7 @@ A second dump from the same session, `iw5sp.exe.19700.dmp`, is a jump to address
 
 Next steps if it recurs: keep the dump before rebuilding so it symbolizes against the matching PDB, and note the map or video playing at the time.
 
-## 42. RT sun shadows break the view (wrong field of view, missing weapon, ghosting) (2026-12-13)
+## 45. RT sun shadows break the view (wrong field of view, missing weapon, ghosting) (2026-12-13)
 
 **Status:** Open. The feature is off by default (`[Video] RayTracedSunShadows=0`) and marked EXPERIMENTAL; nothing ships with it on.
 
@@ -12542,6 +12542,13 @@ This is the standard Quake3-lineage `cl.cmds[cmdNumber & CMD_MASK]` pattern: eve
 **Not yet confirmed**: whether `g_timestampPtrMP`'s value genuinely can repeat across two distinct calls to `FUN_1400ce890` in a real play session (this would need either a live diagnostic log correlating the raw counter at `0x140e22a60` against `g_timestampPtrMP` call-by-call, or a decompile of whatever writes `*g_timestampPtrMP` to find its own real update cadence -- neither done this pass). This entry documents a well-evidenced alternative hypothesis with a concrete native mechanism behind it, not a proven root cause -- do not restore `InstallMpAnchorAndSprintHooksX64()`'s commented-out call on the strength of this alone.
 
 **Suggested next step, not implemented**: add a temporary diagnostic (rate-limited, matching this project's own `[Developer] DiagnosticLogging`-gated convention) that logs `*g_timestampPtrMP` next to a value read from `0x140e22a60` (resolved the same way `g_timestampPtrMP` already is -- same anchor function, a new fixed offset to find) on every `Hook_MovementTickMP` call, to settle directly whether two calls that share a timestamp ever have different cmd-sequence numbers. If they do, the fix is to key the dedup (and more importantly, to still WRITE the cached stick delta into every call's own cmd buffer, just not recompute/re-accumulate LOOK on duplicate calls) off the real cmd-sequence number instead of the timestamp -- distinguishing "don't double-apply the look accumulator" from "don't write movement into this slot at all," which the current all-or-nothing `applyStickInjection` gate conflates.
+
+**2026-12-13, static follow-up (`iw5mp.exe` disassembly): both dedup theories are wrong, and a different cause was found.**
+- The timestamp global (`0x142cddcfc`) is the client frame time: written from `Sys_Milliseconds` once per `Com_Frame` (`0x14027051e`, also at init). Commands are built once per screen update (from the render path when the connection is active, `0x1400cfca0` -> `0x1400ce890`), so two commands sharing a timestamp needs two frames in one millisecond. The dedup almost never skips anything, in either direction.
+- The MP movement hook never asked the controller thread for a fresh sample. SP does from `Hook_PmoveTick`; in MP the only request came from `InjectMenuInputTick` (window messages and a ~60 Hz timer). At higher frame rates the stick value therefore changed only every few commands. This matches "stepping", and survived both earlier fixes because neither touched sampling.
+- Fixed in `Hook_MovementTickMP` (build-verified). No effect until the hook install is restored; the jitter is **not** confirmed fixed.
+
+To test: restore the `InstallMpAnchorAndSprintHooksX64()` call in `dllmain.cpp` in a private build, after checking the MP Reload offset (issue #41), and compare movement and look by feel in a private match.
 
 ## 43. Killstreaks and Campaign prompts: offline pass, and what still needs a live test (2026-12-12)
 

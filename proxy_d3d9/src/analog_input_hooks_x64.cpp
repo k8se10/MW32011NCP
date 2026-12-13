@@ -10205,6 +10205,11 @@ void __fastcall Hook_MovementTickMP(int param1, void* param2, unsigned int param
     const bool isNewTickMP = !g_timestampPtrMP || !s_haveAppliedOnceMP || currentTimestampMP != s_lastAppliedTimestampMP;
     const bool applyStickInjection = isLocalClient && isNewTickMP;
 
+    // The controller poll thread only samples when asked (issue #87). SP asks from its per-tick Pmove hook, which MP
+    // does not have, so here the stick was refreshed only by window messages and the ~60 Hz timer: movement and look
+    // followed the stick in steps. Ask once per command.
+    if (isLocalClient) Controller_RequestPoll();
+
     // LOOK first, PRE-hook -- see this function's own header comment for why.
     if (applyStickInjection && param2 && g_pitchAccum && g_yawAccum && !g_modConfig.disableControllerInputX64) {
         float leftX, leftY, rightX, rightY;
