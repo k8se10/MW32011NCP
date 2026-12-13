@@ -31,6 +31,8 @@ the cut-out materials it finds by name, to be compared with the offline dump bel
 46 `>= 128`; many are effects and glass that never enter the traced scene). `mc/mtl_brush_grasslowline` and
 `mc/mtl_brush_toujanebigbushy` are `>= 128` cut-outs with a colour map (`grass_lowline_col`) as expected.
 
+**Built 2026-12-13** (`rt_scene_x64.cpp`, `rt_debug.comp`); not yet run in the game.
+
 ## Design
 
 1. **Find cut-outs at scene build:** per world surface and per model surface, read the material; take the state bits of

@@ -104,12 +104,43 @@ float rand01(inout uint seed)
 
 // Geometric normal of the committed triangle, in world space. Falls back to the
 // direction back along the ray if the triangle is degenerate.
+// Alpha test for a candidate hit on a cut-out triangle (leaves, grass, wire): the triangle's mask is sampled at the
+// hit's texture coordinate, like the game's own discard. rt_scene_x64.cpp builds the data.
+bool cutoutPasses(rayQueryEXT q)
+{
+    uint cidx = uint(rayQueryGetIntersectionInstanceCustomIndexEXT(q, false));
+    GeomTable tab = GeomTable(pc.params.yz);
+    uvec4 a = tab.e[cidx * 3u], b = tab.e[cidx * 3u + 1u], cut = tab.e[cidx * 3u + 2u];
+    uint prim = uint(rayQueryGetIntersectionPrimitiveIndexEXT(q, false));
+    if (rayQueryGetIntersectionGeometryIndexEXT(q, false) != 0) prim += cut.x;
+    uint mask = UintBuf(b.zw).u[prim];
+    if (mask == 0u) return true;
+    UintBuf ib = UintBuf(a.zw);
+    FloatBuf uvb = FloatBuf(b.xy);
+    uint i0 = ib.u[prim * 3u], i1 = ib.u[prim * 3u + 1u], i2 = ib.u[prim * 3u + 2u];
+    vec2 bc = rayQueryGetIntersectionBarycentricsEXT(q, false);
+    vec2 uv = vec2(uvb.f[i0 * 2u], uvb.f[i0 * 2u + 1u]) * (1.0 - bc.x - bc.y) +
+              vec2(uvb.f[i1 * 2u], uvb.f[i1 * 2u + 1u]) * bc.x + vec2(uvb.f[i2 * 2u], uvb.f[i2 * 2u + 1u]) * bc.y;
+    UintBuf masks = UintBuf(cut.zw);
+    uint h = (mask - 1u) * 4u;
+    uint off = masks.u[h], w = masks.u[h + 1u], ht = masks.u[h + 2u], threshold = masks.u[h + 3u];
+    uvec2 t = min(uvec2(fract(uv) * vec2(float(w), float(ht))), uvec2(w - 1u, ht - 1u));
+    uint at = t.y * w + t.x;
+    uint alpha = (masks.u[off + (at >> 2u)] >> ((at & 3u) * 8u)) & 255u;
+    return alpha >= threshold;
+}
+
+// Runs a ray query to the end, confirming only the cut-out hits that pass their alpha test.
+#define TRACE(q) while (rayQueryProceedEXT(q)) { if (rayQueryGetIntersectionTypeEXT(q, false) == gl_RayQueryCandidateIntersectionTriangleEXT && cutoutPasses(q)) rayQueryConfirmIntersectionEXT(q); }
+
 vec3 hitNormal(rayQueryEXT rq, vec3 rayDir)
 {
     uint cidx = uint(rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true));
     uint prim = uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, true));
     GeomTable tab = GeomTable(pc.params.yz);
-    uvec4 e = tab.e[cidx];
+    uvec4 e = tab.e[cidx * 3u];
+    // Cut-out triangles are the BLAS's second geometry and follow the opaque ones in the index buffer.
+    if (rayQueryGetIntersectionGeometryIndexEXT(rq, true) != 0 || tab.e[cidx * 3u + 2u].x == 0u) prim += tab.e[cidx * 3u + 2u].x;
     FloatBuf vb = FloatBuf(e.xy);
     UintBuf ib = UintBuf(e.zw);
     uint i0 = ib.u[prim * 3u], i1 = ib.u[prim * 3u + 1u], i2 = ib.u[prim * 3u + 2u];
@@ -142,6 +173,7 @@ vec3 bounceRgbAt(rayQueryEXT q)
 
     uint prim = uint(rayQueryGetIntersectionPrimitiveIndexEXT(q, true));
     GeomTable tab = GeomTable(pc.params.yz);
+    if (rayQueryGetIntersectionGeometryIndexEXT(q, true) != 0) prim += tab.e[2].x;
     UintBuf ib = UintBuf(tab.e[0].zw);
     uint i0 = ib.u[prim * 3u], i1 = ib.u[prim * 3u + 1u], i2 = ib.u[prim * 3u + 2u];
 
@@ -210,8 +242,8 @@ void main()
     vec3 dir = normalize(pc.fwd.xyz + pc.right.xyz * (ndc.x * pc.right.w) + pc.up.xyz * (ndc.y * pc.up.w));
 
     rayQueryEXT rq;
-    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsOpaqueEXT, 0xFF, pc.origin.xyz, 0.05, dir, pc.origin.w);
-    while (rayQueryProceedEXT(rq)) { }
+    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsNoneEXT, 0xFF, pc.origin.xyz, 0.05, dir, pc.origin.w);
+    TRACE(rq)
 
     bool hit = rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionNoneEXT;
 
@@ -279,8 +311,8 @@ void main()
                             float along = max(dot(dir, pc.fwd.xyz), 0.05);
                             float from = max(ez / scale / along * 0.98 - 2.0, t + 0.1);
                             rayQueryEXT cq;
-                            rayQueryInitializeEXT(cq, tlas, gl_RayFlagsOpaqueEXT, 0xFF, pc.origin.xyz, from, dir, pc.origin.w);
-                            while (rayQueryProceedEXT(cq)) { }
+                            rayQueryInitializeEXT(cq, tlas, gl_RayFlagsNoneEXT, 0xFF, pc.origin.xyz, from, dir, pc.origin.w);
+                            TRACE(cq)
                             foreign = true; // unless the second ray lands where the engine says the surface is
                             if (rayQueryGetIntersectionTypeEXT(cq, true) != gl_RayQueryCommittedIntersectionNoneEXT) {
                                 float t2 = rayQueryGetIntersectionTEXT(cq, true);
@@ -310,9 +342,9 @@ void main()
             // Surfaces facing away from the sun are already dark from the engine's own N.L; only test the lit side.
             if (dot(n, sd) > 0.02) {
                 rayQueryEXT sq;
-                rayQueryInitializeEXT(sq, tlas, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, pos, 0.02,
+                rayQueryInitializeEXT(sq, tlas, gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, pos, 0.02,
                                       sd, 6000.0);
-                while (rayQueryProceedEXT(sq)) { }
+                TRACE(sq)
                 if (rayQueryGetIntersectionTypeEXT(sq, true) != gl_RayQueryCommittedIntersectionNoneEXT)
                     sunBuf.u[pixelIndex] = 0xFF000000u; // shadowed: rgb 0, alpha 1
             }
@@ -337,9 +369,9 @@ void main()
             float r = sqrt(u1), phi = 6.28318530718 * u2;
             vec3 d = tx * (r * cos(phi)) + ty * (r * sin(phi)) + n * sqrt(max(1.0 - u1, 0.0));
             rayQueryEXT aq;
-            rayQueryInitializeEXT(aq, tlas, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, pos, 0.02,
+            rayQueryInitializeEXT(aq, tlas, gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, pos, 0.02,
                                   d, pc.fwd.w);
-            while (rayQueryProceedEXT(aq)) { }
+            TRACE(aq)
             if (rayQueryGetIntersectionTypeEXT(aq, true) == gl_RayQueryCommittedIntersectionNoneEXT) open += 1.0;
             else if (bounceOn) {
                 vec3 b = bounceRgbAt(aq);
@@ -360,9 +392,9 @@ void main()
                     float r1 = sqrt(v1), ph = 6.28318530718 * v2;
                     vec3 d2 = tx1 * (r1 * cos(ph)) + ty1 * (r1 * sin(ph)) + n1 * sqrt(max(1.0 - v1, 0.0));
                     rayQueryEXT bq;
-                    rayQueryInitializeEXT(bq, tlas, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, p1, 0.02,
+                    rayQueryInitializeEXT(bq, tlas, gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, p1, 0.02,
                                           d2, pc.fwd.w * 2.0);
-                    while (rayQueryProceedEXT(bq)) { }
+                    TRACE(bq)
                     if (rayQueryGetIntersectionTypeEXT(bq, true) != gl_RayQueryCommittedIntersectionNoneEXT)
                         b2 = bounceRgbAt(bq) * 0.45;
                 }

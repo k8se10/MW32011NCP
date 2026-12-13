@@ -153,6 +153,7 @@ struct SceneX64
     RtBufferX64 instances;     // host-visible, kept for later per-frame updates
     RtBufferX64 geometry;      // the BLAS input (positions + u32 indices), kept so shaders can fetch triangles
     RtBufferX64 geomTable;     // per instance custom index: {vertex address, index address} (4 x u32)
+    RtBufferX64 masks;         // cut-out alpha masks: one uvec4 {offset, w, h, threshold} per mask, then the bytes
     RtBufferX64 gi;            // lightmap data for bounce light (see BuildGiData); empty when unavailable
     AccelX64 worldBlas;
     std::vector<AccelX64> modelBlas;
@@ -215,6 +216,7 @@ void TeardownScene(const char* reason)
         DestroyAccel(g_scene.tlas);
         for (AccelX64& a : g_scene.modelBlas) DestroyAccel(a);
         DestroyAccel(g_scene.worldBlas);
+        RtDestroyBufferX64(g_scene.masks);
         RtDestroyBufferX64(g_scene.gi);
         RtDestroyBufferX64(g_scene.geomTable);
         RtDestroyBufferX64(g_scene.geometry);
@@ -239,16 +241,199 @@ struct GeomX64
     // lightmap index of each triangle (parallel to indices / 3).
     std::vector<float> lmUV;
     std::vector<uint8_t> triLm;
+    // Alpha testing (2026-12-13): texture coordinates (2 floats per vertex) and, per triangle, 0 = opaque or
+    // 1 + the cut-out mask it is tested against. SortCutouts puts the opaque triangles first.
+    std::vector<float> uv;
+    std::vector<uint32_t> triMask;
+    uint32_t firstCutout = 0;
     uint32_t VertexCount() const { return static_cast<uint32_t>(positions.size() / 3); }
     uint32_t TriCount() const { return static_cast<uint32_t>(indices.size() / 3); }
 };
+
+// ---- Alpha-tested ("cut-out") materials -------------------------------------
+// Leaves, grass and wire are flat cards whose see-through parts the game discards by alpha test. The rays read no
+// textures, so those cards were solid. For each such material a small copy of its colour map's alpha is kept; the
+// shader tests a candidate hit against it and lets the ray pass through see-through texels.
+// Layout and offsets: re_notes/x64_migration/alpha_tested_rays.md.
+constexpr size_t kSurfaceMaterial = 0x10;         // GfxSurface.material
+constexpr size_t kXModelMaterialHandles = 0x58;   // Material**
+constexpr size_t kLodSurfIndex = 0x06;            // u16, into materialHandles
+constexpr size_t kMaterialName = 0x00;
+constexpr size_t kMaterialStateBitsEntry = 0x20;  // u8[54], 0xFF = technique not used
+constexpr size_t kMaterialTextureCount = 0x56;
+constexpr size_t kMaterialTextureTable = 0x68;    // MaterialTextureDef[], 0x10 each: semantic +0x07, image +0x08
+constexpr size_t kMaterialStateBitsTable = 0x78;  // GfxStateBits[], 8 bytes each
+constexpr uint32_t kMaxMaskSide = 256;
+constexpr size_t kMaxCutoutMaterials = 512;
+
+size_t LightmapRowBytes(DWORD fmt, UINT w); // defined below
+
+struct CutoutMask
+{
+    uint32_t w = 0, h = 0, threshold = 128;
+    std::vector<uint8_t> alpha;
+};
+struct CutoutSet
+{
+    std::unordered_map<uintptr_t, uint32_t> byMaterial; // Material* -> 0 opaque, else 1 + mask index
+    std::vector<CutoutMask> masks;
+    uint32_t named = 0, unreadable = 0;
+};
+
+// Copies one mip level of a texture, rows tightly packed (SEH: no C++ objects here).
+bool LockCopyMip(void* tex, UINT& w, UINT& h, DWORD& fmt, uint8_t*& bytes)
+{
+    bytes = nullptr;
+    __try {
+        IDirect3DBaseTexture9* base = static_cast<IDirect3DBaseTexture9*>(tex);
+        if (base->GetType() != D3DRTYPE_TEXTURE) return false;
+        IDirect3DTexture9* t = static_cast<IDirect3DTexture9*>(base);
+        const DWORD levels = t->GetLevelCount();
+        D3DSURFACE_DESC d = {};
+        DWORD level = 0;
+        for (; level < levels; ++level) {
+            if (FAILED(t->GetLevelDesc(level, &d))) return false;
+            if (d.Width <= kMaxMaskSide && d.Height <= kMaxMaskSide) break;
+        }
+        if (level == levels) { // no small mip: take the smallest there is
+            level = levels - 1;
+            if (FAILED(t->GetLevelDesc(level, &d))) return false;
+        }
+        const size_t rowBytes = LightmapRowBytes(d.Format, d.Width);
+        const bool block = d.Format == D3DFMT_DXT1 || d.Format == D3DFMT_DXT3 || d.Format == D3DFMT_DXT5;
+        if (!rowBytes || d.Width > 4096 || d.Height > 4096) return false;
+        const size_t rows = block ? (d.Height + 3) / 4 : d.Height;
+        D3DLOCKED_RECT lr = {};
+        if (FAILED(t->LockRect(level, &lr, nullptr, D3DLOCK_READONLY)) || !lr.pBits) return false;
+        uint8_t* buf = static_cast<uint8_t*>(malloc(rowBytes * rows));
+        if (buf) {
+            for (size_t y = 0; y < rows; ++y)
+                memcpy(buf + y * rowBytes, static_cast<const uint8_t*>(lr.pBits) + y * lr.Pitch, rowBytes);
+        }
+        t->UnlockRect(level);
+        w = d.Width; h = d.Height; fmt = d.Format; bytes = buf;
+        return buf != nullptr;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+bool BuildMask(void* texture, CutoutMask& m)
+{
+    UINT w = 0, h = 0;
+    DWORD fmt = 0;
+    uint8_t* bytes = nullptr;
+    if (!LockCopyMip(texture, w, h, fmt, bytes)) return false;
+    uint8_t* rgba = nullptr;
+    const uint8_t* src = nullptr;
+    if (fmt == D3DFMT_DXT1 || fmt == D3DFMT_DXT3 || fmt == D3DFMT_DXT5) {
+        const TextureUpscaleDxt::BlockFormat bf = fmt == D3DFMT_DXT1 ? TextureUpscaleDxt::BlockFormat::BC1
+            : fmt == D3DFMT_DXT3 ? TextureUpscaleDxt::BlockFormat::BC2 : TextureUpscaleDxt::BlockFormat::BC3;
+        rgba = TextureUpscaleDxt::DecodeToRGBA(bytes, w, h, bf);
+        src = rgba;
+    } else if (fmt == D3DFMT_A8R8G8B8) {
+        src = bytes; // alpha is byte 3 here too
+    }
+    if (src) {
+        const uint32_t step = (std::max)(1u, (std::max)(w, h) / kMaxMaskSide);
+        m.w = (std::max)(1u, w / step);
+        m.h = (std::max)(1u, h / step);
+        m.alpha.resize(static_cast<size_t>(m.w) * m.h);
+        for (uint32_t y = 0; y < m.h; ++y)
+            for (uint32_t x = 0; x < m.w; ++x)
+                m.alpha[static_cast<size_t>(y) * m.w + x] = src[(static_cast<size_t>(y) * step * w + x * step) * 4 + 3];
+    }
+    free(rgba);
+    free(bytes);
+    return !m.alpha.empty();
+}
+
+// 0 = opaque (or unreadable), else 1 + mask index.
+uint32_t MaskForMaterial(uintptr_t material, CutoutSet& set)
+{
+    if (!material) return 0;
+    auto found = set.byMaterial.find(material);
+    if (found != set.byMaterial.end()) return found->second;
+    uint32_t result = 0;
+    uint8_t entries[54] = {}, textureCount = 0;
+    uintptr_t textures = 0, stateBits = 0;
+    if (SafeCopy(entries, reinterpret_cast<const void*>(material + kMaterialStateBitsEntry), sizeof(entries)) &&
+        SafeRead(material + kMaterialTextureCount, textureCount) && SafeRead(material + kMaterialTextureTable, textures) &&
+        SafeRead(material + kMaterialStateBitsTable, stateBits) && textures && stateBits && textureCount <= 32) {
+        uint32_t loadBits = 1u << 11; // alpha test disabled
+        for (uint8_t e : entries) {
+            if (e == 0xFF) continue;
+            if (!SafeRead(stateBits + static_cast<uintptr_t>(e) * 8, loadBits)) loadBits = 1u << 11;
+            break;
+        }
+        const bool enabled = (loadBits & (1u << 11)) == 0;
+        const uint32_t func = (loadBits >> 12) & 3u; // 1 = > 0, 3 = >= 128
+        if (enabled && (func == 1 || func == 3) && set.masks.size() < kMaxCutoutMaterials) {
+            for (uint32_t t = 0; t < textureCount; ++t) {
+                const uintptr_t def = textures + static_cast<uintptr_t>(t) * 0x10;
+                uint8_t semantic = 0;
+                uintptr_t image = 0, texture = 0;
+                if (!SafeRead(def + 0x07, semantic) || semantic != 2) continue; // colour map
+                if (!SafeRead(def + 0x08, image) || !image || !SafeRead(image, texture) || !texture) break;
+                CutoutMask mask;
+                mask.threshold = func == 3 ? 128u : 1u;
+                if (!BuildMask(reinterpret_cast<void*>(texture), mask)) break;
+                // A card with no see-through texel stays opaque (cheaper for the rays).
+                bool anyHole = false;
+                for (uint8_t a : mask.alpha) if (a < mask.threshold) { anyHole = true; break; }
+                if (!anyHole) break;
+                set.masks.push_back(std::move(mask));
+                result = static_cast<uint32_t>(set.masks.size());
+                if (++set.named <= 40) {
+                    uintptr_t namePtr = 0;
+                    char name[96] = {}, line[200];
+                    if (SafeRead(material + kMaterialName, namePtr) && namePtr) SafeCopy(name, reinterpret_cast<const void*>(namePtr), sizeof(name) - 1);
+                    sprintf_s(line, "Cut-out material: %s (%s, mask %ux%u).", name, func == 3 ? ">=128" : ">0",
+                              set.masks.back().w, set.masks.back().h);
+                    LogScene(line);
+                }
+                break;
+            }
+        }
+    } else {
+        ++set.unreadable;
+    }
+    set.byMaterial.emplace(material, result);
+    return result;
+}
+
+float HalfToFloat(uint16_t h); // defined with the lightmap decoding below
+
+// Opaque triangles first, cut-out ones after (they become the BLAS's second, non-opaque geometry).
+void SortCutouts(GeomX64& g)
+{
+    const uint32_t tris = g.TriCount();
+    if (g.triMask.size() != tris) { g.triMask.assign(tris, 0); }
+    std::vector<uint32_t> idx, mask;
+    std::vector<uint8_t> lm;
+    idx.reserve(g.indices.size());
+    mask.reserve(tris);
+    const bool haveLm = g.triLm.size() == tris;
+    for (int pass = 0; pass < 2; ++pass) {
+        for (uint32_t t = 0; t < tris; ++t) {
+            if ((g.triMask[t] != 0) != (pass == 1)) continue;
+            idx.insert(idx.end(), g.indices.begin() + t * 3, g.indices.begin() + t * 3 + 3);
+            mask.push_back(g.triMask[t]);
+            if (haveLm) lm.push_back(g.triLm[t]);
+        }
+        if (pass == 0) g.firstCutout = static_cast<uint32_t>(mask.size());
+    }
+    g.indices.swap(idx);
+    g.triMask.swap(mask);
+    if (haveLm) g.triLm.swap(lm);
+}
 
 // World: every surface in the lit-opaque range, one geometry, u32 indices into
 // a copy of the whole world vertex array. Index base is checked, not assumed:
 // the BSP drawer binds a per-surface vertex window at &vertices[firstVertex],
 // so indices should be relative to firstVertex; if they all fit as absolute
 // indices instead, that interpretation is used and logged.
-bool GatherWorld(uintptr_t world, GeomX64& out, char* report, size_t reportSize)
+bool GatherWorld(uintptr_t world, GeomX64& out, CutoutSet& cutouts, char* report, size_t reportSize)
 {
     const uintptr_t draw = world + kWorldDraw;
     const uintptr_t dpvs = world + kWorldDpvs;
@@ -313,10 +498,12 @@ bool GatherWorld(uintptr_t world, GeomX64& out, char* report, size_t reportSize)
 
     out.positions.resize(static_cast<size_t>(vertexCount) * 3);
     out.lmUV.resize(static_cast<size_t>(vertexCount) * 2);
+    out.uv.resize(static_cast<size_t>(vertexCount) * 2);
     for (uint32_t v = 0; v < vertexCount; ++v) {
         const uint8_t* vert = rawVerts.data() + static_cast<size_t>(v) * kWorldVertexStride;
         memcpy(&out.positions[static_cast<size_t>(v) * 3], vert, 12);
         memcpy(&out.lmUV[static_cast<size_t>(v) * 2], vert + kWorldVertexLmapCoord, 8);
+        memcpy(&out.uv[static_cast<size_t>(v) * 2], vert + 20, 8); // texCoord float2
     }
 
     for (uint32_t s = 0; s < surfaceCount; ++s) {
@@ -334,6 +521,9 @@ bool GatherWorld(uintptr_t world, GeomX64& out, char* report, size_t reportSize)
         for (uint32_t i = 0; i < tcount * 3u; ++i)
             out.indices.push_back(add + rawIndices[baseIndex + i]);
         out.triLm.insert(out.triLm.end(), tcount, srf[kSurfaceLightmapIndex]);
+        uintptr_t material = 0;
+        memcpy(&material, srf + kSurfaceMaterial, sizeof(material));
+        out.triMask.insert(out.triMask.end(), tcount, MaskForMaterial(material, cutouts));
     }
     sprintf_s(report, reportSize, "%u opaque surfaces (%llu skipped), %u vertices, %u triangles, indices %s "
         "to firstVertex", surfaceCount, static_cast<unsigned long long>(skipped), vertexCount, out.TriCount(),
@@ -342,9 +532,13 @@ bool GatherWorld(uintptr_t world, GeomX64& out, char* report, size_t reportSize)
 }
 
 // One static model at LOD 0: all surfaces concatenated into one geometry.
-bool GatherModel(uintptr_t xmodel, GeomX64& out)
+bool GatherModel(uintptr_t xmodel, GeomX64& out, CutoutSet& cutouts)
 {
     uint16_t numSurfs = 0;
+    uint16_t surfIndex = 0;
+    uintptr_t materials = 0;
+    SafeRead(xmodel + kXModelLodInfo + kLodSurfIndex, surfIndex);
+    SafeRead(xmodel + kXModelMaterialHandles, materials);
     uintptr_t surfs = 0;
     if (!SafeRead(xmodel + kXModelLodInfo + kLodNumSurfs, numSurfs) ||
         !SafeRead(xmodel + kXModelLodInfo + kLodSurfs, surfs) ||
@@ -370,8 +564,15 @@ bool GatherModel(uintptr_t xmodel, GeomX64& out)
             float p[3];
             memcpy(p, rawVerts.data() + static_cast<size_t>(v) * kPackedVertexStride, 12);
             out.positions.insert(out.positions.end(), p, p + 3);
+            uint32_t packed;
+            memcpy(&packed, rawVerts.data() + static_cast<size_t>(v) * kPackedVertexStride + 20, 4);
+            out.uv.push_back(HalfToFloat(static_cast<uint16_t>(packed >> 16)));
+            out.uv.push_back(HalfToFloat(static_cast<uint16_t>(packed & 0xFFFF)));
         }
         for (uint16_t idx : rawTris) out.indices.push_back(base + idx);
+        uintptr_t material = 0;
+        if (materials) SafeRead(materials + static_cast<uintptr_t>(surfIndex + s) * sizeof(uintptr_t), material);
+        out.triMask.insert(out.triMask.end(), tcount, MaskForMaterial(material, cutouts));
     }
     return out.TriCount() > 0;
 }
@@ -389,9 +590,9 @@ VkDeviceSize AlignUp(VkDeviceSize v, VkDeviceSize a) { return (v + a - 1) & ~(a 
 
 struct BlasBuild
 {
-    VkAccelerationStructureGeometryKHR geometry;
+    VkAccelerationStructureGeometryKHR geometry[2];
     VkAccelerationStructureBuildGeometryInfoKHR info;
-    VkAccelerationStructureBuildRangeInfoKHR range;
+    VkAccelerationStructureBuildRangeInfoKHR range[2];
     AccelX64* target;
 };
 
@@ -412,8 +613,8 @@ void RecordBuilds(VkCommandBuffer cmd, void* p)
                               VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
     // One shared scratch buffer, so builds run one after another.
     for (BlasBuild& b : *c->blas) {
-        b.info.pGeometries = &b.geometry;
-        const VkAccelerationStructureBuildRangeInfoKHR* ranges = &b.range;
+        b.info.pGeometries = b.geometry;
+        const VkAccelerationStructureBuildRangeInfoKHR* ranges = b.range;
         vk.cmdBuildAccelerationStructures(cmd, 1, &b.info, &ranges);
         vk.cmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
             VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, 0, 1, &asBarrier, 0, nullptr, 0, nullptr);
@@ -449,7 +650,7 @@ VkAccelerationStructureGeometryKHR TriangleGeometry(VkDeviceAddress verts, uint3
 {
     VkAccelerationStructureGeometryKHR g = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR };
     g.geometryType = VK_GEOMETRY_TYPE_TRIANGLES_KHR;
-    g.flags = VK_GEOMETRY_OPAQUE_BIT_KHR; // alpha-tested surfaces: later step (design 6.3)
+    g.flags = VK_GEOMETRY_OPAQUE_BIT_KHR; // the cut-out geometry clears this, so rays can alpha-test it
     VkAccelerationStructureGeometryTrianglesDataKHR& t = g.geometry.triangles;
     t.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR;
     t.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
@@ -1070,7 +1271,8 @@ bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
 
     // World geometry.
     GeomX64 worldGeom;
-    if (!GatherWorld(world, worldGeom, report, sizeof(report))) {
+    CutoutSet cutouts;
+    if (!GatherWorld(world, worldGeom, cutouts, report, sizeof(report))) {
         sprintf_s(buf, "Level '%s': %s. No scene for this level.", levelName, report);
         LogScene(buf);
         return false;
@@ -1097,7 +1299,7 @@ bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
                 int slot;
                 if (it == modelSlot.end()) {
                     GeomX64 g;
-                    if (modelGeoms.size() < kMaxModels && GatherModel(model, g)) {
+                    if (modelGeoms.size() < kMaxModels && GatherModel(model, g, cutouts)) {
                         slot = static_cast<int>(modelGeoms.size());
                         modelGeoms.push_back(std::move(g));
                     } else {
@@ -1132,13 +1334,18 @@ bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
     std::vector<GeomX64*> geoms;
     geoms.push_back(&worldGeom);
     for (GeomX64& g : modelGeoms) geoms.push_back(&g);
-    std::vector<VkDeviceSize> vtxOff(geoms.size()), idxOff(geoms.size());
+    for (GeomX64* g : geoms) SortCutouts(*g);
+    std::vector<VkDeviceSize> vtxOff(geoms.size()), idxOff(geoms.size()), uvOff(geoms.size()), maskOff(geoms.size());
     VkDeviceSize inputSize = 0;
     for (size_t i = 0; i < geoms.size(); ++i) {
         vtxOff[i] = inputSize;
         inputSize = AlignUp(inputSize + geoms[i]->positions.size() * sizeof(float), 16);
         idxOff[i] = inputSize;
         inputSize = AlignUp(inputSize + geoms[i]->indices.size() * sizeof(uint32_t), 16);
+        uvOff[i] = inputSize;
+        inputSize = AlignUp(inputSize + geoms[i]->uv.size() * sizeof(float), 16);
+        maskOff[i] = inputSize;
+        inputSize = AlignUp(inputSize + geoms[i]->triMask.size() * sizeof(uint32_t), 16);
     }
     RtBufferX64 input;
     const VkBufferUsageFlags inputUsage = VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
@@ -1149,6 +1356,9 @@ bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
             geoms[i]->positions.size() * sizeof(float));
         memcpy(static_cast<uint8_t*>(input.mapped) + idxOff[i], geoms[i]->indices.data(),
             geoms[i]->indices.size() * sizeof(uint32_t));
+        memcpy(static_cast<uint8_t*>(input.mapped) + uvOff[i], geoms[i]->uv.data(), geoms[i]->uv.size() * sizeof(float));
+        memcpy(static_cast<uint8_t*>(input.mapped) + maskOff[i], geoms[i]->triMask.data(),
+            geoms[i]->triMask.size() * sizeof(uint32_t));
     }
 
     // Size every BLAS.
@@ -1160,19 +1370,34 @@ bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
     std::vector<VkDeviceSize> blasSize(geoms.size());
     for (size_t i = 0; i < geoms.size(); ++i) {
         BlasBuild& b = builds[i];
-        b.geometry = TriangleGeometry(input.address + vtxOff[i], geoms[i]->VertexCount(), input.address + idxOff[i]);
+        // Geometry 0 = opaque triangles; geometry 1 (only if there are any) = cut-outs, which the rays get to test.
+        const uint32_t opaqueTris = geoms[i]->firstCutout, cutTris = geoms[i]->TriCount() - geoms[i]->firstCutout;
+        uint32_t counts[2] = {};
+        uint32_t n = 0;
+        if (opaqueTris) {
+            b.geometry[n] = TriangleGeometry(input.address + vtxOff[i], geoms[i]->VertexCount(), input.address + idxOff[i]);
+            counts[n++] = opaqueTris;
+        }
+        if (cutTris) {
+            b.geometry[n] = TriangleGeometry(input.address + vtxOff[i], geoms[i]->VertexCount(),
+                input.address + idxOff[i] + static_cast<VkDeviceSize>(opaqueTris) * 3 * sizeof(uint32_t));
+            b.geometry[n].flags = 0;
+            counts[n++] = cutTris;
+        }
         b.info = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR };
         b.info.type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR;
         b.info.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR;
         b.info.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
-        b.info.geometryCount = 1;
-        b.info.pGeometries = &b.geometry;
-        b.range = {};
-        b.range.primitiveCount = geoms[i]->TriCount();
+        b.info.geometryCount = n;
+        b.info.pGeometries = b.geometry;
+        b.range[0] = {};
+        b.range[1] = {};
+        b.range[0].primitiveCount = counts[0];
+        b.range[1].primitiveCount = counts[1];
         b.target = (i == 0) ? &scene.worldBlas : &scene.modelBlas[i - 1];
         VkAccelerationStructureBuildSizesInfoKHR sz = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR };
         vk.getAccelerationStructureBuildSizes(vk.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR,
-            &b.info, &b.range.primitiveCount, &sz);
+            &b.info, counts, &sz);
         blasSize[i] = sz.accelerationStructureSize;
         storageSize = AlignUp(storageSize, 256) + sz.accelerationStructureSize;
         if (sz.buildScratchSize > scratchSize) scratchSize = sz.buildScratchSize;
@@ -1295,7 +1520,38 @@ bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
     // fetch triangle vertices for normals. Instance i's custom index is its table slot; the
     // world is slot 0 and the geometry order is world, then unique models.
     scene.geometry = input;
-    if (!RtCreateBufferX64(static_cast<VkDeviceSize>(instanceCount) * 16,
+    {
+        const size_t headerWords = (cutouts.masks.size() + 1) * 4;
+        std::vector<uint32_t> words(headerWords, 0);
+        for (size_t i = 0; i < cutouts.masks.size(); ++i) {
+            const CutoutMask& m = cutouts.masks[i];
+            words[i * 4 + 0] = static_cast<uint32_t>(words.size()); // offset in words
+            words[i * 4 + 1] = m.w;
+            words[i * 4 + 2] = m.h;
+            words[i * 4 + 3] = m.threshold;
+            const size_t at = words.size();
+            words.resize(at + (m.alpha.size() + 3) / 4, 0);
+            memcpy(words.data() + at, m.alpha.data(), m.alpha.size());
+        }
+        if (!RtCreateBufferX64(words.size() * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+                true, scene.masks, "RT cut-out masks")) {
+            g_scene = std::move(scene);
+            g_scene.built = false;
+            TeardownScene("cut-out masks failed");
+            return false;
+        }
+        memcpy(scene.masks.mapped, words.data(), words.size() * 4);
+        uint64_t cutTris = 0;
+        for (size_t i = 0; i < insts.size(); ++i) {
+            const GeomX64& g = modelGeoms[insts[i].modelSlot];
+            cutTris += g.TriCount() - g.firstCutout;
+        }
+        sprintf_s(buf, "Alpha testing: %zu cut-out material(s), masks %.2f MB; cut-out triangles: world %u, static models %llu "
+            "(all placements); %u material(s) unreadable.", cutouts.masks.size(), words.size() * 4 / 1048576.0,
+            worldGeom.TriCount() - worldGeom.firstCutout, static_cast<unsigned long long>(cutTris), cutouts.unreadable);
+        LogScene(buf);
+    }
+    if (!RtCreateBufferX64(static_cast<VkDeviceSize>(instanceCount) * 48,
             VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true,
             scene.geomTable, "RT geometry table")) {
         g_scene = std::move(scene);
@@ -1306,12 +1562,17 @@ bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
     {
         auto* tab = static_cast<uint32_t*>(scene.geomTable.mapped);
         auto put = [&](uint32_t slot, size_t geomIndex) {
-            const uint64_t vtx = input.address + vtxOff[geomIndex];
-            const uint64_t idx = input.address + idxOff[geomIndex];
-            tab[slot * 4 + 0] = static_cast<uint32_t>(vtx);
-            tab[slot * 4 + 1] = static_cast<uint32_t>(vtx >> 32);
-            tab[slot * 4 + 2] = static_cast<uint32_t>(idx);
-            tab[slot * 4 + 3] = static_cast<uint32_t>(idx >> 32);
+            // Three uvec4 per instance: {vertices, indices}, {texture coords, per-triangle mask}, {first cut-out
+            // triangle, 0, masks}. rt_debug.comp's GeomTable.
+            const uint64_t addr[5] = { input.address + vtxOff[geomIndex], input.address + idxOff[geomIndex],
+                                       input.address + uvOff[geomIndex], input.address + maskOff[geomIndex],
+                                       scene.masks.address };
+            uint32_t* e = tab + static_cast<size_t>(slot) * 12;
+            for (int k = 0; k < 4; ++k) { e[k * 2] = static_cast<uint32_t>(addr[k]); e[k * 2 + 1] = static_cast<uint32_t>(addr[k] >> 32); }
+            e[8] = geoms[geomIndex]->firstCutout;
+            e[9] = 0;
+            e[10] = static_cast<uint32_t>(addr[4]);
+            e[11] = static_cast<uint32_t>(addr[4] >> 32);
         };
         put(0, 0);
         for (size_t i = 0; i < insts.size(); ++i) put(static_cast<uint32_t>(i + 1), insts[i].modelSlot + 1);
