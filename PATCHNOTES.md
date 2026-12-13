@@ -64,7 +64,7 @@ patch history is preserved in
 31. **DLSS and ray tracing kept using the old graphics device after a video-settings change.** ([Git issue #407](https://github.com/k8se10/MW32011NCP/issues/407)) The game builds a new device when those settings are applied, and the mod's DLSS and ray tracing still pointed at the destroyed one. Both are now switched off after a rebuild, with a notice to restart the game. Found by reading the code; not tested in game.
 32. **Multiplayer: the controller stick was sampled too rarely for movement and look.** ([Git issue #408](https://github.com/k8se10/MW32011NCP/issues/408)) A likely cause of the stepping that kept Multiplayer gameplay controls out of releases. The controls are still not switched on, and the jitter is not confirmed fixed.
 33. **Test switch for controller icons on mission prompts.** ([Git issue #409](https://github.com/k8se10/MW32011NCP/issues/409)) `[Developer] GenericKeyPromptGlyphs=1` puts a controller icon on other "Press/Hold [key] to ..." prompts, such as Campaign hints. Off by default; positions unchecked.
-34. **Plugin frame callbacks ran on off-screen passes.** They now run only when the back buffer is the target, once per frame.
+34. **Plugin frame callbacks ran on off-screen passes.** ([Git issue #425](https://github.com/k8se10/MW32011NCP/issues/425)) They now run only when the back buffer is the target, once per frame.
 
 ### Documentation
 1. **Ray tracing config comment corrected.** It said nothing is lit yet; it now says the effect darkens the whole picture including the weapon and should stay off. Config version 64.
