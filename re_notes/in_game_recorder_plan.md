@@ -1,6 +1,7 @@
 # Plan: in-game recorder and scene editor (single player only)
 
-**Status:** Roadmap Idea (requested 2026-12-13, a large plan; nothing built).
+**Status:** Roadmap Idea, priority raised (2026-12-14). Requested 2026-12-13; a large plan, nothing built. A first
+string scan is done (below).
 
 ## Goal
 A scene recorder in the style of Rockstar Editor, a Blender scene, or the theater mode of Black Ops 1 and 2: record
@@ -29,6 +30,16 @@ free; client-side things (first-person weapon, some effects and sounds) would ne
 The developer expects it to work this way, with the host's own local server in place of multiplayer's remote one. The
 point to verify is whether single player really serialises snapshots to its client or shares state directly in memory.
 
+## First string scan (2026-12-14, static, `iw5sp.exe` x64)
+Names present in the executable. A name shows only that the string exists, not that the path works in single player.
+- Demo and theater: `isdemoplaying`, `isdemofreecamera`, `isdemofollowcamera`, `isdemocliprecording`,
+  `getdemosegmentcount`, `getdemosegmentinformation`, `isClientDemoEnabled`, `theater_active`.
+- Camera and time: `freecamera`, `noclip`, `set_pip_free_camera`, `cg_fov`, `cg_drawGun`, `cg_draw2D`,
+  `timescale`, `com_timescale`.
+- Client and server: `<svc_snapshot`, `svc_EOF`, `loopback`. This supports, but does not prove, the snapshot lead.
+
+Next: find what reads each of these.
+
 ## Existing research that applies
 - Per-entity transform capture from the dynamic object pool (`x64_migration/vulkan_dlss_pipeline_research.md`).
 - The engine's camera matrices, and the weapon's own draw list (`x64_migration/viewmodel_draw_identification.md`).
@@ -37,4 +48,5 @@ point to verify is whether single player really serialises snapshots to its clie
 
 ## First step when taken up
 A scoping pass on the snapshot/demo path in `iw5sp.exe`, then decide between snapshot recording and direct state
-capture. The smallest useful first version is a keyframed free camera on live gameplay.
+capture. The smallest useful first version is a keyframed free camera on live gameplay, with HUD and weapon hidden and time
+control, which is enough to shoot footage before recording and playback exist.
