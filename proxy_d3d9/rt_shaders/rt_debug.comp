@@ -290,7 +290,8 @@ void main()
             uint flags = fc.hdr.x;
             if ((flags & 1u) != 0u) {
                 uint dw = fc.hdr.y & 0xFFFFu, dh = fc.hdr.y >> 16;
-                vec2 uv = (vec2(p) + 0.5) / vec2(pc.dims.xy);
+                // Same sub-pixel offset as the ray: without it thin foliage disagrees with its own depth on some frames.
+                vec2 uv = max((vec2(p) + 0.5 + jit) / vec2(pc.dims.xy), vec2(0.0));
                 uvec2 dp = min(uvec2(uv * vec2(float(dw), float(dh))), uvec2(dw - 1u, dh - 1u));
                 float ez = FloatBuf(fc.dptr.xy).f[dp.y * dw + dp.x];
                 if (ez > 0.0 && !isinf(ez) && !isnan(ez) && viewZ > 0.0) {
