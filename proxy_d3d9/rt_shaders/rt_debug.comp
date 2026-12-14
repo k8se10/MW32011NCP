@@ -284,7 +284,7 @@ void main()
         // wall behind it must not darken it. The engine's depth units are calibrated every frame from
         // the histogram of engine depth / traced depth (most pixels are scene geometry, so its peak is
         // the unit scale); the test only runs once a calibration exists.
-        bool foreign = false;
+        bool foreign = false, seeThrough = false; // seeThrough: the failed second ray behind a cut-out
         if (pc.fc.x != 0u || pc.fc.y != 0u) {
             FrameConsts fc = FrameConsts(pc.fc.xy);
             uint flags = fc.hdr.x;
@@ -318,6 +318,7 @@ void main()
                             rayQueryEXT cq;
                             rayQueryInitializeEXT(cq, tlas, gl_RayFlagsNoneEXT, 0xFF, pc.origin.xyz, from, dir, pc.origin.w);
                             TRACE(cq)
+                            seeThrough = true;
                             foreign = true; // unless the second ray lands where the engine says the surface is
                             if (rayQueryGetIntersectionTypeEXT(cq, true) != gl_RayQueryCommittedIntersectionNoneEXT) {
                                 float t2 = rayQueryGetIntersectionTEXT(cq, true);
@@ -336,7 +337,7 @@ void main()
         if (foreign) {
             if (!sunOnlyMode) {
                 g[2u * pixelIndex] = vec4(n, t);
-                g[2u * pixelIndex + 1u] = vec4(1.0, 1.0, viewZ, 0.0); // fully open, flagged
+                g[2u * pixelIndex + 1u] = vec4(1.0, 1.0, viewZ, seeThrough ? 1.0 : 0.0); // fully open, flagged
             }
             return;
         }
