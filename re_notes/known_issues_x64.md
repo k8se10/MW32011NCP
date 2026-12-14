@@ -12637,6 +12637,13 @@ Planned real fix: full teardown and rebind. (1) Free every mod object on the old
 
 ([Git issue #426](https://github.com/k8se10/MW32011NCP/issues/426))
 
-**Status:** Investigating. Developer view added, build-verified, not yet looked at in game.
+**Status:** Investigating. Cause largely identified from live screenshots (2026-12-14); see the last paragraph.
 
 Seen in a log of a Survival session on Dome: `depth test: ... engine/traced depth scale 1.0078 (peak share 0.48), 44.5% of sampled pixels belong to moving objects` (56.2% earlier in the same session). Those pixels get no traced occlusion or bounce light (`rt_debug.comp`, the `foreign` branch). The depth scale is about 1, so units agree, but fewer than half the samples are near it. Characters and the weapon cannot account for that much. Unknown: whether geometry is missing from the traced scene, the trace camera differs from the engine's, or the depth image is not the main view. `[Developer] RayTracingShowSkippedPixels=1` shows where.
+
+**Live screenshots (2026-12-14, Dome).** Ground, walls, containers and a tank are clean, so the trace camera and depth
+scale are right. Characters, a held rifle and loose floor items are skipped, as expected: the traced scene holds only
+world surfaces and static models. Also skipped: bushes, a tarp fence, chain-link dots, Humvee roofs and a pump jack
+base. Not yet known whether those are missing geometry or the cut-out second ray failing; the view now tints the first
+red and the second blue. Moving objects need to be added to the traced scene before they can get traced lighting.
+
