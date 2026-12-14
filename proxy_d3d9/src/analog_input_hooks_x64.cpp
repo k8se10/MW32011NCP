@@ -2041,10 +2041,27 @@ long long g_fireCount = 0;
 // at a menu/loading screen) without needing dedicated level-load RE.
 DWORD g_lastPmoveTickMs = 0;
 
+// [Developer] FreeCamera (2026-12-14): F6 flies the player with the engine's own noclip movement. The movement
+// tick still branches on pm_type (playerState +4): 2 = FUN_140013eb0, no collision, follows the view. It is set
+// only for the duration of the tick, so the rest of the game keeps seeing the real type.
+constexpr int kPmTypeNoclip = 2;
+bool g_freeCameraOn = false;
+bool g_freeCameraKeyHeld = false;
+
 void __fastcall Hook_PmoveTick(void* param1)
 {
     ++g_fireCount;
+    // A gap means a new level or a menu: start with the camera off.
+    if (GetTickCount() - g_lastPmoveTickMs > 2000) g_freeCameraOn = false;
     g_lastPmoveTickMs = GetTickCount();
+    const bool keyDown = g_modConfig.freeCamera && (GetAsyncKeyState(VK_F6) & 0x8000) != 0 &&
+                         GetForegroundWindow() == GetGameWindow();
+    if (keyDown && !g_freeCameraKeyHeld) {
+        g_freeCameraOn = !g_freeCameraOn;
+        LogFromController(g_freeCameraOn ? "[freecam] on" : "[freecam] off");
+        ShowOverlayMessage(g_freeCameraOn ? "Free camera on (F6)" : "Free camera off", 2000);
+    }
+    g_freeCameraKeyHeld = keyDown;
     if (g_fireCount <= 5 || (g_fireCount % 5000) == 0) {
         char buf[128];
         sprintf_s(buf, "[x64-diag] Pmove tick hook fired (count=%lld)", g_fireCount);
@@ -2058,6 +2075,14 @@ void __fastcall Hook_PmoveTick(void* param1)
     // once per real tick from whichever per-tick consumer is driving; every
     // Controller_Get* call below only ever reads the already-cached sample).
     Controller_RequestPoll();
+    int* ps = (g_freeCameraOn && g_modConfig.freeCamera && param1) ? *static_cast<int**>(param1) : nullptr;
+    if (ps && (ps[1] == 0 || ps[1] == 1)) { // normal or linked only: leave dead and scripted states alone
+        const int realType = ps[1];
+        ps[1] = kPmTypeNoclip;
+        g_realPmoveTick(param1);
+        if (ps[1] == kPmTypeNoclip) ps[1] = realType;
+        return;
+    }
     g_realPmoveTick(param1);
 }
 

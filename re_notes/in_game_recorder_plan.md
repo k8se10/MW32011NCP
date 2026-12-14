@@ -38,7 +38,10 @@ Names present in the executable. A name shows only that the string exists, not t
   `timescale`, `com_timescale`.
 - Client and server: `<svc_snapshot`, `svc_EOF`, `loopback`. This supports, but does not prove, the snapshot lead.
 
-Next: find what reads each of these.
+**Spectator movement survives (same day).** The movement tick `FUN_1400168a0` still branches on `pm_type`
+(playerState +4): type 2 runs `FUN_140013eb0` (noclip, follows the view) and type 3 runs `FUN_1400144d0` (level
+flight), both without collision. `[Developer] FreeCamera` uses type 2. It moves the player itself; a camera detached
+from the player, hiding the weapon and HUD, and keyframed paths are still to do.
 
 ## Existing research that applies
 - Per-entity transform capture from the dynamic object pool (`x64_migration/vulkan_dlss_pipeline_research.md`).
