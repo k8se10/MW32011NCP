@@ -65,7 +65,7 @@ patch history is preserved in
 32. **Multiplayer: the controller stick was sampled too rarely for movement and look.** ([Git issue #408](https://github.com/k8se10/MW32011NCP/issues/408)) A likely cause of the stepping that kept Multiplayer gameplay controls out of releases. The controls are still not switched on, and the jitter is not confirmed fixed.
 33. **Test switch for controller icons on mission prompts.** ([Git issue #409](https://github.com/k8se10/MW32011NCP/issues/409)) `[Developer] GenericKeyPromptGlyphs=1` puts a controller icon on other "Press/Hold [key] to ..." prompts, such as Campaign hints. Off by default; positions unchecked.
 34. **Plugin frame callbacks ran on off-screen passes.** ([Git issue #425](https://github.com/k8se10/MW32011NCP/issues/425)) They now run only when the back buffer is the target, once per frame.
-35. **Ray-traced lighting flickering on plants.** ([Git issue #427](https://github.com/k8se10/MW32011NCP/issues/427)) The depth test compared each ray with the depth of a slightly different point, so thin foliage lost its lighting on some frames. Not yet confirmed in game (issue #46).
+35. **Ray-traced lighting flickering on plants.** ([Git issue #427](https://github.com/k8se10/MW32011NCP/issues/427)) The depth test compared each ray with the depth of a slightly different point, so thin foliage lost its lighting on some frames. Pixels of swaying foliage are now also lit at the position the game draws them. Not yet confirmed in game (issue #46).
 
 ### Documentation
 1. **Ray tracing config comment corrected.** It said nothing is lit yet; it now says the effect darkens the whole picture including the weapon and should stay off. Config version 64.

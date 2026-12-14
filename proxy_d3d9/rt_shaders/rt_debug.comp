@@ -233,6 +233,23 @@ bool giSlot(out GiBuf buf)
     buf = GiBuf(uvec2(fc.giLo, fc.giHi));
     return true;
 }
+// The game sways foliage in its vertex shader; the traced cards stand still. This asks whether any cut-out card
+// stands within a sway's reach of a point. Cut-out geometry is the only non-opaque geometry, so culling opaque
+// leaves just the cards, which count here as solid. Three short probes: sideways, vertical and along the view.
+const float kSwayReach = 32.0;
+bool cardNear(vec3 at, vec3 viewDir)
+{
+    vec3 axes[3] = vec3[3](normalize(pc.right.xyz), vec3(0.0, 0.0, 1.0), viewDir);
+    for (int i = 0; i < 3; ++i) {
+        rayQueryEXT q;
+        rayQueryInitializeEXT(q, tlas, gl_RayFlagsCullOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFF,
+                              at - axes[i] * kSwayReach, 0.0, axes[i], 2.0 * kSwayReach);
+        while (rayQueryProceedEXT(q)) rayQueryConfirmIntersectionEXT(q);
+        if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT) return true;
+    }
+    return false;
+}
+
 void main()
 {
     uvec2 p = gl_GlobalInvocationID.xy;
@@ -329,6 +346,17 @@ void main()
                                     viewZ = t2 * along;
                                     foreign = false;
                                 }
+                            }
+                        }
+                        // Lost to sway: light the pixel where the game says the leaf is now.
+                        if (foreign) {
+                            float z = ez / scale;
+                            float te = z / max(dot(dir, pc.fwd.xyz), 0.05);
+                            if (cardNear(pc.origin.xyz + dir * te, dir)) {
+                                t = te;
+                                viewZ = z;
+                                n = normalize(vec3(0.0, 0.0, 1.0) - dir); // a leaf card: up and toward the eye
+                                foreign = false;
                             }
                         }
                     }
