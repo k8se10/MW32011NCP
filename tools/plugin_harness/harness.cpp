@@ -367,7 +367,7 @@ int main(int argc, char** argv)
     pp.hDeviceWindow = g_window;
     IDirect3DDevice9* device = nullptr;
     HRESULT hr = factory->CreateDevice(0, D3DDEVTYPE_HAL, g_window, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &device);
-    if (FAILED(hr)) { printf("CreateDevice failed 0x%08lX\n", hr); return 2; }
+    if (FAILED(hr)) { printf("CreateDevice failed 0x%08lX\n", static_cast<unsigned long>(hr)); return 2; }
 
     g_core.coreApiVersion = MW3NCP_CORE_API_VERSION;
     g_core.structSize = sizeof(g_core);
@@ -498,7 +498,7 @@ int main(int argc, char** argv)
     pp.BackBufferWidth = image.w;
     pp.BackBufferHeight = image.h;
     hr = device->Reset(&pp);
-    printf("  Reset -> 0x%08lX\n", hr);
+    printf("  Reset -> 0x%08lX\n", static_cast<unsigned long>(hr));
     Check(SUCCEEDED(hr), "the device reset after the plugin released its resources");
     if (SUCCEEDED(hr)) render(5);
 

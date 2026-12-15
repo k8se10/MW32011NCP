@@ -92,6 +92,7 @@
                           // PollCustomOptionsMenuX64's own comment below
 #include "rumble.h" // Rumble_Install()/Rumble_Tick() -- 2026-09-12 x64 port, see
                      // rumble.cpp's own "x64 PORT" block for the full RE trail
+#include "native_hook_iw5_x64.h" // NativeHookIW5 -- 2026-12-15, generic pre/post broker on the Pmove tick
 #include "dvar_write_x64.h" // QueueDvar*WriteX64/InstallDvarWriteX64 -- 2026-09-27, the real x64
 extern "C" int NcpPluginUiCaptureX64(); // d3d9_hook.cpp
                             // dvar write path (known_issues_x64.md issue #6)
@@ -2041,27 +2042,15 @@ long long g_fireCount = 0;
 // at a menu/loading screen) without needing dedicated level-load RE.
 DWORD g_lastPmoveTickMs = 0;
 
-// [Developer] FreeCamera (2026-12-14): F6 flies the player with the engine's own noclip movement. The movement
-// tick still branches on pm_type (playerState +4): 2 = FUN_140013eb0, no collision, follows the view. It is set
-// only for the duration of the tick, so the rest of the game keeps seeing the real type.
-constexpr int kPmTypeNoclip = 2;
-bool g_freeCameraOn = false;
-bool g_freeCameraKeyHeld = false;
+// FreeCamera/noclip used to live here directly, gated by a [Developer] config key -- moved out 2026-12-15 to
+// dev_plugins/freecam, which reaches this exact moment through NativeHookIW5's own pre/post broker instead (see
+// native_hook_iw5_x64.h). This hook carries no feature-specific logic anymore, dev or otherwise -- only what the
+// core mod's own input pipeline needs (Controller_RequestPoll) plus the generic broker relay.
 
 void __fastcall Hook_PmoveTick(void* param1)
 {
     ++g_fireCount;
-    // A gap means a new level or a menu: start with the camera off.
-    if (GetTickCount() - g_lastPmoveTickMs > 2000) g_freeCameraOn = false;
     g_lastPmoveTickMs = GetTickCount();
-    const bool keyDown = g_modConfig.freeCamera && (GetAsyncKeyState(VK_F6) & 0x8000) != 0 &&
-                         GetForegroundWindow() == GetGameWindow();
-    if (keyDown && !g_freeCameraKeyHeld) {
-        g_freeCameraOn = !g_freeCameraOn;
-        LogFromController(g_freeCameraOn ? "[freecam] on" : "[freecam] off");
-        ShowOverlayMessage(g_freeCameraOn ? "Free camera on (F6)" : "Free camera off", 2000);
-    }
-    g_freeCameraKeyHeld = keyDown;
     if (g_fireCount <= 5 || (g_fireCount % 5000) == 0) {
         char buf[128];
         sprintf_s(buf, "[x64-diag] Pmove tick hook fired (count=%lld)", g_fireCount);
@@ -2075,15 +2064,10 @@ void __fastcall Hook_PmoveTick(void* param1)
     // once per real tick from whichever per-tick consumer is driving; every
     // Controller_Get* call below only ever reads the already-cached sample).
     Controller_RequestPoll();
-    int* ps = (g_freeCameraOn && g_modConfig.freeCamera && param1) ? *static_cast<int**>(param1) : nullptr;
-    if (ps && (ps[1] == 0 || ps[1] == 1)) { // normal or linked only: leave dead and scripted states alone
-        const int realType = ps[1];
-        ps[1] = kPmTypeNoclip;
-        g_realPmoveTick(param1);
-        if (ps[1] == kPmTypeNoclip) ps[1] = realType;
-        return;
-    }
+    const unsigned long long paramAddr = reinterpret_cast<unsigned long long>(param1);
+    NativeHookIW5_FirePmoveTick(0, paramAddr);
     g_realPmoveTick(param1);
+    NativeHookIW5_FirePmoveTick(1, paramAddr);
 }
 
 // Read-only diagnostic (plus an opt-in visual probe, see

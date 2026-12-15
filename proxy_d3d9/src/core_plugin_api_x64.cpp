@@ -22,6 +22,7 @@
 #include "overlay_hud.h"
 #include "rt_debug_x64.h" // RtCameraX64, RtGetEngineCameraX64
 #include "map_data_x64.h"
+#include "native_hook_iw5_x64.h"
 
 extern "C" HWND GetGameWindow();                 // d3d9_hook.cpp
 extern "C" void NcpSetPluginUiCaptureX64(int on); // d3d9_hook.cpp
@@ -343,6 +344,17 @@ int Core_GetUiMouse(MW3NCP_UiMouse* out)
                                    &out->wheel);
 }
 
+// ---- NativeHookIW5 (v4) ----
+
+int Core_AddPmoveTickListener(MW3NCP_PmoveTickCallback callback)
+{
+    return NativeHookIW5_AddPmoveTickListener(reinterpret_cast<NativeHookIW5_PmoveTickListener>(callback));
+}
+int Core_RemovePmoveTickListener(MW3NCP_PmoveTickCallback callback)
+{
+    return NativeHookIW5_RemovePmoveTickListener(reinterpret_cast<NativeHookIW5_PmoveTickListener>(callback));
+}
+
 // ---- plugin intercommunication (v2) ----
 
 // The immediate caller's own module file name, e.g. "my_plugin.dll" -- UNCHANGED_REFCOUNT so this never pins a
@@ -488,6 +500,8 @@ MW3NCP_CoreAPI g_coreApi = {
     &Core_RaycastMap,
     &Core_SetUiCapture,
     &Core_GetUiMouse,
+    &Core_AddPmoveTickListener,
+    &Core_RemovePmoveTickListener,
 };
 
 } // namespace

@@ -1,6 +1,6 @@
 # Core API reference (`mw3ncp_core_api.h`)
 
-The NCP mod's own services. Get the table inside `MW3NCP_PluginInit` with `api->GetCoreApi()`. It returns NULL if `plugins\mw32011ncp.dll` is not installed, so check it. `coreApiVersion` is 3 today (v1: identity/config/live state/input/UI/events/resolved addresses; v2 added plugin intercommunication, below; v3 added the device-reset callback). The table only grows at the end, so a plugin built against the v1 header keeps working unmodified — check `coreApiVersion` before calling a v2 function.
+The NCP mod's own services. Get the table inside `MW3NCP_PluginInit` with `api->GetCoreApi()`. It returns NULL if `plugins\mw32011ncp.dll` is not installed, so check it. `coreApiVersion` is 4 today (v1: identity/config/live state/input/UI/events/resolved addresses; v2 added plugin intercommunication, below; v3 added the device-reset callback; v4 added NativeHookIW5, below). The table only grows at the end, so a plugin built against the v1 header keeps working unmodified — check `coreApiVersion` before calling a newer function.
 
 All functions are plain C, never throw, and return 0 or NULL on bad input.
 
@@ -114,3 +114,7 @@ The main mod listens to `nsp.event` itself and shows a notice (at most every 15 
 `SetUiCapture(1)`, called every frame while your window is open, stops new key and button presses reaching the game, holds its view still and pauses controller gameplay input. It lapses after a second without a call; `SetUiCapture(0)` ends it at once. `GetUiMouse` gives the cursor, buttons and wheel.
 
 To add settings to the shared menu instead of drawing your own, include `mw3ncp_ui_protocol.h`, answer `MW3NCP_UI_QUERY` with one `MW3NCP_UI_SECTION` per page, and apply `MW3NCP_UI_SET`. See `examples/fun_effects`.
+
+## NativeHookIW5 (v4, single player)
+
+`AddPmoveTickListener`/`RemovePmoveTickListener` register a listener on the engine's own per-tick movement call. MinHook allows exactly one hook per native target, and the core mod's own detour is already there -- this is the way around that. Your callback fires every real tick, twice: `phase` 0 right before the real call, `phase` 1 right after. `playerStatePtr` is the raw address of the tick's own player-state pointer-to-pointer; `ReadMemory` it to get the real base pointer, then read/write through the Process API the same way the core mod's own hooks do (`pm_type` lives at base+4). Undo anything you changed by `phase` 1, or the rest of the game keeps seeing your override past this tick. See `dev_plugins/freecam` for a full example (noclip via a forced `pm_type`), and `dev_plugins/README.md` for why this exists -- it is the intended landing spot for dev-only tooling that would otherwise need to live in the core mod itself.

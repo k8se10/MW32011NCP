@@ -24,7 +24,15 @@ extern "C" {
 // (SharedBlob*) so plugins can talk to each other and to the mod without knowing who else is loaded.
 // v3 (2026-12-13): AddDeviceResetCallback, so a plugin that owns GPU resources can release them; frame callbacks
 // now run only while the back buffer is the render target (they used to run on the offscreen blur passes too).
-#define MW3NCP_CORE_API_VERSION 3u
+// v4 (2026-12-15): AddPmoveTickListener -- backed internally by "NativeHookIW5", a small generic pre/post broker
+// on the engine's own per-tick movement call. Single player only. This replaces feature-specific toggles (noclip,
+// etc.) living in the core mod: the core mod's own MinHook detour on this native function is the only one (MinHook
+// allows exactly one hook per target), but it now just relays to every registered listener before and after
+// calling through, instead of doing feature logic itself. A listener gets the raw address of the tick's
+// player-state pointer and reads/writes it with the process API it already has (ReadMemory/WriteMemory) -- the
+// core mod carries no domain knowledge of what a listener does with it. Intended for dev-only plugins (see
+// dev_plugins/) that would otherwise need their own hook on a target the core mod already owns.
+#define MW3NCP_CORE_API_VERSION 4u
 
 // Which game executable NCP is running in.
 #define MW3NCP_GAME_UNKNOWN 0
@@ -122,6 +130,14 @@ typedef void (*MW3NCP_DeviceResetCallback)(void* d3dDevice);
 // only valid for the duration of the call: copy them if you need them afterwards.
 typedef void (*MW3NCP_PluginMessageCallback)(const char* topic, const void* data, unsigned int size,
                                              const char* senderName);
+
+// Called around the engine's own per-tick movement call (NativeHookIW5's one broker on that native function),
+// single player only. phase is 0 just before the real call (read/write playerStatePtr now to affect this tick)
+// and 1 just after (undo whatever you changed, so the rest of the game keeps seeing the real state). playerStatePtr
+// is the raw address of the tick's player-state pointer-to-pointer; dereference and index it yourself with
+// ReadMemory/WriteMemory the same way the core mod's own hooks do. Called every real tick while a level is live --
+// keep it fast, and never assume you are the only listener.
+typedef void (*MW3NCP_PmoveTickCallback)(int phase, unsigned long long playerStatePtr);
 
 typedef struct MW3NCP_CoreAPI {
     unsigned int coreApiVersion; // MW3NCP_CORE_API_VERSION when the table was built
@@ -245,6 +261,10 @@ typedef struct MW3NCP_CoreAPI {
     // lock the player out) and with 0 when it closes. One flag for all plugins.
     void (*SetUiCapture)(int on);
     int (*GetUiMouse)(MW3NCP_UiMouse* out); // 1 when out was filled
+
+    // ---- NativeHookIW5 (v4, single player) --------------------------------------------------------------------
+    int (*AddPmoveTickListener)(MW3NCP_PmoveTickCallback callback);
+    int (*RemovePmoveTickListener)(MW3NCP_PmoveTickCallback callback);
 } MW3NCP_CoreAPI;
 
 #ifdef __cplusplus
