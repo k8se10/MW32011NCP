@@ -115,7 +115,7 @@ patch history is preserved in
 
 ---
 6. **Ray-traced sun shadows break the view when enabled (EXPERIMENTAL, off by default).** With `RayTracedSunShadows=1` the field of view was wrong, the first-person weapon was invisible, the pause screen showed a different aim position than the live view, and the image ghosted everywhere; with it off everything was normal, and the tessellation budget and the mid-frame composite were ruled out by bisect. The shadows themselves drew. The cause is not found; the suspects (the mid-frame sun-only trace, the bind-time shader and texture swap, the observing hooks) are listed in `re_notes/known_issues_x64.md` issue #45. The config comment now warns about it.
-7. **Survival, Village map: weapons and enemies flicker/turn invisible near the bridge (visual only).** Reported via a Nexus Mods comment. Location-specific and transient (clears on leaving the area); hit detection in both directions is unaffected, so this is render-side only. Not yet investigated. See `re_notes/known_issues_x64.md` issue #47.
+7. **Survival, Village map: weapons and enemies flicker/turn invisible near the bridge (visual only).** Reported via a YouTube comment. Location-specific and transient (clears on leaving the area); hit detection in both directions is unaffected, so this is render-side only. Not yet investigated. See `re_notes/known_issues_x64.md` issue #47.
 
 ## v0.0.6-x64 — Alpha (2026-12-10) — Hotfix for v0.0.5-x64
 

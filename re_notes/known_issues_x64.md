@@ -12653,7 +12653,7 @@ red and the second blue. Moving objects need to be added to the traced scene bef
 
 ([Git issue #428](https://github.com/k8se10/MW32011NCP/issues/428))
 
-**Status: Open, not yet investigated.** Reported via a Nexus Mods comment (positive review, otherwise): "I stumbled
+**Status: Open, not yet investigated.** Reported via a YouTube comment (positive review, otherwise): "I stumbled
 across a small visual glitch on the Village map in Survival mode. In some areas (probably only around the bridge),
 weapons and enemies start flickering/turning invisible, though it goes away once I leave that area. I can still
 shoot at them and they can shoot back, so it's just a visual glitch."
