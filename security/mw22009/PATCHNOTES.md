@@ -40,3 +40,10 @@ for the full investigation trail.
    survived this audit — per direct instruction, NSP's scope does not expand to MW2.** This remains
    a static, call-chain-driven investigation, not an exhaustive byte-for-byte audit, and no live
    testing was done. See `re_notes/vulnerability_research.md`.
+5. **External corroboration: a separate, independent check of Activision's "MW2 is fixed" claim
+   reports it holds.** Confirms this audit's own negative findings from outside this project. Also
+   raises a real, unresolved question: both games were updated the same day (2026-09-03), MW3's own
+   update included substantial real engineering work, yet MW3's tracked netcode bugs survived it
+   unfixed while MW2's equivalents did not. Not something this project can explain, but relevant
+   context for why NSP's own MW3-side work continues to matter. See
+   `re_notes/vulnerability_research.md`.
