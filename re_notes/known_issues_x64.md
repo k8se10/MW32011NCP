@@ -112,7 +112,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#44](#44-dlss-and-ray-tracing-held-the-destroyed-device-after-a-device-recreation-2026-12-13) — DLSS and ray tracing held the destroyed device after a device recreation — **Partially Resolved (not tested in game)** ([Git issue #423](https://github.com/k8se10/MW32011NCP/issues/423))
 - [#45](#45-rt-sun-shadows-break-the-view-wrong-field-of-view-missing-weapon-ghosting-2026-12-13) — Ray-traced sun shadows break the view — **Open (experimental, off by default)** ([Git issue #424](https://github.com/k8se10/MW32011NCP/issues/424))
 - [#46](#46-ray-traced-lighting-is-skipped-on-about-half-the-screen-2026-12-13) — Ray-traced lighting is skipped on about half the screen — **Investigating** ([Git issue #426](https://github.com/k8se10/MW32011NCP/issues/426))
-- [#47](#47-survival-village-map-weapons-and-enemies-flickerturn-invisible-near-the-bridge-area-visual-only) — Survival, Village map: weapons and enemies flicker/turn invisible near the bridge — **Open, not yet investigated**
+- [#47](#47-survival-village-map-weapons-and-enemies-flickerturn-invisible-near-the-bridge-area-visual-only) — Survival, Village map: weapons and enemies flicker/turn invisible near the bridge — **Open, not yet investigated** ([Git issue #428](https://github.com/k8se10/MW32011NCP/issues/428))
 ---
 
 ## 1. CRITICAL: MW3 (2011) recompiled to x64 -- mod completely broken, every hardcoded address invalidated
@@ -12650,6 +12650,8 @@ red and the second blue. Moving objects need to be added to the traced scene bef
 
 
 ## 47. Survival, Village map: weapons and enemies flicker/turn invisible near the bridge area (visual only)
+
+([Git issue #428](https://github.com/k8se10/MW32011NCP/issues/428))
 
 **Status: Open, not yet investigated.** Reported via a Nexus Mods comment (positive review, otherwise): "I stumbled
 across a small visual glitch on the Village map in Survival mode. In some areas (probably only around the bridge),
