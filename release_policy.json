@@ -18,9 +18,8 @@
   ],
   "versions": {
     "v0.0.3-x64": {
-      "archiveOn": "2026-12-15",
       "label": "Archived on 2026-12-15 - please update",
-      "note": "Deprecation announced 2026-12-08; archived automatically on 2026-12-15 (scheduled-archival workflow)"
+      "note": "Archived on 2026-12-15 by the scheduled-archival workflow"
     },
     "v0.0.4-x64": {
       "status": "lts-candidate",

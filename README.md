@@ -53,14 +53,9 @@ Older x64 releases `v0.0.1-x64` and `v0.0.2-x64` (archived 2026-12-07) and `v0.0
 update to `v0.0.6-x64`.
 
 <!-- scheduled-archival:v0.0.3-x64:start -->
-> **Interested in my reverse-engineering projects?** Check out my others, like
-> [FUT13Enhanced](https://github.com/k8se10/FUT13Enhanced) (a FIFA 13 Ultimate Team revival project) and
-> [TF3OpenAPI](https://github.com/k8se10/TF3OpenAPI) (an open native modding platform for Transport Fever 3).
-
-> [!WARNING]
-> **`v0.0.3-x64` is deprecated and will be archived on 2026-12-15.** From that date it is no longer offered or
-> supported. If you're on it, move to a newer release now (currently `v0.0.6-x64`). The newer release also fixes
-> `v0.0.3-x64`'s launch crash and includes the netcode security plugin, which `v0.0.3-x64`'s download never had.
+> [!NOTE]
+> **`v0.0.3-x64` was archived on 2026-12-15** and is no longer offered or supported. If you're still on
+> it, move to a newer release (currently `v0.0.6-x64`).
 <!-- scheduled-archival:v0.0.3-x64:end -->
 
 > [!TIP]
