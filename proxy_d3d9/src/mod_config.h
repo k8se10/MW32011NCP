@@ -889,7 +889,7 @@ struct ModConfig
     bool rayTracedSunShadows = false; // EXPERIMENTAL, off by default (2026-12-12): rt_sunshadow_x64.cpp
     bool rayTracedGI = true;
     bool rayTracedReflections = true;
-    bool rayTracingBakedLightmaps = false;
+    bool rayTracingBakedLightmaps = true; // real gate since v88 (was parsed, never read); see mod_config.cpp's migration note
     bool rayTracingDenoiser = true;
     int rayTracingQuality = 2;             // 0 Low, 1 Medium, 2 High, 3 Ultra, 4 Custom
     int rayTracingResolution = 50;         // Custom: % of the 3D render size, 25..100

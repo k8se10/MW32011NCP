@@ -1599,7 +1599,9 @@ bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
         put(0, 0);
         for (size_t i = 0; i < insts.size(); ++i) put(static_cast<uint32_t>(i + 1), insts[i].modelSlot + 1);
     }
-    {
+    if (!g_modConfig.rayTracingBakedLightmaps) {
+        LogScene("Lightmap data for bounce light: skipped (RayTracingBakedLightmaps=0); AO stays plain occlusion.");
+    } else {
         char giReport[200] = {};
         if (BuildGiData(world, worldGeom, scene.gi, giReport, sizeof(giReport))) {
             sprintf_s(buf, "Lightmap data for bounce light: %s.", giReport);
