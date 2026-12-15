@@ -48,8 +48,23 @@ against the real binary function-by-function, not taken at their word.
 
 ## Relationship to NCP/NSP
 
-- **No dependency on MW3/IW5 code.** This studies a different game/engine; MW3's own findings are
-  reference material (same bug CLASSES, not shared code) not a library this links against.
+- **One shared security DLL covers both games (direct decision, 2026-12-15): "one dll two games
+  covered."** Any MW2 fix this component ships lands in the SAME security plugin NSP already
+  ships for MW3, not a second DLL. The existing `game_exe_detect.h`/`.cpp` exe-identity gate
+  (already distinguishing `iw5sp.exe` from `iw5mp.exe`) gets extended to also recognize
+  `iw4mp.exe`/`iw4sp.exe`; each fix's hooks install only under the exact game/binary they were
+  found and verified against — a MW2-specific signature/fix must never install against MW3 or
+  vice versa, same standing exe-gating policy as the rest of this project family.
+- **The DLL itself gets renamed to `iw_security_patch.dll` once it genuinely covers more than one
+  game (direct decision, same day), with an in-project list of which games it currently supports.**
+  `mw32011nsp_security.dll` is the right name while this is MW3-only; once a real MW2 fix ships in
+  it, the name should say "IW engine" rather than name one specific title. Framed directly by the
+  user as the first concrete step of a broader plan already on record for NCP to expand beyond MW3
+  to other IW-engine titles in the future — this security component becomes the first real
+  foothold for that, not a one-off. Not yet renamed — do this once a real MW2 fix actually ships,
+  not before (renaming an empty promise is worse than doing it at the real milestone).
+- **No dependency on MW3/IW5 code otherwise.** This studies a different game/engine; MW3's own
+  findings are reference material (same bug CLASSES, not shared code) not a library this links against.
 - **Independent status per finding.** A finding here being fixed or unfixed in MW2 says nothing
   about MW3's own status, and vice versa — report each on its own evidence.
 - **Redaction policy unchanged**: exact vulnerable addresses/offsets for anything still unpatched
