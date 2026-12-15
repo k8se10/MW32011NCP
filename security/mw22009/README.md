@@ -6,13 +6,14 @@ and came back safe — correct bounds checks where NSP found MW3's equivalents b
 exploitable path found anywhere this session looked. Per direct instruction ("close all open
 avenues before seeing if there is even a fix to be had, if not there is no need to expand scope"),
 since nothing here needs fixing, **NSP's scope does NOT expand to MW2** — no rename, no second
-game in the shared security DLL, no new hooks. **Independently corroborated**: a separate, external
-check of Activision's own "MW2 is fixed" claim reports it holds — real, outside confirmation of
-this audit's own negative findings, not just this project's own word for it. That same check raises
-a real, unresolved question this project can't answer: both titles were updated the same day
-(2026-09-03), MW3's update included substantial real engineering work of its own, yet MW3's
-tracked netcode bugs survived it unfixed while MW2's equivalents did not — see the final round in
-`re_notes/vulnerability_research.md` for the full note. Full trail there. This is a static,
+game in the shared security DLL, no new hooks. **The user's own separate research reports
+Activision's "MW2 is fixed" claim holds** — the user's own words, not independent third-party
+corroboration and not a re-check performed by this project's own tooling. That agrees with this
+audit's own static-RE conclusion, and raises a real, unresolved question this project can't
+answer: both titles were updated the same day (2026-09-03), MW3's update included substantial
+real engineering work of its own, yet MW3's tracked netcode bugs survived it unfixed while MW2's
+equivalents did not — see the final round in `re_notes/vulnerability_research.md` for the full
+note. Full trail there. This is a static,
 call-chain-driven investigation across specific paths, not an exhaustive byte-for-byte audit, and
 no live testing was done — if new evidence (a public PoC, a different build) ever surfaces, revisit
 rather than treat this as a permanent clean bill of health.
