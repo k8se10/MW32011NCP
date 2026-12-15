@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -1288,6 +1289,15 @@ bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
     uint32_t smodelCount = 0;
     uintptr_t drawInsts = 0;
     uint32_t smodelSkipped = 0;
+    // issue #46: "half the screen has no traced lighting" has two live-screenshot-confirmed causes --
+    // moving objects (expected, not in the traced scene) and several static-looking props (bushes, a
+    // tarp fence, chain-link, Humvee roofs, a pump jack base) that should be here but weren't checked
+    // against whether they're even in this placement list at all. Name the first few distinct models
+    // this loop actually drops, so a level reload can show whether those specific props are present
+    // here and failing GatherModel, or never reach this list in the first place (a dynamic-entity
+    // category this loop doesn't walk -- see known_issues_x64.md issue #46's newest round).
+    constexpr uint32_t kMaxSkippedNamesLogged = 16;
+    std::vector<std::string> skippedModelNames;
     if (SafeRead(world + kWorldDpvs + kDpvsSmodelCount, smodelCount) &&
         SafeRead(world + kWorldDpvs + kDpvsSmodelDrawInsts, drawInsts) &&
         drawInsts && smodelCount > 0 && smodelCount <= kMaxSmodels) {
@@ -1307,6 +1317,15 @@ bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
                         modelGeoms.push_back(std::move(g));
                     } else {
                         slot = -1;
+                        if (skippedModelNames.size() < kMaxSkippedNamesLogged) {
+                            uintptr_t namePtr = 0;
+                            char name[64] = "?";
+                            if (SafeRead(model + kXModelName, namePtr) && namePtr) {
+                                SafeCopy(name, reinterpret_cast<const void*>(namePtr), sizeof(name) - 1);
+                                name[sizeof(name) - 1] = 0;
+                            }
+                            skippedModelNames.emplace_back(name);
+                        }
                     }
                     modelSlot.emplace(model, slot);
                 } else {
@@ -1607,6 +1626,17 @@ bool BuildScene(void* d3d9Device, uintptr_t world, const WorldIdentity& id)
         static_cast<double>(storageSize) / 1048576.0, static_cast<double>(tlasSz.accelerationStructureSize) / 1048576.0,
         static_cast<double>(inputSize) / 1048576.0, ms(t0, t1), ms(t1, t2));
     LogScene(buf);
+    if (!skippedModelNames.empty()) {
+        std::string joined;
+        for (size_t i = 0; i < skippedModelNames.size(); ++i) {
+            if (i) joined += ", ";
+            joined += skippedModelNames[i];
+        }
+        sprintf_s(buf, "Level '%s': first %zu distinct static model(s) dropped from the traced scene "
+            "(GatherModel failed or the %u-model cap was hit): %s", levelName, skippedModelNames.size(),
+            static_cast<unsigned>(kMaxModels), joined.c_str());
+        LogScene(buf);
+    }
     return true;
 }
 
