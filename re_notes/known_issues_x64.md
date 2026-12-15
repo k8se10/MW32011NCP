@@ -114,6 +114,8 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#46](#46-ray-traced-lighting-is-skipped-on-about-half-the-screen-2026-12-13) — Ray-traced lighting is skipped on about half the screen — **Investigating** ([Git issue #426](https://github.com/k8se10/MW32011NCP/issues/426))
 - [#47](#47-survival-village-map-weapons-and-enemies-flickerturn-invisible-near-the-bridge-area-visual-only) — Survival, Village map: weapons and enemies flicker/turn invisible near the bridge — **Open, not yet investigated** ([Git issue #428](https://github.com/k8se10/MW32011NCP/issues/428))
 - [#48](#48-ai-texture-upscaler-shifts-weapon-texture-colors-toward-greydesaturated-plastic-look-a-color-preserving-mode-is-requested) — AI texture upscaler shifts weapon texture colors toward grey/desaturated ("plastic" look); a color-preserving mode is requested — **Open, not yet investigated** ([Git issue #429](https://github.com/k8se10/MW32011NCP/issues/429))
+- [#49](#49-roadmap-idea-fov-slider) — Roadmap idea: FOV slider — **Roadmap Idea, not investigated**
+- [#50](#50-roadmap-idea-swap-the-players-handsarms-viewmodel-with-a-different-model-from-campaign-or-multiplayer) — Roadmap idea: swap the player's hands/arms (viewmodel) with a different model from Campaign or Multiplayer — **Roadmap Idea, not investigated**
 ---
 
 ## 1. CRITICAL: MW3 (2011) recompiled to x64 -- mod completely broken, every hardcoded address invalidated
@@ -12697,3 +12699,37 @@ luminance/chroma-separated color space and blend the model's output luma with th
 color-match the upscaled output back to the original's own mean/variance per channel (a cheap histogram/statistics
 match) after upscaling. Neither has been prototyped. No config key exists yet for this; `TextureRenderRes` has no
 color-fidelity option today.
+
+**UPDATE (2026-12-15):** the reporter doesn't have a GitHub account, so the details above were taken directly from
+their comment text rather than a filed issue — the project's own reply asked them to file one, they confirmed
+they can't, and shared no new technical detail beyond the original quote. Separately, the project's own reply
+flagged a real open question worth recording: it's not yet known whether/how adjustable the model's own weights
+are for this specific effect (color/saturation drift is usually baked into what the network learned, not a
+post-process knob) — (a)/(b) above (chroma-preserving blend, post-hoc color match) stay the two real, practical
+paths forward regardless of what the weights themselves allow, since neither depends on retraining or re-weighting
+the model.
+
+## 49. Roadmap idea: FOV slider
+
+**Status: Roadmap Idea, not investigated.** Requested via a YouTube comment reply (@DetaiIist, 2026-12-15, alongside
+the arm/hand model swap request below): "I was wondering if ... an FOV slider might be possible down the road."
+
+Not investigated. `GetEffectiveFov`/`GetEffectiveFovX64` (resolved 2026-09-13, `re_notes/x64_migration/
+getEffectiveFov_dvarFindVar_x64.md`) are the existing x64 FOV-READING path this project already has, used today for
+the ADS/turret-zoom look-sensitivity scaling (see the 2026-09-14 AC-130 entry above) — reading FOV is therefore
+already proven working. Writing/overriding it for a real slider is a separate, unexplored question: the real FOV
+dvar's write path has not been investigated the way `dvar_write_x64.cpp` (issue #6) resolved write access for
+`ForceAnisotropicFiltering`/the shadow/lighting toggles — that existing mechanism is the most likely starting point
+once this is picked up, rather than a new one.
+
+## 50. Roadmap idea: swap the player's hands/arms (viewmodel) with a different model from Campaign or Multiplayer
+
+**Status: Roadmap Idea, not investigated.** Requested via the same YouTube comment reply (@DetaiIist, 2026-12-15):
+"could you add an option to swap our character's hands/arms with other ones from Campaign or Multiplayer."
+
+Not investigated. This would need a real asset-substitution mechanism for a 3D model (viewmodel arms), not a
+texture — a materially different problem from this project's existing texture-upscale-cache/`custom_assets`
+substitution path (image-only, keyed by image name) or the main-menu logo/background swap (also image-only). No
+RE has been done on how/where the game loads or binds a player viewmodel model asset on x64. Likely needs its own
+investigation into the native XModel load path (see `tools/iw5oat`'s XModel export pipeline, 2026-09-17, for
+related — but not directly reusable — RE of this engine's model-asset handling) before any implementation attempt.
