@@ -580,7 +580,8 @@ verified against it before it ships.
 | Render scale | `v0.0.2-x64` | ✅ Live-confirmed (see the [render scale caution](#graphics-and-performance)) |
 | Netcode security fixes | `v0.0.4-x64` | ✅ Confirmed loading in live matches |
 | Controller movement, aiming, firing, Sprint, Hold Breath and other in-game actions | — | ❌ Built, not installed in any release: held back for a movement-jitter bug (issue [#41](re_notes/known_issues_x64.md), [#42](re_notes/known_issues_x64.md)). Use keyboard/mouse in matches for now |
-| Vulkan, DLSS, motion blur, FSR | — | ❌ Not yet: Campaign/Survival only |
+| Vulkan (DXVK) rendering | — | ✅ On `main`, not yet released: the Campaign/Survival-only restriction is gone (see [`re_notes/mp_vac_risk_assessment.md`](re_notes/mp_vac_risk_assessment.md)) |
+| DLSS, motion blur, FSR, ray tracing, curved surfaces | — | ❌ Not yet: Campaign/Survival only |
 
 > [!WARNING]
 > **VAC risk.** VAC anti-cheat is active on `iw5mp.exe`. The mod only remaps input: it hooks the game's own input
