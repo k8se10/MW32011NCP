@@ -112,6 +112,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#44](#44-dlss-and-ray-tracing-held-the-destroyed-device-after-a-device-recreation-2026-12-13) — DLSS and ray tracing held the destroyed device after a device recreation — **Partially Resolved (not tested in game)** ([Git issue #423](https://github.com/k8se10/MW32011NCP/issues/423))
 - [#45](#45-rt-sun-shadows-break-the-view-wrong-field-of-view-missing-weapon-ghosting-2026-12-13) — Ray-traced sun shadows break the view — **Open (experimental, off by default)** ([Git issue #424](https://github.com/k8se10/MW32011NCP/issues/424))
 - [#46](#46-ray-traced-lighting-is-skipped-on-about-half-the-screen-2026-12-13) — Ray-traced lighting is skipped on about half the screen — **Investigating** ([Git issue #426](https://github.com/k8se10/MW32011NCP/issues/426))
+- [#47](#47-survival-village-map-weapons-and-enemies-flickerturn-invisible-near-the-bridge-area-visual-only) — Survival, Village map: weapons and enemies flicker/turn invisible near the bridge — **Open, not yet investigated**
 ---
 
 ## 1. CRITICAL: MW3 (2011) recompiled to x64 -- mod completely broken, every hardcoded address invalidated
@@ -12647,3 +12648,24 @@ world surfaces and static models. Also skipped: bushes, a tarp fence, chain-link
 base. Not yet known whether those are missing geometry or the cut-out second ray failing; the view now tints the first
 red and the second blue. Moving objects need to be added to the traced scene before they can get traced lighting.
 
+
+## 47. Survival, Village map: weapons and enemies flicker/turn invisible near the bridge area (visual only)
+
+**Status: Open, not yet investigated.** Reported via a Nexus Mods comment (positive review, otherwise): "I stumbled
+across a small visual glitch on the Village map in Survival mode. In some areas (probably only around the bridge),
+weapons and enemies start flickering/turning invisible, though it goes away once I leave that area. I can still
+shoot at them and they can shoot back, so it's just a visual glitch."
+
+**Real, useful constraints already given by the reporter**: location-specific (Village, the bridge area
+specifically, not the whole map), gameplay-functional (hit detection in both directions works normally — hitscan/
+AI aim and damage are unaffected, so this is a pure render-side symptom, not an entity/collision bug), and
+transient (clears on leaving the area, so it's not a one-shot corruption that needs a relaunch — consistent with a
+distance/visibility-culling or LOD-selection boundary specific to that geometry, not a persistent state bug).
+
+**Not yet investigated.** No repro attempted, no correlation checked against anything already tracked in this file
+(the render-scale/shadow-activation work above, the dust pass, DXVK's object-motion/viewmodel-mask work, or the
+texture-upscale cache's own viewport-capture hook, which also hinges on `SetTexture` calls and could plausibly
+interact with a map-specific flicker). Real next steps once picked up: get a precise repro (exact spot/wave/
+render settings), then check whether any existing `[Video]` toggle (Vulkan vs LegacyD3D9, render scale, dust,
+curved surfaces, ray tracing) changes or fixes it — a fast, cheap way to rule mechanisms in or out before any new
+RE.
