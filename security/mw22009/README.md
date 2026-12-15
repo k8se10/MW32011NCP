@@ -1,6 +1,15 @@
 # MW22009 — netcode vulnerability audit for Call of Duty: Modern Warfare 2 (2009)
 
-**Status: just starting (2026-12-15). Game install in progress — nothing in this directory is RE-verified yet.**
+**Status: CONCLUDED, no fix to make (2026-12-15).** Every tracked bug class and every open avenue
+found during this audit was traced against both `iw4mp.exe` and `iw4sp.exe` (both confirmed x64)
+and came back safe — correct bounds checks where NSP found MW3's equivalents broken, and no
+exploitable path found anywhere this session looked. Per direct instruction ("close all open
+avenues before seeing if there is even a fix to be had, if not there is no need to expand scope"),
+since nothing here needs fixing, **NSP's scope does NOT expand to MW2** — no rename, no second
+game in the shared security DLL, no new hooks. Full trail in `re_notes/vulnerability_research.md`.
+This is a static, call-chain-driven investigation across specific paths, not an exhaustive
+byte-for-byte audit, and no live testing was done — if new evidence (a public PoC, a different
+build) ever surfaces, revisit rather than treat this as a permanent clean bill of health.
 
 ## What this is
 
@@ -62,7 +71,9 @@ against the real binary function-by-function, not taken at their word.
   user as the first concrete step of a broader plan already on record for NCP to expand beyond MW3
   to other IW-engine titles in the future — this security component becomes the first real
   foothold for that, not a one-off. Not yet renamed — do this once a real MW2 fix actually ships,
-  not before (renaming an empty promise is worse than doing it at the real milestone).
+  not before (renaming an empty promise is worse than doing it at the real milestone). **Outcome
+  (2026-12-15): this audit concluded with no MW2 fix to ship — the rename and shared-DLL extension
+  stay exactly where they were, pending a future finding that actually needs them.**
 - **No dependency on MW3/IW5 code otherwise.** This studies a different game/engine; MW3's own
   findings are reference material (same bug CLASSES, not shared code) not a library this links against.
 - **Independent status per finding.** A finding here being fixed or unfixed in MW2 says nothing

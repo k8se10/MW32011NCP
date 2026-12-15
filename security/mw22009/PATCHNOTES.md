@@ -28,7 +28,15 @@ for the full investigation trail.
    text into a correctly-bounded per-party queue, never attacker data. All 13 of `iw5mp.exe`'s
    remaining `0x20000`-using functions are SEND-side message-building — no twin of the MW2 finding
    exists there. No fragment-reassembly mechanism distinct from what's already been traced was
-   found in either MW2 binary after two separate structural leads. Not a clean bill of health —
-   this is a static, call-chain-driven investigation, not an exhaustive audit, and
-   `iw4sp.exe`'s own coop-connect/handshake chain remains unchecked. See
+   found in either MW2 binary after two separate structural leads. See
    `re_notes/vulnerability_research.md`.
+4. **Closed the last open avenue (`iw4sp.exe`'s "coop-connect chain") and concluded the audit: no
+   fix to make.** That chain turned out to be client-side console-command registration, not a
+   network receive path. Re-checked the two real receive-side branches it pointed back at
+   (`"coopDis"`, `"coopLoaded"`, both inside the dispatcher already found): a correctly-bounded
+   `MSG_ReadStringLine`-equivalent plus a bounded `strncpy` into a global whose real size (inferred
+   from the gap to the next distinct global, `+0x105`) matches what the copy assumes; the other is
+   a hardcoded native-array bound, not attacker-influenced. Both safe. **No concrete vulnerability
+   survived this audit — per direct instruction, NSP's scope does not expand to MW2.** This remains
+   a static, call-chain-driven investigation, not an exhaustive byte-for-byte audit, and no live
+   testing was done. See `re_notes/vulnerability_research.md`.
