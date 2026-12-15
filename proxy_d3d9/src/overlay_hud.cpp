@@ -200,8 +200,7 @@ extern float g_motionBlurPitchDeltaDeg;
 extern "C" HWND GetGameWindow(); // defined in d3d9_hook.cpp
 extern "C" bool GetLastMouseMoveClientPos(int& outX, int& outY); // defined in d3d9_hook.cpp
 extern "C" bool IsLeftMouseButtonHeld(); // defined in d3d9_hook.cpp
-extern "C" bool IsGlyphPositionEditModeActive(); // defined in analog_input_hooks.cpp -- F2 live toggle
-void ExportGlyphEditPositions(); // defined in analog_input_hooks.cpp -- F3 export (menu-item editor's own trigger; also called from here now for gameplay hints, see DrawGameplayHintSlotsIfRequested)
+extern "C" bool SwallowMouseClicksActive(); // defined in d3d9_hook.cpp -- a dev plugin (dev_plugins/glyph_editor) is editing right now
 // Full-scope Options expansion (2026-08-06, issue #66) -- real keybind rebind
 // capture, see d3d9_hook.cpp's own header comment on this block for the full design.
 extern "C" void StartKeybindCapture(); // defined in d3d9_hook.cpp
@@ -729,20 +728,6 @@ constexpr DWORD kDebugMarkerColors[kMaxDebugMarkerSlots] = {
     0xFF00FFFF, // slot 3: cyan
 };
 
-// In-game glyph position editor drag-handle boxes (2026-08-16, issue #51 follow-up,
-// user direction: "add the bounding boxes like in our harness") -- see
-// RequestGlyphEditHandleBox's own comment (overlay_hud.h). Separate pool from the
-// debug markers above: these carry a per-request radius/color/label instead of a
-// fixed size/palette. Position/radius/color/label/request-flag storage lives here;
-// the TextTexCache array these labels also need is declared further below, right
-// next to TextTexCache's own definition (not yet visible at this point in the file).
-constexpr int kMaxGlyphEditHandleSlots = 4;
-float g_glyphEditHandleX[kMaxGlyphEditHandleSlots] = {};
-float g_glyphEditHandleY[kMaxGlyphEditHandleSlots] = {};
-float g_glyphEditHandleRadius[kMaxGlyphEditHandleSlots] = {};
-DWORD g_glyphEditHandleColor[kMaxGlyphEditHandleSlots] = {};
-char g_glyphEditHandleLabel[kMaxGlyphEditHandleSlots][48] = {};
-bool g_glyphEditHandleRequestedThisFrame[kMaxGlyphEditHandleSlots] = {};
 
 // ---- Custom in-game hint overlay (2026-07-31 pivot, issue #48/#49) ----------------
 //
@@ -2165,8 +2150,16 @@ struct GameplayHintEditNudge {
 // time, not a repeat of the same "sized exactly to the current combo count" mistake.
 constexpr int kGameplayHintEditNudgeMax = 16;
 GameplayHintEditNudge g_gameplayHintEditNudges[kGameplayHintEditNudgeMax];
-int g_gameplayHintEditDraggingSlot = -1; // index into g_gameplayHintEditNudges, -1 = not dragging
-bool g_gameplayHintEditDraggingIsIcon = false; // which of the two handles is held
+
+// Per-(slotId, fontRole) snapshot of the handle's own current (base + nudge) position, refreshed every frame
+// that slot draws -- Core API v5's GetGameplayHintDrawPosition reads this so dev_plugins/glyph_editor can
+// hit-test/drag against the exact same position DrawOneGameplayHintSlot just drew at, without the core mod
+// itself doing any mouse/hit-test work anymore (see CacheGameplayHintTextHandleX64/IconHandleX64 below).
+struct GameplayHintHandleSnapshot {
+    bool textValid = false, iconValid = false;
+    float textX = 0.0f, textY = 0.0f, iconX = 0.0f, iconY = 0.0f;
+};
+GameplayHintHandleSnapshot g_gameplayHintHandleSnapshots[kGameplayHintSlotCount][2]; // [slotId][fontRole]
 
 GameplayHintEditNudge* FindOrCreateGameplayHintEditNudge(GameplayHintSlotId slotId, FontRole fontRole)
 {
@@ -2214,29 +2207,76 @@ GameplayHintEditNudge* FindOrCreateGameplayHintEditNudge(GameplayHintSlotId slot
                   // inside ANY anonymous namespace, nested or not, can never have.
                   // Reopened again right after this function ends, below.
 
-// Called from overlay_hud.cpp's own ExportGlyphEditPositions counterpart in
-// analog_input_hooks.cpp (AppendGameplayHintEditExport, cross-file) -- writes every
-// touched (slotId, fontRole) nudge pair to the SAME already-open export file/handle.
-void AppendGameplayHintEditExport(FILE* f)
+// Core API v5 (2026-12-15) -- the dev_plugins/glyph_editor plugin's own surface onto the gameplay-hint nudge
+// system, now that the F2/F3 drag editor itself has moved out. Slot/role are plain strings (matching
+// GameplayHintSlotId/FontRole's own established export naming, not the enum's numeric value, since that's an
+// internal implementation detail this API shouldn't expose as if it were stable). All extern "C", external
+// linkage, same "close/reopen the file-wide anonymous namespace" technique this file already documents and uses
+// elsewhere for a cross-file call (AppendGameplayHintEditExport used to need it for the identical reason).
+
+bool ParseGameplayHintSlotName(const char* name, GameplayHintSlotId& out)
 {
-    fprintf(f, "\n// ---- Gameplay hint icon/text nudges (F2/F3, same session) ----\n"
-               "// (GameplayHintSlotId, FontRole) -> textNudge(X,Y), iconNudge(X,Y) -- fold\n"
-               "// directly into that hint's RequestCustomHintOverlay call site (text) and its\n"
-               "// own icon draw offset in DrawOneGameplayHintSlot (icon).\n");
-    int exported = 0;
-    for (auto& n : g_gameplayHintEditNudges) {
-        if (!n.used) continue;
-        if (n.textNudgeX == 0.0f && n.textNudgeY == 0.0f && n.iconNudgeX == 0.0f && n.iconNudgeY == 0.0f) continue;
-        const char* slotName = n.slotId == GameplayHintSlotId::Interact ? "Interact"
-                              : n.slotId == GameplayHintSlotId::ReadyUp ? "ReadyUp"
-                              : n.slotId == GameplayHintSlotId::Reload ? "Reload"
-                              : n.slotId == GameplayHintSlotId::Mantle ? "Mantle" : "Qte";
-        const char* roleName = n.fontRole == FontRole::Condensed ? "Condensed" : "Default";
-        fprintf(f, "// %s + %s: textNudge=(%.1ff, %.1ff) iconNudge=(%.1ff, %.1ff)\n",
-            slotName, roleName, n.textNudgeX, n.textNudgeY, n.iconNudgeX, n.iconNudgeY);
-        ++exported;
-    }
-    if (exported == 0) fprintf(f, "// (nothing dragged yet this session)\n");
+    if (!name) return false;
+    if (_stricmp(name, "Interact") == 0) { out = GameplayHintSlotId::Interact; return true; }
+    if (_stricmp(name, "ReadyUp") == 0) { out = GameplayHintSlotId::ReadyUp; return true; }
+    if (_stricmp(name, "Reload") == 0) { out = GameplayHintSlotId::Reload; return true; }
+    if (_stricmp(name, "Mantle") == 0) { out = GameplayHintSlotId::Mantle; return true; }
+    if (_stricmp(name, "Qte") == 0) { out = GameplayHintSlotId::Qte; return true; }
+    return false;
+}
+FontRole ParseFontRoleName(const char* name)
+{
+    return (name && _stricmp(name, "Condensed") == 0) ? FontRole::Condensed : FontRole::Default;
+}
+
+extern "C" void CacheGameplayHintTextHandleX64(GameplayHintSlotId slotId, FontRole fontRole, float x, float y)
+{
+    auto& snap = g_gameplayHintHandleSnapshots[static_cast<int>(slotId)][fontRole == FontRole::Condensed ? 1 : 0];
+    snap.textValid = true;
+    snap.textX = x;
+    snap.textY = y;
+}
+extern "C" void CacheGameplayHintIconHandleX64(GameplayHintSlotId slotId, FontRole fontRole, float x, float y)
+{
+    auto& snap = g_gameplayHintHandleSnapshots[static_cast<int>(slotId)][fontRole == FontRole::Condensed ? 1 : 0];
+    snap.iconValid = true;
+    snap.iconX = x;
+    snap.iconY = y;
+}
+
+extern "C" int GetGameplayHintDrawPositionX64_Exported(const char* slotName, const char* roleName, float* outTextX,
+                                                          float* outTextY, float* outIconX, float* outIconY)
+{
+    GameplayHintSlotId slotId;
+    if (!ParseGameplayHintSlotName(slotName, slotId) || !outTextX || !outTextY || !outIconX || !outIconY) return 0;
+    const auto& snap = g_gameplayHintHandleSnapshots[static_cast<int>(slotId)]
+                                                      [ParseFontRoleName(roleName) == FontRole::Condensed ? 1 : 0];
+    if (!snap.textValid && !snap.iconValid) return 0;
+    *outTextX = snap.textX; *outTextY = snap.textY; *outIconX = snap.iconX; *outIconY = snap.iconY;
+    return 1;
+}
+extern "C" int GetGameplayHintNudgeX64_Exported(const char* slotName, const char* roleName, float* outTextNudgeX,
+                                                   float* outTextNudgeY, float* outIconNudgeX, float* outIconNudgeY)
+{
+    GameplayHintSlotId slotId;
+    if (!ParseGameplayHintSlotName(slotName, slotId) || !outTextNudgeX || !outTextNudgeY || !outIconNudgeX ||
+        !outIconNudgeY)
+        return 0;
+    GameplayHintEditNudge* n = FindOrCreateGameplayHintEditNudge(slotId, ParseFontRoleName(roleName));
+    if (!n) return 0;
+    *outTextNudgeX = n->textNudgeX; *outTextNudgeY = n->textNudgeY;
+    *outIconNudgeX = n->iconNudgeX; *outIconNudgeY = n->iconNudgeY;
+    return 1;
+}
+extern "C" void SetGameplayHintNudgeX64_Exported(const char* slotName, const char* roleName, float textNudgeX,
+                                                    float textNudgeY, float iconNudgeX, float iconNudgeY)
+{
+    GameplayHintSlotId slotId;
+    if (!ParseGameplayHintSlotName(slotName, slotId)) return;
+    GameplayHintEditNudge* n = FindOrCreateGameplayHintEditNudge(slotId, ParseFontRoleName(roleName));
+    if (!n) return;
+    n->textNudgeX = textNudgeX; n->textNudgeY = textNudgeY;
+    n->iconNudgeX = iconNudgeX; n->iconNudgeY = iconNudgeY;
 }
 
 namespace { // reopens the same file-wide anonymous namespace closed just above --
@@ -2387,61 +2427,13 @@ void DrawOneGameplayHintSlot(void* device, GameplayHintSlot& slot, GameplayHintS
     float baseCursorX = cursorX;
     float baseIconVerticalCenter = iconVerticalCenter;
     GameplayHintEditNudge* editNudge = FindOrCreateGameplayHintEditNudge(slotId, slot.fontRole);
-    bool editorActive = g_modConfig.glyphPositionEditMode && IsGlyphPositionEditModeActive();
-    if (editNudge && editorActive) {
-        // FIXED 2026-08-25 (live-reported: "mantle is still the only thing i cant
-        // drag" -- STILL broken even after the kGameplayHintEditNudgeMax pool-size fix
-        // earlier this same session, and confirmed by the user to actually be RENDERING
-        // ("i see the bounding boxes they just aint clickable"), ruling out the request/
-        // suppression path entirely -- this is a hit-test bug, not a render bug. Root
-        // cause: `static bool s_lastMouseHeld` was scoped to this FUNCTION, not to the
-        // slot -- but DrawOneGameplayHintSlot runs once per REQUESTED slot per frame, so
-        // whenever two hints are visible in the SAME frame (confirmed live in
-        // proxy_d3d9.log: ReadyUp's "Press F5 to ready up" and Mantle's "Press Space to"
-        // both logged in the same tight window), the first slot processed that frame
-        // (Interact=0, ReadyUp=1, Reload=2, Mantle=3 -- Mantle is ALWAYS last) updates
-        // the ONE shared static to the current mouseHeld value, so by the time Mantle's
-        // own check runs later THAT SAME frame, s_lastMouseHeld already equals mouseHeld
-        // -- clickEdge can never compute true for Mantle whenever anything else shares
-        // its frame, which real gameplay does often. Fixed by making this per-slot (a
-        // small fixed array indexed by slotId) instead of one function-wide static.
-        static bool s_lastMouseHeld[kGameplayHintSlotCount] = {};
-        int slotIdx = static_cast<int>(slotId);
-        bool mouseHeld = IsLeftMouseButtonHeld();
-        bool clickEdge = mouseHeld && !s_lastMouseHeld[slotIdx];
-        s_lastMouseHeld[slotIdx] = mouseHeld;
-        if (!mouseHeld) g_gameplayHintEditDraggingSlot = -1;
-
-        int mouseX = 0, mouseY = 0;
-        bool haveMouse = GetLastMouseMoveClientPos(mouseX, mouseY);
-        float mouseDesignX = 0.0f, mouseDesignY = 0.0f;
-        if (haveMouse) ConvertMouseClientPosToDesignSpace(mouseX, mouseY, mouseDesignX, mouseDesignY);
-
-        int nudgeSlot = static_cast<int>(editNudge - g_gameplayHintEditNudges);
-        constexpr float kHandleHitRadiusDesign = 32.0f; // matches the menu editor's own hit radius
-        float textHandleX = baseCursorX + editNudge->textNudgeX;
-        float textHandleY = baseIconVerticalCenter + editNudge->textNudgeY;
-
-        if (haveMouse && clickEdge && g_gameplayHintEditDraggingSlot < 0) {
-            float dx = mouseDesignX - textHandleX, dy = mouseDesignY - textHandleY;
-            if (dx * dx + dy * dy <= kHandleHitRadiusDesign * kHandleHitRadiusDesign) {
-                g_gameplayHintEditDraggingSlot = nudgeSlot;
-                g_gameplayHintEditDraggingIsIcon = false;
-            }
-        }
-        bool draggingText = (g_gameplayHintEditDraggingSlot == nudgeSlot && !g_gameplayHintEditDraggingIsIcon);
-        if (draggingText && haveMouse) {
-            editNudge->textNudgeX = mouseDesignX - baseCursorX;
-            editNudge->textNudgeY = mouseDesignY - baseIconVerticalCenter;
-            textHandleX = mouseDesignX;
-            textHandleY = mouseDesignY;
-        }
-        const char* slotLabel = slotId == GameplayHintSlotId::Interact ? "TEXT (Interact)"
-                               : slotId == GameplayHintSlotId::ReadyUp ? "TEXT (ReadyUp)"
-                               : slotId == GameplayHintSlotId::Reload ? "TEXT (Reload)"
-                               : slotId == GameplayHintSlotId::Mantle ? "TEXT (Mantle)" : "TEXT (Qte)";
-        RequestGlyphEditHandleBox(textHandleX, textHandleY, kHandleHitRadiusDesign,
-            draggingText ? 0x9000FF00u : 0x9000AAFFu, slotLabel);
+    // The actual F2/F3 drag editor moved to dev_plugins/glyph_editor (2026-12-15) -- this function keeps
+    // computing and applying editNudge's real textNudge/iconNudge (shipped calibration data, not dev-only) and
+    // now just caches the handle's current (base + nudge) position for CacheGameplayHintTextHandleX64 below, so
+    // the plugin can hit-test/drag against it and write a new nudge back through Core API's SetGameplayHintNudge.
+    if (editNudge) {
+        CacheGameplayHintTextHandleX64(slotId, slot.fontRole, baseCursorX + editNudge->textNudgeX,
+                                         baseIconVerticalCenter + editNudge->textNudgeY);
     }
     float textNudgeX = editNudge ? editNudge->textNudgeX : 0.0f;
     float textNudgeY = editNudge ? editNudge->textNudgeY : 0.0f;
@@ -2527,48 +2519,9 @@ void DrawOneGameplayHintSlot(void* device, GameplayHintSlot& slot, GameplayHintS
         float iconNudgeY = editNudge ? editNudge->iconNudgeY : 0.0f;
         float iconBaseX = cursorX;
         float iconBaseY = iconVerticalCenter;
-        if (editNudge && editorActive) {
-            // Same per-slot fix as the TEXT block's own s_lastMouseHeld above -- see that
-            // comment for the full root-cause account.
-            static bool s_lastMouseHeldIcon[kGameplayHintSlotCount] = {};
-            int slotIdxIcon = static_cast<int>(slotId);
-            bool mouseHeld = IsLeftMouseButtonHeld();
-            bool clickEdge = mouseHeld && !s_lastMouseHeldIcon[slotIdxIcon];
-            s_lastMouseHeldIcon[slotIdxIcon] = mouseHeld;
-            if (!mouseHeld) g_gameplayHintEditDraggingSlot = -1;
-
-            int mouseX = 0, mouseY = 0;
-            bool haveMouse = GetLastMouseMoveClientPos(mouseX, mouseY);
-            float mouseDesignX = 0.0f, mouseDesignY = 0.0f;
-            if (haveMouse) ConvertMouseClientPosToDesignSpace(mouseX, mouseY, mouseDesignX, mouseDesignY);
-
-            int nudgeSlot = static_cast<int>(editNudge - g_gameplayHintEditNudges);
-            constexpr float kHandleHitRadiusDesign = 32.0f;
-            float iconHandleX = iconBaseX + iconNudgeX + iconDrawWidth * 0.5f;
-            float iconHandleY = iconBaseY + iconNudgeY;
-
-            if (haveMouse && clickEdge && g_gameplayHintEditDraggingSlot < 0) {
-                float dx = mouseDesignX - iconHandleX, dy = mouseDesignY - iconHandleY;
-                if (dx * dx + dy * dy <= kHandleHitRadiusDesign * kHandleHitRadiusDesign) {
-                    g_gameplayHintEditDraggingSlot = nudgeSlot;
-                    g_gameplayHintEditDraggingIsIcon = true;
-                }
-            }
-            bool draggingIcon = (g_gameplayHintEditDraggingSlot == nudgeSlot && g_gameplayHintEditDraggingIsIcon);
-            if (draggingIcon && haveMouse) {
-                iconNudgeX = mouseDesignX - iconDrawWidth * 0.5f - iconBaseX;
-                iconNudgeY = mouseDesignY - iconBaseY;
-                editNudge->iconNudgeX = iconNudgeX;
-                editNudge->iconNudgeY = iconNudgeY;
-                iconHandleX = mouseDesignX;
-                iconHandleY = mouseDesignY;
-            }
-            const char* slotLabel = slotId == GameplayHintSlotId::Interact ? "ICON (Interact)"
-                                   : slotId == GameplayHintSlotId::ReadyUp ? "ICON (ReadyUp)"
-                                   : slotId == GameplayHintSlotId::Reload ? "ICON (Reload)"
-                                   : slotId == GameplayHintSlotId::Mantle ? "ICON (Mantle)" : "ICON (Qte)";
-            RequestGlyphEditHandleBox(iconHandleX, iconHandleY, kHandleHitRadiusDesign,
-                draggingIcon ? 0x9000FF00u : 0x90FFA000u, slotLabel);
+        if (editNudge) {
+            CacheGameplayHintIconHandleX64(slotId, slot.fontRole, iconBaseX + iconNudgeX + iconDrawWidth * 0.5f,
+                                             iconBaseY + iconNudgeY);
         }
         drawScaledQuad(iconTexture, iconBaseX + iconNudgeX, iconBaseY + iconNudgeY - iconDrawHeight * 0.5f,
             iconDrawWidth, iconDrawHeight, iconColor, 0.0f, 0.0f, 1.0f, 1.0f, /*premultipliedAlpha=*/true);
@@ -2684,13 +2637,6 @@ void DrawGameplayHintSlotsIfRequested(void* device)
     // and would fire the export 2-3x on one keypress) so it fires whenever ANY
     // gameplay hint is visible to edit, matching the menu-editor's own "F3 while
     // something's actually focused/visible" convention.
-    if (g_modConfig.glyphPositionEditMode && IsGlyphPositionEditModeActive()) {
-        static bool s_lastGameplayF3Held = false;
-        bool f3Held = (GetAsyncKeyState(VK_F3) & 0x8000) != 0;
-        if (f3Held && !s_lastGameplayF3Held) ExportGlyphEditPositions();
-        s_lastGameplayF3Held = f3Held;
-    }
-
     float scaleX = 1.0f, scaleY = 1.0f;
     GetResolutionScale(device, scaleX, scaleY);
 
@@ -3149,11 +3095,6 @@ TextTexCache g_diagLabelCache[16];
 // ping-pong between two different strings and re-render every single frame instead
 // of caching, while edit mode is active.
 TextTexCache g_diagEditHandleLabelCache[16];
-// Label cache for the in-game glyph editor's own drag-handle boxes (2026-08-16) --
-// storage/count declared earlier (kMaxGlyphEditHandleSlots, TextTexCache not yet
-// visible there); separate pool from g_diagEditHandleLabelCache for the same reason
-// that one is separate from g_diagLabelCache -- different strings, different owner.
-TextTexCache g_glyphEditHandleLabelCache[kMaxGlyphEditHandleSlots];
 void* g_optWhiteTexture = nullptr; // 1x1 white texture for solid-fill background panels
 
 bool EnsureWhiteTexture(void* device)
@@ -6335,37 +6276,6 @@ void DrawAndEditDiagramAnchors(void* device, ControllerDiagramLayout& layout, fl
     }
 }
 
-// In-game glyph position editor drag-handle boxes (2026-08-16, issue #51 follow-up,
-// user direction: "add the bounding boxes like in our harness") -- see
-// RequestGlyphEditHandleBox's own comment (overlay_hud.h) and this project's own
-// DrawAndEditDiagramAnchors immediately above, whose exact visual (translucent
-// colored quad + label) this mirrors. Positions are DESIGN SPACE (unlike the debug
-// markers earlier in this file, which are real screen pixels) -- converted here via
-// GetResolutionScale, the same contract DrawOneMenuHintSlot/DrawMenuHintsIfRequested
-// already use, since every position analog_input_hooks.cpp's glyph-editor code works
-// in is already design-space.
-void DrawGlyphEditHandlesIfRequested(void* device)
-{
-    bool anyRequested = false;
-    for (int i = 0; i < kMaxGlyphEditHandleSlots; ++i) if (g_glyphEditHandleRequestedThisFrame[i]) anyRequested = true;
-    if (!anyRequested) return;
-    if (!EnsureWhiteTexture(device)) return;
-    float scaleX = 1.0f, scaleY = 1.0f;
-    GetResolutionScale(device, scaleX, scaleY);
-    for (int i = 0; i < kMaxGlyphEditHandleSlots; ++i) {
-        if (!g_glyphEditHandleRequestedThisFrame[i]) continue;
-        g_glyphEditHandleRequestedThisFrame[i] = false;
-        float x = g_glyphEditHandleX[i], y = g_glyphEditHandleY[i], r = g_glyphEditHandleRadius[i];
-        DWORD color = g_glyphEditHandleColor[i];
-        DrawGenericTexturedQuad(device, g_optWhiteTexture, (x - r) * scaleX, (y - r) * scaleY,
-                                  r * 2.0f * scaleX, r * 2.0f * scaleY, color);
-        if (g_glyphEditHandleLabel[i][0]) {
-            DrawOptLeftAlignedText(device, g_glyphEditHandleLabelCache[i], g_glyphEditHandleLabel[i],
-                                     x + r + 4.0f, y, 18, color, scaleX, scaleY);
-        }
-    }
-}
-
 // ---- Per-label position editing (2026-08-05 follow-up: "now give me the ability to
 // move the sprites and text on both the stick layout and button layout pages
 // individually") ---------------------------------------------------------------
@@ -7372,27 +7282,6 @@ void DiagramEditor_ExportCurrentLayout()
     LogFromController(msg);
 }
 
-// Declared here (outside the anonymous namespace above, same reasoning as the
-// DiagramEditor_* trio just above) purely so analog_input_hooks.cpp (a different
-// translation unit) can call it -- g_glyphEditHandle* storage and
-// DrawGlyphEditHandlesIfRequested itself stay anonymous-namespace-internal, still
-// visible to this function from here since it's the same translation unit.
-void RequestGlyphEditHandleBox(float x, float y, float radius, DWORD color, const char* label)
-{
-    for (int i = 0; i < kMaxGlyphEditHandleSlots; ++i) {
-        if (g_glyphEditHandleRequestedThisFrame[i]) continue;
-        g_glyphEditHandleX[i] = x;
-        g_glyphEditHandleY[i] = y;
-        g_glyphEditHandleRadius[i] = radius;
-        g_glyphEditHandleColor[i] = color;
-        strncpy_s(g_glyphEditHandleLabel[i], label, _TRUNCATE);
-        g_glyphEditHandleRequestedThisFrame[i] = true;
-        return;
-    }
-    // all slots full this frame (shouldn't happen -- only 2 handles ever requested at
-    // once) -- silently dropped, same "safe degradation" convention as
-    // RequestMenuHintOverlay's own kMaxMenuHintSlots overflow.
-}
 
 bool CustomOptionsMenu_TickInput(bool openRequestedEdge,
                                    bool upEdge, bool downEdge, bool leftEdge, bool rightEdge,
@@ -7721,7 +7610,7 @@ void DrawCustomCursorIfNeeded(void* device)
         // tool, not a normal play state, so it deliberately ignores every one of
         // those normal-play heuristics rather than trying to extend them with
         // another special case.
-        bool forceCursorForEditor = IsGlyphPositionEditModeActive();
+        bool forceCursorForEditor = SwallowMouseClicksActive();
 
         int visFlag = 0;
         int uiState = 0;
@@ -8130,7 +8019,6 @@ void ReleaseAllCachedTextures()
     releaseIfSetTextCache(g_optApplyNoCache);
     for (auto& c : g_diagLabelCache) releaseIfSetTextCache(c);
     for (auto& c : g_diagEditHandleLabelCache) releaseIfSetTextCache(c);
-    for (auto& c : g_glyphEditHandleLabelCache) releaseIfSetTextCache(c);
     releaseIfSet(g_textTexture);
     g_textureRenderedFor[0] = '\0';
     releaseIfSet(g_warningTextTexture);
@@ -8265,7 +8153,6 @@ void InvalidateTextTextureCachesOnConfigChange()
     releaseIfSetTextCache(g_optApplyNoCache);
     for (auto& c : g_diagLabelCache) releaseIfSetTextCache(c);
     for (auto& c : g_diagEditHandleLabelCache) releaseIfSetTextCache(c);
-    for (auto& c : g_glyphEditHandleLabelCache) releaseIfSetTextCache(c);
     releaseIfSet(g_textTexture);
     g_textureRenderedFor[0] = '\0';
     releaseIfSet(g_warningTextTexture);
@@ -9119,7 +9006,6 @@ HRESULT WINAPI Hook_EndScene(void* device)
     ResetMenuListItemOrdinalForFrame();
     DrawMenuHintsIfRequested(device);
     DrawDebugMarkerIfRequested(device);
-    DrawGlyphEditHandlesIfRequested(device);
     // Always last -- see DrawCustomCursorIfNeeded's own comment for why the cursor
     // specifically needs to be the final thing drawn each frame.
     DrawCustomCursorIfNeeded(device);

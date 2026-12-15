@@ -33,6 +33,18 @@ extern "C" void* AcquireEngineFloatZTextureX64(); // rt_ao_x64.cpp
 extern "C" bool IsMenuActiveX64_Exported();      // analog_input_hooks_x64.cpp
 extern "C" int NcpBridge_IsGameplayPaused();     // analog_input_hooks_x64.cpp
 extern "C" int NcpBridge_IsInSurvival();
+extern "C" int TryGetStableFocusedGroupAndIndex_Exported(char* outGroupName, int outGroupNameSize, int* outDepth,
+                                                           int* outIndex, int* outSiblingCount); // analog_input_hooks.cpp
+extern "C" int TryGetManualGlyphPositionX64_Exported(const char* groupName, int depth, int index, int siblingCount,
+                                                        float* outX, float* outY); // analog_input_hooks.cpp
+extern "C" void NcpSetSwallowMouseClicksX64(int on); // d3d9_hook.cpp
+extern "C" int GetGameplayHintDrawPositionX64_Exported(const char* slotName, const char* roleName, float* outTextX,
+                                                           float* outTextY, float* outIconX, float* outIconY); // overlay_hud.cpp
+extern "C" int GetGameplayHintNudgeX64_Exported(const char* slotName, const char* roleName, float* outTextNudgeX,
+                                                   float* outTextNudgeY, float* outIconNudgeX,
+                                                   float* outIconNudgeY); // overlay_hud.cpp
+extern "C" void SetGameplayHintNudgeX64_Exported(const char* slotName, const char* roleName, float textNudgeX,
+                                                    float textNudgeY, float iconNudgeX, float iconNudgeY); // overlay_hud.cpp
 extern "C" int NcpBridge_DispatchBind(int caseNumber);
 extern "C" void* NcpBridge_GetAddress(const char* name);
 extern void LogFromController(const char* msg);  // dllmain.cpp
@@ -355,6 +367,38 @@ int Core_RemovePmoveTickListener(MW3NCP_PmoveTickCallback callback)
     return NativeHookIW5_RemovePmoveTickListener(reinterpret_cast<NativeHookIW5_PmoveTickListener>(callback));
 }
 
+// ---- Glyph calibration (v5) ----
+
+int Core_GetFocusedGlyphHint(char* outGroupName, int outGroupNameSize, int* outDepth, int* outIndex,
+                              int* outSiblingCount)
+{
+    return TryGetStableFocusedGroupAndIndex_Exported(outGroupName, outGroupNameSize, outDepth, outIndex,
+                                                       outSiblingCount);
+}
+int Core_GetManualGlyphPosition(const char* groupName, int depth, int index, int siblingCount, float* outX,
+                                 float* outY)
+{
+    return TryGetManualGlyphPositionX64_Exported(groupName, depth, index, siblingCount, outX, outY);
+}
+void Core_SetSwallowMouseClicks(int on) { NcpSetSwallowMouseClicksX64(on); }
+
+int Core_GetGameplayHintDrawPosition(const char* slotName, const char* roleName, float* outTextX, float* outTextY,
+                                      float* outIconX, float* outIconY)
+{
+    return GetGameplayHintDrawPositionX64_Exported(slotName, roleName, outTextX, outTextY, outIconX, outIconY);
+}
+int Core_GetGameplayHintNudge(const char* slotName, const char* roleName, float* outTextNudgeX,
+                               float* outTextNudgeY, float* outIconNudgeX, float* outIconNudgeY)
+{
+    return GetGameplayHintNudgeX64_Exported(slotName, roleName, outTextNudgeX, outTextNudgeY, outIconNudgeX,
+                                               outIconNudgeY);
+}
+void Core_SetGameplayHintNudge(const char* slotName, const char* roleName, float textNudgeX, float textNudgeY,
+                                float iconNudgeX, float iconNudgeY)
+{
+    SetGameplayHintNudgeX64_Exported(slotName, roleName, textNudgeX, textNudgeY, iconNudgeX, iconNudgeY);
+}
+
 // ---- plugin intercommunication (v2) ----
 
 // The immediate caller's own module file name, e.g. "my_plugin.dll" -- UNCHANGED_REFCOUNT so this never pins a
@@ -502,6 +546,12 @@ MW3NCP_CoreAPI g_coreApi = {
     &Core_GetUiMouse,
     &Core_AddPmoveTickListener,
     &Core_RemovePmoveTickListener,
+    &Core_GetFocusedGlyphHint,
+    &Core_GetManualGlyphPosition,
+    &Core_SetSwallowMouseClicks,
+    &Core_GetGameplayHintDrawPosition,
+    &Core_GetGameplayHintNudge,
+    &Core_SetGameplayHintNudge,
 };
 
 } // namespace

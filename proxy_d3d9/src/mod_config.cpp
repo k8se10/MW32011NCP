@@ -197,7 +197,6 @@ const struct { const char* from; const char* to; const char* key; } kMovedKeys[]
     { "Experimental", "Developer", "CaptureRuntimeMenuAssets" },
     { "Experimental", "Developer", "BindResolverGlyphSubstitution" },
     { "Experimental", "Developer", "ForceGlyphOverlay" },
-    { "Experimental", "Developer", "GlyphPositionEditMode" },
     { "Experimental", "Developer", "TextureUpscaleWorkerThreads" },
     { "Experimental", "Developer", "AutoExitOnCacheComplete" },
     { "Experimental", "Developer", "VisualFxClcStateTestValue" },
@@ -480,7 +479,7 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 90; // v89->v90: [Developer] FreeCamera removed -- noclip moved out of the core mod entirely, into dev_plugins/freecam via NativeHookIW5's broker (see native_hook_iw5_x64.h); no config key can ever re-enable it from this file. v88->v89: [Developer] keys are read ONLY from mw32011ncptest.ini now, never from this file (comment-only here, refreshes the template's own explanation). v87->v88: RayTracingBakedLightmaps is a real gate now (was parsed, never read); any ini older than v88 has it force-reset 0 -> 1 once, since bounce light was never actually gated by it before. v86->v87: [Developer] FreeCamera added. v85->v86: [Developer] RayTracingShowSkippedPixels added. v84->v85: [General] ModZones added. v83->v84: [Developer] GenericKeyPromptGlyphs added. v82->v83: [Developer] RayTracedSunShadowsTestNoSwap added. v81->v82: [Developer] DlssTestNoHistory added (flicker test). v80->v81: [Video] SunShadowDetail added (sharper native sun shadows). v79->v80: VRAM guidance on render scale and texture upscaling (comment-only). // v78->v79: RayTracingCompositeMidFrame rewritten as a compute composite (comment-only). // v77->v78: RayTracedSunShadows comment now warns it breaks the view (comment-only). // v76->v77: [Developer] RayTracingCompositeMidFrame added (experimental, off). // v75->v76: [Video] CurvedSurfacesFrameBudget added (tessellation safety). // v74->v75: RayTracedSunShadows is real now (default off, comment added). v73->v74 follows. // v73->v74: [Developer] RayTracingDepthAwareUpsample added (A/B switch for the new composite). v72->v73: [Developer] LevelStartGateClear added (replaces the synthetic ESC at level start, test switch). v71->v72: [Developer] LightmapTestMarkEnabled added (NR Stage 2 test switch). v70->v71: [Video] PreferredGpuName added (multi-GPU machines). v69->v70: [Firewall] UnscopedCopyBoundsMode added (security plugin). v68->v69: [Firewall] Mode added (security plugin). v67->v68: [Video] GraphicsApi comment updated -- Vulkan is no longer SP-only, it now works on Multiplayer too (comment-only, refreshes the template). v66->v67: [Plugins] NcpCoreEnabled and NetcodeSecurityEnabled added (loader-only keys, let a player run NSP without NCP or NCP without NSP). v65->v66: [Plugins] comment explains secured vs unsecured mode (comment-only, refreshes the template). v64->v65: [Plugins] comment rewritten for UNSECURED MODE (comment-only, refreshes the template). v63->v64: RayTracing comment rewritten (comment-only, refreshes the template). v62->v63: ModernizeSandstormFx comment EXPERIMENTAL -> BETA (comment-only, refreshes the template). v61->v62: [Developer] DiagnosticLogging and HangWatchdog added. v60->v61: RayTracedAOComposite added. v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
+constexpr unsigned long kCurrentConfigVersion = 91; // v90->v91: [Developer] GlyphPositionEditMode removed (the F2/F3 glyph editor moved out of the core mod entirely, into dev_plugins/glyph_editor); AiSpawnDisableHotkey added, giving F4's AI-suppression toggle its own gate now that the key it used to ride on is gone. v89->v90: [Developer] FreeCamera removed -- noclip moved out of the core mod entirely, into dev_plugins/freecam via NativeHookIW5's broker (see native_hook_iw5_x64.h); no config key can ever re-enable it from this file. v88->v89: [Developer] keys are read ONLY from mw32011ncptest.ini now, never from this file (comment-only here, refreshes the template's own explanation). v87->v88: RayTracingBakedLightmaps is a real gate now (was parsed, never read); any ini older than v88 has it force-reset 0 -> 1 once, since bounce light was never actually gated by it before. v86->v87: [Developer] FreeCamera added. v85->v86: [Developer] RayTracingShowSkippedPixels added. v84->v85: [General] ModZones added. v83->v84: [Developer] GenericKeyPromptGlyphs added. v82->v83: [Developer] RayTracedSunShadowsTestNoSwap added. v81->v82: [Developer] DlssTestNoHistory added (flicker test). v80->v81: [Video] SunShadowDetail added (sharper native sun shadows). v79->v80: VRAM guidance on render scale and texture upscaling (comment-only). // v78->v79: RayTracingCompositeMidFrame rewritten as a compute composite (comment-only). // v77->v78: RayTracedSunShadows comment now warns it breaks the view (comment-only). // v76->v77: [Developer] RayTracingCompositeMidFrame added (experimental, off). // v75->v76: [Video] CurvedSurfacesFrameBudget added (tessellation safety). // v74->v75: RayTracedSunShadows is real now (default off, comment added). v73->v74 follows. // v73->v74: [Developer] RayTracingDepthAwareUpsample added (A/B switch for the new composite). v72->v73: [Developer] LevelStartGateClear added (replaces the synthetic ESC at level start, test switch). v71->v72: [Developer] LightmapTestMarkEnabled added (NR Stage 2 test switch). v70->v71: [Video] PreferredGpuName added (multi-GPU machines). v69->v70: [Firewall] UnscopedCopyBoundsMode added (security plugin). v68->v69: [Firewall] Mode added (security plugin). v67->v68: [Video] GraphicsApi comment updated -- Vulkan is no longer SP-only, it now works on Multiplayer too (comment-only, refreshes the template). v66->v67: [Plugins] NcpCoreEnabled and NetcodeSecurityEnabled added (loader-only keys, let a player run NSP without NCP or NCP without NSP). v65->v66: [Plugins] comment explains secured vs unsecured mode (comment-only, refreshes the template). v64->v65: [Plugins] comment rewritten for UNSECURED MODE (comment-only, refreshes the template). v63->v64: RayTracing comment rewritten (comment-only, refreshes the template). v62->v63: ModernizeSandstormFx comment EXPERIMENTAL -> BETA (comment-only, refreshes the template). v61->v62: [Developer] DiagnosticLogging and HangWatchdog added. v60->v61: RayTracedAOComposite added. v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
                                                     // v53->v54: [Video] RayTracing* settings (ray-traced lighting, in development).
                                                     // v50->v51: [General] CheckForUpdates (loader update checker).
                                                     // v49->v50: master-sequencer skip reset (see above).
@@ -1288,6 +1287,8 @@ void WriteDefaultConfig(const char* path)
         "UnboundedDevLog=%d\n"
         "; F9 writes a full memory dump of the game, F10 runs the sampling profiler.\n"
         "DevHotkeys=%d\n"
+        "; F4 toggles ai_disableSpawn (blocks new AI spawns -- also an easy Survival round-skip).\n"
+        "AiSpawnDisableHotkey=%d\n"
         "; Writes frametime_benchmark.csv (per-frame timing and hook durations) next to the DLL.\n"
         "; Costs disk I/O every frame; turn on, reproduce, turn off.\n"
         "FrametimeBenchmarkLogging=%d\n"
@@ -1320,9 +1321,6 @@ void WriteDefaultConfig(const char* path)
         "BindResolverGlyphSubstitution=%d\n"
         "; Draws the glyph overlay even when no controller is detected as the active input.\n"
         "ForceGlyphOverlay=%d\n"
-        "; Master gate for the in-game glyph calibration tool: F2 drags the focused item's\n"
-        "; glyph, F3 exports exported_glyph_positions.txt next to the DLL.\n"
-        "GlyphPositionEditMode=%d\n"
         "; Cycles through every notification animation style every few seconds.\n"
         "TestCycleAllVariants=%d\n"
         "; Queues every dismiss-required modal at startup so each can be seen.\n"
@@ -1491,6 +1489,7 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.hangWatchdog ? 1 : 0,
         g_modConfig.unboundedDevLog ? 1 : 0,
         g_modConfig.devHotkeys ? 1 : 0,
+        g_modConfig.aiSpawnDisableHotkey ? 1 : 0,
         g_modConfig.frametimeBenchmarkLogging ? 1 : 0,
         g_modConfig.resourceUsageLogging ? 1 : 0,
         g_modConfig.gpuCaptureEnabled ? 1 : 0,
@@ -1505,7 +1504,6 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.captureRuntimeMenuAssets ? 1 : 0,
         g_modConfig.bindResolverGlyphSubstitution ? 1 : 0,
         g_modConfig.forceGlyphOverlay ? 1 : 0,
-        g_modConfig.glyphPositionEditMode ? 1 : 0,
         g_modConfig.overlayTestCycleAllVariants ? 1 : 0,
         g_modConfig.overlayTestShowAllModals ? 1 : 0,
         g_modConfig.lightmapTestMarkEnabled ? 1 : 0,
@@ -1879,7 +1877,7 @@ void LoadModConfig()
     ReadBool(path, "Developer", "ListItemPositionLogging", g_modConfig.listItemPositionLogging);
     ReadBool(path, "Developer", "ArmorFieldScanLogging", g_modConfig.armorFieldScanLogging);
     ReadBool(path, "Developer", "ForceGlyphOverlay", g_modConfig.forceGlyphOverlay);
-    ReadBool(path, "Developer", "GlyphPositionEditMode", g_modConfig.glyphPositionEditMode);
+    ReadBool(path, "Developer", "AiSpawnDisableHotkey", g_modConfig.aiSpawnDisableHotkey);
     ReadBool(path, "Developer", "CaptureRuntimeMenuAssets", g_modConfig.captureRuntimeMenuAssets);
     ReadBool(path, "Developer", "FrametimeBenchmarkLogging", g_modConfig.frametimeBenchmarkLogging);
     ReadBool(path, "Developer", "GpuSyncTimingLogging", g_modConfig.gpuSyncTimingLogging);
@@ -2095,7 +2093,7 @@ void LoadModConfig()
         "overlayFontFamily=%s overlayFontFamilyCondensed=%s overlayFontItalic=%d overlayTestCycleAllVariants=%d "
         "fireNotifyQueueKick=%d bindResolverHookLogging=%d bindResolverGlyphSubstitution=%d "
         "hudFontIdLogging=%d hudFontIdLoggingX64=%d hudGlyphPositionLogging=%d listItemPositionLogging=%d "
-        "armorFieldScanLogging=%d forceGlyphOverlay=%d glyphPositionEditMode=%d "
+        "armorFieldScanLogging=%d forceGlyphOverlay=%d "
         "captureRuntimeMenuAssets=%d frametimeBenchmarkLogging=%d disableControllerInputX64=%d "
         "framePacingEnabled=%d waitCoalescingEnabled=%d iwdReadAccelEnabled=%d projectionMatrixJitterProbeEnabled=%d "
         "projectionMatrixJitterProbeCandidateIndex=%d projectionJitterEnabled=%d skipRedundantShadowActivationX64=%d "
@@ -2135,7 +2133,6 @@ void LoadModConfig()
         g_modConfig.listItemPositionLogging ? 1 : 0,
         g_modConfig.armorFieldScanLogging ? 1 : 0,
         g_modConfig.forceGlyphOverlay ? 1 : 0,
-        g_modConfig.glyphPositionEditMode ? 1 : 0,
         g_modConfig.captureRuntimeMenuAssets ? 1 : 0,
         g_modConfig.frametimeBenchmarkLogging ? 1 : 0,
         g_modConfig.disableControllerInputX64 ? 1 : 0,

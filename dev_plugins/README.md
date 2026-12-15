@@ -33,3 +33,10 @@ SEH-guarded read/write through the Process API it already has (`ReadMemory`/`Wri
 
 - **`freecam/`** -- F6 toggles the engine's own noclip movement (single player). Moved out of the core mod
   2026-12-15 (previously `[Developer] FreeCamera`); uses `AddPmoveTickListener`.
+- **`glyph_editor/`** -- F2 toggles drag calibration of controller-glyph positions (menu items and gameplay
+  hints), F3 exports to `exported_glyph_positions.txt`. Moved out of the core mod 2026-12-15 (previously
+  `[Developer] GlyphPositionEditMode`); uses `GetFocusedGlyphHint`/`GetManualGlyphPosition`/
+  `GetGameplayHintDrawPosition`/`GetGameplayHintNudge`/`SetGameplayHintNudge`/`SetSwallowMouseClicks`. The real
+  calibrated-position table and the gameplay-hint nudge APPLICATION both stay in the core mod -- only the
+  drag/hit-test/export half moved here. Note: the F4 AI-suppression toggle used to ride on the same
+  `[Developer]` master key -- it now has its own separate, still-core-mod gate, `[Developer] AiSpawnDisableHotkey`.

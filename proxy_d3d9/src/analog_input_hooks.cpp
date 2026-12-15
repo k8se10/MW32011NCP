@@ -45,9 +45,7 @@ extern "C" bool SetDvarIntX64(const char* name, int value);
 // counterpart).
 extern "C" bool GetLastMouseMoveClientPos(int& outX, int& outY);
 extern "C" bool IsLeftMouseButtonHeld();
-// Forward-declared here (real definition much further down this same file) --
-// ShouldDrawGlyphOverlay needs it before its own definition point.
-extern "C" bool IsGlyphPositionEditModeActive();
+extern "C" bool SwallowMouseClicksActive(); // d3d9_hook.cpp -- a dev plugin is editing glyph/hint positions right now
 
 // Defined in mod_config.cpp (2026-07-31, config hot-reload QoL feature) -- stats
 // mw3ncp_config.ini's last-write-time (internally rate-limited) and re-runs
@@ -458,6 +456,20 @@ bool TryGetStableFocusedGroupAndIndex(char* outGroupName, size_t outGroupNameSiz
 }
 #endif
 
+// Core API v5 (2026-12-15): lets dev_plugins/glyph_editor read the exact same debounced focus state the real
+// glyph-substitution feature already uses, now that the editor itself has moved out of the core mod. extern "C"
+// so it escapes this still-open anonymous namespace's internal linkage (same fix class as
+// IsGlyphPositionEditModeActive and friends, documented elsewhere in this file).
+extern "C" int TryGetStableFocusedGroupAndIndex_Exported(char* outGroupName, int outGroupNameSize, int* outDepth,
+                                                           int* outIndex, int* outSiblingCount)
+{
+    if (!outGroupName || outGroupNameSize <= 0 || !outDepth || !outIndex || !outSiblingCount) return 0;
+    return TryGetStableFocusedGroupAndIndex(outGroupName, static_cast<size_t>(outGroupNameSize), *outDepth,
+                                              *outIndex, *outSiblingCount)
+               ? 1
+               : 0;
+}
+
 // BUG-051 diagnostic (2026-08-02) -- user question: is FUN_00547980 itself returning
 // the wrong stack entry for a lightweight popup? That function walks the stack
 // top-down but SKIPS any entry whose per-player flags (+0x4c+player*4, bits 0x4+0x2)
@@ -519,14 +531,13 @@ bool ShouldDrawGlyphOverlay()
     // g_modConfig.forceGlyphOverlay's own header comment (mod_config.h) for the full
     // reasoning and what a live test with this on is expected to reveal either way.
     //
-    // IsGlyphPositionEditModeActive() (2026-08-24, direct request: "force glyph should
+    // SwallowMouseClicksActive() (2026-08-24, direct request: "force glyph should
     // be force enabled when any glyph editor is on") -- calibrating gameplay hints
     // with a mouse means no controller is active, so without this the overlay
-    // wouldn't draw at all while F2 editing is on, same root failure shape as issue
-    // #74 above (a gate silently keeping glyphs from showing). Scoped to the F2
-    // ACTIVE state specifically, not just glyphPositionEditMode's own master config
-    // gate (which can be on without F2 ever having been pressed this session).
-    return g_modConfig.forceGlyphOverlay || IsControllerActiveInputMethod() || IsGlyphPositionEditModeActive();
+    // wouldn't draw at all while a dev plugin (dev_plugins/glyph_editor) is actively
+    // editing, same root failure shape as issue #74 above (a gate silently keeping
+    // glyphs from showing).
+    return g_modConfig.forceGlyphOverlay || IsControllerActiveInputMethod() || SwallowMouseClicksActive();
 }
 
 // ---- BUG-003 follow-up (2026-08-02): B-press/crouch-drop diagnostics --------------
@@ -5216,6 +5227,20 @@ bool TryGetManualGlyphPosition(const char* groupName, int depth, int index, int 
     return false;
 }
 
+// Core API v5 (2026-12-15) -- extern "C" wrapper so dev_plugins/glyph_editor's GetManualGlyphPosition can call
+// this across the TU boundary (same technique as TryGetStableFocusedGroupAndIndex_Exported above; plain C++
+// linkage alone was not resolving at link time for this one, same precedent class this file already documents).
+extern "C" int TryGetManualGlyphPositionX64_Exported(const char* groupName, int depth, int index, int siblingCount,
+                                                        float* outX, float* outY)
+{
+    if (!groupName || !outX || !outY) return 0;
+    float x = 0.0f, y = 0.0f;
+    if (!TryGetManualGlyphPosition(groupName, depth, index, siblingCount, x, y)) return 0;
+    *outX = x;
+    *outY = y;
+    return 1;
+}
+
 bool HasManualGlyphPositionForGroup(const char* groupName, int depth)
 {
     for (const auto& entry : kManualGlyphPositions) {
@@ -7378,310 +7403,16 @@ void ConvertRealScreenPosToDesignSpace(float realX, float realY, float& outDesig
 // actually navigating to them and dragging the real icon into place live, replacing
 // the old MiniDumpWriteDump-based process entirely.
 //
-// Gated behind g_modConfig.glyphPositionEditMode (default OFF, see mod_config.h) --
-// same rationale as the harness tool being harness-only: an accidental drag mid-game
-// must never be able to silently corrupt a real, already-correct calibrated position
-// for a normal player. Deliberately bypasses kVerifiedGlyphGroups' allowlist and does
-// NOT require an existing kManualGlyphPositions entry -- the whole point is calibrating
-// groups that aren't on either yet.
-//
-// Coordinate space: exactly mirrors kManualGlyphPositions' own convention -- itemX/Y
-// stored here are the RAW pre-offset/pre-nudge table values (iconOffsetX=0 for every
-// edit-tool-authored entry; any desired offset ends up folded directly into each
-// index's own X, an equally valid representation). visX/visY (what's actually drawn
-// and what the mouse is compared against) always re-derive from raw the same way
-// TryGetManualGlyphPosition does at runtime, so what's dragged on screen is exactly
-// what will render once pasted back into the real table.
-namespace {
-constexpr int kGlyphEditMaxGroups = 24;
-struct GlyphEditGroup {
-    bool used = false;
-    char groupName[64] = {};
-    int requiredDepth = -1;
-    int count = 0; // highest real index + 1 touched this session
-    float itemX[kManualGlyphMaxItems] = {};
-    float itemY[kManualGlyphMaxItems] = {};
-    bool captured[kManualGlyphMaxItems] = {}; // true once seeded/dragged this session
-    // Text-readout handle position (2026-08-16 follow-up, "text should be draggable
-    // too") -- independent of the icon handle above, own drag target, own default
-    // (offset above the icon so the two don't start on top of each other). Purely a
-    // calibration-session visibility aid (lets the readout be moved clear of other
-    // list items/icons); NOT part of kManualGlyphPositions and never exported --
-    // that table has no separate text-position field, and the real native list text
-    // this project draws icons next to is never touched or repositioned by this tool.
-    float textX[kManualGlyphMaxItems] = {};
-    float textY[kManualGlyphMaxItems] = {};
-    bool textCaptured[kManualGlyphMaxItems] = {};
-};
-GlyphEditGroup g_glyphEditGroups[kGlyphEditMaxGroups];
-int g_glyphEditDraggingGroup = -1;
-int g_glyphEditDraggingIndex = -1;
-bool g_glyphEditDraggingIsText = false; // which of the two handles at [group][index] is held
-// Live in-game toggle, F2 -- same key/two-step convention as the harness diagram
-// editor (F2 toggle / F3 export). g_modConfig.glyphPositionEditMode is still the
-// master gate (F2 is only polled at all while it's on); this is a second, session-
-// only on/off on top of it, so the coordinate overlay/drag handles can be toggled
-// off to actually navigate a menu normally without the editor's own text cluttering
-// every focused item, then back on to resume calibrating.
-bool g_glyphEditModeActive = false;
-// F4 toggle, independent of the glyph editor itself (2026-08-25) -- see the F4
-// handler's own big comment for why this was split off g_glyphEditModeActive.
+// The F2/F3 menu-item glyph editor (which used to live here) moved to dev_plugins/glyph_editor (2026-12-15) --
+// see native_hook_iw5_x64.h's FreeCamera-move comment for the rationale. The plugin drives everything (drag
+// math, hit-testing, export) through Core API v5 (GetFocusedGlyphHint, GetManualGlyphPosition,
+// SetSwallowMouseClicks), which just wraps TryGetStableFocusedGroupAndIndex/TryGetManualGlyphPosition below --
+// both stay here since they're load-bearing for the real, shipped glyph-substitution feature too.
+
+// F4 toggle (2026-08-25): independent of the (now-removed) glyph editor's own on/off state -- own bool, own
+// edge-detected key, own gate ([Developer] AiSpawnDisableHotkey, test-config-only, see mw32011ncptest.ini).
 bool g_aiSpawnDisabled = false;
 
-GlyphEditGroup* FindOrCreateGlyphEditGroup(const char* groupName, int depth)
-{
-    for (auto& g : g_glyphEditGroups) {
-        if (g.used && g.requiredDepth == depth && _stricmp(g.groupName, groupName) == 0) return &g;
-    }
-    for (auto& g : g_glyphEditGroups) {
-        if (!g.used) {
-            g.used = true;
-            strncpy_s(g.groupName, groupName, _TRUNCATE);
-            g.requiredDepth = depth;
-            g.count = 0;
-            for (int i = 0; i < kManualGlyphMaxItems; ++i) { g.captured[i] = false; g.textCaptured[i] = false; }
-            return &g;
-        }
-    }
-    return nullptr; // table full -- extremely unlikely (24 groups), silently ignored
-}
-
-} // namespace
-
-// Exposed so d3d9_hook.cpp's WndProc subclass can swallow real mouse-click messages
-// while the editor is active (2026-08-16, live-reported "it skips through the menu"
-// -- a click meant to drag a calibration handle was also reaching the real menu's
-// own native mouse-click support). See HookWndProc's own comment for the full
-// reasoning.
-extern "C" bool IsGlyphPositionEditModeActive()
-{
-    return g_glyphEditModeActive;
-}
-
-} // namespace
-// Writes every group touched this session to exported_glyph_positions.txt, next to
-// the DLL, as ready-to-paste kManualGlyphPositions entries. Mirrors
-// DiagramEditor_ExportCurrentLayout's own file-writing pattern (overlay_hud.cpp) --
-// same "read the file, paste the new entries in" workflow, not manual transcription.
-// Indices touched non-contiguously (e.g. index 2 dragged but index 0/1 never focused
-// this session) export as 0.0f -- left visible in the raw output rather than silently
-// guessed, since a real gap should be revisited, not papered over.
-//
-// Needs EXTERNAL linkage -- an OUTER anonymous namespace opened at line ~6004
-// (separate from the inner one closed at line 6229 just above) was still open
-// at this point, giving this function internal linkage despite looking
-// "already outside a namespace" from a quick read. `IsGlyphPositionEditModeActive`
-// right above this comment is unaffected by the SAME outer namespace only
-// because it's declared `extern "C"` -- under MSVC, C-language-linkage
-// functions bypass the anonymous-namespace internal-linkage restriction, a
-// real, easy-to-miss exception plain C++ functions don't get. First confirmed
-// by a real LNK2019 (2026-08-25) when this function needed calling from
-// overlay_hud.cpp for the gameplay-hint F3 export fix -- same class of bug as
-// AppendGameplayHintEditExport/InvalidateTextTextureCachesOnConfigChange
-// (2026-08-24), fixed the same surgical close/reopen way.
-void ExportGlyphEditPositions()
-{
-    char exeDir[MAX_PATH] = {};
-    GetModuleFileNameA(nullptr, exeDir, sizeof(exeDir));
-    char* lastSlash = strrchr(exeDir, '\\');
-    if (lastSlash) *lastSlash = '\0';
-    char outPath[MAX_PATH];
-    sprintf_s(outPath, "%s\\exported_glyph_positions.txt", exeDir);
-
-    FILE* f = nullptr;
-    if (fopen_s(&f, outPath, "w") != 0 || !f) {
-        LogFromController("[glyph-editor] failed to open exported_glyph_positions.txt for writing");
-        return;
-    }
-    fprintf(f, "// Exported from the in-game glyph position editor (F3) -- paste each entry\n"
-               "// below into kManualGlyphPositions (analog_input_hooks.cpp), then add the\n"
-               "// group to kVerifiedGlyphGroups once confirmed live.\n"
-               "// Any index left at 0.0f, 0.0f was never focused/dragged this session --\n"
-               "// revisit it rather than shipping as-is.\n\n");
-    int exported = 0;
-    for (auto& g : g_glyphEditGroups) {
-        if (!g.used) continue;
-        fprintf(f, "{ \"%s\", %d, 0.0f, %d, {", g.groupName, g.requiredDepth, g.count);
-        for (int i = 0; i < g.count; ++i) fprintf(f, "%s%.1ff", i == 0 ? "" : ", ", g.itemX[i]);
-        fprintf(f, "}, {");
-        for (int i = 0; i < g.count; ++i) fprintf(f, "%s%.1ff", i == 0 ? "" : ", ", g.itemY[i]);
-        fprintf(f, "} },\n");
-        ++exported;
-    }
-    if (exported == 0) fprintf(f, "// (nothing dragged yet this session)\n");
-
-    // Gameplay hint icon/text handles (2026-08-24 follow-up) -- owned by
-    // overlay_hud.cpp now (DrawOneGameplayHintSlot has direct access to both the
-    // real text position AND the real computed icon position, unlike this file --
-    // see that function's own comment), same file/handle, appended here.
-    AppendGameplayHintEditExport(f);
-    fclose(f);
-
-    // Live-reported 2026-08-16, "export crashed it": this buffer was 64 bytes, but
-    // the formatted string ("[glyph-editor] exported %d group(s) to
-    // exported_glyph_positions.txt") needs ~68 -- sprintf_s correctly detected the
-    // overflow and invoked the CRT's invalid-parameter handler, which by default
-    // terminates the process outright rather than corrupting memory. The export file
-    // itself (above, plain fprintf/fclose, no fixed-size buffer involved) had already
-    // written and closed successfully by this point -- only this trailing success-log
-    // line crashed, which is why the exported file was complete and correct even
-    // though the game died immediately after.
-    char msg[128];
-    sprintf_s(msg, "[glyph-editor] exported %d group(s) to exported_glyph_positions.txt", exported);
-    LogFromController(msg);
-}
-namespace {
-
-// Called once per real rendered frame (from ResetMenuListItemOrdinalForFrame below),
-// only while g_modConfig.glyphPositionEditMode is on, for whichever real menu item is
-// CURRENTLY focused. Draws (and lets the mouse drag) that item's own glyph icon AND,
-// independently, the coordinate-readout text next to it (2026-08-16 follow-up: "also
-// text should be draggable too") -- two separate handles at one (group, index) slot,
-// same "sprite anchor vs. label text, independently draggable" split the harness
-// diagram editor already established (DrawAndEditDiagramAnchors vs.
-// DrawAndEditLabelHandles, overlay_hud.cpp) -- only the icon handle's position is
-// meaningful to export, though; the text handle only exists so the readout can be
-// dragged clear of other on-screen list items/icons while calibrating.
-void EditGlyphPositionsForFrame(const char* groupName, int depth, int index, int siblingCount)
-{
-    if (!groupName || groupName[0] == '\0' || index < 0 || index >= kManualGlyphMaxItems) return;
-
-    GlyphEditGroup* group = FindOrCreateGlyphEditGroup(groupName, depth);
-    if (!group) return;
-    if (index + 1 > group->count) group->count = index + 1;
-
-    if (!group->captured[index]) {
-        float seedVisX = 0.0f, seedVisY = 0.0f;
-        if (TryGetManualGlyphPosition(groupName, depth, index, siblingCount, seedVisX, seedVisY)) {
-            group->itemX[index] = seedVisX;
-            group->itemY[index] = seedVisY - kManualGlyphVerticalNudge;
-        } else {
-            // No existing calibration -- start at an obviously-placeholder screen-
-            // center-ish spot rather than (0,0) off in the corner, so it's immediately
-            // findable to drag into place.
-            group->itemX[index] = 960.0f;
-            group->itemY[index] = 400.0f - kManualGlyphVerticalNudge;
-        }
-        group->captured[index] = true;
-    }
-
-    float& rawX = group->itemX[index];
-    float& rawY = group->itemY[index];
-    float visX = rawX, visY = rawY + kManualGlyphVerticalNudge;
-
-    if (!group->textCaptured[index]) {
-        // Default: above the icon, far enough (>20px) that RequestMenuHintOverlay's
-        // own same-position-merge dedup (overlay_hud.cpp, kSamePositionToleragePx)
-        // doesn't fold the two separate calls below into one slot on the first frame.
-        group->textX[index] = visX;
-        group->textY[index] = visY - 40.0f;
-        group->textCaptured[index] = true;
-    }
-    float& textX = group->textX[index];
-    float& textY = group->textY[index];
-
-    static bool s_lastLeftMouseHeld = false;
-    bool leftMouseHeld = IsLeftMouseButtonHeld();
-    bool leftClickEdge = leftMouseHeld && !s_lastLeftMouseHeld;
-    s_lastLeftMouseHeld = leftMouseHeld;
-    int mouseX = 0, mouseY = 0;
-    bool haveMouse = GetLastMouseMoveClientPos(mouseX, mouseY);
-    float mouseDesignX = 0.0f, mouseDesignY = 0.0f;
-    if (haveMouse) {
-        // NOT ConvertRealScreenPosToDesignSpace (this file's own function, built for a
-        // native draw call's already-viewport-space param_2/param_3) -- a raw
-        // WM_MOUSEMOVE position is real WINDOW CLIENT pixels, a different coordinate
-        // system whenever this engine's backbuffer/viewport doesn't match the real
-        // window size. See ConvertMouseClientPosToDesignSpace's own comment
-        // (overlay_hud.h/.cpp) for the full story -- live-reported 2026-08-16 as "we
-        // still cant drag the icon," root-caused via a click-diagnostic log showing
-        // the old conversion was silently a no-op here.
-        ConvertMouseClientPosToDesignSpace(mouseX, mouseY, mouseDesignX, mouseDesignY);
-    }
-
-    if (!leftMouseHeld) { g_glyphEditDraggingGroup = -1; g_glyphEditDraggingIndex = -1; }
-
-    int groupSlot = static_cast<int>(group - g_glyphEditGroups);
-    bool isDraggingIcon = (g_glyphEditDraggingGroup == groupSlot && g_glyphEditDraggingIndex == index &&
-                            !g_glyphEditDraggingIsText);
-    bool isDraggingText = (g_glyphEditDraggingGroup == groupSlot && g_glyphEditDraggingIndex == index &&
-                            g_glyphEditDraggingIsText);
-
-    constexpr float kHandleHitRadiusDesign = 32.0f; // design-space units -- resolution-independent,
-                                                       // same reasoning as ConvertRealScreenPosToDesignSpace above
-
-    if (haveMouse && leftClickEdge && g_glyphEditDraggingIndex < 0) {
-        float iconDx = mouseDesignX - visX, iconDy = mouseDesignY - visY;
-        float textDx = mouseDesignX - textX, textDy = mouseDesignY - textY;
-        bool hitIcon = iconDx * iconDx + iconDy * iconDy <= kHandleHitRadiusDesign * kHandleHitRadiusDesign;
-        bool hitText = textDx * textDx + textDy * textDy <= kHandleHitRadiusDesign * kHandleHitRadiusDesign;
-        // Icon takes priority when both handles happen to overlap the click (it's the
-        // one that actually matters for export) -- text is the fallback hit.
-        if (hitIcon) {
-            g_glyphEditDraggingGroup = groupSlot; g_glyphEditDraggingIndex = index; g_glyphEditDraggingIsText = false;
-            isDraggingIcon = true;
-        } else if (hitText) {
-            g_glyphEditDraggingGroup = groupSlot; g_glyphEditDraggingIndex = index; g_glyphEditDraggingIsText = true;
-            isDraggingText = true;
-        }
-        // Debugging follow-up (2026-08-16, "click and drag doesn't seem to do
-        // anything visually") -- every real click-edge while the editor is active is
-        // rare enough on its own to log unconditionally, no dedup needed; shows
-        // exactly what the click was compared against so a miss vs. a dead click can
-        // be told apart from the log alone.
-        char clickBuf[220];
-        sprintf_s(clickBuf, "[glyph-editor-click] mouseRaw(%d,%d) mouseDesign(%.0f,%.0f) "
-                             "iconVis(%.0f,%.0f) textVis(%.0f,%.0f) hitIcon=%d hitText=%d",
-                   mouseX, mouseY, mouseDesignX, mouseDesignY, visX, visY, textX, textY,
-                   hitIcon ? 1 : 0, hitText ? 1 : 0);
-        LogFromController(clickBuf);
-    }
-
-    if (isDraggingIcon && haveMouse) {
-        rawX = mouseDesignX;
-        rawY = mouseDesignY - kManualGlyphVerticalNudge;
-        visX = rawX;
-        visY = rawY + kManualGlyphVerticalNudge;
-    }
-    if (isDraggingText && haveMouse) {
-        textX = mouseDesignX;
-        textY = mouseDesignY;
-    }
-
-    // Real, exact visual feedback (per explicit user request): draws the ACTUAL glyph
-    // icon this position would ship with, at its exact spot, through the same
-    // RequestMenuHintOverlay path the real overlay uses at runtime -- plus, as a
-    // SEPARATE call at the independently-draggable text handle's position, the live
-    // raw icon coordinate as its own on-screen text, so what's on screen doubles as
-    // the number to transcribe (or just read straight from the F3 export).
-    char aAsset[32] = {};
-    bool haveAsset = TryGetMenuGlyphAssetNameForKeyName("ENTER", aAsset, sizeof(aAsset));
-    if (haveAsset) {
-        RequestMenuHintOverlay(visX, visY, "", "", aAsset);
-    }
-    char coordText[64];
-    sprintf_s(coordText, "[d%d i%d/%d] %.0f,%.0f%s%s ", depth, index, siblingCount, rawX, rawY,
-               isDraggingIcon ? " DRAG" : "", isDraggingText ? " TXT-DRAG" : "");
-    RequestMenuHintOverlay(textX, textY, coordText, "", "");
-
-    // Bounding-box drag handles (2026-08-16, user direction: "add the bounding boxes
-    // like in our harness") -- same translucent-quad-plus-label visual as the harness
-    // diagram editor's own anchors (DrawAndEditDiagramAnchors, overlay_hud.cpp), drawn
-    // at the SAME radius the hit-test above actually uses, so what's visibly boxed IS
-    // the real clickable area, not just a decoration that could silently drift out of
-    // sync with it. Green while actively held, orange otherwise -- identical color
-    // convention to the harness anchors.
-    RequestGlyphEditHandleBox(visX, visY, kHandleHitRadiusDesign,
-        isDraggingIcon ? 0x9000FF00u : 0x90FFA000u, "ICON");
-    RequestGlyphEditHandleBox(textX, textY, kHandleHitRadiusDesign,
-        isDraggingText ? 0x9000FF00u : 0x9000AAFFu, "TEXT");
-
-    static bool s_lastF3Held = false;
-    bool f3Held = (GetAsyncKeyState(VK_F3) & 0x8000) != 0;
-    bool f3Edge = f3Held && !s_lastF3Held;
-    s_lastF3Held = f3Held;
-    if (f3Edge) ExportGlyphEditPositions();
-}
 
 // Live-reported 2026-08-01: "the modal has no back[,] we need to add one in the
 // standard place" -- unlike Back/Friends (real native "^N...^7" hints this project
@@ -7799,7 +7530,7 @@ extern "C" void __cdecl ResetMenuListItemOrdinalForFrame()
         // leaving this shipped draw active too meant the ORIGINAL, un-dragged
         // position kept redrawing every frame alongside the one actually being
         // dragged, once they were far enough apart to stop sharing a slot.
-        if (havePos && !g_glyphEditModeActive && !IsGlyphDisabledGroup(realGroup)) {
+        if (havePos && !SwallowMouseClicksActive() && !IsGlyphDisabledGroup(realGroup)) {
             char aAsset[32] = {};
             if (TryGetMenuGlyphAssetNameForKeyName("ENTER", aAsset, sizeof(aAsset))) {
                 RequestMenuHintOverlay(autoX, autoY, "", "", aAsset);
@@ -7881,7 +7612,7 @@ extern "C" void __cdecl ResetMenuListItemOrdinalForFrame()
         // leaving this shipped draw active too meant the ORIGINAL, un-dragged
         // position kept redrawing every frame alongside the one actually being
         // dragged, once they were far enough apart to stop sharing a slot.
-        if (havePos && !g_glyphEditModeActive && !IsGlyphDisabledGroup(realGroup)) {
+        if (havePos && !SwallowMouseClicksActive() && !IsGlyphDisabledGroup(realGroup)) {
             char aAsset[32] = {};
             if (TryGetMenuGlyphAssetNameForKeyName("ENTER", aAsset, sizeof(aAsset))) {
                 RequestMenuHintOverlay(manualX, manualY, "", "", aAsset);
@@ -7895,62 +7626,36 @@ extern "C" void __cdecl ResetMenuListItemOrdinalForFrame()
         }
     }
 
-    // In-game glyph position editor (2026-08-16, issue #51 follow-up) -- deliberately
-    // OUTSIDE the automatic-vs-manual branch above and NOT gated on ShouldDrawGlyphOverlay
-    // (that gate requires a controller to be the active input method; calibrating with a
-    // mouse must work regardless of what input method the overlay itself currently
-    // considers "active"). g_modConfig.glyphPositionEditMode is the master gate; F2 (only
-    // polled while that's on) is a second, live, in-session toggle -- same key/two-step
-    // convention as the harness diagram editor's own F2 toggle / F3 export.
-    if (g_modConfig.glyphPositionEditMode) {
-        static bool s_lastF2Held = false;
-        bool f2Held = (GetAsyncKeyState(VK_F2) & 0x8000) != 0;
-        bool f2Edge = f2Held && !s_lastF2Held;
-        s_lastF2Held = f2Held;
-        if (f2Edge) {
-            g_glyphEditModeActive = !g_glyphEditModeActive;
-            g_glyphEditDraggingGroup = -1;
-            g_glyphEditDraggingIndex = -1;
-            char msg[48];
-            sprintf_s(msg, "[glyph-editor] edit mode %s", g_glyphEditModeActive ? "ON" : "off");
-            LogFromController(msg);
-        }
-
-        // AI-disable-instead-of-freeze (2026-08-25). Debug-freeze attempts
-        // (cl_paused/SetMenuState -- opened the real pausedmenu UI, rejected
-        // live; timescale 0 -- froze rendering feedback too, dropped) and three
-        // other AI-suppression dvars (`ai_nosight` -- dead/unregistered;
-        // `ai_playerLOSRange`/`ai_playerNearRange`/`ai_playerFarRange`/
-        // `ai_playerADS_LOSRange` -- registered but semantically wrong, real
-        // Ghidra static RE found they govern FRIENDLY-AI cover/accuracy, not
-        // enemy detection; `g_ai` -- the real master AI-enable dvar, found via
-        // the same static RE pass, but live-reported to still not stop enemies
-        // from engaging) were all tried and rejected/failed. Full trail in git
-        // history and re_notes/known_issues.md issue #80's neighbors around
-        // this date.
-        //
-        // SETTLED ON: `ai_disableSpawn` (blocks new AI from spawning). Its
-        // known side effect -- Survival's round-completion check appears to
-        // include "no more enemies queued to spawn," so this can trigger an
-        // early round transition -- was explicitly accepted as an adequate
-        // tradeoff by the user ("the disable spawn one did and was adequate
-        // (ill have to clean up tho)") rather than something to keep chasing a
-        // cleaner fix for.
-        //
-        // MOVED OFF F2 onto its own key, F4 (2026-08-25, direct request: "i
-        // think its beneficial to move the toggle to a diff f key for the ai
-        // disable spawn to make it individually togglable") -- was originally
-        // tied to the glyph editor's own on/off state (g_glyphEditModeActive),
-        // meaning AI spawn could only ever be toggled as a side effect of
-        // entering/leaving the editor. Now fully independent: its own bool
-        // (g_aiSpawnDisabled), own edge-detected key, own log lines. Still
-        // gated behind the same glyphPositionEditMode master switch as every
-        // other debug-only feature in this block (default OFF).
-        // x64 (2026-09-19): ported. CbufAddText is a raw x86-only address, so x64 writes the
-        // dvar through SetDvarIntX64 -- since 2026-09-27 the general x64 dvar write path
-        // (dvar_write_x64.cpp): queued here, applied on the engine main thread at the top of
-        // the next Com_Frame body, with an "[x64-dvarwrite] ai_disableSpawn = ..." read-back
-        // line in the log. Same dvar, same effect, no command buffer needed.
+    // AI-disable-instead-of-freeze (2026-08-25). Debug-freeze attempts
+    // (cl_paused/SetMenuState -- opened the real pausedmenu UI, rejected
+    // live; timescale 0 -- froze rendering feedback too, dropped) and three
+    // other AI-suppression dvars (`ai_nosight` -- dead/unregistered;
+    // `ai_playerLOSRange`/`ai_playerNearRange`/`ai_playerFarRange`/
+    // `ai_playerADS_LOSRange` -- registered but semantically wrong, real
+    // Ghidra static RE found they govern FRIENDLY-AI cover/accuracy, not
+    // enemy detection; `g_ai` -- the real master AI-enable dvar, found via
+    // the same static RE pass, but live-reported to still not stop enemies
+    // from engaging) were all tried and rejected/failed. Full trail in git
+    // history and re_notes/known_issues.md issue #80's neighbors around
+    // this date.
+    //
+    // SETTLED ON: `ai_disableSpawn` (blocks new AI from spawning). Its
+    // known side effect -- Survival's round-completion check appears to
+    // include "no more enemies queued to spawn," so this can trigger an
+    // early round transition -- was explicitly accepted as an adequate
+    // tradeoff by the user ("the disable spawn one did and was adequate
+    // (ill have to clean up tho)") rather than something to keep chasing a
+    // cleaner fix for.
+    //
+    // Own key (F4), own gate ([Developer] AiSpawnDisableHotkey, test-config-only -- 2026-12-15, since the old
+    // glyphPositionEditMode master switch this previously rode on is gone now that the glyph editor itself
+    // moved to dev_plugins/glyph_editor). Still fully independent of that editor otherwise.
+    // x64 (2026-09-19): ported. CbufAddText is a raw x86-only address, so x64 writes the
+    // dvar through SetDvarIntX64 -- since 2026-09-27 the general x64 dvar write path
+    // (dvar_write_x64.cpp): queued here, applied on the engine main thread at the top of
+    // the next Com_Frame body, with an "[x64-dvarwrite] ai_disableSpawn = ..." read-back
+    // line in the log. Same dvar, same effect, no command buffer needed.
+    if (g_modConfig.aiSpawnDisableHotkey) {
         static bool s_lastF4Held = false;
         bool f4Held = (GetAsyncKeyState(VK_F4) & 0x8000) != 0;
         bool f4Edge = f4Held && !s_lastF4Held;
@@ -7973,76 +7678,13 @@ extern "C" void __cdecl ResetMenuListItemOrdinalForFrame()
             }
 #endif
         }
-        // Debounced (2026-08-16, live-reported "it goes to the set position but after
-        // x amount of time [it] moves") -- see TryGetStableFocusedGroupAndIndex's own
-        // comment. Shares its single debounce state with the shipped manual-table
-        // draw above, since only one screen/item can genuinely be focused at a time.
-        char s_stableGroup[64] = {};
-        int s_stableDepth = -1, s_stableIndex = -1, s_stableSiblingCount = -1;
-        bool haveStableFocus = TryGetStableFocusedGroupAndIndex(s_stableGroup, sizeof(s_stableGroup),
-                                                                   s_stableDepth, s_stableIndex, s_stableSiblingCount);
-
-        // Always-visible status readout (2026-08-16 debugging follow-up: "click and
-        // drag doesn't seem to do anything visually") -- fixed top-left corner, drawn
-        // every frame this config flag is on regardless of F2/focus state, since F2
-        // itself previously had zero on-screen confirmation (only a log line) --
-        // impossible to tell at a glance whether the toggle registered or whether a
-        // real item is even focused this frame without this. Shows the DEBOUNCED
-        // (stable) target, matching what's actually being edited below, not the raw
-        // per-frame read. Uses a fixed fraction-of-screen-independent design-space
-        // corner (40,40), same convention every other on-screen text in this project
-        // already uses.
-        char statusText[220];
-        if (!g_glyphEditModeActive) {
-            sprintf_s(statusText, "[GLYPH EDITOR OFF] press F2 to activate ");
-        } else if (haveStableFocus) {
-            sprintf_s(statusText, "[GLYPH EDITOR ON] F3=export | focus=%s d%d i%d/%d ",
-                       s_stableGroup, s_stableDepth, s_stableIndex, s_stableSiblingCount);
-        } else {
-            // Live-reported 2026-08-16 ("the dlc map select on survival etc" -- "it
-            // doesnt detect the selected entry"): TryGetRealFocusedGroupAndIndex (the
-            // direct itemDef-array read this whole editor/overlay depends on)
-            // requires each real item's own name to end in "_<digits>" with two
-            // specific flag bits set -- some screens genuinely don't populate that
-            // shape at all (already a known architectural gap for keybind-editing
-            // screens, see kManualGlyphPositions' own "Deliberately NOT covered"
-            // comment). Rather than show nothing useful, fall back to the OLDER,
-            // separate selection-tracking signals (g_currentSelGroupName/Index from
-            // the compiled .menu script's own SetSelection calls, g_focusedItemName
-            // from the real getfocuseditemname() hook) so there's SOMETHING to read
-            // off screen/log for this specific screen instead of a dead end.
-            sprintf_s(statusText, "[GLYPH EDITOR ON] F3=export | no real item focused | "
-                                    "fallback: sel=%s/%d focused=\"%s\" d%d ",
-                       g_currentSelGroupName, g_currentSelIndex, g_focusedItemName, GetMenuStackDepth());
-            static char s_lastNoFocusDiagKey[220] = "";
-            char noFocusKey[220];
-            sprintf_s(noFocusKey, "%s|%d|%s|%d", g_currentSelGroupName, g_currentSelIndex,
-                       g_focusedItemName, GetMenuStackDepth());
-            if (strcmp(noFocusKey, s_lastNoFocusDiagKey) != 0) {
-                strncpy_s(s_lastNoFocusDiagKey, noFocusKey, _TRUNCATE);
-                char dbuf[256];
-                sprintf_s(dbuf, "[glyph-editor-nofocus] sel=\"%s\"/%d focused=\"%s\" depth=%d",
-                           g_currentSelGroupName, g_currentSelIndex, g_focusedItemName, GetMenuStackDepth());
-                LogFromController(dbuf);
-            }
-        }
-        RequestMenuHintOverlay(40.0f, 40.0f, statusText, "", "");
 
         // AI = On/Off status readout (2026-08-25, direct request: "need a visual
-        // confirmation that shows below the glyph editor press f2 to activate
-        // when we toggle ai. like a AI = On (green) AI= off (RED)") -- reflects
-        // g_aiSpawnDisabled (the F4 toggle above), not tied to F2/editor-active
-        // state, since AI suppression is now fully independent of the editor.
-        // Shown any time this status block is on screen (glyphPositionEditMode),
-        // same visibility rule as the line above it.
+        // confirmation ... like a AI = On (green) AI= off (RED)").
         constexpr DWORD kAiOnColor = 0xFF30FF30u;  // green
         constexpr DWORD kAiOffColor = 0xFFFF3030u; // red
         RequestMenuHintOverlay(40.0f, 72.0f, g_aiSpawnDisabled ? "AI = Off " : "AI = On ", "", "",
                                  g_aiSpawnDisabled ? kAiOffColor : kAiOnColor);
-
-        if (g_glyphEditModeActive && haveStableFocus) {
-            EditGlyphPositionsForFrame(s_stableGroup, s_stableDepth, s_stableIndex, s_stableSiblingCount);
-        }
     }
 
     g_menuListItemOrdinalThisFrame = 0;

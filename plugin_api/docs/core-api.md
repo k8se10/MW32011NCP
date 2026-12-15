@@ -1,6 +1,6 @@
 # Core API reference (`mw3ncp_core_api.h`)
 
-The NCP mod's own services. Get the table inside `MW3NCP_PluginInit` with `api->GetCoreApi()`. It returns NULL if `plugins\mw32011ncp.dll` is not installed, so check it. `coreApiVersion` is 4 today (v1: identity/config/live state/input/UI/events/resolved addresses; v2 added plugin intercommunication, below; v3 added the device-reset callback; v4 added NativeHookIW5, below). The table only grows at the end, so a plugin built against the v1 header keeps working unmodified — check `coreApiVersion` before calling a newer function.
+The NCP mod's own services. Get the table inside `MW3NCP_PluginInit` with `api->GetCoreApi()`. It returns NULL if `plugins\mw32011ncp.dll` is not installed, so check it. `coreApiVersion` is 5 today (v1: identity/config/live state/input/UI/events/resolved addresses; v2 added plugin intercommunication, below; v3 added the device-reset callback; v4 added NativeHookIW5, below; v5 added glyph calibration, below). The table only grows at the end, so a plugin built against the v1 header keeps working unmodified — check `coreApiVersion` before calling a newer function.
 
 All functions are plain C, never throw, and return 0 or NULL on bad input.
 
@@ -118,3 +118,29 @@ To add settings to the shared menu instead of drawing your own, include `mw3ncp_
 ## NativeHookIW5 (v4, single player)
 
 `AddPmoveTickListener`/`RemovePmoveTickListener` register a listener on the engine's own per-tick movement call. MinHook allows exactly one hook per native target, and the core mod's own detour is already there -- this is the way around that. Your callback fires every real tick, twice: `phase` 0 right before the real call, `phase` 1 right after. `playerStatePtr` is the raw address of the tick's own player-state pointer-to-pointer; `ReadMemory` it to get the real base pointer, then read/write through the Process API the same way the core mod's own hooks do (`pm_type` lives at base+4). Undo anything you changed by `phase` 1, or the rest of the game keeps seeing your override past this tick. See `dev_plugins/freecam` for a full example (noclip via a forced `pm_type`), and `dev_plugins/README.md` for why this exists -- it is the intended landing spot for dev-only tooling that would otherwise need to live in the core mod itself.
+
+## Glyph calibration (v5)
+
+The read/write surface `dev_plugins/glyph_editor` uses for the F2/F3 drag calibration tool that used to live
+in the core mod itself. The core mod keeps the real, shipped data (the calibrated-position table, the
+gameplay-hint nudge values and their application every frame) and the debounced "what's really focused right
+now" lookup it already needed for the shipped glyph-substitution feature; everything interactive (drag math,
+hit-testing, the on-screen handles, export) is now the plugin's job.
+
+- `GetFocusedGlyphHint(outGroupName, outGroupNameSize, outDepth, outIndex, outSiblingCount)` -- 1 when a menu
+  item is genuinely, stably focused right now (debounced over several frames).
+- `GetManualGlyphPosition(groupName, depth, index, siblingCount, outX, outY)` -- 1 when that item already has a
+  calibrated position, so a drag can seed from it instead of starting blind.
+- `GetGameplayHintDrawPosition(slotName, roleName, outTextX, outTextY, outIconX, outIconY)` -- 1 when that
+  gameplay hint (`"Interact"`/`"ReadyUp"`/`"Reload"`/`"Mantle"`/`"Qte"`, `"Default"`/`"Condensed"`) drew this
+  frame, with its current (already-nudged) handle positions.
+- `GetGameplayHintNudge`/`SetGameplayHintNudge(slotName, roleName, ...)` -- read or write that slot's real
+  nudge; a write takes effect in the core mod's own draw code the very next frame, same as a shipped
+  calibration value.
+- `SetSwallowMouseClicks(on)` -- while on, the real game never sees mouse input at all (move, buttons, wheel,
+  plus `GetCursorPos`/`SetCapture`/`ClipCursor` isolation), so a drag click can't also reach the real menu
+  underneath it; keyboard, controller and menu navigation stay unaffected. Renew every frame you want it on --
+  it lapses after 1 second without a call, same shape as `SetUiCapture` (which is broader: it also holds
+  keyboard/controller input).
+
+See `dev_plugins/glyph_editor` for the full, working example.

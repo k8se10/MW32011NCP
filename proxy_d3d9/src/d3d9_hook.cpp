@@ -73,7 +73,6 @@ extern bool TryInitStreamlineX64(IUnknown* d3d9Device); // streamline_integratio
     // device so it can QueryInterface DXVK's Vulkan-interop interface for slSetVulkanInfo.
 #endif
 extern "C" void __cdecl InjectMenuInputTick(); // defined in analog_input_hooks.cpp
-extern "C" bool IsGlyphPositionEditModeActive(); // defined in analog_input_hooks.cpp
 
 // Real result of the [null-rt-shadow-cap-diag] hardware-capability probe
 // (Hook_CreateDevice, below) -- true file-scope statics, NOT declared inside
@@ -308,6 +307,22 @@ bool PluginUiCapture()
     const DWORD tick = static_cast<DWORD>(g_pluginUiCaptureTick);
     return tick != 0 && GetTickCount() - tick < 1000;
 }
+
+// SetSwallowMouseClicks (Core API v5, 2026-12-15) -- narrower than PluginUiCapture: mouse input only, keyboard/
+// controller/menu-nav unaffected. Same renew-every-frame-or-it-lapses shape, same reason: a dev plugin that
+// crashes or hangs while this is on must never leave the game permanently mouse-blind. Replaces the old
+// SwallowMouseClicksActive() gate at these exact call sites now that the glyph editor itself lives in
+// dev_plugins/glyph_editor instead of the core mod.
+volatile LONG g_swallowMouseClicksTick = 0;
+extern "C" bool SwallowMouseClicksActive()
+{
+    const DWORD tick = static_cast<DWORD>(g_swallowMouseClicksTick);
+    return tick != 0 && GetTickCount() - tick < 1000;
+}
+extern "C" void NcpSetSwallowMouseClicksX64(int on)
+{
+    InterlockedExchange(&g_swallowMouseClicksTick, on ? static_cast<LONG>(GetTickCount()) : 0);
+}
 volatile LONG g_uiWheel = 0;
 bool g_rightMouseButtonHeld = false;
 POINT g_gameCursorTarget = {};
@@ -336,13 +351,13 @@ BOOL WINAPI Hook_GetCursorPos(LPPOINT lpPoint)
         if (lpPoint) *lpPoint = g_haveGameCursorTarget ? g_gameCursorTarget : g_lastRealCursorPos;
         return TRUE;
     }
-    if (IsGlyphPositionEditModeActive() && g_haveLastRealCursorPos) {
+    if (SwallowMouseClicksActive() && g_haveLastRealCursorPos) {
         if (lpPoint) *lpPoint = g_lastRealCursorPos;
         return TRUE;
     }
     if (!g_origGetCursorPos) return FALSE;
     BOOL ok = g_origGetCursorPos(lpPoint);
-    if (ok && lpPoint && !IsGlyphPositionEditModeActive()) {
+    if (ok && lpPoint && !SwallowMouseClicksActive()) {
         g_lastRealCursorPos = *lpPoint;
         g_haveLastRealCursorPos = true;
     }
@@ -406,7 +421,7 @@ bool g_mouseCaptureHooksInstalled = false;
 
 HWND WINAPI Hook_SetCapture(HWND hWnd)
 {
-    if (IsGlyphPositionEditModeActive() || PluginUiCapture()) {
+    if (SwallowMouseClicksActive() || PluginUiCapture()) {
         return nullptr; // never grant the real game mouse capture while editing
     }
     if (!g_origSetCapture) return nullptr;
@@ -415,7 +430,7 @@ HWND WINAPI Hook_SetCapture(HWND hWnd)
 
 BOOL WINAPI Hook_ClipCursor(const RECT* lpRect)
 {
-    if (IsGlyphPositionEditModeActive() || PluginUiCapture()) {
+    if (SwallowMouseClicksActive() || PluginUiCapture()) {
         // Force the cursor free regardless of what the real game asked to clip to --
         // if it's already confined from before editing started, this releases it;
         // if it wasn't, this is a harmless no-op. Doesn't call g_origClipCursor at
@@ -736,7 +751,7 @@ LRESULT CALLBACK HookWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     // project's OWN UI layer (the drag handles, the custom cursor, hit-testing) is
     // completely unaffected -- only the real game's own WndProc stops seeing mouse
     // input while the editor is actively toggled on (F2).
-    if (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST && IsGlyphPositionEditModeActive()) {
+    if (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST && SwallowMouseClicksActive()) {
         return 0;
     }
 

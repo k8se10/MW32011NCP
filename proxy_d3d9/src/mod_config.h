@@ -548,6 +548,9 @@ struct ModConfig
     // 2026-12-07 (system audit): F9 (full self memory dump, can be GBs and stalls the game
     // while it writes) and F10 (sampling profiler) were live for every player. Dev only now.
     bool devHotkeys = false;
+    bool aiSpawnDisableHotkey = false; // [Developer] AiSpawnDisableHotkey: F4 toggles ai_disableSpawn for faster
+                                         // dev/testing (round-skip side effect). Own gate since 2026-12-15 (the
+                                         // glyphPositionEditMode key it used to ride on is gone).
         // above, same purpose: a live-data-gathering toggle for exactly the two known,
         // genuinely-blocked-on-RE gaps this project has on x64 -- buy-station's own
         // glyph substitution (needs Font_s.fontName's real x64 offset, which a dedicated
@@ -662,25 +665,10 @@ struct ModConfig
         // logic itself, not the active-input gate) and this flag has done its job narrowing
         // that down. Does not affect glyph SELECTION (GlyphStyle) or the cursor overlay's
         // own separate visibility gate -- only this one gate.
-    bool glyphPositionEditMode = false; // 2026-08-16, issue #51 follow-up ("finish our menu
-        // glyphs properly ... use that click and drag thing we did to make it accurate per
-        // screen"). kManualGlyphPositions was originally calibrated via expensive
-        // MiniDumpWriteDump snapshots + raw memory scans -- slow enough that several real
-        // screens were left uncovered (see that table's own "Deliberately NOT covered this
-        // pass" list: LEVELS_BUTTON_LIST depth=4, OPTIONS_LIST indices 3+, keybind screens,
-        // PAUSE_LIST). This reuses the same click-and-drag UX already proven live for the
-        // harness-only controller-diagram editor (DiagramEditor_ToggleEditMode, issue #66),
-        // but wired into the REAL game instead of the disconnected harness, gated behind this
-        // flag for the same reason that one was harness-only: an accidental drag mid-game
-        // could otherwise silently corrupt a real, already-correct calibrated position.
-        // DEFAULT OFF, DELIBERATELY -- only ever turn on for an active calibration session.
-        // When on, this is the MASTER gate only -- F2 (same key/two-step convention as the
-        // harness diagram editor) is a second, live, in-session toggle on top of it: while
-        // active, the currently-focused real menu-list item's glyph position becomes
-        // draggable with the mouse (per (group, depth, index), seeded from the existing
-        // manual table entry if one exists); F3 exports every touched group this session to
-        // exported_glyph_positions.txt, next to the DLL, as ready-to-paste
-        // kManualGlyphPositions entries. See analog_input_hooks.cpp's EditGlyphPositionsForFrame.
+    // The F2/F3 glyph-position editor (menu items and gameplay hints both) moved out of the core mod
+    // entirely, 2026-12-15, into dev_plugins/glyph_editor -- this config key, and the always-shipped
+    // drag/hit-test/export code it used to gate, are both gone. See dev_plugins/README.md and
+    // plugin_api/docs/core-api.md's own "Glyph calibration (v5)" section for what replaced it.
 
     bool captureRuntimeMenuAssets = false; // 2026-08-17, tools/ui_harness .menu-renderer
         // project follow-up: the static OpenAssetTools extraction under

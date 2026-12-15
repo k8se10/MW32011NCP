@@ -417,25 +417,12 @@ void RequestMenuHintOverlay(float x, float y, const char* prefixText, const char
 // needs visual verification.
 void RequestDebugPositionMarker(int slot, float x, float y);
 
-// In-game glyph position editor drag-handle box (2026-08-16, issue #51 follow-up,
-// user direction: "add the bounding boxes like in our harness"). Draws a translucent
-// colored quad of the given radius, centered at (x, y) in DESIGN SPACE, plus an
-// optional short label -- mirrors DrawAndEditDiagramAnchors' own handle visual
-// exactly (the harness-only controller-diagram editor, issue #66), so
-// analog_input_hooks.cpp's in-game glyph editor has the same clearly-visible,
-// clearly-grabbable drag targets, not just a bare icon/text with no visible
-// boundary. radius should match the caller's own hit-test radius so the box drawn
-// IS the real, exact clickable area, not just a decoration. Re-requested every
-// frame to keep showing, same "current request" convention as every other
-// RequestXxxOverlay above; up to kMaxGlyphEditHandleSlots per frame, extras dropped.
-void RequestGlyphEditHandleBox(float x, float y, float radius, unsigned long color, const char* label);
-
-// Writes every touched gameplay-hint icon/text nudge to the given, already-open
-// export file handle -- called from analog_input_hooks.cpp's ExportGlyphEditPositions
-// (F3) right before it closes the file, so both the menu-item table AND the
-// gameplay-hint nudges land in one exported_glyph_positions.txt. See
-// DrawOneGameplayHintSlot's own comment (overlay_hud.cpp) for the full editor design.
-void AppendGameplayHintEditExport(FILE* f);
+// The F2/F3 drag editor (both the menu-item and gameplay-hint halves) moved out of the core mod entirely
+// (2026-12-15) into dev_plugins/glyph_editor -- see native_hook_iw5_x64.h's own header comment on the
+// equivalent FreeCamera move for the rationale. What's left here (DrawOneGameplayHintSlot's
+// CacheGameplayHintTextHandleX64/IconHandleX64, exported via Core API v5's GetGameplayHintDrawPosition/
+// GetGameplayHintNudge/SetGameplayHintNudge in overlay_hud.cpp) is read-only state exposure plus the real,
+// shipped nudge-application logic, which stays here because it's load-bearing for every player, not dev-only.
 
 // ---- Custom in-game options overlay (2026-08-04) ----------------------------------
 //

@@ -32,7 +32,14 @@ extern "C" {
 // player-state pointer and reads/writes it with the process API it already has (ReadMemory/WriteMemory) -- the
 // core mod carries no domain knowledge of what a listener does with it. Intended for dev-only plugins (see
 // dev_plugins/) that would otherwise need their own hook on a target the core mod already owns.
-#define MW3NCP_CORE_API_VERSION 4u
+// v5 (2026-12-15): the read-only surface dev_plugins/glyph_editor needs, now that the F2/F3 glyph-position
+// editor itself lives there instead of in the core mod. GetFocusedGlyphHint wraps the core mod's own shared,
+// debounced "what menu item is really focused right now" lookup (load-bearing for the real glyph-substitution
+// feature too, so it stays in the core mod); GetManualGlyphPosition reads the real calibrated-position table so
+// a plugin can seed a drag handle from an existing calibration instead of starting blind; SetSwallowMouseClicks
+// is a narrow toggle (mouse clicks only, unlike SetUiCapture which holds the whole game's input) so a plugin can
+// stop a drag click from also reaching the real menu's own native mouse handling underneath it.
+#define MW3NCP_CORE_API_VERSION 5u
 
 // Which game executable NCP is running in.
 #define MW3NCP_GAME_UNKNOWN 0
@@ -265,6 +272,34 @@ typedef struct MW3NCP_CoreAPI {
     // ---- NativeHookIW5 (v4, single player) --------------------------------------------------------------------
     int (*AddPmoveTickListener)(MW3NCP_PmoveTickCallback callback);
     int (*RemovePmoveTickListener)(MW3NCP_PmoveTickCallback callback);
+
+    // ---- Glyph calibration (v5) --------------------------------------------------------------------------------
+    // 1 when a menu item is genuinely, stably focused right now (debounced over several frames, so a transient
+    // misread during a menu transition never reports a different item for an instant); 0 otherwise, and the
+    // out-params are left untouched.
+    int (*GetFocusedGlyphHint)(char* outGroupName, int outGroupNameSize, int* outDepth, int* outIndex,
+                                int* outSiblingCount);
+    // 1 when (groupName, depth, index, siblingCount) already has a calibrated position in the real table; 0 and
+    // outX/outY untouched otherwise.
+    int (*GetManualGlyphPosition)(const char* groupName, int depth, int index, int siblingCount, float* outX,
+                                   float* outY);
+    // While on, the real game never sees mouse input at all (move, buttons, wheel; GetCursorPos/SetCapture/
+    // ClipCursor are isolated too, so a mouse-driven look/drag accumulator inside the game stops updating) --
+    // keyboard, controller and menu navigation are unaffected. Turn off when done, or the game stays mouse-blind.
+    // One flag for all plugins, same shape as SetUiCapture (which is broader: it also holds keyboard/controller).
+    void (*SetSwallowMouseClicks)(int on);
+
+    // Gameplay hints (Interact/ReadyUp/Reload/Mantle/Qte -- slotName; "Default"/"Condensed" -- roleName).
+    // GetGameplayHintDrawPosition: 1 and fills outTextX/Y, outIconX/Y with this slot's current (already-nudged)
+    // handle position if it drew this frame; 0 otherwise. GetGameplayHintNudge: 1 and fills the current nudge
+    // values (seed a drag from where it already sits). SetGameplayHintNudge: writes a new nudge -- applied by
+    // the core mod's own real draw code every frame from then on, same as a shipped calibration value.
+    int (*GetGameplayHintDrawPosition)(const char* slotName, const char* roleName, float* outTextX,
+                                        float* outTextY, float* outIconX, float* outIconY);
+    int (*GetGameplayHintNudge)(const char* slotName, const char* roleName, float* outTextNudgeX,
+                                 float* outTextNudgeY, float* outIconNudgeX, float* outIconNudgeY);
+    void (*SetGameplayHintNudge)(const char* slotName, const char* roleName, float textNudgeX, float textNudgeY,
+                                  float iconNudgeX, float iconNudgeY);
 } MW3NCP_CoreAPI;
 
 #ifdef __cplusplus
