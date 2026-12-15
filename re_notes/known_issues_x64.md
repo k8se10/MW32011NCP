@@ -114,8 +114,8 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#46](#46-ray-traced-lighting-is-skipped-on-about-half-the-screen-2026-12-13) — Ray-traced lighting is skipped on about half the screen — **Investigating** ([Git issue #426](https://github.com/k8se10/MW32011NCP/issues/426))
 - [#47](#47-survival-village-map-weapons-and-enemies-flickerturn-invisible-near-the-bridge-area-visual-only) — Survival, Village map: weapons and enemies flicker/turn invisible near the bridge — **Open, not yet investigated** ([Git issue #428](https://github.com/k8se10/MW32011NCP/issues/428))
 - [#48](#48-ai-texture-upscaler-shifts-weapon-texture-colors-toward-greydesaturated-plastic-look-a-color-preserving-mode-is-requested) — AI texture upscaler shifts weapon texture colors toward grey/desaturated ("plastic" look); a color-preserving mode is requested — **Open, not yet investigated** ([Git issue #429](https://github.com/k8se10/MW32011NCP/issues/429))
-- [#49](#49-roadmap-idea-fov-slider) — Roadmap idea: FOV slider — **Roadmap Idea, not investigated**
-- [#50](#50-roadmap-idea-swap-the-players-handsarms-viewmodel-with-a-different-model-from-campaign-or-multiplayer) — Roadmap idea: swap the player's hands/arms (viewmodel) with a different model from Campaign or Multiplayer — **Roadmap Idea, not investigated**
+- [#49](#49-roadmap-idea-fov-slider) — Roadmap idea: FOV slider — **Roadmap Idea, not investigated** ([Git issue #430](https://github.com/k8se10/MW32011NCP/issues/430))
+- [#50](#50-roadmap-idea-swap-the-players-handsarms-viewmodel-with-a-different-model-from-campaign-or-multiplayer) — Roadmap idea: swap the player's hands/arms (viewmodel) with a different model from Campaign or Multiplayer — **Roadmap Idea, not investigated** ([Git issue #431](https://github.com/k8se10/MW32011NCP/issues/431))
 ---
 
 ## 1. CRITICAL: MW3 (2011) recompiled to x64 -- mod completely broken, every hardcoded address invalidated
@@ -12711,6 +12711,8 @@ the model.
 
 ## 49. Roadmap idea: FOV slider
 
+([Git issue #430](https://github.com/k8se10/MW32011NCP/issues/430))
+
 **Status: Roadmap Idea, not investigated.** Requested via a YouTube comment reply (@DetaiIist, 2026-12-15, alongside
 the arm/hand model swap request below): "I was wondering if ... an FOV slider might be possible down the road."
 
@@ -12723,6 +12725,8 @@ dvar's write path has not been investigated the way `dvar_write_x64.cpp` (issue 
 once this is picked up, rather than a new one.
 
 ## 50. Roadmap idea: swap the player's hands/arms (viewmodel) with a different model from Campaign or Multiplayer
+
+([Git issue #431](https://github.com/k8se10/MW32011NCP/issues/431))
 
 **Status: Roadmap Idea, not investigated.** Requested via the same YouTube comment reply (@DetaiIist, 2026-12-15):
 "could you add an option to swap our character's hands/arms with other ones from Campaign or Multiplayer."
