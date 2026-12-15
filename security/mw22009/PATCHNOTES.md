@@ -19,6 +19,16 @@ for the full investigation trail.
    reliable-sequence/ack window guard, unlike MW3's broken equivalents in the same bug class. One
    unclamped "warn but don't enforce" length check was found on the opposite direction (client
    parsing a server message) but traced to be very likely unreachable in practice — neither real
-   caller ever inflates the message size past a single real UDP packet's limit. Not a clean bill of
-   health: `iw4sp.exe` untouched, and no dedicated search for a differently-structured
-   fragment-reassembly mechanism has been done. See `re_notes/vulnerability_research.md`.
+   caller ever inflates the message size past a single real UDP packet's limit. See
+   `re_notes/vulnerability_research.md`.
+3. **Checked `iw4sp.exe` (confirmed x64) and exhausted MW3's own `iw5mp.exe` candidate list for a
+   twin of the Huffman-class finding above.** `iw4sp.exe` has no `steamAuth`/`memberJoin`/
+   `getchallenge`/`ihear`/`icanthear` strings at all (a smaller surface than MP, same as MW3's
+   `iw5sp.exe`); its own `joinParty` receiving handler only ever copies fixed, compile-time command
+   text into a correctly-bounded per-party queue, never attacker data. All 13 of `iw5mp.exe`'s
+   remaining `0x20000`-using functions are SEND-side message-building — no twin of the MW2 finding
+   exists there. No fragment-reassembly mechanism distinct from what's already been traced was
+   found in either MW2 binary after two separate structural leads. Not a clean bill of health —
+   this is a static, call-chain-driven investigation, not an exhaustive audit, and
+   `iw4sp.exe`'s own coop-connect/handshake chain remains unchecked. See
+   `re_notes/vulnerability_research.md`.
