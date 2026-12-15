@@ -113,6 +113,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#45](#45-rt-sun-shadows-break-the-view-wrong-field-of-view-missing-weapon-ghosting-2026-12-13) — Ray-traced sun shadows break the view — **Open (experimental, off by default)** ([Git issue #424](https://github.com/k8se10/MW32011NCP/issues/424))
 - [#46](#46-ray-traced-lighting-is-skipped-on-about-half-the-screen-2026-12-13) — Ray-traced lighting is skipped on about half the screen — **Investigating** ([Git issue #426](https://github.com/k8se10/MW32011NCP/issues/426))
 - [#47](#47-survival-village-map-weapons-and-enemies-flickerturn-invisible-near-the-bridge-area-visual-only) — Survival, Village map: weapons and enemies flicker/turn invisible near the bridge — **Open, not yet investigated** ([Git issue #428](https://github.com/k8se10/MW32011NCP/issues/428))
+- [#48](#48-ai-texture-upscaler-shifts-weapon-texture-colors-toward-greydesaturated-plastic-look-a-color-preserving-mode-is-requested) — AI texture upscaler shifts weapon texture colors toward grey/desaturated ("plastic" look); a color-preserving mode is requested — **Open, not yet investigated**
 ---
 
 ## 1. CRITICAL: MW3 (2011) recompiled to x64 -- mod completely broken, every hardcoded address invalidated
@@ -12671,3 +12672,26 @@ interact with a map-specific flicker). Real next steps once picked up: get a pre
 render settings), then check whether any existing `[Video]` toggle (Vulkan vs LegacyD3D9, render scale, dust,
 curved surfaces, ray tracing) changes or fixes it — a fast, cheap way to rule mechanisms in or out before any new
 RE.
+
+## 48. AI texture upscaler shifts weapon texture colors toward grey/desaturated ("plastic" look); a color-preserving mode is requested
+
+**Status: Open, not yet investigated.** Reported via a YouTube comment reply (@DetaiIist): "I'm not really a fan of
+the grey colors on the weapons because the original coloring looks better, and they look like plastic imo. Will
+there be an option for the AI upscaler to just upscale the weapon textures and not change the colors?"
+
+**Plausible, not yet confirmed, mechanism**: the Real-ESRGAN model this project's texture-upscale cache runs
+(`TextureUpscaleNcnn::UpscaleRGBA4x`) was trained on its own reference image distribution, and super-resolution
+models of this kind are well known to shift color/saturation/contrast away from the source image as a side effect
+of upscaling detail — not something this project's own code applies deliberately (no color-grading step exists in
+the pipeline today), but a real, known characteristic of the model itself if that's what's happening here.
+Not yet confirmed against this specific model/weights, and not yet checked whether it's uniform across every
+texture or worse on some (the report is weapon-specific, which could mean weapon materials expose it more visibly,
+e.g. flat/metallic surfaces where a color cast is easy to notice, rather than the effect being unique to weapons).
+
+**Requested feature, not yet built: a way to upscale resolution only, without the model's own color shift.** Two
+real approaches worth considering once this is picked up, neither attempted yet: (a) run the upscale in a
+luminance/chroma-separated color space and blend the model's output luma with the original image's own chroma
+(preserves source hue/saturation, keeps the model's detail gain on brightness only); (b) a simpler alternative,
+color-match the upscaled output back to the original's own mean/variance per channel (a cheap histogram/statistics
+match) after upscaling. Neither has been prototyped. No config key exists yet for this; `TextureRenderRes` has no
+color-fidelity option today.
