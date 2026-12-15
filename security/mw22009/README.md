@@ -28,32 +28,48 @@ was accurate, we'd expect a comparable, real code change in the specific vulnera
 MW3 (same publisher, same code lineage, same announcement day) did NOT get those fixes, there's a real
 possibility MW2 is in the same position — this component exists to check, not to assume either way.
 
-## Scope
+## Scope and outcome
 
-Same four bug classes as NSP's own MW3 findings, since MW2 (IW4) and MW3 (IW5) share lineage:
+Same four bug classes as NSP's own MW3 findings, since MW2 (IW4) and MW3 (IW5) share lineage. All
+four were checked against the real current binaries (both confirmed x64); **every path actually
+traced came back safe** — see `re_notes/vulnerability_research.md` for the full trail per item:
 
-1. Steam-Auth-class RCE (CVE-2018-20817's own MW3 citation; MW2 is IW4, one generation earlier —
-   check whether the equivalent handler exists and whether it has the same missing bounds check).
-2. Huffman/compressed-message decompression overflow (CVE-2018-10718, already confirmed for MW2
-   specifically in public literature — this is the one bug class where MW2 already has a *named*
-   CVE, making it the natural first target to re-verify against the current retail binary).
-3. Fragment-reassembly / OOB write class (the pattern NSP's own MW3 Finding 4 fixed).
-4. `joinParty`/`memberjoin`-class stack overflow (CVE-2019-20893's own MW2 citation).
+1. **Steam-Auth-class RCE** (CVE-2018-20817's own MW3 citation; MW2 is IW4, one generation earlier).
+   **Checked, SAFE** — `iw4mp.exe`'s real Steam-Auth receiving handler has a correct bounds check.
+2. **Huffman/compressed-message decompression overflow** (CVE-2018-10718, already confirmed for MW2
+   specifically in public literature — the one bug class with a *named* CVE naming MW2 directly).
+   **Checked, SAFE** — the real server-receive path (a connecting client's packet) has a correctly
+   implemented reliable-sequence/ack window guard, unlike MW3's broken equivalents in this same bug
+   class. One unclamped "warn but don't enforce" length check was found on the opposite direction
+   (client parsing a server message), traced to both real callers, and found very likely
+   unreachable in practice.
+3. **Fragment-reassembly / OOB write class** (the pattern NSP's own MW3 Finding 4 fixed). **No
+   distinct mechanism of this shape found in either MW2 binary** after two separate structural
+   leads — the working theory is IW4's reliable-command system may not need one at all (each UDP
+   packet appears to carry whole reliable-command strings rather than splitting one logical message
+   across packets by byte offset). Not an exhaustive negative — see the caveat above.
+4. **`joinParty`/`memberjoin`-class stack overflow** (CVE-2019-20893's own MW2 citation). **Checked,
+   SAFE** on both binaries — `iw4mp.exe`'s real `joinParty`/`memberJoin` receiving handlers have
+   correct bounds checks; `iw4sp.exe`'s own `joinParty` handler only ever copies fixed, compile-time
+   command text into a correctly-bounded per-party queue, never attacker-controlled data.
 
-Plus: whatever Activision's 2026-09-03 MW2 update changelog/patch notes actually claim, checked
-against the real binary function-by-function, not taken at their word.
+Also checked: Activision's 2026-09-05 "all known vulnerabilities" statement (TweakTown) names no
+CVEs and gives no technical detail — not taken at their word, checked against the real binary
+function-by-function per item above instead.
 
-## Method (static-only until live access is justified, same as every other RE pass in this project)
+## Method used (static-only, same as every other RE pass in this project)
 
-1. Wait for the real install (Steam, downloading as of this entry) — note exact build/branch once in.
-2. Diff the pre- and post-"fix" binaries if both are obtainable (old depot build vs. current) — the
-   same byte-level verification technique NSP used to prove MW3's bugs survived its own recompile.
-3. Ghidra decompile of the specific vulnerable functions per bug class (same technique catalogue as
-   the parent project: string-anchor search, OOB-dispatcher mapping, `DumpAllStrings`/`RawStringScan`).
-4. Document per finding: confirmed-still-vulnerable / confirmed-fixed / inconclusive, with the same
-   status-line-first convention as `vulnerability_research.md`.
-5. Any live traffic/packet-capture work follows the same rules as the rest of NSP (defensive only,
-   no offensive tooling, no public how-to-exploit detail — see `security/SECURITY.md`).
+1. Confirmed the real install (Steam app 10180, build 25374375) and that both `iw4mp.exe`/
+   `iw4sp.exe` are x64 via direct PE header Machine-field reads, not trusted from Ghidra's generic
+   "x86" family label.
+2. Ghidra decompile of the specific vulnerable functions per bug class (same technique catalogue as
+   the parent project: string-anchor search, OOB-dispatcher mapping, `DumpAllStrings`/`RawStringScan`,
+   `DecompileAt`/`FindCallersAt`/`FindStringXrefs`/`FindConstantRefs`/`DescribeRefs`).
+3. Documented each finding as confirmed-safe / confirmed-vulnerable / inconclusive, status-line-first,
+   in `re_notes/vulnerability_research.md`.
+4. No live traffic/packet-capture work was needed or done — every path was resolved statically.
+   Had it been needed, the same rules as the rest of NSP would apply (defensive only, no offensive
+   tooling, no public how-to-exploit detail — see `security/SECURITY.md`).
 
 ## Relationship to NCP/NSP
 
@@ -89,5 +105,7 @@ against the real binary function-by-function, not taken at their word.
 
 ## Next step
 
-Once the install finishes: confirm exact binary name(s)/version, pull the Huffman-class CVE's own
-public technical detail first (named CVE, most concrete starting point), and do a first Ghidra pass.
+None queued. This audit is concluded with no fix to ship (see the Status line above). Revisit only
+if new evidence surfaces — a public PoC against the current build, a different/older build to diff
+against, or a genuine report of exploitation — rather than treating this as a permanent clean bill
+of health.
