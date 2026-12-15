@@ -38,21 +38,24 @@ derivative — it must stay free, otherwise forking/modifying is explicitly
 welcomed (see `CONTRIBUTING.md`).
 
 ## Install instructions (short form, mirrors `description.md`)
-1. Extract `d3d9.dll` into the MW3 install folder (same folder as
-   `iw5sp.exe`).
+1. Extract everything in the zip (`d3d9.dll`, the `plugins` and
+   `custom_assets` folders, `tools`, `NCPConfigurator.exe`) into the MW3
+   install folder (same folder as `iw5sp.exe`), overwriting.
 2. Launch the game, start Campaign or Survival.
 3. Check `proxy_d3d9.log` (appears in the same folder) if anything goes
    wrong.
 
-Uninstall: delete `d3d9.dll`. Nothing else was touched.
+Uninstall: delete `d3d9.dll` and the `plugins` folder. Nothing else was
+touched.
 
 ## Main file
 
-**`v0.0.3-x64` is live as of 2026-09-27** — the same release zip built for
-GitHub Releases (`d3d9.dll` + `LICENSE` + `PATCHNOTES.md` + `README.txt`),
-uploaded here rather than maintaining a separate Nexus-only archive. The
-`nexus-upload.yml` GitHub Actions workflow pushes future releases here
-automatically whenever a GitHub Release is published.
+**`v0.0.6-x64` is live as of 2026-12-10** (a hotfix for `v0.0.5-x64`, which
+is archived) — the same release zip built for GitHub Releases
+(`d3d9.dll`, `plugins\mw32011nsp_security.dll`, `LICENSE`, `PATCHNOTES.md`,
+`README.txt`), uploaded here rather than maintaining a separate Nexus-only
+archive. The `nexus-upload.yml` GitHub Actions workflow pushes future
+releases here automatically whenever a GitHub Release is published.
 
 ## Things to double check before every Nexus update
 - Nexus's own "Adult content"/"Contains mature content" flags — this project
