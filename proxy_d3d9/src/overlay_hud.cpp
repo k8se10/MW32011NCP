@@ -8020,6 +8020,9 @@ extern int g_buildWatermarkLastFontHeight;
 extern void* g_buildStatusTexture;
 extern char g_buildStatusRenderedFor[96];
 extern int g_buildStatusLastFontHeight;
+extern void* g_testConfigNoticeTexture;
+extern char g_testConfigNoticeRenderedFor[64];
+extern int g_testConfigNoticeLastFontHeight;
 extern void* g_textureCacheStatusBarTexture;
 extern char g_textureCacheStatusBarRenderedFor[256];
 extern int g_textureCacheStatusBarLastFontHeight;
@@ -8210,6 +8213,9 @@ void ReleaseAllCachedTextures()
     releaseIfSet(g_buildStatusTexture);
     g_buildStatusRenderedFor[0] = '\0';
     g_buildStatusLastFontHeight = 0;
+    releaseIfSet(g_testConfigNoticeTexture);
+    g_testConfigNoticeRenderedFor[0] = '\0';
+    g_testConfigNoticeLastFontHeight = 0;
     releaseIfSet(g_textureCacheStatusBarTexture);
     g_textureCacheStatusBarRenderedFor[0] = '\0';
     g_textureCacheStatusBarLastFontHeight = 0;
@@ -8385,6 +8391,12 @@ int g_buildWatermarkLastFontHeight = 0;
 void* g_buildStatusTexture = nullptr;
 char g_buildStatusRenderedFor[96] = "";
 int g_buildStatusLastFontHeight = 0;
+// TEST CONFIG notice (2026-12-15), drawn top-center whenever mw32011ncptest.ini is the active config -- a deliberate
+// loud, high-contrast warning (unlike the watermark's low-opacity grey), since the whole point is that the player or
+// dev testing it must not mistake it for their real settings.
+void* g_testConfigNoticeTexture = nullptr;
+char g_testConfigNoticeRenderedFor[64] = "";
+int g_testConfigNoticeLastFontHeight = 0;
 
 // Ambient corner text (build watermark, cache status bar) is laid out on a 1920x1080 design grid and scaled linearly,
 // so below 1080p its drawn glyph height shrank to unreadable (13 px -> ~9 px at 720p). Raise the font height so the
@@ -8400,6 +8412,32 @@ static int EffectiveAmbientFontPx(int basePx, float scaleY, const char* longestT
     while (px > basePx && longestText &&
            MeasureTextWidthPx(longestText, g_modConfig.overlayFontItalic, px, FontRole::Default) > kTextureWidth - 8) --px;
     return px;
+}
+
+// TEST CONFIG notice (2026-12-15): loud, top-center, every frame mw32011ncptest.ini is the active config -- the
+// whole point of the test-config override is that it's easy to forget it's there, so this has to be impossible to
+// miss, unlike the build watermark's deliberately-subtle corner text.
+void DrawTestConfigNoticeX64(void* device)
+{
+    if (!IsTestConfigActiveX64()) return;
+    float scaleX = 1.0f, scaleY = 1.0f;
+    GetResolutionScale(device, scaleX, scaleY);
+    const char* text = "TEST CONFIG ACTIVE"; // short on purpose -- see kTextureWidth (512px); the watermark's own
+    // longer build string only fits at a much smaller font than this notice deliberately uses
+    const int fontPx = EffectiveAmbientFontPx(18, scaleY, text);
+    if (!EnsureLeftAlignedTextTexture(device, g_testConfigNoticeTexture, g_testConfigNoticeRenderedFor,
+                                        sizeof(g_testConfigNoticeRenderedFor), text,
+                                        g_testConfigNoticeLastFontHeight, fontPx, FontRole::Default))
+        return;
+    const int widthPx = MeasureTextWidthPx(text, g_modConfig.overlayFontItalic, fontPx, FontRole::Default);
+    const float scale = static_cast<float>(fontPx) / 20.0f; // EnsureLeftAlignedTextTexture's own baseline is 20px
+    const float drawX = (1920.0f - static_cast<float>(widthPx) * scale) * 0.5f; // top-center, design space
+    const float drawY = 8.0f;
+    constexpr DWORD kNoticeColor = 0xFFFF3030u; // opaque bright red-orange -- deliberately loud, unlike the watermark
+    DrawGenericTexturedQuad(device, g_testConfigNoticeTexture, drawX * scaleX, drawY * scaleY,
+                              static_cast<float>(kTextureWidth) * scaleX * scale,
+                              static_cast<float>(kTextureHeight) * scaleY * scale,
+                              kNoticeColor, 0.0f, 0.0f, 1.0f, 1.0f, /*premultipliedAlpha=*/true, /*isTextOrGlyph=*/true);
 }
 
 void DrawBuildWatermark(void* device)
@@ -8826,6 +8864,7 @@ HRESULT WINAPI Hook_EndScene(void* device)
     // resolution sources, so they only cancelled out by coincidence).
     g_lastKnownRenderDevice = device;
     DrawBuildWatermark(device);
+    DrawTestConfigNoticeX64(device);
     DrawTextureCacheStatusBar(device);
     CheckCacheBuildAutoPause();
     DrawJitterProbeOverlayIfEnabled(device);

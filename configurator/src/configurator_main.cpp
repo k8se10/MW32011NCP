@@ -70,7 +70,7 @@ struct Row
 std::vector<Row> g_rows;
 std::string g_iniPath;
 std::string g_gameDir;
-HWND g_main, g_nav, g_search, g_page, g_btnSave, g_btnRevert, g_btnFolder, g_btnLog, g_chkDev, g_chkLive;
+HWND g_main, g_nav, g_search, g_page, g_btnSave, g_btnRevert, g_btnFolder, g_btnLog, g_chkDev, g_chkLive, g_btnTestConfig;
 HFONT g_font, g_fontBold, g_fontKey, g_fontSmall;
 int g_dpi = 96;
 int g_contentH = 0;
@@ -80,7 +80,7 @@ int S(int v) { return MulDiv(v, g_dpi, 96); }
 
 enum : int
 {
-    ID_NAV = 1, ID_SEARCH, ID_SAVE, ID_REVERT, ID_FOLDER, ID_LOG, ID_DEV, ID_LIVE,
+    ID_NAV = 1, ID_SEARCH, ID_SAVE, ID_REVERT, ID_FOLDER, ID_LOG, ID_DEV, ID_LIVE, ID_SAVE_TEST,
     ID_CTL_BASE = 1000, ID_HELP_BASE = 6000,
     ID_PRESET_COMBO = 9000, ID_PRESET_APPLY = 9001
 };
@@ -1521,6 +1521,11 @@ bool WriteRow(Row& r)
     return true;
 }
 
+// mw32011ncptest.ini (2026-12-15): same directory as the real config, same format -- forward-declared here,
+// defined after SaveAll() below (which it calls).
+std::string TestConfigPath();
+bool SaveAsTestConfig();
+
 bool SaveAll()
 {
     SyncFromControls();
@@ -1541,6 +1546,56 @@ bool SaveAll()
     UpdateTitle();
     SetStatus(failed ? "Save failed." : "Saved. A running game applies most changes within about a second.");
     return failed == 0;
+}
+
+std::string TestConfigPath() { return g_gameDir + "\\mw32011ncptest.ini"; }
+
+// "Save as Test Config": writes the current in-memory values into mw32011ncptest.ini instead of the real config,
+// seeding it as a full copy of the real file first if it doesn't exist yet -- the mod picks it up and shows the
+// TEST CONFIG notice on screen for as long as it's there. Always goes through g_iniPath (WriteRow's only target),
+// so it's redirected for the one save and restored immediately after, same as every other save path.
+bool SaveAsTestConfig()
+{
+    const std::string testPath = TestConfigPath();
+    if (!FileExists(testPath) && !CopyFileA(g_iniPath.c_str(), testPath.c_str(), FALSE)) {
+        MessageBoxA(g_main, "Could not create mw32011ncptest.ini next to your real config.", "MW32011NCP Configurator", MB_ICONERROR);
+        return false;
+    }
+    const std::string realPath = g_iniPath;
+    g_iniPath = testPath;
+    const bool ok = SaveAll();
+    g_iniPath = realPath;
+    if (ok) {
+        MessageBoxA(g_main,
+            "Saved to mw32011ncptest.ini. The game uses this file instead of your real config for as long as it "
+            "exists -- it shows a TEST CONFIG notice on screen while active.\n\n"
+            "Delete mw32011ncptest.ini (or use Save here, which removes it with confirmation) when you're done testing.",
+            "MW32011NCP Configurator", MB_ICONINFORMATION);
+    }
+    return ok;
+}
+
+// Normal Save, aware of a test config: saving the real settings while mw32011ncptest.ini exists would otherwise
+// leave it silently shadowing whatever was just saved -- confirm, then remove it, before writing main.
+bool SaveAllAwareOfTestConfig()
+{
+    const std::string testPath = TestConfigPath();
+    if (FileExists(testPath) && g_iniPath != testPath) {
+        const int r = MessageBoxA(g_main,
+            "A test config (mw32011ncptest.ini) is active -- the game is using it instead of your real settings.\n\n"
+            "Saving here will delete mw32011ncptest.ini and go back to your real config. Continue?",
+            "MW32011NCP Configurator", MB_ICONWARNING | MB_YESNO);
+        if (r != IDYES) {
+            SetStatus("Not saved: a test config is still active.");
+            return false;
+        }
+        if (!DeleteFileA(testPath.c_str())) {
+            MessageBoxA(g_main, "Could not remove mw32011ncptest.ini. Remove it by hand, then save again.",
+                "MW32011NCP Configurator", MB_ICONERROR);
+            return false;
+        }
+    }
+    return SaveAll();
 }
 
 void Revert()
@@ -1745,11 +1800,12 @@ void Layout()
     const int bh = S(28), by = g_barRc.top + (barH - bh) / 2;
     MoveWindow(g_btnSave, g_centerRc.left + pad, by, S(96), bh, TRUE);
     MoveWindow(g_btnRevert, g_centerRc.left + pad + S(104), by, S(96), bh, TRUE);
-    MoveWindow(g_chkLive, g_centerRc.left + pad + S(216), by + S(2), S(200), S(24), TRUE);
+    MoveWindow(g_btnTestConfig, g_centerRc.left + pad + S(208), by, S(144), bh, TRUE);
+    MoveWindow(g_chkLive, g_centerRc.left + pad + S(360), by + S(2), S(200), S(24), TRUE);
     const int right1 = g_centerRc.right - pad - S(124), right2 = right1 - S(8) - S(140);
     MoveWindow(g_btnLog, right1, by, S(124), bh, TRUE);
     MoveWindow(g_btnFolder, right2, by, S(140), bh, TRUE);
-    g_statusRc = { g_centerRc.left + pad + S(430), by, right2 - S(14), by + bh };
+    g_statusRc = { g_centerRc.left + pad + S(574), by, right2 - S(14), by + bh };
     if (g_statusRc.right < g_statusRc.left + S(60)) g_statusRc.right = g_statusRc.left + S(60);
 
     // the glass frame: header on top, thin borders on the other sides
@@ -1870,6 +1926,7 @@ LRESULT CALLBACK MainProc(HWND h, UINT m, WPARAM w, LPARAM l)
         SetWindowTheme(g_page, L"Explorer", nullptr);
         g_btnSave = Child("BUTTON", "Save", BS_PUSHBUTTON | WS_TABSTOP, ID_SAVE);
         g_btnRevert = Child("BUTTON", "Revert", BS_PUSHBUTTON | WS_TABSTOP, ID_REVERT);
+        g_btnTestConfig = Child("BUTTON", "Save as Test Config", BS_PUSHBUTTON | WS_TABSTOP, ID_SAVE_TEST);
         g_chkLive = Child("BUTTON", "Apply changes instantly", BS_AUTOCHECKBOX | WS_TABSTOP, ID_LIVE);
         g_btnFolder = Child("BUTTON", "Open game folder", BS_PUSHBUTTON | WS_TABSTOP, ID_FOLDER);
         g_btnLog = Child("BUTTON", "Open mod log", BS_PUSHBUTTON | WS_TABSTOP, ID_LOG);
@@ -1938,7 +1995,8 @@ LRESULT CALLBACK MainProc(HWND h, UINT m, WPARAM w, LPARAM l)
         case ID_NAV: if (code == LBN_SELCHANGE) { SetWindowTextA(g_search, ""); BuildPage(); } break;
         case ID_SEARCH: if (code == EN_CHANGE) BuildPage(); break;
         case ID_DEV: SyncFromControls(); RebuildNav(); BuildPage(); break;
-        case ID_SAVE: SaveAll(); break;
+        case ID_SAVE: SaveAllAwareOfTestConfig(); break;
+        case ID_SAVE_TEST: SaveAsTestConfig(); break;
         case ID_REVERT: Revert(); break;
         case ID_FOLDER: OpenPath(g_gameDir); break;
         case ID_LOG: OpenPath(g_gameDir + "\\proxy_d3d9.log"); break;

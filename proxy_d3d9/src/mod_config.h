@@ -70,6 +70,10 @@ enum class GraphicsApi { LegacyD3D9, Vulkan };
 const char* GetBuildWatermarkString();
 // Release status of this version from the repo's versions.json (e.g. "LTS"), set by the loader; empty until known.
 void SetVersionStatusLabel(const char* label);
+// True while mw32011ncptest.ini (same directory) exists -- it replaces mw3ncp_config.ini entirely for as long as it
+// exists. Drives the on-screen TEST CONFIG notice (DrawTestConfigNoticeX64, overlay_hud.cpp). See mod_config.cpp's
+// GetConfigPath.
+bool IsTestConfigActiveX64();
 bool GetVersionStatusLabel(char* out, size_t outSize); // false while unknown
 
 enum class PhysicalInput { RT, LT, RB, LB, X, Y, A, B, LS, RS, Start, Back };

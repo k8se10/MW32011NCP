@@ -90,12 +90,25 @@ bool GetVersionStatusLabel(char* out, size_t outSize)
 
 namespace {
 
+// Test config override (2026-12-15): mw32011ncptest.ini, same directory, same format. If it exists it is used
+// INSTEAD of mw3ncp_config.ini entirely -- the main file is left completely alone, so a dev or a player can try
+// settings without touching their real config, and simply deleting the test file reverts to it. Re-checked on every
+// call (see ConfigHotReloadThreadProc below), not just once at startup, so creating or deleting the file mid-session
+// takes effect without a restart. g_usingTestConfigX64 drives the on-screen notice (DrawTestConfigNoticeX64,
+// overlay_hud.cpp).
+bool g_usingTestConfigX64 = false;
+
 void GetConfigPath(char* outPath, size_t outPathSize)
 {
     GetModuleFileNameA(nullptr, outPath, static_cast<DWORD>(outPathSize)); // this EXE's own directory
     char* lastSlash = strrchr(outPath, '\\');
     if (lastSlash) *(lastSlash + 1) = '\0';
-    strcat_s(outPath, outPathSize, "mw3ncp_config.ini");
+    char testPath[MAX_PATH];
+    strncpy_s(testPath, sizeof(testPath), outPath, _TRUNCATE);
+    strcat_s(testPath, sizeof(testPath), "mw32011ncptest.ini");
+    const DWORD testAttrs = GetFileAttributesA(testPath);
+    g_usingTestConfigX64 = (testAttrs != INVALID_FILE_ATTRIBUTES) && !(testAttrs & FILE_ATTRIBUTE_DIRECTORY);
+    strcat_s(outPath, outPathSize, g_usingTestConfigX64 ? "mw32011ncptest.ini" : "mw3ncp_config.ini");
 }
 
 // ---- Config validation report (v0.0.3-x64) -----------------------------------------------------------------------
@@ -137,10 +150,25 @@ void NoteConfigIssue(const char* section, const char* key, const char* written, 
 // True if the key is present in the file (even as an empty value); copies its raw text into buf.
 bool ReadRawConfigValue(const char* path, const char* section, const char* key, char* buf, DWORD bufSize)
 {
+    // Dev/test-only keys (2026-12-15): [Developer] is read ONLY from mw32011ncptest.ini, never from
+    // mw3ncp_config.ini, regardless of what a stray [Developer] block in main happens to say -- keeps dev-facing
+    // diagnostics/test switches strictly separate from the real, user-facing config a player edits. See
+    // IsTestConfigActiveX64()/g_usingTestConfigX64.
+    if (bufSize > 0) buf[0] = '\0';
+    if (!g_usingTestConfigX64 && _stricmp(section, "Developer") == 0) return false; // same as "key absent"
     // "\x01" as the default: a value a player can't realistically type into the ini, so "key absent" (returns the
     // default) and "key present but empty" (returns "") stay distinguishable.
     GetPrivateProfileStringA(section, key, "\x01", buf, bufSize, path);
     return !(buf[0] == '\x01' && buf[1] == '\0');
+}
+
+// GetPrivateProfileIntA has no string sentinel for "absent" the way ReadRawConfigValue's \x01 trick does, so every
+// [Developer] int key that reads through it directly (rather than through ReadBool/ReadFloat) needs this instead of
+// its own ad hoc gate, same rule as ReadRawConfigValue above.
+int ReadDeveloperInt(const char* key, int def, const char* path)
+{
+    if (!g_usingTestConfigX64) return def;
+    return GetPrivateProfileIntA("Developer", key, def, path);
 }
 
 // v55->v56 (2026-12-09): keys moved between sections for readability ([Experimental] is gone;
@@ -452,7 +480,7 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 88; // v87->v88: RayTracingBakedLightmaps is a real gate now (was parsed, never read); any ini older than v88 has it force-reset 0 -> 1 once, since bounce light was never actually gated by it before. v86->v87: [Developer] FreeCamera added. v85->v86: [Developer] RayTracingShowSkippedPixels added. v84->v85: [General] ModZones added. v83->v84: [Developer] GenericKeyPromptGlyphs added. v82->v83: [Developer] RayTracedSunShadowsTestNoSwap added. v81->v82: [Developer] DlssTestNoHistory added (flicker test). v80->v81: [Video] SunShadowDetail added (sharper native sun shadows). v79->v80: VRAM guidance on render scale and texture upscaling (comment-only). // v78->v79: RayTracingCompositeMidFrame rewritten as a compute composite (comment-only). // v77->v78: RayTracedSunShadows comment now warns it breaks the view (comment-only). // v76->v77: [Developer] RayTracingCompositeMidFrame added (experimental, off). // v75->v76: [Video] CurvedSurfacesFrameBudget added (tessellation safety). // v74->v75: RayTracedSunShadows is real now (default off, comment added). v73->v74 follows. // v73->v74: [Developer] RayTracingDepthAwareUpsample added (A/B switch for the new composite). v72->v73: [Developer] LevelStartGateClear added (replaces the synthetic ESC at level start, test switch). v71->v72: [Developer] LightmapTestMarkEnabled added (NR Stage 2 test switch). v70->v71: [Video] PreferredGpuName added (multi-GPU machines). v69->v70: [Firewall] UnscopedCopyBoundsMode added (security plugin). v68->v69: [Firewall] Mode added (security plugin). v67->v68: [Video] GraphicsApi comment updated -- Vulkan is no longer SP-only, it now works on Multiplayer too (comment-only, refreshes the template). v66->v67: [Plugins] NcpCoreEnabled and NetcodeSecurityEnabled added (loader-only keys, let a player run NSP without NCP or NCP without NSP). v65->v66: [Plugins] comment explains secured vs unsecured mode (comment-only, refreshes the template). v64->v65: [Plugins] comment rewritten for UNSECURED MODE (comment-only, refreshes the template). v63->v64: RayTracing comment rewritten (comment-only, refreshes the template). v62->v63: ModernizeSandstormFx comment EXPERIMENTAL -> BETA (comment-only, refreshes the template). v61->v62: [Developer] DiagnosticLogging and HangWatchdog added. v60->v61: RayTracedAOComposite added. v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
+constexpr unsigned long kCurrentConfigVersion = 89; // v88->v89: [Developer] keys are read ONLY from mw32011ncptest.ini now, never from this file (comment-only here, refreshes the template's own explanation). v87->v88: RayTracingBakedLightmaps is a real gate now (was parsed, never read); any ini older than v88 has it force-reset 0 -> 1 once, since bounce light was never actually gated by it before. v86->v87: [Developer] FreeCamera added. v85->v86: [Developer] RayTracingShowSkippedPixels added. v84->v85: [General] ModZones added. v83->v84: [Developer] GenericKeyPromptGlyphs added. v82->v83: [Developer] RayTracedSunShadowsTestNoSwap added. v81->v82: [Developer] DlssTestNoHistory added (flicker test). v80->v81: [Video] SunShadowDetail added (sharper native sun shadows). v79->v80: VRAM guidance on render scale and texture upscaling (comment-only). // v78->v79: RayTracingCompositeMidFrame rewritten as a compute composite (comment-only). // v77->v78: RayTracedSunShadows comment now warns it breaks the view (comment-only). // v76->v77: [Developer] RayTracingCompositeMidFrame added (experimental, off). // v75->v76: [Video] CurvedSurfacesFrameBudget added (tessellation safety). // v74->v75: RayTracedSunShadows is real now (default off, comment added). v73->v74 follows. // v73->v74: [Developer] RayTracingDepthAwareUpsample added (A/B switch for the new composite). v72->v73: [Developer] LevelStartGateClear added (replaces the synthetic ESC at level start, test switch). v71->v72: [Developer] LightmapTestMarkEnabled added (NR Stage 2 test switch). v70->v71: [Video] PreferredGpuName added (multi-GPU machines). v69->v70: [Firewall] UnscopedCopyBoundsMode added (security plugin). v68->v69: [Firewall] Mode added (security plugin). v67->v68: [Video] GraphicsApi comment updated -- Vulkan is no longer SP-only, it now works on Multiplayer too (comment-only, refreshes the template). v66->v67: [Plugins] NcpCoreEnabled and NetcodeSecurityEnabled added (loader-only keys, let a player run NSP without NCP or NCP without NSP). v65->v66: [Plugins] comment explains secured vs unsecured mode (comment-only, refreshes the template). v64->v65: [Plugins] comment rewritten for UNSECURED MODE (comment-only, refreshes the template). v63->v64: RayTracing comment rewritten (comment-only, refreshes the template). v62->v63: ModernizeSandstormFx comment EXPERIMENTAL -> BETA (comment-only, refreshes the template). v61->v62: [Developer] DiagnosticLogging and HangWatchdog added. v60->v61: RayTracedAOComposite added. v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
                                                     // v53->v54: [Video] RayTracing* settings (ray-traced lighting, in development).
                                                     // v50->v51: [General] CheckForUpdates (loader update checker).
                                                     // v49->v50: master-sequencer skip reset (see above).
@@ -857,7 +885,9 @@ void WriteDefaultConfig(const char* path)
         "; Save this file while the game is running and most changes apply within about a\n"
         "; second. Settings marked 'restart' need the game restarted. Player settings come\n"
         "; first; [Developer] at the bottom is diagnostics and test switches that normal play\n"
-        "; never needs.\n"
+        "; never needs, and (since 2026-12-15) is no longer read from this file at all -- see its\n"
+        "; own section comment below. A mw32011ncptest.ini beside this file replaces it entirely\n"
+        "; while it exists, so settings can be tried without touching your real config.\n"
         "\n"
         "[Meta]\n"
         "; Internal schema marker, not a setting -- do not edit. It lets updates carry your\n"
@@ -1243,7 +1273,10 @@ void WriteDefaultConfig(const char* path)
         "\n"
         "[Developer]\n"
         "; Diagnostics, logging and test switches. None are needed for normal play, and some\n"
-        "; change behaviour or write large logs. Safe to leave alone.\n"
+        "; change behaviour or write large logs. Safe to leave alone -- and since 2026-12-15, inert here: this\n"
+        "; whole section is listed for reference only and is NOT read from this file any more. To actually use\n"
+        "; one of these keys, copy it into mw32011ncptest.ini (same directory; create it if it doesn't exist).\n"
+        "; That file takes over entirely while it exists -- see its own top-of-file notice.\n"
         "; ---- Logging and diagnostics -------------------------------------\n"
         "; Master switch for diagnostic logging (0 or 1, default 0). Off: the many [..-diag] lines (sound, render view,\n"
         "; sun shadow, VM notify, texture capture, VRAM and others) are not written and the diagnostic-only hooks are not\n"
@@ -1505,6 +1538,8 @@ void WriteDefaultConfig(const char* path)
 void RecordOwnConfigWrite(const char* path); // defined below, hot-reload bookkeeping
 
 } // namespace
+
+bool IsTestConfigActiveX64() { return g_usingTestConfigX64; }
 
 // ---- Button layout resolution (task #15) ------------------------------------------
 //
@@ -1831,8 +1866,7 @@ void LoadModConfig()
     ReadBool(path, "Developer", "RayTracingDepthAwareUpsample", g_modConfig.rayTracingDepthAwareUpsample);
     ReadBool(path, "Developer", "RayTracingShowSkippedPixels", g_modConfig.rayTracingShowSkippedPixels);
     {
-        int v = GetPrivateProfileIntA("Developer", "VisualFxClcStateTestValue",
-            g_modConfig.visualFxClcStateTestValue, path);
+        int v = ReadDeveloperInt("VisualFxClcStateTestValue", g_modConfig.visualFxClcStateTestValue, path);
         g_modConfig.visualFxClcStateTestValue = v;
     }
     ReadBool(path, "Developer", "DamageDiagLoggingEnabled", g_modConfig.damageDiagLoggingEnabled);
@@ -1926,7 +1960,7 @@ void LoadModConfig()
         v = GetPrivateProfileIntA("Video", "RayTracingGIStrength", g_modConfig.rayTracingGIStrength, path);
         ClampIntSetting("Video", "RayTracingGIStrength", v, 0, 300, 0);
         g_modConfig.rayTracingGIStrength = v;
-        v = GetPrivateProfileIntA("Developer", "RayTracingDebugView", g_modConfig.rayTracingDebugView, path);
+        v = ReadDeveloperInt("RayTracingDebugView", g_modConfig.rayTracingDebugView, path);
         ClampIntSetting("Developer", "RayTracingDebugView", v, 0, 4, 0);
         g_modConfig.rayTracingDebugView = v;
     }
@@ -1944,7 +1978,7 @@ void LoadModConfig()
     ReadTextureRenderRes(path, g_modConfig.textureRenderRes);
     ReadBool(path, "Video", "CustomAssetOverrides", g_modConfig.customAssetOverridesEnabled);
     {
-        int v = GetPrivateProfileIntA("Developer", "TextureUpscaleWorkerThreads", g_modConfig.textureUpscaleWorkerThreads, path);
+        int v = ReadDeveloperInt("TextureUpscaleWorkerThreads", g_modConfig.textureUpscaleWorkerThreads, path);
         ClampIntSetting("Developer", "TextureUpscaleWorkerThreads", v, 1, 16, 3);
         g_modConfig.textureUpscaleWorkerThreads = v;
     }
@@ -1996,8 +2030,8 @@ void LoadModConfig()
     ReadBool(path, "Video", "IwdReadAccelEnabled", g_modConfig.iwdReadAccelEnabled);
     ReadBool(path, "Developer", "ProjectionMatrixJitterProbeEnabled", g_modConfig.projectionMatrixJitterProbeEnabled);
     {
-        int v = GetPrivateProfileIntA("Developer", "ProjectionMatrixJitterProbeCandidateIndex",
-                                       g_modConfig.projectionMatrixJitterProbeCandidateIndex, path);
+        int v = ReadDeveloperInt("ProjectionMatrixJitterProbeCandidateIndex",
+                                  g_modConfig.projectionMatrixJitterProbeCandidateIndex, path);
         g_modConfig.projectionMatrixJitterProbeCandidateIndex = v;
     }
     ReadBool(path, "Developer", "ProjectionJitterEnabled", g_modConfig.projectionJitterEnabled);
@@ -2185,6 +2219,8 @@ namespace {
 constexpr DWORD kHotReloadCheckIntervalMs = 1000;
 FILETIME g_lastConfigWriteTime = {};
 bool g_haveLastConfigWriteTime = false;
+char g_lastConfigPathSeen[MAX_PATH] = {}; // which file (main or test) the watcher last saw -- a change here forces
+bool g_haveLastConfigPathSeen = false;    // a reload regardless of write-time, since it's genuinely different content
 // SRWLOCK, statically initialized (2026-12-08 audit, system 3): usable from any thread
 // before the watcher starts. SaveModConfig() runs from the options screen in
 // overlay_hud.cpp, not only from the WndProc tick that starts the watcher.
@@ -2206,16 +2242,21 @@ void RecordOwnConfigWrite(const char* path)
     AcquireSRWLockExclusive(&g_hotReloadLock);
     g_lastConfigWriteTime = attrData.ftLastWriteTime;
     g_haveLastConfigWriteTime = true;
+    strncpy_s(g_lastConfigPathSeen, path, _TRUNCATE);
+    g_haveLastConfigPathSeen = true;
     g_configFileChangedPending = false;
     ReleaseSRWLockExclusive(&g_hotReloadLock);
 }
 
 DWORD WINAPI ConfigHotReloadThreadProc(LPVOID)
 {
-    char path[MAX_PATH];
-    GetConfigPath(path, sizeof(path));
-
     for (;;) {
+        // Re-resolved every cycle, not once at thread start (2026-12-15, test config override): GetConfigPath()
+        // itself checks for mw32011ncptest.ini, so re-calling it here is how the watcher notices that file being
+        // dropped in or removed mid-session, not just mw3ncp_config.ini's own content changing.
+        char path[MAX_PATH];
+        GetConfigPath(path, sizeof(path));
+
         // Timed (2026-08-27, issue #96 follow-up) -- this thread's own real
         // GetFileAttributesExA cost (the exact call this whole thread exists to
         // move off the main thread, per this section's own header comment) was
@@ -2232,12 +2273,22 @@ DWORD WINAPI ConfigHotReloadThreadProc(LPVOID)
             (static_cast<double>(end.QuadPart - start.QuadPart) * 1000.0) / static_cast<double>(freq.QuadPart));
         if (gotAttrs) {
             AcquireSRWLockExclusive(&g_hotReloadLock);
-            if (!g_haveLastConfigWriteTime) {
+            const bool pathSwitched = g_haveLastConfigPathSeen && strcmp(path, g_lastConfigPathSeen) != 0;
+            if (pathSwitched) {
+                // The test config appeared or was removed: genuinely different content, always reload regardless
+                // of write-time (the two files' timestamps have no relation to each other).
+                g_configFileChangedPending = true;
+                strncpy_s(g_lastConfigPathSeen, path, _TRUNCATE);
+                g_lastConfigWriteTime = attrData.ftLastWriteTime;
+                g_haveLastConfigWriteTime = true;
+            } else if (!g_haveLastConfigWriteTime) {
                 // First check since DLL load -- LoadModConfig() already read this
                 // exact file at startup, so just record its current write-time as
                 // the baseline rather than treating "first observation" as a change.
                 g_lastConfigWriteTime = attrData.ftLastWriteTime;
                 g_haveLastConfigWriteTime = true;
+                strncpy_s(g_lastConfigPathSeen, path, _TRUNCATE);
+                g_haveLastConfigPathSeen = true;
             } else if (CompareFileTime(&attrData.ftLastWriteTime, &g_lastConfigWriteTime) != 0) {
                 g_configFileChangedPending = true;
             }
@@ -2275,7 +2326,9 @@ extern "C" void CheckConfigHotReload()
     ReleaseSRWLockExclusive(&g_hotReloadLock);
     if (!changed) return;
 
-    LogFromController("[config] mw3ncp_config.ini changed on disk -- hot-reloading");
+    LogFromController(IsTestConfigActiveX64()
+        ? "[config] mw32011ncptest.ini is now the active config -- hot-reloading from it"
+        : "[config] mw3ncp_config.ini changed on disk, or mw32011ncptest.ini was removed -- hot-reloading");
     LoadModConfig();
     // NOTE: InternalRenderScalePercent (issue #88) is a startup-only, restart-required
     // setting -- Hook_FUN_00679010 (analog_input_hooks.cpp) fires exactly once at real
