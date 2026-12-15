@@ -5,7 +5,7 @@ The full developer documentation is in [`plugin_api/`](plugin_api/README.md): th
 A plugin is a plain x64 DLL that `d3d9.dll` (the loader) loads from the `plugins` folder at startup. It gets:
 
 - **The whole game process:** hooks, memory read and write (including code pages), pattern scanning and executable memory. This is the *process API* (`mw3ncp_plugin_api.h`, version 2).
-- **The whole mod:** settings, controller state, key and bind input, on-screen messages and modals, per-frame and script-notify events, and the game addresses NCP has resolved. This is the *Core API* (`mw3ncp_core_api.h`, version 3).
+- **The whole mod:** settings, controller state, key and bind input, on-screen messages and modals, per-frame and script-notify events, and the game addresses NCP has resolved. This is the *Core API* (`mw3ncp_core_api.h`, version 5).
 - **Each other:** a message bus and a shared blob store, so plugins can talk to each other and to the mod without knowing who else is loaded.
 
 The API only exists on x64. The x86 line is frozen and gets no updates.
@@ -62,6 +62,8 @@ The ABI is a plain C function-pointer struct on purpose: no STL or virtual class
 | Core API 1 | Identity, config read and write, controller and game state, `SendKey`, `DispatchBind`, toasts, modals, frame and GSC-notify callbacks, `GetNcpAddress` |
 | Core API 2 | `PluginMessageSubscribe` / `Unsubscribe` / `Publish` (the bus) and `SharedBlobGet` / `SharedBlobSet` (the blob store) |
 | Core API 3 | `AddDeviceResetCallback` / `RemoveDeviceResetCallback`, so a plugin with GPU resources survives a video-mode change; frame callbacks run only on the back buffer |
+| Core API 4 | `AddPmoveTickListener` / `RemovePmoveTickListener` -- "NativeHookIW5," a pre/post relay on the engine's per-tick movement call for dev-only plugins that would otherwise need their own hook on a target the core mod already owns |
+| Core API 5 | `GetFocusedGlyphHint`, `GetManualGlyphPosition`, `GetGameplayHintDrawPosition`, `GetGameplayHintNudge` / `SetGameplayHintNudge`, `SetSwallowMouseClicks` -- the glyph-position calibration surface `dev_plugins/glyph_editor` uses |
 
 There is no limit on the number of plugins, callbacks or subscribers. A callback that faults is removed instead of crashing the game. Entity data is deliberately not exposed through the Core API.
 
@@ -74,3 +76,7 @@ The first-party plugins use the bus. The security plugin publishes `nsp.event` e
 - [`plugin_api/examples/hello_ncp/`](plugin_api/examples/hello_ncp/): a small plugin that uses both halves of the API.
 - [`plugin_api/examples/plugin_menu/`](plugin_api/examples/plugin_menu/) and [`plugin_api/examples/fun_effects/`](plugin_api/examples/fun_effects/): one shared in-game settings window (F8), and a plugin that fills it with effects, all off by default.
 - [`tools/example_plugin_rgb_text/`](tools/example_plugin_rgb_text/): "RGB Text" rainbow-cycles every piece of text and glyph the mod draws, and reacts to security events on the bus. Build the `x64` configuration, copy `rgb_text_plugin.dll` into `plugins\`, set `[Plugins] Enabled=1`. It is a demo you build yourself and is not in the release zip.
+
+## `dev_plugins/`
+
+A separate convention, not examples: [`dev_plugins/`](dev_plugins/README.md) holds developer tooling that used to live directly in the core mod (noclip, the F2/F3 glyph-position calibration editor) behind a `[Developer]` config key. Moving it out means the shipped `mw32011ncp.dll` carries none of that logic at all -- not even dormant behind a flag -- since the only way to get it back is to build and load the plugin yourself. Same loading rules as any other plugin (`[Plugins] Enabled=1`, UNSECURED MODE); never built by the release packaging script, never greenlit.

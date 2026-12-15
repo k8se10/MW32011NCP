@@ -40,6 +40,6 @@ That produces `hello_ncp.dll`. Copy it to `<game folder>\plugins\`.
 ## Debugging
 
 - `ncp_loader.log` (beside `d3d9.dll`) says whether your DLL was found, loaded, and accepted.
-- `proxy_d3d9.log` gets your `api->Log` lines. Set `[Developer] DiagnosticLogging=1` only when asked, it is very verbose.
+- `proxy_d3d9.log` gets your `api->Log` lines. `[Developer] DiagnosticLogging=1` (very verbose, set only when asked) is read ONLY from `mw32011ncptest.ini`, never from `mw3ncp_config.ini` -- see that file's own comment header for the test-config override.
 - A crash dump lands in `%LOCALAPPDATA%\CrashDumps` if Windows error reporting is set up for the game; open it with WinDbg against your DLL's `.pdb`.
 - `ReadMemory`/`WriteMemory`/`FindPattern` never fault: they return 0 or NULL instead. Raw pointer use in your own code is yours to guard.

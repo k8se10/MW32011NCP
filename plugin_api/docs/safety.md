@@ -28,8 +28,12 @@ Anything the game process can do. It can read and write any memory, hook any fun
 - **Do not ship anything that gives an unfair advantage in multiplayer.** No aim assist, no wallhacks, no reading enemy positions. NCP has no aim assist and will not host plugins that add one. The Core API does not expose entity data on purpose.
 - Say plainly in your plugin's description what it reads and writes.
 - Be a good guest. Remove your hooks and callbacks in `MW3NCP_PluginShutdown`. Keep callbacks fast. Never block on the game's threads.
-- Do not hook what NCP already hooks. If you need to, say so in your docs.
+- Do not hook what NCP already hooks. If you need to, say so in your docs. For the one case this project itself has needed (acting at the exact moment of the engine's per-tick movement call, which the core mod's own detour already owns), use `AddPmoveTickListener`/`RemovePmoveTickListener` ("NativeHookIW5," Core API v4) instead of trying to install a second hook on the same native target -- MinHook only allows one.
 - Do not use `SendKey`/`DispatchBind` for automation that plays for the player.
+
+## `dev_plugins/`
+
+Some first-party developer tooling (noclip, the F2/F3 glyph-position calibration editor) used to live directly inside the core mod, behind a `[Developer]` config key that defaulted off. It has since moved to [`dev_plugins/`](../../dev_plugins/README.md), built and loaded exactly like any other plugin (subject to every rule on this page), specifically so the shipped `mw32011ncp.dll` carries none of that logic at all -- not even dormant behind a flag that a modified copy of the release DLL could flip. It is not greenlit and not built by the release packaging script.
 
 ## Threading
 

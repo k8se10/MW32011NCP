@@ -21,7 +21,7 @@ The mod does ship first-party plugins of its own (today the netcode security plu
 | Path | What it is |
 |---|---|
 | [`include/mw3ncp_plugin_api.h`](include/mw3ncp_plugin_api.h) | The process-level ABI (API version 2). Hooks, memory, scanning, `GetCoreApi()`. |
-| [`include/mw3ncp_core_api.h`](include/mw3ncp_core_api.h) | The NCP-level ABI (Core API version 3). Config, controller, input, UI, events, plugin bus and blobs. |
+| [`include/mw3ncp_core_api.h`](include/mw3ncp_core_api.h) | The NCP-level ABI (Core API version 5). Config, controller, input, UI, events, plugin bus and blobs, NativeHookIW5, glyph calibration. |
 | [`include/mw3ncp_nsp_events.h`](include/mw3ncp_nsp_events.h) | The messages and blob the security plugin publishes on the bus. |
 | [`docs/getting-started.md`](docs/getting-started.md) | Build and run your first plugin. |
 | [`docs/process-api.md`](docs/process-api.md) | Reference for the process-level functions. |
@@ -33,6 +33,7 @@ The mod does ship first-party plugins of its own (today the netcode security plu
 | [`examples/fun_effects/`](examples/fun_effects/) | Screen and world effects, kill and wave celebrations, a map viewer. All off by default; set from the menu or `fun_effects.ini`. |
 | [`../tools/plugin_harness/`](../tools/plugin_harness/) | Runs a plugin against a test room without the game. |
 | [`../tools/example_plugin_rgb_text/`](../tools/example_plugin_rgb_text/) | "RGB Text": recolors text and glyphs, and turns red on a security event from the bus. |
+| [`../dev_plugins/`](../dev_plugins/README.md) | Developer tooling moved out of the core mod entirely (noclip, the glyph-position editor) -- never built for release, never greenlit. |
 
 ## The shape of a plugin
 
@@ -63,5 +64,7 @@ The structs only grow at the end, so a plugin built against an older header keep
 | Core API 1 | 2026-12-11 | Config, controller state, live game state, `SendKey`, `DispatchBind`, toasts, modals, frame and GSC callbacks, `GetNcpAddress` |
 | Core API 2 | 2026-12-12 | `PluginMessageSubscribe`, `PluginMessageUnsubscribe`, `PluginMessagePublish` (the message bus) and `SharedBlobGet`, `SharedBlobSet` (the blob store) |
 | Core API 3 | 2026-12-13 | `AddDeviceResetCallback`, `RemoveDeviceResetCallback`; frame callbacks run only on the back buffer |
+| Core API 4 | 2026-12-15 | `AddPmoveTickListener`, `RemovePmoveTickListener` ("NativeHookIW5," a pre/post relay on the engine's per-tick movement call, for dev-only plugins that would otherwise need their own hook on a target the core mod already owns) |
+| Core API 5 | 2026-12-15 | `GetFocusedGlyphHint`, `GetManualGlyphPosition`, `GetGameplayHintDrawPosition`, `GetGameplayHintNudge`, `SetGameplayHintNudge`, `SetSwallowMouseClicks` (the glyph-position calibration surface `dev_plugins/glyph_editor` uses) |
 
 Plugin API 2 and the Core API are x64 only (the x86 line is frozen and gets no updates).
