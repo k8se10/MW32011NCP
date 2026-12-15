@@ -112,7 +112,7 @@ namespace {
 // walk the render/UI thread's real call stack at the exact moment of capture --
 // the same information a live breakpoint would have given us, without ever
 // needing to attach to or resume the live process from outside it.
-void TriggerSelfMemoryDumpX64()
+extern "C" void TriggerSelfMemoryDumpX64()
 {
     char path[MAX_PATH];
     SYSTEMTIME st;
@@ -597,45 +597,13 @@ LRESULT CALLBACK HookWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         }
     }
 
-    // F9 -- self-triggered live memory dump (2026-09-16). See
-    // TriggerSelfMemoryDumpX64's own header comment above for the full
-    // reasoning. Deliberately NOT gated on g_keybindCaptureActive or any menu
-    // state -- this needs to fire at the exact real-gameplay moment a prompt
-    // like Survival ready-up/buy-station is on screen, which is whenever the
-    // user presses it, not just while a menu is focused.
+    // F9/F10/F11 (memory dump/sampling profile/RenderDoc capture) moved to dev_plugins/dev_hotkeys (2026-12-15,
+    // Core API v6 TriggerSelfMemoryDump/TriggerSelfSamplingProfile/TriggerGpuCapture) -- the real actions below
+    // (TriggerSelfMemoryDumpX64 etc.) are unchanged, only the hotkey-watching here is gone.
 #if defined(_M_X64) || defined(_WIN64)
     // Window lost focus (alt-tab etc.): re-arms the once-per-level input sweep (analog_input_hooks_x64.cpp) -- and
     // only this or a level load does, not an ordinary unpause.
     if ((msg == WM_ACTIVATEAPP && wParam == FALSE) || msg == WM_KILLFOCUS) NotifyWindowFocusLostX64();
-#endif
-
-    if (g_modConfig.devHotkeys && msg == WM_KEYDOWN && wParam == VK_F9 && (lParam & 0x40000000) == 0) {
-        // High bit of lParam's repeat-count/previous-key-state (bit 30) is the
-        // "was already down" flag -- only fire once per physical press, not
-        // once per Windows key-repeat tick while held.
-        TriggerSelfMemoryDumpX64();
-    }
-
-#if defined(_M_X64) || defined(_WIN64)
-    // Bug found live 2026-09-26: a bare F10 press (no Alt/Ctrl held) is delivered
-    // by Windows as WM_SYSKEYDOWN, not WM_KEYDOWN -- a well-known legacy quirk,
-    // since F10 alone also activates the menu-bar/system-menu context (this same
-    // file's own keybind-capture editor, line ~525, already handles both for the
-    // identical reason). Checking WM_KEYDOWN only meant this trigger silently
-    // never fired for a real, unmodified F10 press.
-    if (g_modConfig.devHotkeys && (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && wParam == VK_F10 && (lParam & 0x40000000) == 0) {
-        // See self_sampling_profiler_x64.cpp's own header comment for why this
-        // exists (a real in-process sampling profiler, not an external debugger
-        // attach) and how it differs from F9's single-instant memory dump.
-        TriggerSelfSamplingProfileX64();
-    }
-
-    if (msg == WM_KEYDOWN && wParam == VK_F11 && (lParam & 0x40000000) == 0) {
-        // See renderdoc_capture_x64.cpp's own header comment -- a real GPU-side
-        // frame capture via RenderDoc's official in-application API, the class of
-        // data neither F9's memory dump nor F10's CPU thread sampler can produce.
-        TriggerGpuCaptureX64();
-    }
 #endif
 
     if (msg == WM_MOUSEMOVE) {

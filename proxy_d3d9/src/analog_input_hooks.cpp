@@ -7413,6 +7413,31 @@ void ConvertRealScreenPosToDesignSpace(float realX, float realY, float& outDesig
 // edge-detected key, own gate ([Developer] AiSpawnDisableHotkey, test-config-only, see mw32011ncptest.ini).
 bool g_aiSpawnDisabled = false;
 
+// Core API v6 (2026-12-15) -- extern "C" so dev_plugins/ai_suppress's SetAiSpawnDisabled/GetAiSpawnDisabled can
+// call across the TU boundary (same reasoning as every other _Exported wrapper in this file). Does the real
+// dvar write this project settled on (see the big comment above); returns 1 on success.
+extern "C" int SetAiSpawnDisabledX64_Exported(int on)
+{
+    const bool want = on != 0;
+    if (want == g_aiSpawnDisabled) return 1;
+    g_aiSpawnDisabled = want;
+#if defined(_M_X64) || defined(_WIN64)
+    const bool ok = SetDvarIntX64("ai_disableSpawn", g_aiSpawnDisabled ? 1 : 0);
+    if (!ok) { g_aiSpawnDisabled = !g_aiSpawnDisabled; return 0; }
+    LogFromController(g_aiSpawnDisabled ? "[ai-spawn-toggle] AI spawn disabled: ai_disableSpawn 1"
+                                          : "[ai-spawn-toggle] AI spawn restored: ai_disableSpawn 0");
+#else
+    CbufAddText(kLocalClientIndex, g_aiSpawnDisabled ? "ai_disableSpawn 1\n" : "ai_disableSpawn 0\n");
+    LogFromController(g_aiSpawnDisabled ? "[ai-spawn-toggle] AI spawn disabled: ai_disableSpawn 1"
+                                          : "[ai-spawn-toggle] AI spawn restored: ai_disableSpawn 0");
+#endif
+    return 1;
+}
+extern "C" int GetAiSpawnDisabledX64_Exported()
+{
+    return g_aiSpawnDisabled ? 1 : 0;
+}
+
 
 // Live-reported 2026-08-01: "the modal has no back[,] we need to add one in the
 // standard place" -- unlike Back/Friends (real native "^N...^7" hints this project
@@ -7647,45 +7672,8 @@ extern "C" void __cdecl ResetMenuListItemOrdinalForFrame()
     // (ill have to clean up tho)") rather than something to keep chasing a
     // cleaner fix for.
     //
-    // Own key (F4), own gate ([Developer] AiSpawnDisableHotkey, test-config-only -- 2026-12-15, since the old
-    // glyphPositionEditMode master switch this previously rode on is gone now that the glyph editor itself
-    // moved to dev_plugins/glyph_editor). Still fully independent of that editor otherwise.
-    // x64 (2026-09-19): ported. CbufAddText is a raw x86-only address, so x64 writes the
-    // dvar through SetDvarIntX64 -- since 2026-09-27 the general x64 dvar write path
-    // (dvar_write_x64.cpp): queued here, applied on the engine main thread at the top of
-    // the next Com_Frame body, with an "[x64-dvarwrite] ai_disableSpawn = ..." read-back
-    // line in the log. Same dvar, same effect, no command buffer needed.
-    if (g_modConfig.aiSpawnDisableHotkey) {
-        static bool s_lastF4Held = false;
-        bool f4Held = (GetAsyncKeyState(VK_F4) & 0x8000) != 0;
-        bool f4Edge = f4Held && !s_lastF4Held;
-        s_lastF4Held = f4Held;
-        if (f4Edge) {
-            g_aiSpawnDisabled = !g_aiSpawnDisabled;
-#if defined(_M_X64) || defined(_WIN64)
-            const bool ok = SetDvarIntX64("ai_disableSpawn", g_aiSpawnDisabled ? 1 : 0);
-            if (!ok) g_aiSpawnDisabled = !g_aiSpawnDisabled; // write failed -- keep readout truthful
-            LogFromController(!ok ? "[ai-spawn-toggle] FAILED to queue ai_disableSpawn (x64 dvar write path unavailable -- see [x64-dvarwrite] lines)"
-                                  : (g_aiSpawnDisabled ? "[ai-spawn-toggle] AI spawn disabled: ai_disableSpawn 1"
-                                                       : "[ai-spawn-toggle] AI spawn restored: ai_disableSpawn 0"));
-#else
-            if (g_aiSpawnDisabled) {
-                CbufAddText(kLocalClientIndex, "ai_disableSpawn 1\n");
-                LogFromController("[ai-spawn-toggle] AI spawn disabled: ai_disableSpawn 1");
-            } else {
-                CbufAddText(kLocalClientIndex, "ai_disableSpawn 0\n");
-                LogFromController("[ai-spawn-toggle] AI spawn restored: ai_disableSpawn 0");
-            }
-#endif
-        }
-
-        // AI = On/Off status readout (2026-08-25, direct request: "need a visual
-        // confirmation ... like a AI = On (green) AI= off (RED)").
-        constexpr DWORD kAiOnColor = 0xFF30FF30u;  // green
-        constexpr DWORD kAiOffColor = 0xFFFF3030u; // red
-        RequestMenuHintOverlay(40.0f, 72.0f, g_aiSpawnDisabled ? "AI = Off " : "AI = On ", "", "",
-                                 g_aiSpawnDisabled ? kAiOffColor : kAiOnColor);
-    }
+    // The F4 hotkey itself moved to dev_plugins/ai_suppress (2026-12-15, Core API v6) -- the real dvar write
+    // below is unchanged and is what that plugin now calls through SetAiSpawnDisabled/GetAiSpawnDisabled.
 
     g_menuListItemOrdinalThisFrame = 0;
 

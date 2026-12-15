@@ -39,7 +39,13 @@ extern "C" {
 // a plugin can seed a drag handle from an existing calibration instead of starting blind; SetSwallowMouseClicks
 // is a narrow toggle (mouse clicks only, unlike SetUiCapture which holds the whole game's input) so a plugin can
 // stop a drag click from also reaching the real menu's own native mouse handling underneath it.
-#define MW3NCP_CORE_API_VERSION 5u
+// v6 (2026-12-15): the three remaining F-key dev triggers moved out of the core mod's own WndProc --
+// TriggerSelfMemoryDump/TriggerSelfSamplingProfile/TriggerGpuCapture (real, already-shipped capture actions;
+// only the hotkey-watching and the [Developer] gate moved) and SetAiSpawnDisabled/GetAiSpawnDisabled (the real
+// ai_disableSpawn dvar write, same reasoning -- a dev plugin owns the F4 toggle, the core mod still does the
+// actual write). None of these need NativeHookIW5: they were never riding on a native hook the core mod
+// exclusively owns, just a WM_KEYDOWN check in the core mod's own WndProc subclass.
+#define MW3NCP_CORE_API_VERSION 6u
 
 // Which game executable NCP is running in.
 #define MW3NCP_GAME_UNKNOWN 0
@@ -300,6 +306,19 @@ typedef struct MW3NCP_CoreAPI {
                                  float* outTextNudgeY, float* outIconNudgeX, float* outIconNudgeY);
     void (*SetGameplayHintNudge)(const char* slotName, const char* roleName, float textNudgeX, float textNudgeY,
                                   float iconNudgeX, float iconNudgeY);
+
+    // ---- Dev capture triggers (v6) -----------------------------------------------------------------------------
+    // Each is a real, already-shipped capture action; call it in response to your own key, right where the core
+    // mod's own WndProc used to check VK_F9/F10/F11. Can be slow (a memory dump can be GBs) -- call from a frame
+    // callback's key-edge check, not every frame.
+    void (*TriggerSelfMemoryDump)(void);        // was F9: a full process memory dump next to the DLL
+    void (*TriggerSelfSamplingProfile)(void);   // was F10: an in-process CPU sampling profile
+    void (*TriggerGpuCapture)(void);            // was F11: a RenderDoc frame capture, if RenderDoc is attached
+    // ai_disableSpawn (blocks new AI from spawning -- also an easy Survival round-skip). SetAiSpawnDisabled does
+    // the real dvar write and returns 1 on success, 0 if the write path is unavailable (the toggle is not
+    // applied in that case); GetAiSpawnDisabled reads the current state back for your own status display.
+    int (*SetAiSpawnDisabled)(int on);
+    int (*GetAiSpawnDisabled)(void);
 } MW3NCP_CoreAPI;
 
 #ifdef __cplusplus

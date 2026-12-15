@@ -5,7 +5,7 @@ The full developer documentation is in [`plugin_api/`](plugin_api/README.md): th
 A plugin is a plain x64 DLL that `d3d9.dll` (the loader) loads from the `plugins` folder at startup. It gets:
 
 - **The whole game process:** hooks, memory read and write (including code pages), pattern scanning and executable memory. This is the *process API* (`mw3ncp_plugin_api.h`, version 2).
-- **The whole mod:** settings, controller state, key and bind input, on-screen messages and modals, per-frame and script-notify events, and the game addresses NCP has resolved. This is the *Core API* (`mw3ncp_core_api.h`, version 5).
+- **The whole mod:** settings, controller state, key and bind input, on-screen messages and modals, per-frame and script-notify events, and the game addresses NCP has resolved. This is the *Core API* (`mw3ncp_core_api.h`, version 6).
 - **Each other:** a message bus and a shared blob store, so plugins can talk to each other and to the mod without knowing who else is loaded.
 
 The API only exists on x64. The x86 line is frozen and gets no updates.
@@ -64,6 +64,7 @@ The ABI is a plain C function-pointer struct on purpose: no STL or virtual class
 | Core API 3 | `AddDeviceResetCallback` / `RemoveDeviceResetCallback`, so a plugin with GPU resources survives a video-mode change; frame callbacks run only on the back buffer |
 | Core API 4 | `AddPmoveTickListener` / `RemovePmoveTickListener` -- "NativeHookIW5," a pre/post relay on the engine's per-tick movement call for dev-only plugins that would otherwise need their own hook on a target the core mod already owns |
 | Core API 5 | `GetFocusedGlyphHint`, `GetManualGlyphPosition`, `GetGameplayHintDrawPosition`, `GetGameplayHintNudge` / `SetGameplayHintNudge`, `SetSwallowMouseClicks` -- the glyph-position calibration surface `dev_plugins/glyph_editor` uses |
+| Core API 6 | `TriggerSelfMemoryDump`, `TriggerSelfSamplingProfile`, `TriggerGpuCapture`, `SetAiSpawnDisabled` / `GetAiSpawnDisabled` -- the real actions behind the F9/F10/F11/F4 dev hotkeys that used to live in the core mod's own WndProc, now used by `dev_plugins/dev_hotkeys` and `dev_plugins/ai_suppress` |
 
 There is no limit on the number of plugins, callbacks or subscribers. A callback that faults is removed instead of crashing the game. Entity data is deliberately not exposed through the Core API.
 

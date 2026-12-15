@@ -545,12 +545,9 @@ struct ModConfig
     bool hangWatchdog = false; // 2026-12-10: dev tool, 6 s main-thread stall -> hangdump_*.dmp; off unless [Developer] HangWatchdog=1
     bool diagnosticLogging = false; // 2026-12-10: master switch for every [*-diag] log line and the diagnostic-only hooks
     bool unboundedDevLog = false;
-    // 2026-12-07 (system audit): F9 (full self memory dump, can be GBs and stalls the game
-    // while it writes) and F10 (sampling profiler) were live for every player. Dev only now.
-    bool devHotkeys = false;
-    bool aiSpawnDisableHotkey = false; // [Developer] AiSpawnDisableHotkey: F4 toggles ai_disableSpawn for faster
-                                         // dev/testing (round-skip side effect). Own gate since 2026-12-15 (the
-                                         // glyphPositionEditMode key it used to ride on is gone).
+    // F9/F10/F11 (memory dump/sampling profile/RenderDoc capture) and F4 (AI-spawn-disable) hotkeys moved to
+    // dev_plugins/dev_hotkeys and dev_plugins/ai_suppress (2026-12-15, Core API v6) -- no config key here can
+    // trigger any of them anymore.
         // above, same purpose: a live-data-gathering toggle for exactly the two known,
         // genuinely-blocked-on-RE gaps this project has on x64 -- buy-station's own
         // glyph substitution (needs Font_s.fontName's real x64 offset, which a dedicated

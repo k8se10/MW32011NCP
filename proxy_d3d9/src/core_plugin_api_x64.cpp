@@ -45,6 +45,11 @@ extern "C" int GetGameplayHintNudgeX64_Exported(const char* slotName, const char
                                                    float* outIconNudgeY); // overlay_hud.cpp
 extern "C" void SetGameplayHintNudgeX64_Exported(const char* slotName, const char* roleName, float textNudgeX,
                                                     float textNudgeY, float iconNudgeX, float iconNudgeY); // overlay_hud.cpp
+extern "C" void TriggerSelfMemoryDumpX64();        // d3d9_hook.cpp
+extern void TriggerSelfSamplingProfileX64();   // self_sampling_profiler_x64.cpp
+extern void TriggerGpuCaptureX64();            // renderdoc_capture_x64.cpp
+extern "C" int SetAiSpawnDisabledX64_Exported(int on);   // analog_input_hooks.cpp
+extern "C" int GetAiSpawnDisabledX64_Exported();          // analog_input_hooks.cpp
 extern "C" int NcpBridge_DispatchBind(int caseNumber);
 extern "C" void* NcpBridge_GetAddress(const char* name);
 extern void LogFromController(const char* msg);  // dllmain.cpp
@@ -399,6 +404,14 @@ void Core_SetGameplayHintNudge(const char* slotName, const char* roleName, float
     SetGameplayHintNudgeX64_Exported(slotName, roleName, textNudgeX, textNudgeY, iconNudgeX, iconNudgeY);
 }
 
+// ---- Dev capture triggers (v6) ----
+
+void Core_TriggerSelfMemoryDump() { TriggerSelfMemoryDumpX64(); }
+void Core_TriggerSelfSamplingProfile() { TriggerSelfSamplingProfileX64(); }
+void Core_TriggerGpuCapture() { TriggerGpuCaptureX64(); }
+int Core_SetAiSpawnDisabled(int on) { return SetAiSpawnDisabledX64_Exported(on); }
+int Core_GetAiSpawnDisabled() { return GetAiSpawnDisabledX64_Exported(); }
+
 // ---- plugin intercommunication (v2) ----
 
 // The immediate caller's own module file name, e.g. "my_plugin.dll" -- UNCHANGED_REFCOUNT so this never pins a
@@ -552,6 +565,11 @@ MW3NCP_CoreAPI g_coreApi = {
     &Core_GetGameplayHintDrawPosition,
     &Core_GetGameplayHintNudge,
     &Core_SetGameplayHintNudge,
+    &Core_TriggerSelfMemoryDump,
+    &Core_TriggerSelfSamplingProfile,
+    &Core_TriggerGpuCapture,
+    &Core_SetAiSpawnDisabled,
+    &Core_GetAiSpawnDisabled,
 };
 
 } // namespace

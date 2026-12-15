@@ -1,6 +1,6 @@
 # Core API reference (`mw3ncp_core_api.h`)
 
-The NCP mod's own services. Get the table inside `MW3NCP_PluginInit` with `api->GetCoreApi()`. It returns NULL if `plugins\mw32011ncp.dll` is not installed, so check it. `coreApiVersion` is 5 today (v1: identity/config/live state/input/UI/events/resolved addresses; v2 added plugin intercommunication, below; v3 added the device-reset callback; v4 added NativeHookIW5, below; v5 added glyph calibration, below). The table only grows at the end, so a plugin built against the v1 header keeps working unmodified — check `coreApiVersion` before calling a newer function.
+The NCP mod's own services. Get the table inside `MW3NCP_PluginInit` with `api->GetCoreApi()`. It returns NULL if `plugins\mw32011ncp.dll` is not installed, so check it. `coreApiVersion` is 6 today (v1: identity/config/live state/input/UI/events/resolved addresses; v2 added plugin intercommunication, below; v3 added the device-reset callback; v4 added NativeHookIW5, below; v5 added glyph calibration, below; v6 added the dev capture triggers, below). The table only grows at the end, so a plugin built against the v1 header keeps working unmodified — check `coreApiVersion` before calling a newer function.
 
 All functions are plain C, never throw, and return 0 or NULL on bad input.
 
@@ -144,3 +144,18 @@ hit-testing, the on-screen handles, export) is now the plugin's job.
   keyboard/controller input).
 
 See `dev_plugins/glyph_editor` for the full, working example.
+
+## Dev capture triggers (v6)
+
+The three remaining F-key dev actions that used to live directly in the core mod's own WndProc, plus the one
+F4-driven dvar toggle -- moved out for the same reason as everything else in this section. Each wraps a real,
+already-shipped action; the core mod does the same work it always did, just no longer decides when to do it.
+
+- `TriggerSelfMemoryDump()` -- a full process memory dump next to the DLL (can be several GB; call it off a
+  key edge, never every frame).
+- `TriggerSelfSamplingProfile()` -- an in-process CPU sampling profile.
+- `TriggerGpuCapture()` -- a RenderDoc frame capture, if RenderDoc is attached.
+- `SetAiSpawnDisabled(on)` -- the real `ai_disableSpawn` dvar write; returns 1 on success, 0 if the write path
+  isn't available (nothing is applied in that case). `GetAiSpawnDisabled()` reads the current state back.
+
+See `dev_plugins/dev_hotkeys` (F9/F10/F11) and `dev_plugins/ai_suppress` (F4) for the full, working examples.

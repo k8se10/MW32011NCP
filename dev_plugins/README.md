@@ -38,5 +38,13 @@ SEH-guarded read/write through the Process API it already has (`ReadMemory`/`Wri
   `[Developer] GlyphPositionEditMode`); uses `GetFocusedGlyphHint`/`GetManualGlyphPosition`/
   `GetGameplayHintDrawPosition`/`GetGameplayHintNudge`/`SetGameplayHintNudge`/`SetSwallowMouseClicks`. The real
   calibrated-position table and the gameplay-hint nudge APPLICATION both stay in the core mod -- only the
-  drag/hit-test/export half moved here. Note: the F4 AI-suppression toggle used to ride on the same
-  `[Developer]` master key -- it now has its own separate, still-core-mod gate, `[Developer] AiSpawnDisableHotkey`.
+  drag/hit-test/export half moved here.
+- **`dev_hotkeys/`** -- F9 (full process memory dump), F10 (CPU sampling profile), F11 (RenderDoc frame
+  capture). Moved out of the core mod 2026-12-15 (previously `[Developer] DevHotkeys`, which only ever gated
+  F9/F10 -- F11 had no gate at all); uses `TriggerSelfMemoryDump`/`TriggerSelfSamplingProfile`/
+  `TriggerGpuCapture`. The real capture actions are unchanged, in the core mod -- only the hotkey-watching
+  moved.
+- **`ai_suppress/`** -- F4 toggles `ai_disableSpawn` (blocks new AI spawns; also an easy Survival round-skip).
+  Moved out of the core mod 2026-12-15 (previously `[Developer] AiSpawnDisableHotkey`); uses
+  `SetAiSpawnDisabled`/`GetAiSpawnDisabled`. The real dvar write is unchanged, in the core mod -- only the
+  hotkey and status readout moved.
