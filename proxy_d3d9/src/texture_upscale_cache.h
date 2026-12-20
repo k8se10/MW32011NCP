@@ -87,4 +87,9 @@ namespace TextureUpscaleCache
     // <gameDir>\custom_assets\<sanitized name>.iwi. Returns a malloc'd
     // buffer (caller must free()) on a hit, nullptr on a miss/failure.
     uint8_t* TryLoadCustomAsset(const char* imageName, uint32_t* outSize);
+
+    // Moves the loose cache files from before 2026-12-20 into texture packs, one at a time, then deletes each loose
+    // file. Nothing is re-encoded or trimmed. `busy` (may be null) pauses it while it returns true, e.g. while the game
+    // is loading a level. Returns how many were moved. Runs at the priority of the calling thread.
+    int MigrateLooseFiles(bool (*busy)());
 }

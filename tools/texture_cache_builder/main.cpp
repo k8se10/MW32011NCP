@@ -937,6 +937,9 @@ namespace
             return 0;
         }
 
+        // With the game closed, move any loose cache files into texture packs at full speed first (2026-12-20).
+        TextureUpscaleCache::MigrateLooseFiles(nullptr);
+
         char extractedModelDir[MAX_PATH] = {};
         bool haveExtracted = EnsureModelsExtracted(extractedModelDir, sizeof(extractedModelDir));
 

@@ -164,6 +164,18 @@ namespace
         }
     }
 
+    // The game asked for a texture in the last few seconds: a level is loading, so background work waits.
+    volatile LONGLONG g_lastEngineLoad = 0;
+    bool EngineLoading() { return GetTickCount64() - static_cast<ULONGLONG>(g_lastEngineLoad) < 4000; }
+
+    // Moves the old loose cache files into texture packs, at idle priority, pausing while a level loads (2026-12-20).
+    DWORD WINAPI MigrateThread(LPVOID)
+    {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE);
+        TextureUpscaleCache::MigrateLooseFiles(&EngineLoading);
+        return 0;
+    }
+
     BOOL CALLBACK InitOnce(PINIT_ONCE, PVOID, PVOID*)
     {
         InitializeCriticalSection(&g_lock);
@@ -178,6 +190,7 @@ namespace
         }
         g_poolRunning = started > 0; // with no consumer, nothing is ever queued
         if (HANDLE t = CreateThread(nullptr, 0, HousekeepingThread, nullptr, 0, nullptr)) CloseHandle(t);
+        if (HANDLE t = CreateThread(nullptr, 0, MigrateThread, nullptr, 0, nullptr)) CloseHandle(t);
         else LogFromController("[texture-prefetch] housekeeping thread failed to start -- load order not saved");
         if (started < kPoolThreads) {
             char warn[160];
@@ -219,6 +232,7 @@ uint8_t* LoadForEngine(const char* imageName, int scaleMultiplier, uint32_t* out
 {
     if (outSize) *outSize = 0;
     if (!imageName || !*imageName) return nullptr;
+    InterlockedExchange64(&g_lastEngineLoad, static_cast<LONGLONG>(GetTickCount64()));
     InitOnceExecuteOnce(&g_once, InitOnce, nullptr, nullptr);
 
     const std::string name(imageName);

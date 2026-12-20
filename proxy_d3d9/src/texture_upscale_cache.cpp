@@ -10,6 +10,10 @@
 #include "texture_upscale_iwi_writer.h" // TextureUpscaleIwi::Format -- same
     // format enum below.
 #include "texture_upscale_compress.h" // real lossless on-disk compression
+#include <string>
+#include <vector>
+#include <unordered_map>
+#include <algorithm>
     // (2026-10-01) -- see that header's own comment for the full rationale.
 
 extern void LogFromController(const char* msg); // defined in dllmain.cpp
@@ -231,14 +235,386 @@ namespace
     static_assert(sizeof(CompressedCacheHeader) == 8, "CompressedCacheHeader must be exactly 8 bytes");
 }
 
-uint8_t* TryLoadCachedUpscaledIwi(const char* imageName, int scaleMultiplier, uint32_t* outSize)
+// ---- Texture packs (2026-12-20) ---------------------------------------------------------------------------------------
+// The cache used to be one file per texture (18,000+ of them). Antivirus scans each file as it is opened, so a level that
+// needs thousands of textures it has not seen since its last definition update stalls on those opens, and LZMS unpacks
+// slowly. Textures now live in packs, texture_upscale_cache\packs\upscale_NNNN.iwd: each an ordinary zip (stored
+// entries) of up to 1000 textures, every entry our own "MWX1" header and the full texture compressed with XPRESS, which
+// unpacks several times faster. Every pack is opened once, on a background thread at launch, and read by offset from
+// then on. Packs are only ever appended to: a texture the upscaler finishes mid-session goes into the open pack and is
+// served the next time the game asks for it, and the zip directory is rewritten after each one so the file is always a
+// valid zip. One process writes a pack at a time (a named mutex), so the game and TextureCacheBuilder never write the
+// same one. Loose files are still read, with a time limit so a slow open can never freeze a load, and are moved into
+// packs in the background (MigrateLooseFiles). Nothing is trimmed or re-encoded: every byte of the upscale is kept.
+namespace
+{
+    constexpr uint32_t kPackMaxEntries = 1000;
+    constexpr uint64_t kPackMaxBytes = 3500ull << 20; // zip offsets are 32-bit
+    constexpr DWORD kLooseReadLimitMs = 500;
+
+#pragma pack(push, 1)
+    struct PackBlobHeader { char magic[4]; uint32_t uncompressedSize; }; // "MWX1", then the XPRESS stream
+#pragma pack(pop)
+
+    struct PackItem { std::string name; uint32_t crc; uint32_t size; uint32_t local; };
+    struct PackFile {
+        HANDLE read = INVALID_HANDLE_VALUE, write = INVALID_HANDLE_VALUE;
+        HANDLE owner = nullptr; // our hold on the named mutex while we write it
+        int number = 0;
+        std::vector<PackItem> items;
+        uint64_t appendAt = 0; // where the next entry goes (over the old directory)
+    };
+    struct PackEntry { int file; uint64_t offset; uint32_t size; };
+
+    SRWLOCK g_packLock = SRWLOCK_INIT;
+    CRITICAL_SECTION g_packWrite;
+    std::vector<PackFile*> g_packs;
+    std::unordered_map<std::string, PackEntry> g_packIndex;
+    int g_packWriter = -1;
+    volatile LONG g_packsReady = 0;
+    HANDLE g_packsReadyEvent = nullptr;
+    INIT_ONCE g_packOnce = INIT_ONCE_STATIC_INIT;
+
+    typedef DWORD(WINAPI* Crc32_t)(DWORD, const BYTE*, INT);
+    DWORD Crc32(const void* data, uint32_t size)
+    {
+        static Crc32_t crc = reinterpret_cast<Crc32_t>(GetProcAddress(GetModuleHandleA("ntdll.dll"), "RtlComputeCrc32"));
+        return crc ? crc(0, static_cast<const BYTE*>(data), static_cast<INT>(size)) : 0;
+    }
+    bool ReadAt(HANDLE h, uint64_t at, void* buffer, uint32_t size)
+    {
+        OVERLAPPED o{};
+        o.Offset = static_cast<DWORD>(at);
+        o.OffsetHigh = static_cast<DWORD>(at >> 32);
+        DWORD got = 0;
+        return ReadFile(h, buffer, size, &got, &o) && got == size;
+    }
+    bool WriteAt(HANDLE h, uint64_t at, const void* buffer, uint32_t size)
+    {
+        OVERLAPPED o{};
+        o.Offset = static_cast<DWORD>(at);
+        o.OffsetHigh = static_cast<DWORD>(at >> 32);
+        DWORD put = 0;
+        return WriteFile(h, buffer, size, &put, &o) && put == size;
+    }
+    uint16_t U16(const uint8_t* p) { return static_cast<uint16_t>(p[0] | (p[1] << 8)); }
+    uint32_t U32(const uint8_t* p) { uint32_t v; memcpy(&v, p, 4); return v; }
+    void Put16(std::vector<uint8_t>& o, uint16_t v) { o.push_back(static_cast<uint8_t>(v)); o.push_back(static_cast<uint8_t>(v >> 8)); }
+    void Put32(std::vector<uint8_t>& o, uint32_t v) { for (int i = 0; i < 4; ++i) o.push_back(static_cast<uint8_t>(v >> (8 * i))); }
+
+    void PackPath(int number, char* out, size_t outSize) { sprintf_s(out, outSize, "%s\\packs\\upscale_%04d.iwd", g_cacheDir, number); }
+
+    // Reads a pack's directory (or, after a crash before the directory was written, walks its entries) into the index.
+    // Called with g_packLock held exclusively.
+    void IndexPack(int fileIndex)
+    {
+        PackFile& f = *g_packs[fileIndex];
+        LARGE_INTEGER size{};
+        if (!GetFileSizeEx(f.read, &size)) return;
+        const uint64_t total = static_cast<uint64_t>(size.QuadPart);
+        bool done = false;
+        if (total >= 22) {
+            uint8_t end[22];
+            if (ReadAt(f.read, total - 22, end, 22) && U32(end) == 0x06054b50) {
+                const uint32_t cdSize = U32(end + 12), cdAt = U32(end + 16);
+                if (static_cast<uint64_t>(cdAt) + cdSize == total - 22) {
+                    std::vector<uint8_t> cd(cdSize);
+                    if (cdSize == 0 || ReadAt(f.read, cdAt, cd.data(), cdSize)) {
+                        size_t p = 0;
+                        while (p + 46 <= cd.size() && U32(&cd[p]) == 0x02014b50) {
+                            const uint16_t n = U16(&cd[p + 28]), extra = U16(&cd[p + 30]), note = U16(&cd[p + 32]);
+                            if (p + 46 + n > cd.size()) break;
+                            f.items.push_back({ std::string(reinterpret_cast<const char*>(&cd[p + 46]), n), U32(&cd[p + 16]), U32(&cd[p + 20]), U32(&cd[p + 42]) });
+                            p += 46 + static_cast<size_t>(n) + extra + note;
+                        }
+                        f.appendAt = cdAt;
+                        done = true;
+                    }
+                }
+            }
+        }
+        if (!done) { // no directory: walk the entries one by one and keep the whole ones
+            uint64_t at = 0;
+            uint8_t head[30];
+            while (at + 30 <= total && ReadAt(f.read, at, head, 30) && U32(head) == 0x04034b50) {
+                const uint32_t blob = U32(head + 18);
+                const uint16_t n = U16(head + 26), extra = U16(head + 28);
+                if (n == 0 || n > 400 || at + 30 + n + extra + blob > total) break;
+                std::string name(n, '\0');
+                if (!ReadAt(f.read, at + 30, &name[0], n)) break;
+                f.items.push_back({ name, U32(head + 14), blob, static_cast<uint32_t>(at) });
+                at += 30ull + n + extra + blob;
+            }
+            f.appendAt = at;
+        }
+        for (const PackItem& it : f.items) {
+            const std::string key = it.name.compare(0, 7, "images/") == 0 ? it.name.substr(7) : it.name;
+            g_packIndex[key] = { fileIndex, static_cast<uint64_t>(it.local) + 30 + it.name.size(), it.size }; // later ones win
+        }
+    }
+
+    DWORD WINAPI OpenPacksThread(LPVOID)
+    {
+        char dir[MAX_PATH], pattern[MAX_PATH];
+        sprintf_s(dir, "%s\\packs", g_cacheDir);
+        CreateDirectoryA(dir, nullptr);
+        sprintf_s(pattern, "%s\\upscale_*.iwd", dir);
+        std::vector<int> numbers;
+        WIN32_FIND_DATAA fd;
+        HANDLE find = FindFirstFileA(pattern, &fd);
+        if (find != INVALID_HANDLE_VALUE) {
+            do { int n = 0; if (sscanf_s(fd.cFileName, "upscale_%d.iwd", &n) == 1) numbers.push_back(n); } while (FindNextFileA(find, &fd));
+            FindClose(find);
+        }
+        std::sort(numbers.begin(), numbers.end());
+        AcquireSRWLockExclusive(&g_packLock);
+        for (int n : numbers) {
+            char path[MAX_PATH];
+            PackPath(n, path, sizeof(path));
+            HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (h == INVALID_HANDLE_VALUE) continue;
+            PackFile* f = new PackFile();
+            f->read = h;
+            f->number = n;
+            g_packs.push_back(f);
+            IndexPack(static_cast<int>(g_packs.size()) - 1);
+        }
+        const size_t packs = g_packs.size(), textures = g_packIndex.size();
+        ReleaseSRWLockExclusive(&g_packLock);
+        InterlockedExchange(&g_packsReady, 1);
+        SetEvent(g_packsReadyEvent);
+        char buf[200];
+        sprintf_s(buf, "[texture-upscale-cache] texture packs ready: %zu pack(s), %zu texture(s).", packs, textures);
+        LogFromController(buf);
+        return 0;
+    }
+
+    BOOL CALLBACK StartPacks(PINIT_ONCE, PVOID, PVOID*)
+    {
+        InitializeCriticalSection(&g_packWrite);
+        g_packsReadyEvent = CreateEventA(nullptr, TRUE, FALSE, nullptr);
+        if (HANDLE t = CreateThread(nullptr, 0, OpenPacksThread, nullptr, 0, nullptr)) CloseHandle(t);
+        else OpenPacksThread(nullptr);
+        return TRUE;
+    }
+    void EnsurePacks() { InitOnceExecuteOnce(&g_packOnce, StartPacks, nullptr, nullptr); }
+    bool PacksReady() { EnsurePacks(); return g_packsReady != 0; }
+    void WaitPacks() { EnsurePacks(); WaitForSingleObject(g_packsReadyEvent, INFINITE); }
+
+    bool BuildKey(const char* imageName, int scaleMultiplier, char* out, size_t outSize)
+    {
+        if (!imageName || imageName[0] == '\0') return false;
+        char safeName[256];
+        SanitizeForFilename(imageName, safeName, sizeof(safeName));
+        if (safeName[0] == '\0') return false;
+        return sprintf_s(out, outSize, "%s_%dx.iwi", safeName, scaleMultiplier) > 0;
+    }
+
+    bool ClaimPack(int number, HANDLE& owner)
+    {
+        char name[64];
+        sprintf_s(name, "Local\\NCP_UpscalePack_%04d", number);
+        owner = CreateMutexA(nullptr, FALSE, name);
+        if (!owner) return false;
+        const DWORD w = WaitForSingleObject(owner, 0);
+        if (w == WAIT_OBJECT_0 || w == WAIT_ABANDONED) return true;
+        CloseHandle(owner);
+        owner = nullptr;
+        return false;
+    }
+
+    // The pack this process writes to: the newest one if it has room and nobody else writes it, otherwise a new one.
+    // Called with g_packWrite held.
+    PackFile* Writer()
+    {
+        if (g_packWriter >= 0) {
+            PackFile* w = g_packs[g_packWriter];
+            if (w->items.size() < kPackMaxEntries && w->appendAt < kPackMaxBytes) return w;
+            ReleaseMutex(w->owner); CloseHandle(w->owner); w->owner = nullptr;
+            CloseHandle(w->write); w->write = INVALID_HANDLE_VALUE;
+            g_packWriter = -1;
+        }
+        AcquireSRWLockShared(&g_packLock);
+        const int last = g_packs.empty() ? -1 : static_cast<int>(g_packs.size()) - 1;
+        int next = last >= 0 ? g_packs[last]->number + 1 : 0;
+        ReleaseSRWLockShared(&g_packLock);
+        if (last >= 0) {
+            PackFile* f = g_packs[last];
+            HANDLE owner = nullptr;
+            if (f->items.size() < kPackMaxEntries && f->appendAt < kPackMaxBytes && ClaimPack(f->number, owner)) {
+                char path[MAX_PATH];
+                PackPath(f->number, path, sizeof(path));
+                f->write = CreateFileA(path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+                if (f->write != INVALID_HANDLE_VALUE) { f->owner = owner; g_packWriter = last; return f; }
+                ReleaseMutex(owner); CloseHandle(owner);
+            }
+        }
+        for (int tries = 0; tries < 64; ++tries, ++next) { // a new pack
+            HANDLE owner = nullptr;
+            if (!ClaimPack(next, owner)) continue;
+            char path[MAX_PATH];
+            PackPath(next, path, sizeof(path));
+            HANDLE write = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (write == INVALID_HANDLE_VALUE) { ReleaseMutex(owner); CloseHandle(owner); continue; }
+            HANDLE read = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            PackFile* f = new PackFile();
+            f->read = read != INVALID_HANDLE_VALUE ? read : write;
+            f->write = write;
+            f->owner = owner;
+            f->number = next;
+            AcquireSRWLockExclusive(&g_packLock);
+            g_packs.push_back(f);
+            g_packWriter = static_cast<int>(g_packs.size()) - 1;
+            ReleaseSRWLockExclusive(&g_packLock);
+            return f;
+        }
+        return nullptr;
+    }
+
+    // Adds one texture to the open pack, then writes the zip directory after it.
+    bool AppendToPack(const char* key, const uint8_t* iwi, uint32_t iwiSize)
+    {
+        uint32_t packedSize = 0;
+        uint8_t* packed = TextureUpscaleCompress::CompressBuffer(iwi, iwiSize, &packedSize, TextureUpscaleCompress::Algorithm::Xpress);
+        if (!packed) return false;
+        std::vector<uint8_t> blob(sizeof(PackBlobHeader) + packedSize);
+        const PackBlobHeader h{ { 'M', 'W', 'X', '1' }, iwiSize };
+        memcpy(blob.data(), &h, sizeof(h));
+        memcpy(blob.data() + sizeof(h), packed, packedSize);
+        free(packed);
+        const std::string name = std::string("images/") + key;
+        const uint32_t crc = Crc32(blob.data(), static_cast<uint32_t>(blob.size()));
+        WaitPacks();
+        EnterCriticalSection(&g_packWrite);
+        PackFile* f = Writer();
+        bool ok = f != nullptr;
+        if (ok) {
+            std::vector<uint8_t> out;
+            Put32(out, 0x04034b50); Put16(out, 20); Put16(out, 0); Put16(out, 0); Put16(out, 0); Put16(out, 0x21);
+            Put32(out, crc); Put32(out, static_cast<uint32_t>(blob.size())); Put32(out, static_cast<uint32_t>(blob.size()));
+            Put16(out, static_cast<uint16_t>(name.size())); Put16(out, 0);
+            out.insert(out.end(), name.begin(), name.end());
+            out.insert(out.end(), blob.begin(), blob.end());
+            const uint64_t local = f->appendAt;
+            f->items.push_back({ name, crc, static_cast<uint32_t>(blob.size()), static_cast<uint32_t>(local) });
+            const uint64_t cdAt = local + out.size();
+            std::vector<uint8_t> cd;
+            for (const PackItem& it : f->items) {
+                Put32(cd, 0x02014b50); Put16(cd, 20); Put16(cd, 20); Put16(cd, 0); Put16(cd, 0); Put16(cd, 0); Put16(cd, 0x21);
+                Put32(cd, it.crc); Put32(cd, it.size); Put32(cd, it.size);
+                Put16(cd, static_cast<uint16_t>(it.name.size())); Put16(cd, 0); Put16(cd, 0); Put16(cd, 0); Put16(cd, 0); Put32(cd, 0);
+                Put32(cd, it.local);
+                cd.insert(cd.end(), it.name.begin(), it.name.end());
+            }
+            const uint32_t cdSize = static_cast<uint32_t>(cd.size());
+            Put32(cd, 0x06054b50); Put16(cd, 0); Put16(cd, 0);
+            Put16(cd, static_cast<uint16_t>(f->items.size())); Put16(cd, static_cast<uint16_t>(f->items.size()));
+            Put32(cd, cdSize); Put32(cd, static_cast<uint32_t>(cdAt)); Put16(cd, 0);
+            ok = WriteAt(f->write, local, out.data(), static_cast<uint32_t>(out.size())) &&
+                 WriteAt(f->write, cdAt, cd.data(), static_cast<uint32_t>(cd.size()));
+            if (ok) {
+                f->appendAt = cdAt;
+                AcquireSRWLockExclusive(&g_packLock);
+                g_packIndex[key] = { g_packWriter, local + 30 + name.size(), static_cast<uint32_t>(blob.size()) };
+                ReleaseSRWLockExclusive(&g_packLock);
+            } else {
+                f->items.pop_back();
+            }
+        }
+        LeaveCriticalSection(&g_packWrite);
+        return ok;
+    }
+
+    // One texture out of a pack (nullptr when it is not in one).
+    uint8_t* LoadFromPack(const char* key, uint32_t* outSize)
+    {
+        EnsurePacks();
+        if (!g_packsReady && WaitForSingleObject(g_packsReadyEvent, 2000) != WAIT_OBJECT_0) return nullptr; // opening is quick; never wait long
+        AcquireSRWLockShared(&g_packLock);
+        auto it = g_packIndex.find(key);
+        const bool found = it != g_packIndex.end();
+        const PackEntry e = found ? it->second : PackEntry{};
+        const HANDLE h = found ? g_packs[e.file]->read : INVALID_HANDLE_VALUE;
+        const int number = found ? g_packs[e.file]->number : 0;
+        ReleaseSRWLockShared(&g_packLock);
+        if (!found || e.size <= sizeof(PackBlobHeader)) return nullptr;
+        std::vector<uint8_t> blob(e.size);
+        uint8_t* data = nullptr;
+        PackBlobHeader head{};
+        if (ReadAt(h, e.offset, blob.data(), e.size)) {
+            memcpy(&head, blob.data(), sizeof(head));
+            if (memcmp(head.magic, "MWX1", 4) == 0)
+                data = TextureUpscaleCompress::DecompressBuffer(blob.data() + sizeof(head), e.size - static_cast<uint32_t>(sizeof(head)),
+                                                                head.uncompressedSize, TextureUpscaleCompress::Algorithm::Xpress);
+        }
+        if (!data || !ValidateCachedIwi(data, head.uncompressedSize)) {
+            char buf[400];
+            sprintf_s(buf, "[texture-upscale-cache] '%.200s' in pack %d is damaged -- skipped, the original texture is used.", key, number);
+            LogFromController(buf);
+            free(data);
+            AcquireSRWLockExclusive(&g_packLock);
+            g_packIndex.erase(key);
+            ReleaseSRWLockExclusive(&g_packLock);
+            return nullptr;
+        }
+        uint32_t flags = 0;
+        memcpy(&flags, data + 4, sizeof(flags));
+        if (TextureUpscaleIwi::IsMiplessWrappingSprite(flags)) { free(data); return nullptr; }
+        if (outSize) *outSize = head.uncompressedSize;
+        return data;
+    }
+}
+
+// A loose file is read on a worker and given kLooseReadLimitMs: a slow open (antivirus, a busy disk) costs this one
+// texture for this load, never the whole load.
+static uint8_t* LoadLooseFile(const char* path, const char* imageName, uint32_t* outSize);
+namespace
+{
+    struct LooseJob { char path[MAX_PATH]; char name[256]; uint8_t* data; uint32_t size; HANDLE done; volatile LONG refs; };
+    void DropJob(LooseJob* j) { if (InterlockedDecrement(&j->refs) == 0) { free(j->data); CloseHandle(j->done); delete j; } }
+    DWORD WINAPI LooseJobThread(LPVOID param)
+    {
+        LooseJob* j = static_cast<LooseJob*>(param);
+        j->data = LoadLooseFile(j->path, j->name, &j->size);
+        SetEvent(j->done);
+        DropJob(j);
+        return 0;
+    }
+    uint8_t* LoadLooseWithLimit(const char* path, const char* imageName, uint32_t* outSize)
+    {
+        if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return nullptr;
+        LooseJob* j = new LooseJob{};
+        strcpy_s(j->path, path);
+        strncpy_s(j->name, imageName ? imageName : "", _TRUNCATE);
+        j->done = CreateEventA(nullptr, TRUE, FALSE, nullptr);
+        j->refs = 2;
+        if (!j->done || !QueueUserWorkItem(LooseJobThread, j, WT_EXECUTELONGFUNCTION)) {
+            if (j->done) CloseHandle(j->done);
+            delete j;
+            return LoadLooseFile(path, imageName, outSize);
+        }
+        uint8_t* data = nullptr;
+        if (WaitForSingleObject(j->done, kLooseReadLimitMs) == WAIT_OBJECT_0) {
+            data = j->data;
+            j->data = nullptr;
+            if (outSize) *outSize = j->size;
+        } else {
+            static volatile LONG s_logged = 0;
+            if (InterlockedIncrement(&s_logged) <= 20) {
+                char buf[400];
+                sprintf_s(buf, "[texture-upscale-cache] '%.200s' took over %lu ms to read -- the original texture is used this time.",
+                          imageName ? imageName : "?", kLooseReadLimitMs);
+                LogFromController(buf);
+            }
+        }
+        DropJob(j);
+        return data;
+    }
+}
+// One loose cache file (the format before texture packs): read, unpack (LZMS) and check it.
+static uint8_t* LoadLooseFile(const char* path, const char* imageName, uint32_t* outSize)
 {
     if (outSize) *outSize = 0;
-    if (!EnsureCacheDir()) return nullptr;
-
-    char path[MAX_PATH];
-    if (!BuildCacheFilePath(imageName, scaleMultiplier, path, sizeof(path))) return nullptr;
-
     uint32_t rawSize = 0;
     uint8_t* raw = ReadWholeFile(path, &rawSize);
     if (!raw) return nullptr;
@@ -360,13 +736,76 @@ uint8_t* TryLoadCachedUpscaledIwi(const char* imageName, int scaleMultiplier, ui
 // coverage count (texture_upscale_worker.cpp's LoadPendingManifest), which
 // needs to check up to ~17,000 names quickly without paying a real open+read
 // cost per name the way TryLoadCachedUpscaledIwi above does.
+uint8_t* TryLoadCachedUpscaledIwi(const char* imageName, int scaleMultiplier, uint32_t* outSize)
+{
+    if (outSize) *outSize = 0;
+    if (!EnsureCacheDir()) return nullptr;
+    char key[300];
+    if (!BuildKey(imageName, scaleMultiplier, key, sizeof(key))) return nullptr;
+    if (uint8_t* packed = LoadFromPack(key, outSize)) return packed;
+    char path[MAX_PATH];
+    if (!BuildCacheFilePath(imageName, scaleMultiplier, path, sizeof(path))) return nullptr;
+    return LoadLooseWithLimit(path, imageName, outSize);
+}
+
 bool CacheEntryExists(const char* imageName, int scaleMultiplier)
 {
     if (!EnsureCacheDir()) return false;
+    char key[300];
+    if (!BuildKey(imageName, scaleMultiplier, key, sizeof(key))) return false;
+    if (!PacksReady()) return true; // the packs open in the first moments after launch: never upscale anything twice
+    AcquireSRWLockShared(&g_packLock);
+    const bool packed = g_packIndex.count(key) != 0;
+    ReleaseSRWLockShared(&g_packLock);
+    if (packed) return true;
     char path[MAX_PATH];
     if (!BuildCacheFilePath(imageName, scaleMultiplier, path, sizeof(path))) return false;
     DWORD attrs = GetFileAttributesA(path);
     return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+int MigrateLooseFiles(bool (*busy)())
+{
+    if (!EnsureCacheDir()) return 0;
+    WaitPacks();
+    char pattern[MAX_PATH];
+    sprintf_s(pattern, "%s\\*.iwi", g_cacheDir);
+    std::vector<std::string> names;
+    WIN32_FIND_DATAA fd;
+    HANDLE find = FindFirstFileA(pattern, &fd);
+    if (find != INVALID_HANDLE_VALUE) {
+        do { if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) names.push_back(fd.cFileName); } while (FindNextFileA(find, &fd));
+        FindClose(find);
+    }
+    if (names.empty()) return 0;
+    char buf[200];
+    sprintf_s(buf, "[texture-upscale-cache] moving %zu cached textures into packs (in the background, paused while the game loads).", names.size());
+    LogFromController(buf);
+    int moved = 0;
+    for (const std::string& key : names) {
+        while (busy && busy()) Sleep(500);
+        char path[MAX_PATH];
+        sprintf_s(path, "%s\\%s", g_cacheDir, key.c_str());
+        AcquireSRWLockShared(&g_packLock);
+        const bool packed = g_packIndex.count(key) != 0;
+        ReleaseSRWLockShared(&g_packLock);
+        if (!packed) {
+            uint32_t size = 0;
+            uint8_t* data = LoadLooseFile(path, key.c_str(), &size);
+            if (!data) continue; // a damaged one is deleted by LoadLooseFile
+            const bool ok = AppendToPack(key.c_str(), data, size);
+            free(data);
+            if (!ok) { LogFromController("[texture-upscale-cache] moving textures into packs stopped: a pack could not be written."); break; }
+        }
+        DeleteFileA(path);
+        if (++moved % 500 == 0) {
+            sprintf_s(buf, "[texture-upscale-cache] moved %d of %zu cached textures into packs.", moved, names.size());
+            LogFromController(buf);
+        }
+    }
+    sprintf_s(buf, "[texture-upscale-cache] moving cached textures into packs finished: %d of %zu.", moved, names.size());
+    LogFromController(buf);
+    return moved;
 }
 
 bool StoreUpscaledIwi(const char* imageName, int scaleMultiplier, const uint8_t* iwiData, uint32_t iwiSize)
@@ -376,6 +815,11 @@ bool StoreUpscaledIwi(const char* imageName, int scaleMultiplier, const uint8_t*
 
     char path[MAX_PATH];
     if (!BuildCacheFilePath(imageName, scaleMultiplier, path, sizeof(path))) return false;
+    char key[300];
+    if (BuildKey(imageName, scaleMultiplier, key, sizeof(key)) && AppendToPack(key, iwiData, iwiSize)) {
+        DeleteFileA(path); // an older loose copy, if any
+        return true;
+    }
 
     // Real fix (2026-10-01): this previously wrote iwiData raw while the
     // READ side (TryLoadCachedUpscaledIwi) had already been switched to

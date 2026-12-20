@@ -115,6 +115,7 @@ namespace
             // stop other threads early (each chunk is independent and cheap
             // enough that racing to finish anyway is simpler and still
             // correct; the whole result is discarded on any failure).
+        DWORD algorithm; // COMPRESS_ALGORITHM_LZMS (the old cache files) or _XPRESS_HUFF (packs, 2026-12-20)
         ChunkResult* results; // chunkCount entries, each written by exactly
             // one thread (its own claimed chunk index), never contended.
     };
@@ -124,7 +125,7 @@ namespace
         CompressJobContext* ctx = static_cast<CompressJobContext*>(param);
 
         COMPRESSOR_HANDLE hCompressor = nullptr;
-        if (!CreateCompressor(COMPRESS_ALGORITHM_LZMS, nullptr, &hCompressor)) {
+        if (!CreateCompressor(ctx->algorithm, nullptr, &hCompressor)) {
             InterlockedExchange(&ctx->anyFailure, 1);
             return 0;
         }
@@ -179,6 +180,7 @@ namespace
         uint32_t totalUncompressedSize;
         volatile LONG nextChunk;
         volatile LONG anyFailure;
+        DWORD algorithm;
     };
 
     DWORD WINAPI DecompressChunkThreadProc(LPVOID param)
@@ -186,7 +188,7 @@ namespace
         DecompressJobContext* ctx = static_cast<DecompressJobContext*>(param);
 
         DECOMPRESSOR_HANDLE hDecompressor = nullptr;
-        if (!CreateDecompressor(COMPRESS_ALGORITHM_LZMS, nullptr, &hDecompressor)) {
+        if (!CreateDecompressor(ctx->algorithm, nullptr, &hDecompressor)) {
             InterlockedExchange(&ctx->anyFailure, 1);
             return 0;
         }
@@ -228,9 +230,14 @@ namespace
 
         HANDLE handles[kMaxChunkThreads];
         int started = 0;
+        const int priority = GetThreadPriority(GetCurrentThread()); // background work stays in the background
         for (int i = 0; i < threadCount; ++i) {
             // Keep only real handles: a null one makes the wait fail while workers still use `context`.
-            if (HANDLE t = CreateThread(nullptr, 0, threadProc, context, 0, nullptr)) handles[started++] = t;
+            if (HANDLE t = CreateThread(nullptr, 0, threadProc, context, CREATE_SUSPENDED, nullptr)) {
+                if (priority != THREAD_PRIORITY_ERROR_RETURN) SetThreadPriority(t, priority);
+                ResumeThread(t);
+                handles[started++] = t;
+            }
         }
         if (started == 0) {
             threadProc(context); // workers claim chunks from a shared counter, so one pass does them all
@@ -241,7 +248,7 @@ namespace
     }
 }
 
-uint8_t* CompressBuffer(const uint8_t* data, uint32_t size, uint32_t* outCompressedSize)
+uint8_t* CompressBuffer(const uint8_t* data, uint32_t size, uint32_t* outCompressedSize, Algorithm algorithm)
 {
     if (outCompressedSize) *outCompressedSize = 0;
     if (!data || size == 0) return nullptr;
@@ -263,6 +270,7 @@ uint8_t* CompressBuffer(const uint8_t* data, uint32_t size, uint32_t* outCompres
     ctx.nextChunk = 0;
     ctx.anyFailure = 0;
     ctx.results = results;
+    ctx.algorithm = algorithm == Algorithm::Xpress ? COMPRESS_ALGORITHM_XPRESS_HUFF : COMPRESS_ALGORITHM_LZMS;
 
     RunChunkThreads(CompressChunkThreadProc, &ctx, chunkCount, kMaxCompressThreads);
     free(order);
@@ -307,7 +315,7 @@ uint8_t* CompressBuffer(const uint8_t* data, uint32_t size, uint32_t* outCompres
     return out;
 }
 
-uint8_t* DecompressBuffer(const uint8_t* data, uint32_t compressedSize, uint32_t uncompressedSize)
+uint8_t* DecompressBuffer(const uint8_t* data, uint32_t compressedSize, uint32_t uncompressedSize, Algorithm algorithm)
 {
     if (!data || compressedSize == 0 || uncompressedSize == 0) return nullptr;
     if (compressedSize < sizeof(uint32_t) * 2) return nullptr;
@@ -368,6 +376,7 @@ uint8_t* DecompressBuffer(const uint8_t* data, uint32_t compressedSize, uint32_t
     ctx.totalUncompressedSize = uncompressedSize;
     ctx.nextChunk = 0;
     ctx.anyFailure = 0;
+    ctx.algorithm = algorithm == Algorithm::Xpress ? COMPRESS_ALGORITHM_XPRESS_HUFF : COMPRESS_ALGORITHM_LZMS;
 
     RunChunkThreads(DecompressChunkThreadProc, &ctx, chunkCount, DecompressThreadCount());
     free(chunkCompressedOffsets);

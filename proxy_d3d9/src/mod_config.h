@@ -1128,8 +1128,10 @@ struct ModConfig
     // [Video] MaxUpscaledTextureSize (2026-12-20): the largest side, in pixels, an upscaled texture
     // is handed to the game at; bigger cached copies are served with their largest mip levels left
     // out (TextureUpscaleIwi::TrimToMaxDimension). One level load was measured pulling 6.7 GB of 4x
-    // copies (single textures up to 75 MB), which stalled loads on an 11 GB card. 0 = no limit.
-    int maxUpscaledTextureSize = 2048;
+    // copies (single textures up to 75 MB), which stalled loads on an 11 GB card. 0 = no limit,
+    // the default since the same day: the point of upscaling is the full detail, and the load stalls
+    // were the cache's file opens and slow unpacking, fixed by texture packs instead.
+    int maxUpscaledTextureSize = 0;
 
     // [Video] CustomAssetOverrides (2026-09-28, generalized same day) --
     // real, general, zero-code-change custom asset substitution: any real,

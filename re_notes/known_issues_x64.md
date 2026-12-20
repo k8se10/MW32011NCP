@@ -12431,6 +12431,15 @@ Fix (build-verified, not yet tested in game): new `[Video] MaxUpscaledTextureSiz
 
 Not yet known whether this was the only cause; the hang watchdog is on in the developer's test config (`mw32011ncptest.ini`) to capture the next one.
 
+### 2026-12-20 (later): the real causes, and texture packs
+
+The cap was the wrong fix: the point of upscaling is the full detail, so its default is now 0 (no limit). Hang dumps from the same day showed what actually stalls a load:
+
+- **Antivirus on every file open.** Two read-ahead threads sat in `NtCreateFile` opening cached textures and never returned. Windows Defender's definitions had updated at 07:01, after the 06:52 crash and before the first stalled load at 07:21, so it was rescanning every cache file on open. With real-time protection off, the developer got into the game. Telling players to exclude the game folder is not acceptable for a public mod.
+- **Slow LZMS unpacking.** With Defender off, a later stall (16:39) had five threads unpacking cache files while the loader waited. Maps played often load well because the read-ahead knows their load order and unpacks ahead; rarely played maps unpack every texture on demand, which matches the developer's report that those maps were far worse.
+
+Fix (build-verified, checked offline, not yet tested in game): texture packs. `texture_upscale_cache\packs\upscale_NNNN.iwd`, ordinary zips of up to 1,000 stored entries, each our `MWX1` header and the texture compressed with XPRESS (about 3.3x faster to unpack than LZMS, 13% larger). Packs are opened once at launch on a background thread and read by offset; they are append-only (the zip directory is rewritten after each entry), with a named mutex so only one process writes a pack. Loose files are still read, with a 500 ms limit so a slow open costs that texture for that load only, and are moved into packs at idle priority, pausing while the engine is loading. Offline test on 205 real cache files: all byte-identical, a valid zip (`zipfile.testzip` clean), recovery after the directory was cut off, and a texture added mid-run read back at once.
+
 ## 31. Corner overlay text (build watermark, status line, caching bar) is unreadable below 1440p (2026-12-10)
 
 ([Git issue #410](https://github.com/k8se10/MW32011NCP/issues/410))

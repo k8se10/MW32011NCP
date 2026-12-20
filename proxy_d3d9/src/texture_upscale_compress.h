@@ -42,7 +42,11 @@ namespace TextureUpscaleCompress
     // own job should treat this as a real, logged failure, not silently
     // ship an uncompressed fallback (this project's cache format commits to
     // always being compressed once this ships).
-    uint8_t* CompressBuffer(const uint8_t* data, uint32_t size, uint32_t* outCompressedSize);
+    // LZMS packs tightest but unpacks slowly (about 100 MB/s a thread): the loose cache files from before 2026-12-20.
+    // XPRESS (Huffman) unpacks several times faster and is what the texture packs use, so a level load never waits on it.
+    enum class Algorithm { Lzms, Xpress };
+
+    uint8_t* CompressBuffer(const uint8_t* data, uint32_t size, uint32_t* outCompressedSize, Algorithm algorithm = Algorithm::Lzms);
 
     // Decompresses a buffer produced by CompressBuffer back into a newly
     // malloc'd buffer of exactly `uncompressedSize` bytes (the real original
@@ -54,5 +58,5 @@ namespace TextureUpscaleCompress
     // unavailable, OOM) -- the caller's own existing "treat as a miss,
     // recapture" discipline already handles this the same way a validation
     // failure does today.
-    uint8_t* DecompressBuffer(const uint8_t* data, uint32_t compressedSize, uint32_t uncompressedSize);
+    uint8_t* DecompressBuffer(const uint8_t* data, uint32_t compressedSize, uint32_t uncompressedSize, Algorithm algorithm = Algorithm::Lzms);
 }
