@@ -1,6 +1,6 @@
 # VI Emotes prop models: file format notes
 
-**Status:** Investigating (2026-12-20). The GTA side is solved: all 458 model files parse (every index in range, every texture inside its allocation) and render correctly. Next: building the MW3 model at runtime. Goal: the vi_emotes plugin fetches CheesyPoofs346's `fortnite-props-1.4.0`
+**Status:** Investigating (2026-12-20). The GTA side is solved: all 458 model files parse (every index in range, every texture inside its allocation) and render correctly. The MW3 side is mapped (see "MW3 side" below). Next: the builder in the plugin. Goal: the vi_emotes plugin fetches CheesyPoofs346's `fortnite-props-1.4.0`
 release and converts its prop models at runtime into MW3 models, which are never bundled. Plugins may build engine
 assets (direct decision, 2026-12-20); the core mod still may not.
 
@@ -93,6 +93,56 @@ most half a tile wide and one tile high, at most 8 levels), then the remaining l
 padded to whole tiles. The level 0 offset is therefore the sum of everything before it. Checked: computed allocation
 sizes equal the gaps between texture data pointers, and the colour map renders cleanly on the decoded mesh.
 
+## MW3 side (x64 iw5sp.exe, static analysis)
+
+**Struct layouts.** Zones load in place, so the zone layout is the memory layout. OpenAssetTools' IW5 headers with
+the x64 fork's changes (`ARCH_x64`, 8-byte pointers) match every offset checked in the game code:
+
+| Struct | Size | Fields used | Checked against |
+|---|---|---|---|
+| XModel | 0x1A0 | +8 numBones, +9 numRootBones, +0xA numsurfs, +0x28 boneNames, +0x30 parentList, +0x50 baseMat, +0x58 materialHandles, +0x60 lodInfo[4] (0x38 each), +0x141 numLods | the plugin's own bone code (+8, +0x28, +0x30, +0x50); the x64 fork's 416-byte header |
+| XModelLodInfo | 0x38 | +0 dist, +4 numsurfs, +6 surfIndex, +8 modelSurfs, +0x10 partBits[6], +0x28 surfs | layout arithmetic |
+| XSurface | 0x58 | +1 flags (0x40 = skinned), +2 vertCount, +4 triCount, +6 zoneHandle, +0x10 triIndices, +0x18 vertCount[4], +0x20 vertsBlend, +0x28 verts0, +0x30 vertListCount, +0x38 vertList, +0x40 partBits[6] | draw code: surface arrays are walked with stride 0x58 (`FUN_1401b3150`, `FUN_1401b3320`), +6/+0x10/+0x28 read by the buffer helpers, +1 & 0x40 and +0x30/+0x38 read by `FUN_1401a4bc0` |
+| XRigidVertList | 0x10 | +0 boneOffset (bone index << 6), +2 vertCount, +4 triOffset, +6 triCount, +8 collisionTree | `FUN_1401a4bc0` (bone = boneOffset >> 6) |
+| GfxPackedVertex | 0x20 | xyz, binormalSign, colour RGBA8, texcoord (half u << 16 \| half v), normal, tangent | vertex stride 0x20 (`FUN_14008e2b0`) |
+| Material | 0x80 | +0 name, +0x56 textureCount, +0x60 techniqueSet, +0x68 textureTable | x64 fork's 128-byte header (no subMaterials) |
+| MaterialTextureDef | 0x10 | +0 nameHash, +4 nameStart, +5 nameEnd, +6 sampler, +7 semantic (2 colour, 5 normal, 8 specular), +8 image | layout arithmetic |
+| GfxImage | 0x28 | +0 texture (IDirect3DBaseTexture9*), +8 mapType, +0xB flags (bit 4 = load pending), +0x14 width, +0x16 height, +0x18 depth, +0x1A levelCount, +0x20 name | +0xB confirmed by the core's pending-image pass (`FUN_1400aaa70`) |
+
+Unit vectors pack three bytes plus a scale byte w: component = (byte - 127) * (w + 192) / 32385 (format fact from
+OpenAssetTools' `Pack.cpp`, GPL-3.0; our packer is written separately). Image asset type is 0xA.
+
+**Where draws get vertices and indices.** Every surface names a zone slot in its zoneHandle byte. Zone slots are
+33 records of 0x100 bytes from 0x140D6B8C8; the per-zone memory part starts at +0x48, so a slot's vertex data base
+is +0xA8, index data base +0xB8, D3D vertex buffer +0xE8 and D3D index buffer +0xF0 (addresses in this build:
+0x140D6B970 / 0x140D6B980 / 0x140D6B9B0 / 0x140D6B9B8 for slot 0). Two helpers read them and nothing else touches
+those fields:
+
+- `FUN_1400a61f0(zone, verts0)`: vertex buffer = slot VB, offset = (int)verts0 - (int)vertex base.
+- `FUN_1400a6020(zone, triIndices)`: index buffer = slot IB, first index = (triIndices - index base) / 2.
+
+Draw paths:
+
+- **Rigid surfaces** (flags without 0x40), and every static model: zone vertex and index buffer (`FUN_1401b4fa0`,
+  `FUN_1401b3150`, `FUN_1401b3b80`).
+- **Skinned surfaces** (flags 0x40) on a body object: `FUN_1401a51f0` skins them on the CPU. If the skin cache is on
+  (`DAT_1418331CD`, from `r_fastSkin` via `DAT_1418331CC`, and the cache buffer exists) the result goes in the skin
+  cache and the draw (`FUN_140198050`) still takes indices from the zone index buffer. Otherwise the result goes in a
+  temp buffer (surface record -2) and `FUN_140198140` copies indices from CPU memory into the dynamic index buffer.
+- Two static-model paths also draw straight from CPU memory (`FUN_1401b3320`, `FUN_1401b38f0`).
+
+So a surface built in plugin memory needs its zoneHandle to point at a slot whose buffers are ours. Slot use
+(`FUN_1400a8090`): a new zone takes the first slot from 1 to 32 whose name (record +0, 64 bytes) is
+empty, and slot 0 is the fallback when every slot is full; slots are never compacted.
+Plan: claim slot 32 without a name (zone code skips nameless slots), fill its vertex base, index base, vertex buffer
+and index buffer with our own (D3DPOOL_MANAGED, so a device reset leaves them alone), created in the plugin's frame
+callback on the render thread. Our props then draw through every path (rigid or skinned, cached or not, shadows).
+Risk: if more than 31 zones are ever loaded at once, the engine takes slot 32 and our props draw garbage until it is
+unloaded; the plugin checks the slot's name every frame and hides the props if it is taken.
+
+Engine globals the plugin needs (all by signature scan, never fixed addresses): the zone slot array (from the
+`LEA RCX,[slot+0xF0]` in `FUN_1400a6000`), and the D3D device comes from the frame callback.
+
 ## Open
 
 - Header size words (the physical block currently starts at 0x10 + (word 2 rounded down to 16), which holds for the
@@ -101,8 +151,7 @@ sizes equal the gaps between texture data pointers, and the colour map renders c
 - Which detail level copy belongs to which LOD list, and the 3-vertex placeholder geometries.
 - Mip tail placement (only level 0 is needed for conversion; smaller levels can be regenerated).
 - Prop skeletons (the pickaxe has a root and trail bones) and the `.zcd` clip format.
-- MW3 side: XModel/XSurface/Material/GfxImage layouts for x64 IW5 (OpenAssetTools' IW5 headers, Guilherme's x64 fork),
-  then building them in plugin memory and attaching them to the hand bone of the plugin's body object.
+- MW3 side: only the material and image fields still need a static check (see below); then the builder itself.
 
 Reference: CodeWalker (`dexyfex/CodeWalker`, `CodeWalker.Core/GameFiles/Resources/Drawable.cs`) reads GTA V Gen9;
 this format is a close relative, nearer RDR2 (SOA vertex streams).
