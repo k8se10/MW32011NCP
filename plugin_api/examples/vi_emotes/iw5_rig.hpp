@@ -72,6 +72,7 @@ public:
         if (root_ < 0) return false;
         int mapped = 0;
         for (const Map& m : Table()) mapped += MapBone(m);
+        StraightenSpine();
         AddTwist("j_wristtwist_", "j_elbow_", "j_wrist_", 0.5f);
         AddTwist("j_shouldertwist_", "j_clavicle_", "j_shoulder_", -0.5f);
         AddTwist("j_hiptwist_", "pelvis", "j_hip_", -0.5f);
@@ -230,6 +231,24 @@ private:
                 }
         }
         return t;
+    }
+
+    // The clips' spine is S-shaped: standing upright, its bones lean up to 17 degrees back and then 20 forward, while the
+    // game's is nearly straight. Matching bone directions would bend that curve into the game's chest and neck, so the
+    // torso is matched pose to pose: the clips' upright is the game's upright. The neck has no upright of its own to
+    // measure and takes the chest's correction; the head keeps facing where the clip says.
+    void StraightenSpine()
+    {
+        const int chest = Find("j_spine4");
+        if (chest < 0 || neck_ < 0 || !tag_[chest] || !tag_[neck_]) return;
+        const auto upright = [this](int b) { return qnorm(mul(ModelBasis(), ToStandard(tag_[b]))); };
+        const Q lean = qnorm(mul(mul(upright(chest), fix_[chest]), conj(bind_.rot[chest])));
+        for (const char* name : {"j_spinelower", "j_spineupper", "j_spine4"}) {
+            const int b = Find(name);
+            if (b >= 0 && tag_[b]) fix_[b] = qnorm(mul(conj(upright(b)), bind_.rot[b]));
+        }
+        // the same turn about the body's left-right axis, in the neck's own axes
+        fix_[neck_] = qnorm(mul(fix_[neck_], mul(conj(bind_.rot[neck_]), mul(conj(lean), bind_.rot[neck_]))));
     }
 
     int MapBone(const Map& m)
