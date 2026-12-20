@@ -51,6 +51,8 @@ inline AddDObj_t AddDObj;
 inline GetDObj_t GetDObj;
 inline ScriptString_t ScriptString;
 inline FindAsset_t FindAsset;
+inline u8** g_session;                 // the online session; its Steam lobby is at +0x178
+inline std::atomic<u8*> g_entities;    // the server's entities, known once one of them has been updated
 inline EntityStep_t o_Think;   // the server's three steps for one entity: its behaviour,
 inline EntityTime_t o_AnimTime; // the time its animation gets this frame,
 inline EntityMarks_t o_AnimMarks; // and spending that time, which emits the markers scripts shoot on
@@ -67,6 +69,7 @@ constexpr int kCentStride = 0x1a8, kMaxEntities = 0x800;
 constexpr int kCentOrigin = 0x18, kCentAngles = 0x24, kCentType = 0xdc, kCentNumber = 0x160, kCentValid = 0x18c;
 constexpr int kTypeActor = 0xD;
 // Server entity
+constexpr int kEntStride = 0x2a0, kEntClient = 0x110 /* starts with the player state */;
 constexpr int kEntUses = 0x74 /* times the slot was freed */, kEntNumber = 0x84, kEntGround = 0x88, kEntActor = 0x118, kEntHealth = 0x16c, kEntLink = 0x1f0;
 constexpr int kPsType = 4, kPsOrigin = 0x1c, kPsGround = 0x6c, kPsAngles = 0x10c, kPsHealth = 0x160;
 constexpr unsigned kAssetXModel = 4;
@@ -108,6 +111,8 @@ inline bool Resolve(Targets& t)
     t.think = Scan("behaviour", "40 53 48 83 EC 20 8B 81 68 01 00 00 48 8B D9 85 C0 7E ?? 3B 05 ?? ?? ?? ?? 7F ?? 0F B6 81 43 01 00 00");
     t.animTime = Scan("animation time", "48 83 EC 38 0F 29 74 24 20 0F 28 F1 E8 ?? ?? ?? ?? 48 85 C0 74 0B 0F 28 CE 48 8B C8 E8 ?? ?? ?? ?? 0F 28 74 24 20 48 83 C4 38 C3");
     t.animMarks = Scan("animation markers", "81 A1 58 01 00 00 FF FF FB FF 44 8B C2");
+    u8* session = Scan("session", "48 8B 05 ?? ?? ?? ?? 48 8B 80 78 01 00 00 C3"); // without it co-op is not shared
+    g_session = session ? reinterpret_cast<u8**>(Rip(session, 0, "\x48\x8B\x05", 3, 7)) : nullptr;
     AllocSkel = reinterpret_cast<AllocSkel_t>(Scan("skeleton", "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 8B 35 ?? ?? ?? ??"));
     AddDObj = reinterpret_cast<AddDObj_t>(Scan("scene", "48 89 54 24 10 55 56 41 54 41 55 41 57 48 83 EC 40"));
     GetDObj = reinterpret_cast<GetDObj_t>(Scan("object", "48 63 C1 48 8D 0D ?? ?? ?? ?? 0F BF 0C 41 85 C9 74 14 8B C1 48 8D 0D ?? ?? ?? ?? 48 69 C0 B0 00 00 00 48 03 C1 C3 33 C0 C3 CC CC CC CC CC CC CC 48 63 C1"));

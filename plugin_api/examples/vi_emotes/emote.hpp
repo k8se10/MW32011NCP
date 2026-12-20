@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <map>
 #include "audio.hpp"
+#include "coop_link.hpp"
 #include "game.hpp"
 #include "settings.hpp"
 
@@ -61,6 +62,10 @@ inline std::atomic<const game::u8*> g_holdEnt[game::kMaxEntities];
 // Movement held for the emote, and what the player is really pressing; see OnPmove.
 enum { kFree, kHold, kWalk };
 inline std::atomic<int> g_control{kFree}, g_walkForward{0}, g_walkRight{0};
+// The same for the co-op partner, whose movement the host works out.
+inline std::atomic<int> g_partnerControl{kFree}, g_partnerForward{0}, g_partnerRight{0};
+inline std::atomic<double> g_partnerHeard{-100.0}; // real time of their last message
+inline std::atomic<int> g_slot{0};                 // which of the two players we are; 0 is the host
 inline std::atomic<int> g_rawForward{0}, g_rawRight{0}, g_rawButtons{0};
 
 // ---- State (game thread only) ----------------------------------------------------------------------------------------
@@ -104,6 +109,26 @@ inline std::shared_ptr<game::Body> g_body, g_chair;
 inline std::shared_ptr<Skeleton> g_bodySkeleton;
 inline std::shared_ptr<const vip::Pose> g_pose, g_fadeFrom;
 
+// The co-op partner, as they last described themselves.
+struct Partner {
+    coop::Wire said = {};
+    LoadedPtr emote;
+    std::string failed; // an emote we do not have
+    double start = 0, since = 0;
+    float yaw = 0;
+    std::shared_ptr<std::atomic<int>> done;
+};
+inline coop::Link g_link;
+inline Partner g_partner;
+inline bool PartnerActive() { return g_link.partner && g_lastReal - g_partnerHeard < 3.0; }
+
+// Both players share one party. Whoever changed it last (the host, if at once) decides.
+inline unsigned g_partySerial = 0;
+inline int g_partyOwner = 0;          // the slot of the player it is around
+inline LoadedPtr g_partyJoining;      // the partner's party, still loading
+inline double g_partyJoiningStart = 0;
+inline std::vector<unsigned short> g_guestNumbers; // who the host is holding, for the partner
+
 inline bool g_party = false;
 inline LoadedPtr g_partyEmote;
 inline double g_partyStart = 0;
@@ -117,13 +142,19 @@ inline std::map<std::string, std::shared_ptr<Skeleton>> g_skeletons;
 
 // ---- Loading ---------------------------------------------------------------------------------------------------------
 
-inline LoadedPtr Load(const media::Emote& e)
+inline LoadedPtr Load(const media::Emote& e, bool byIdOnly = false) // byIdOnly: the rest comes from our own list
 {
     auto l = std::make_shared<Loaded>();
     l->emote = e;
     const bool wantMusic = Get(MusicOn) != 0;
-    std::thread([l, wantMusic] {
+    std::thread([l, wantMusic, byIdOnly] {
         std::string err;
+        if (byIdOnly) {
+            const auto list = media::LoadCatalog();
+            const auto mine = std::find_if(list.begin(), list.end(), [&](const media::Emote& x) { return x.id == l->emote.id; });
+            if (mine == list.end()) { l->state = 2; return; }
+            l->emote = *mine;
+        }
         if (!l->stand.load(media::Pose(l->emote.id).c_str(), err)) { l->state = 2; return; }
         l->hasMove = l->emote.move && l->move.load(media::Pose(l->emote.id + "_move").c_str(), err);
         if (wantMusic) {
@@ -179,15 +210,18 @@ inline bool CanEmote()
 }
 
 inline float MusicVolume() { return kMusicGain * Get(Volume) / 100.0f * g_musicFade; }
-inline void StartMusic(const LoadedPtr& l)
+inline LoadedPtr g_playing; // whose music it is
+inline void StartMusic(const LoadedPtr& l, double at = 0)
 {
-    g_musicFade = 1.0f;
+    g_playing = l;
+    g_musicFade = g_current ? 1.0f : 0.0f; // somebody else's fades in
     std::lock_guard<std::mutex> a(g_audioLock);
-    if (Get(MusicOn)) g_audio.Play(l->music, MusicVolume());
+    if (Get(MusicOn)) g_audio.Play(l->music, MusicVolume(), at);
     else g_audio.Stop();
 }
 inline void StopMusic()
 {
+    g_playing.reset();
     std::lock_guard<std::mutex> a(g_audioLock);
     g_audio.Stop();
 }
@@ -209,7 +243,6 @@ inline void StopPlayer()
     g_pose.reset();
     Retire(g_body);
     Retire(g_chair);
-    if (!g_partyEmote) StopMusic();
 }
 inline void ReleaseGuests()
 {
@@ -223,19 +256,32 @@ inline void AskToHold(unsigned number)
     g_holdUses[number] = -1;
     g_hold[number] = kAsked;
 }
-inline void EndParty()
+inline void ClearParty()
 {
     ReleaseGuests();
     g_party = false;
     g_partyEmote.reset();
+    g_partyJoining.reset();
     g_guests.clear();
-    if (!g_current) StopMusic();
+    g_guestNumbers.clear();
+}
+inline void PartyChanged()
+{
+    ++g_partySerial;
+    g_partyOwner = g_slot;
+}
+inline void EndParty()
+{
+    if (g_party || g_partyEmote || g_partyJoining) PartyChanged();
+    ClearParty();
 }
 inline void ResetAll()
 {
     g_pending.reset();
     EndParty();
     StopPlayer();
+    StopMusic();
+    g_partner.emote.reset();
     g_bounds.clear();
     g_skeletons.clear();
 }
@@ -278,7 +324,7 @@ inline void MakeChair()
 
 inline bool Choose(const LoadedPtr& l, bool party)
 {
-    if (game::LocalPlayer(0) != 0) { Toast("In co-op only the host can emote"); return false; }
+    if (g_slot != 0 && !PartnerActive()) { Toast("To emote in someone else's game, they need NCP with VI Emotes too"); return false; }
     if (!CanEmote()) { Toast("You can't emote right now"); return false; }
     g_core->RequestMapData(); // for the camera; returns at once when already asked
     g_pending = l;
@@ -317,10 +363,12 @@ inline void StartPending()
         ReleaseGuests(); // everyone is welcome again
         g_partyEmote = l;
         g_partyStart = g_now;
+        g_partyJoining.reset();
+        PartyChanged();
     }
     StartMusic(l);
     g_bounds.erase(std::remove_if(g_bounds.begin(), g_bounds.end(), [](const std::shared_ptr<Bound>& b) {
-        return b->owner != g_current && b->owner != g_partyEmote; }), g_bounds.end());
+        return b->owner != g_current && b->owner != g_partyEmote && b->owner != g_partner.emote; }), g_bounds.end());
 }
 
 // ---- Every frame -----------------------------------------------------------------------------------------------------
@@ -357,6 +405,7 @@ inline bool Steer(float dt)
 {
     const int health = At<int>(game::g_ps, game::kPsHealth);
     if (health < g_health || !CanEmote()) return false;
+    if (g_slot != 0 && !PartnerActive()) return false; // nobody holds us on the host's side any more
     g_health = health;
     const Loaded& l = *g_current;
     if (!l.emote.loops && g_now - g_start > l.stand.duration() + 0.1) return false;
@@ -458,7 +507,15 @@ inline void PoseGuests(std::vector<game::Override>& out)
         ReleaseGuests();
         return;
     }
-    const V3 me = PlayerOrigin();
+    const bool hosting = g_slot == 0;
+    std::vector<bool> listed(hosting ? 0 : game::kMaxEntities);
+    if (!hosting) {
+        const coop::Wire& w = g_partner.said;
+        if (PartnerActive()) for (int i = 0; i < w.guestCount; ++i) if (w.guests[i] < game::kMaxEntities) listed[w.guests[i]] = true;
+        for (int i = 0; i < game::kMaxEntities; ++i) if (!listed[i]) g_hold[i] = kNotHeld;
+    }
+    g_guestNumbers.clear();
+    const V3 me = g_partyOwner == g_slot ? PlayerOrigin() : At<V3>(game::Cent(g_partyOwner), game::kCentOrigin);
     const float radius = Get(Radius) * vip::kInches;
     std::vector<std::pair<float, int>> around;
     for (int i = 0; i < game::kMaxEntities; ++i) {
@@ -467,11 +524,11 @@ inline void PoseGuests(std::vector<game::Override>& out)
         const unsigned number = At<unsigned short>(c, game::kCentNumber);
         if (number >= game::kMaxEntities || g_hold[number] == kLeft) continue;
         const float d = vip::len(At<V3>(c, game::kCentOrigin) - me);
-        if (d <= radius) around.push_back({ d, i });
+        if (hosting ? d <= radius : listed[number]) around.push_back({ d, i });
         else g_hold[number] = kNotHeld;
     }
     std::sort(around.begin(), around.end());
-    while (static_cast<int>(around.size()) > Get(MaxDancers)) {
+    while (hosting && static_cast<int>(around.size()) > Get(MaxDancers)) {
         g_hold[At<unsigned short>(game::Cent(around.back().second), game::kCentNumber)] = kNotHeld;
         around.pop_back();
     }
@@ -479,6 +536,7 @@ inline void PoseGuests(std::vector<game::Override>& out)
     for (const auto& n : around) {
         const game::u8* c = game::Cent(n.second);
         AskToHold(At<unsigned short>(c, game::kCentNumber));
+        g_guestNumbers.push_back(At<unsigned short>(c, game::kCentNumber));
         game::u8* obj = game::GetDObj(At<unsigned short>(c, game::kCentNumber), 0);
         if (!obj) continue;
         const auto skeleton = SkeletonOf(obj);
@@ -512,6 +570,162 @@ inline void PoseGuests(std::vector<game::Override>& out)
         out.push_back(o);
     }
     g_guests.swap(kept);
+}
+
+// ---- The co-op partner ----------------------------------------------------------------------------------------------
+
+inline void PartyFromPartner(const coop::Wire& w)
+{
+    const auto Order = [](unsigned serial, int owner) { return serial * 2ull + (owner == 0); };
+    if (Order(w.partySerial, w.partyOwner) <= Order(g_partySerial, g_partyOwner)) return;
+    g_partySerial = w.partySerial;
+    g_partyOwner = w.partyOwner;
+    ClearParty();
+    if (!(w.flags & coop::kParty)) return;
+    media::Emote e;
+    e.id = w.party;
+    g_partyJoining = Load(e, true);
+    g_partyJoiningStart = g_now - w.partyElapsed;
+}
+
+inline void HearPartner(double real)
+{
+    static double nextLook = 0;
+    static unsigned long long known = 0;
+    g_slot = static_cast<int>(game::LocalPlayer(0)) & 1;
+    if (real > nextLook) {
+        nextLook = real + 1.0;
+        g_link.Refresh(Get(CoopShare) != 0);
+        if (g_link.partner != known) {
+            known = g_link.partner;
+            g_partner = {};
+            g_partnerHeard = -100.0;
+            if (known) Toast("Your co-op partner has VI Emotes too: emotes are shared");
+        }
+    }
+    static coop::Wire w;
+    for (int i = 0; i < 16; ++i) {
+        const unsigned size = g_link.Receive(&w, sizeof(w));
+        if (!size) break;
+        if (!coop::Valid(w, size)) continue;
+        Partner& p = g_partner;
+        const bool fresh = real - g_partnerHeard > 3.0;
+        if (!fresh && static_cast<int>(w.sequence - p.said.sequence) <= 0) continue; // overtaken by a newer one
+        p.said = w;
+        g_partnerHeard = real;
+        if (w.flags & coop::kEmoting) {
+            const double start = g_now - w.elapsed;
+            if (!p.emote || p.emote->emote.id != w.emote) {
+                if (p.failed != w.emote) {
+                    media::Emote e;
+                    e.id = w.emote;
+                    p.emote = Load(e, true);
+                    p.start = start;
+                    p.since = g_now;
+                    p.yaw = w.yaw;
+                    p.done = std::make_shared<std::atomic<int>>(0);
+                }
+            } else if (fabs(start - p.start) > 0.35) p.start = start; // small differences are only the network
+        } else { p.emote.reset(); p.failed.clear(); }
+        PartyFromPartner(w);
+        g_partnerForward = w.forward;
+        g_partnerRight = w.right;
+        g_partnerControl = w.flags & coop::kEmoting ? w.control : kFree;
+    }
+    if (!PartnerActive()) {
+        g_partner.emote.reset();
+        g_partnerControl = kFree;
+        if (g_slot != 0 || g_partyOwner != g_slot) ClearParty();
+    }
+    if (g_partner.emote && g_partner.emote->state == 2) {
+        g_partner.failed = g_partner.said.emote;
+        g_partner.emote.reset();
+        Toast("Your partner is doing an emote you don't have");
+    }
+    if (g_partyJoining && g_partyJoining->state) {
+        const LoadedPtr l = g_partyJoining;
+        g_partyJoining.reset();
+        if (l->state == 1) {
+            ReleaseGuests();
+            g_partyEmote = l;
+            g_partyStart = g_partyJoiningStart;
+        }
+    }
+}
+
+inline void TellPartner(double real)
+{
+    if (!g_link.partner) return;
+    static coop::Wire w;
+    static double last = 0;
+    static unsigned sequence = 0;
+    static std::string before;
+    const LoadedPtr party = g_partyEmote ? g_partyEmote : g_partyJoining;
+    // What must not get lost: starting, stopping, walking, and the party.
+    char now[160];
+    sprintf_s(now, "%p %d %d %p %u", static_cast<void*>(g_current.get()), g_walking, g_control.load(), static_cast<void*>(party.get()), g_partySerial);
+    const bool changed = before != now;
+    if (!changed && real - last < (g_current || party ? 0.1 : 1.0)) return;
+    before = now;
+    last = real;
+    memset(&w, 0, sizeof(w));
+    memcpy(w.magic, "VIE1", 4);
+    w.sequence = ++sequence;
+    w.yaw = remainderf(g_yaw, 360.0f);
+    if (g_current) {
+        w.flags |= coop::kEmoting | (g_walking ? coop::kWalking : 0);
+        w.control = static_cast<game::u8>(g_control.load());
+        w.forward = static_cast<signed char>(g_walkForward.load());
+        w.right = static_cast<signed char>(g_walkRight.load());
+        // Told as the time in the standing clip; see SamePhase for the walking one.
+        w.elapsed = static_cast<float>(std::max(0.0, g_walking ? SamePhase(g_current->move, g_now - g_walkStart, g_current->stand) : g_now - g_start));
+        strncpy_s(w.emote, g_current->emote.id.c_str(), _TRUNCATE);
+    }
+    w.partySerial = g_partySerial;
+    w.partyOwner = static_cast<game::u8>(g_partyOwner);
+    if (party && (g_partyEmote || g_partyJoining)) {
+        w.flags |= coop::kParty;
+        w.partyElapsed = static_cast<float>(std::max(0.0, g_now - (g_partyEmote ? g_partyStart : g_partyJoiningStart)));
+        strncpy_s(w.party, party->emote.id.c_str(), _TRUNCATE);
+        if (g_slot == 0) {
+            w.guestCount = static_cast<unsigned short>(std::min<size_t>(coop::kMaxGuests, g_guestNumbers.size()));
+            std::copy_n(g_guestNumbers.begin(), w.guestCount, w.guests);
+        }
+    }
+    g_link.Send(&w, coop::kHeader + w.guestCount * 2u, changed);
+}
+
+// The partner's own character, dancing.
+inline void PosePartner(std::vector<game::Override>& out, float dt)
+{
+    const unsigned slot = 1 - g_slot;
+    Partner& p = g_partner;
+    const game::u8* c = game::Cent(slot);
+    game::u8* obj = nullptr;
+    if (p.emote && p.emote->state == 1 && (At<game::u8>(c, game::kCentValid) & 1)) obj = game::GetDObj(At<unsigned short>(c, game::kCentNumber), 0);
+    const auto skeleton = obj ? SkeletonOf(obj) : nullptr;
+    if (!skeleton || !skeleton->ok) { g_dancers.erase(slot); return; }
+    const Loaded& l = *p.emote;
+    const V3 at = At<V3>(c, game::kCentOrigin);
+    if (g_playing && g_playing->emote.id == l.emote.id) g_dancers[slot].at = at + V3{ 0, 0, 50 };
+    else g_dancers.erase(slot);
+    const bool move = (p.said.flags & coop::kWalking) && l.hasMove;
+    const vip::Clip& clip = move ? l.move : l.stand;
+    const auto fit = Fit(p.emote, &clip, skeleton);
+    if (!fit->ready) { p.since = g_now; return; }
+    const double t = g_now - p.start;
+    p.yaw = Turn(p.yaw, p.said.yaw, 540.0f * dt);
+    auto pose = std::make_shared<vip::Pose>();
+    skeleton->rig.Evaluate(clip, fit->binding, static_cast<float>(move ? SamePhase(l.stand, t, l.move) : t), *pose);
+    game::Override o;
+    o.obj = obj;
+    o.pose = pose;
+    o.origin = at;
+    o.yaw = p.yaw;
+    o.weight = std::min(1.0f, static_cast<float>((g_now - p.since) / 0.3) + 0.02f);
+    o.done = p.done;
+    o.hidden = skeleton->guns;
+    out.push_back(o);
 }
 
 // ---- Where the music is ----------------------------------------------------------------------------------------------
@@ -556,7 +770,7 @@ inline float PartyMix(const Listener& ear, bool mapReady, float dt, audio::Place
     for (auto d = g_dancers.begin(); d != g_dancers.end();) {
         const game::u8* ent = g_holdEnt[d->first];
         const int state = g_hold[d->first];
-        const bool gone = state == kNotHeld || state == kLeft ||
+        const bool gone = d->first < 2 ? false : state == kNotHeld || state == kLeft ||
             (state == kHeld && (At<int>(ent, game::kEntUses) != g_holdUses[d->first] || At<int>(ent, game::kEntHealth) <= 0));
         if (gone) { d = g_dancers.erase(d); continue; }
         const float metres = vip::len(d->second.at - ear.at) / vip::kInches;
@@ -618,6 +832,7 @@ inline void PlaceMusic(float dt)
 
 inline void SlowMotion(bool on)
 {
+    if ((At<game::u8>(game::Cent(1), game::kCentValid) & 1) || g_slot != 0) on = false; // not with a partner in the game
     static bool active = false;
     static float before = 1.0f;
     if (on == active || !game::FindDvar || !game::SetDvarFloat) return;
@@ -639,7 +854,7 @@ inline void Run(const Command& c)
         break;
     case Cmd::Reset: ResetAll(); Toast("Emotes reset"); break;
     case Cmd::Sync:
-        if (g_party) { EndParty(); Toast("Party over"); }
+        if (g_party || g_partyEmote) { EndParty(); Toast("Party over"); }
         else if (!g_last) Toast("Pick an emote first");
         else if (Choose(g_last, true)) Toast("Party mode: everyone dance");
         break;
@@ -664,6 +879,7 @@ inline void Tick()
         std::lock_guard<std::mutex> l(g_shared);
         commands.swap(g_commands);
     }
+    HearPartner(real);
     for (const Command& c : commands) Run(c);
     SlowMotion(g_wantSlow && !paused);
     StartPending();
@@ -675,17 +891,26 @@ inline void Tick()
     if (g_current) PosePlayer(next);
     const size_t own = next.size();
     PoseGuests(next);
+    const float step = static_cast<float>(std::min(dt, 0.1));
+    PosePartner(next, step);
+    TellPartner(real);
     for (Retired& r : g_retired) { next.push_back(r.o); --r.frames; }
     g_retired.erase(std::remove_if(g_retired.begin(), g_retired.end(), [](const Retired& r) { return r.frames <= 0; }), g_retired.end());
 
-    if (g_current || g_partyEmote) PlaceMusic(static_cast<float>(std::min(dt, 0.1)));
-    else StopMusic();
+    // One emote's music at a time: our own, else the party's, else the partner's.
+    const bool hearPartner = g_partner.emote && g_partner.emote->state == 1;
+    const LoadedPtr music = g_current ? g_current : g_partyEmote ? g_partyEmote : hearPartner ? g_partner.emote : nullptr;
+    if (!music) StopMusic();
+    else {
+        if (!g_playing || g_playing->emote.id != music->emote.id) StartMusic(music, g_now - (g_partyEmote ? g_partyStart : g_partner.start));
+        PlaceMusic(step);
+    }
 
     {
         std::unique_lock<std::shared_mutex> l(game::g_poseLock);
         game::g_overrides.swap(next);
     }
-    const unsigned player = At<unsigned short>(game::Cent(0), game::kCentNumber);
+    const unsigned player = At<unsigned short>(game::Cent(g_slot), game::kCentNumber);
     for (size_t i = 0; i < own; ++i) {
         const game::Override& o = game::g_overrides[i];
         o.body->AddToScene(o.origin, o.yaw, i == 0 ? player : 0x7ff); // 0x7ff: the hidden viewmodel's slot
@@ -753,7 +978,12 @@ inline bool Held(const game::u8* ent)
     g_holdEnt[number] = ent;
     return hold.compare_exchange_strong(expected, kHeld);
 }
-inline void Hook_Think(game::u8* ent) { if (!Held(ent)) game::o_Think(ent); }
+inline void SeeEntity(game::u8* ent)
+{
+    const unsigned number = At<unsigned short>(ent, game::kEntNumber);
+    if (!game::g_entities && number < game::kMaxEntities) game::g_entities = ent - number * static_cast<size_t>(game::kEntStride);
+}
+inline void Hook_Think(game::u8* ent) { SeeEntity(ent); if (!Held(ent)) game::o_Think(ent); }
 inline void Hook_AnimTime(game::u8* ent, float seconds) { if (!Held(ent)) game::o_AnimTime(ent, seconds); }
 inline int Hook_AnimMarks(game::u8* ent, int notify) { return Held(ent) ? 0 : game::o_AnimMarks(ent, notify); }
 
@@ -767,8 +997,25 @@ inline void OnPmove(int phase, unsigned long long pmovePtr)
     V3 at;
     if (!g_api->ReadMemory(pm, &head, sizeof(head)) || !g_api->ReadMemory(pm + 0x24, move, 2) || !head.ps ||
         !g_api->ReadMemory(head.ps + game::kPsOrigin, &at, sizeof(at))) return;
-    // The host also moves its co-op partner: only our own player is ours to hold.
-    if (head.ps != game::g_ps && vip::len(at - PlayerOrigin()) > 64.0f) return;
+    // The host also moves its co-op partner, who is held as their own messages say.
+    bool partner = false;
+    if (head.ps != game::g_ps) {
+        game::u8* client[2] = {};
+        game::u8* const all = game::g_entities;
+        for (int i = 0; all && i < 2; ++i) g_api->ReadMemory(all + i * game::kEntStride + game::kEntClient, &client[i], sizeof(client[i]));
+        if (head.ps == client[1] && g_slot == 0) partner = true;
+        else if (head.ps != client[0] && vip::len(at - PlayerOrigin()) > 64.0f) return;
+    }
+    if (partner) {
+        const int control = g_partnerControl;
+        if (control == kFree || RealTime() - g_partnerHeard > 1.5) return;
+        const int none = 0;
+        const signed char held[2] = { static_cast<signed char>(control == kWalk ? g_partnerForward.load() : 0),
+                                      static_cast<signed char>(control == kWalk ? g_partnerRight.load() : 0) };
+        g_api->WriteMemory(pm + 0x0C, &none, sizeof(none));
+        g_api->WriteMemory(pm + 0x24, held, 2);
+        return;
+    }
     static std::atomic<int> newest{0};
     const int seen = newest;
     if (head.time >= seen || seen - head.time > 2000) { // prediction replays older commands too

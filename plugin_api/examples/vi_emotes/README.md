@@ -36,9 +36,21 @@ also in `plugins\vi_emotes.ini`, which is read again while the game runs.
 Emotes marked **W** keep going while you walk forward. Being hurt, falling, jumping, firing or moving any other way stops
 an emote.
 
+## Co-op
+
+When both players have NCP with this plugin, a message says so as the level starts. From then on each sees and hears the
+other's emotes, and either can start or end the party. The host's game holds the soldiers; both show the same dancers. The
+host's radius and dancer limit apply.
+
+The two copies find each other through a mark in the Steam lobby the game already uses, and talk over Steam. A partner
+without the plugin is never sent anything. Only emote names, timing, direction and who is dancing are sent. Both need the
+same emote files: one you do not have is not shown. `Share=0` turns all of it off.
+
 ## Limits
 
-- In co-op only the host can emote, and the partner does not see it: nothing is sent over the network.
+- Co-op sharing needs this plugin on both sides, see below. A partner without it sees nothing, and a guest in their game
+  cannot emote.
+- Your partner's Office Chariot has no chair on your screen. Slow motion is off in co-op.
 - Party mode holds every soldier in range in place, friend and enemy, so nobody moves or shoots until it ends. Anyone you
   hurt leaves the party and fights again. Soldiers riding something do not join. Dogs stop but do not dance. Helicopters,
   vehicles and turrets carry on as normal.
@@ -54,6 +66,7 @@ an emote.
 
 | File | What it does |
 |---|---|
+| `coop_link.hpp` | Finding and messaging the co-op partner |
 | `vi_emotes.cpp` | Plugin entry, input, wheel, menu pages (render thread) |
 | `emote.hpp` | The emote: start, stop, walking, party, camera (game thread) |
 | `game.hpp` | Engine functions found by signature, the player's body, the pose hook (animation threads) |

@@ -36,7 +36,10 @@ inline const char kIniDefaults[] =
     "AutoJoin=0\n"
     "; Metres\n"
     "Radius=500\n"
-    "MaxDancers=500\n";
+    "MaxDancers=500\n"
+    "[Coop]\n"
+    "; Share emotes and parties with a co-op partner who also has this plugin\n"
+    "Share=1\n";
 
 // label: its name in the plugin menu, null when the menu handles it another way.
 struct Setting {
@@ -46,7 +49,7 @@ struct Setting {
 };
 enum {
     WheelKey, SyncKey, ResetKey, PadButton, PadTriggers, QuickTap, MoveCancels, LockRotation, CamDistance, SlowWheel,
-    ShowStatus, MusicOn, Volume, Spatial, UiSounds, AutoJoin, Radius, MaxDancers, kSettingCount
+    ShowStatus, MusicOn, Volume, Spatial, UiSounds, AutoJoin, Radius, MaxDancers, CoopShare, kSettingCount
 };
 inline Setting g_set[kSettingCount] = {
     { "Controls", "WheelKey", nullptr, 0, 'B', 1, 254, 1 },
@@ -67,6 +70,7 @@ inline Setting g_set[kSettingCount] = {
     { "Party", "AutoJoin", "Others join automatically", MW3NCP_UI_TOGGLE, 0, 0, 1, 1 },
     { "Party", "Radius", "Party radius (metres)", MW3NCP_UI_SLIDER, 500, 10, 500, 10 },
     { "Party", "MaxDancers", "Most dancers", MW3NCP_UI_SLIDER, 500, 10, 500, 10 },
+    { "Coop", "Share", "Share with a co-op partner who has NCP", MW3NCP_UI_TOGGLE, 1, 0, 1, 1 },
 };
 inline fx::Ini g_ini;
 

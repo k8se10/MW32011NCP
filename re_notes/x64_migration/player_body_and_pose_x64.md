@@ -19,6 +19,9 @@ code must find them by signature (`plugin_api/examples/vi_emotes/game.hpp` has t
 | `140138670` | Run its think function when due (AI behaviour and movement for a soldier) |
 | `14026a250` | Give its animation this frame's time |
 | `14016a160` | Spend that time and emit animation markers; returns nonzero while more remain |
+| `140288910` | Steam lobby of the current session. The game keeps the lobby open for the whole match |
+| `14011f8e0` | Server: run one player's movement |
+| `140056d30` | Client: predict our own movement |
 | `1402c3890`, `1402c5700` | `Dvar_FindVar`, `Dvar_SetFloat` (writes only work on the main thread) |
 
 ## Data
@@ -45,7 +48,7 @@ Each is read from a sig-scanned instruction's displacement.
 `+0x18c` bit 0 valid.
 
 **Server entity** (stride `0x2a0`): `+0x74` times the slot was freed, `+0x84` number, `+0x88` ground entity (`0x7ff` = in
-the air), `+0x118` actor, `+0x16c` health, `+0x1f0` link to a parent, `+0x168` next think time.
+the air), `+0x110` client (begins with the player state), `+0x118` actor, `+0x16c` health, `+0x1f0` link to a parent, `+0x168` next think time.
 
 **DObj:** `+8` duplicate-bone string, `+0xD` model count, `+0xE` bone count, `+0x60` bones already calculated (24 bytes),
 `+0x78` skeleton timestamp, `+0x80` skeleton, `+0x88` radius, `+0xA8` models, then one parent byte per model (`0xFF`:
@@ -60,4 +63,6 @@ share bones by name, else a bone index of the whole object).
 - The player has no third-person body in first person, so a plugin must build its own object from the models of the level's
   characters.
 - The pose function returns early when this frame's skeleton exists, so a replacement must be written once per timestamp.
+- Client entities 0 and 1 are the two players; the host is 0.
+- Steam peer-to-peer carries only the joiner's address at connect time, on channel 0. Gameplay uses the game's own sockets.
 - In co-op the host also simulates the partner's movement, so a Pmove listener sees both players.

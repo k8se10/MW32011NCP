@@ -75,11 +75,18 @@ public:
         }
         return engine_ != nullptr;
     }
-    void Play(std::shared_ptr<Music> m, float volume)
+    // at: seconds into the emote, for joining one that is already going
+    void Play(std::shared_ptr<Music> m, float volume, double at = 0)
     {
         Stop();
         if (!m || (!m->hasIntro && !m->hasLoop) || !Init()) return;
-        const Wave& first = m->hasIntro ? m->intro : m->loop;
+        const auto samples = [](const Wave& w) { return w.size / w.format.nBlockAlign; };
+        UINT32 skip = static_cast<UINT32>(std::max(0.0, at) * (m->hasIntro ? m->intro : m->loop).format.nSamplesPerSec);
+        const bool intro = m->hasIntro && skip < samples(m->intro);
+        if (!intro && !m->hasLoop) return; // over already
+        if (!intro && m->hasIntro) skip -= samples(m->intro);
+        if (!intro) skip %= samples(m->loop);
+        const Wave& first = intro ? m->intro : m->loop;
         XAUDIO2_SEND_DESCRIPTOR to[2] = { { 0, master_ }, { 0, echo_ } };
         const XAUDIO2_VOICE_SENDS sends = { echo_ ? 2u : 1u, to };
         if (FAILED(engine_->CreateSourceVoice(&voice_, &first.format, XAUDIO2_VOICE_USEFILTER, 2.0f, nullptr, &sends))) { voice_ = nullptr; return; }
@@ -92,9 +99,9 @@ public:
         level_ = 0;
         Echo();
         music_ = m;
-        if (m->hasIntro) Submit(voice_, m->intro, false);
+        if (intro) Submit(voice_, m->intro, false, skip);
         // A loop in another sample format cannot follow on the same voice; in the releases both parts of an emote always match.
-        if (m->hasLoop && (!m->hasIntro || !memcmp(&m->intro.format, &m->loop.format, 16))) Submit(voice_, m->loop, true);
+        if (m->hasLoop && (!intro || !memcmp(&m->intro.format, &m->loop.format, 16))) Submit(voice_, m->loop, true, intro ? 0 : skip);
         voice_->SetVolume(volume);
         voice_->Start();
         paused_ = false;
@@ -195,11 +202,12 @@ private:
         Wave wave;
         IXAudio2SourceVoice* voice = nullptr;
     };
-    static void Submit(IXAudio2SourceVoice* v, const Wave& w, bool forever)
+    static void Submit(IXAudio2SourceVoice* v, const Wave& w, bool forever, UINT32 from = 0)
     {
         XAUDIO2_BUFFER b = {};
         b.AudioBytes = w.size;
         b.pAudioData = w.data;
+        b.PlayBegin = from;
         b.LoopCount = forever ? XAUDIO2_LOOP_INFINITE : 0;
         if (forever || !v) b.Flags = XAUDIO2_END_OF_STREAM;
         v->SubmitSourceBuffer(&b);
