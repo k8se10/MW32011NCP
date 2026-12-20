@@ -28,6 +28,7 @@ constexpr int kStepMs = 100;       // damage in ten steps a second
 constexpr float kCount[3] = { 0.20f, 1.30f, 2.60f };
 constexpr float kCountLife = 1.0f;
 constexpr float kCountHalf = 32.0f; // half the size of the square each number is drawn in, game units
+constexpr float kStageStart = 3.85f, kStageEnd = 9.85f; // the show around her, from the frames of the original
 
 inline bool IsBeam(const std::string& emote) { return emote == "mikumikubeam"; }
 
@@ -40,6 +41,10 @@ struct Shot {
     int digit = 0;          // the countdown number showing, 0 for none
     float age = 0;          // seconds since it popped in
     V3 mark;                // where it hangs (it stays where it appeared)
+    bool stage = false;     // the show around her: equalizer, burst, stars, spotlights, rings on the floor
+    float clock = 0;        // seconds into the clip
+    float facing = 0;       // her yaw, degrees
+    V3 feet, chest;
     ULONGLONG at = 0;       // when this was written; old ones are not used
 };
 inline std::mutex g_lock;
@@ -50,7 +55,7 @@ inline Shot Look(int who)
 {
     std::lock_guard<std::mutex> l(g_lock);
     Shot s = g_shots[who];
-    if (GetTickCount64() - s.at > 200) { s.charge = s.power = 0; s.digit = 0; }
+    if (GetTickCount64() - s.at > 200) { s.charge = s.power = 0; s.digit = 0; s.stage = false; }
     return s;
 }
 inline float Ramp(float t, float a, float b) { const float x = std::max(0.0f, std::min(1.0f, (t - a) / (b - a))); return x * x * (3 - 2 * x); }
@@ -86,6 +91,16 @@ inline void Follow(int who, const vip::Clip& clip, const vip::Rig& rig, const vi
         g_any = true;
     }
     lastDigit[who] = digit;
+    if (t >= kStageStart && t < kStageEnd) {
+        const int spine = rig.Find("j_spine4");
+        s.stage = true;
+        s.clock = t;
+        s.facing = yaw;
+        s.feet = origin;
+        s.chest = origin + vip::rotate(turn, spine >= 0 && spine < static_cast<int>(pose.pos.size()) ? pose.pos[spine] : V3{ 0, 0, 50 });
+        s.at = GetTickCount64();
+        g_any = true;
+    }
     if (t > kGather && t < kOver) {
         const int bones[4] = { rig.Find("j_mid_le_1"), rig.Find("j_mid_ri_1"), rig.Find("j_elbow_le"), rig.Find("j_elbow_ri") };
         for (int b : bones) if (b < 0 || b >= static_cast<int>(pose.pos.size())) return;
@@ -322,6 +337,93 @@ float Digit(float2 p, float n) // our own slanted digital numbers, distance to t
 }
 float Hash(float x) { return frac(sin(x * 91.7) * 43758.55); }
 
+// ---- The show around her (all sprites: c = -1 to 1 across and up, or 0 to 1 up for the spotlights) ----
+float Soft(float2 uv, float d) { return saturate((Depth(uv) - d + 24.0) * 0.05); }
+
+// Rings of light on the floor around her feet. Eye = camera from her feet; Size = burst ring radius, burst, rings.
+float4 Floor(float2 uv : TEXCOORD0) : COLOR
+{
+    float d = Depth(uv);
+    float3 p = Eye.xyz + Ray(uv) * d;
+    float flat = exp(-abs(p.z) * 0.25) * step(d, 59999.0);
+    float r = length(p.xy);
+    float burst = exp(-(r - Size.x) * (r - Size.x) * 0.02) * Size.y;
+    float rings = (exp(-(r - 42.0) * (r - 42.0) * 0.12) + exp(-(r - 50.0) * (r - 50.0) * 0.25) * 0.7 + exp(-(r - 30.0) * (r - 30.0) * 0.36) * 0.4) * Size.z;
+    float inner = exp(-r * r / 900.0) * Size.z * 0.3;
+    float3 c = (Teal * (rings + burst + inner) + Pink * burst * 0.4) * flat * (1.0 + 0.1 * sin(Eye.w * 20.0));
+    return float4(c, 1.0);
+}
+
+float Star5(float2 p, float r, float rf) // distance to a five-point star
+{
+    float2 k1 = float2(0.809017, -0.587785), k2 = float2(-0.809017, -0.587785);
+    p.x = abs(p.x);
+    p -= 2.0 * max(dot(k1, p), 0.0) * k1;
+    p -= 2.0 * max(dot(k2, p), 0.0) * k2;
+    p.x = abs(p.x);
+    p.y -= r;
+    float2 ba = rf * float2(-k1.y, k1.x) - float2(0.0, 1.0);
+    float h = clamp(dot(p, ba) / dot(ba, ba), 0.0, r);
+    return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
+}
+
+// A star: outline, halftone dots, a glowing middle. Cnt0 = strength, dots, middle.
+float4 StarS(float4 color : COLOR0, float2 uv : TEXCOORD0, float2 c : TEXCOORD1, float2 z : TEXCOORD2) : COLOR
+{
+    float soft = Soft(uv, z.x);
+    float d = Star5(c * 1.15, 0.8, 0.45);
+    float outline = exp(-abs(d) * 40.0);
+    float inside = 1.0 - smoothstep(-0.01, 0.01, d);
+    float2 g = frac(c * 14.0) - 0.5;
+    float dots = inside * (1.0 - smoothstep(0.1, 0.2 + 0.15 * (1.0 - length(c)), length(g))) * Cnt0.y;
+    float middle = exp(-dot(c, c) * 6.0) * inside * Cnt0.z;
+    float3 col = Teal * outline * 1.2 + Teal * dots * 0.6 + float3(0.85, 1.0, 0.35) * middle;
+    float a = saturate(max(outline, max(dots * 0.6, middle))) * Cnt0.x * soft;
+    return float4(col * Cnt0.x * soft, a);
+}
+
+// A block of equalizer bars standing on the floor. Cnt0 = strength, _, time, which block.
+float4 Bars(float4 color : COLOR0, float2 uv : TEXCOORD0, float2 c : TEXCOORD1, float2 z : TEXCOORD2) : COLOR
+{
+    float soft = Soft(uv, z.x);
+    float across = (c.x * 0.5 + 0.5) * 16.0;
+    float i = floor(across) + Cnt0.w * 16.0;
+    float h = 0.3 + 0.65 * abs(sin(Cnt0.z * (2.0 + Hash(i) * 5.0) + Hash(i + 3.0) * 6.28));
+    float y = c.y * 0.5 + 0.5;
+    float on = step(frac(across), 0.78) * step(y, h) * step(frac(y * 14.0), 0.82);
+    float top = exp(-abs(y - h) * 30.0) * step(frac(across), 0.78) * 0.5;
+    float3 col = lerp(Teal * 1.2, float3(0.6, 1.0, 0.95), y) * (on + top);
+    float a = saturate(on * (0.55 + 0.45 * (1.0 - y)) + top) * Cnt0.x * soft;
+    return float4(col * Cnt0.x * soft, a);
+}
+
+// A spotlight's beam, from its source on the floor (c.y = 0) upwards. Cnt0 = strength, tint.
+float4 Spot(float4 color : COLOR0, float2 uv : TEXCOORD0, float2 c : TEXCOORD1, float2 z : TEXCOORD2) : COLOR
+{
+    float soft = Soft(uv, z.x);
+    float x = c.x / (0.15 + 0.85 * c.y);
+    float beam = exp(-x * x * 3.0) * (1.0 - c.y) * (0.35 + 0.65 * exp(-c.y * 2.0));
+    float source = exp(-(c.x * c.x * 40.0 + c.y * c.y * 400.0));
+    float3 col = lerp(Teal, float3(0.9, 1.0, 0.7), Cnt0.y) * beam * 0.6 + source;
+    return float4(col * Cnt0.x * soft, saturate(beam * 0.5 + source) * Cnt0.x * soft);
+}
+
+// The burst: a flash, rays, and later a ring of bars round her chest. Cnt0 = flash, rays, ring, time.
+float4 Burst(float4 color : COLOR0, float2 uv : TEXCOORD0, float2 c : TEXCOORD1, float2 z : TEXCOORD2) : COLOR
+{
+    float soft = Soft(uv, z.x);
+    float r = length(c), ang = atan2(c.y, c.x);
+    float edge = 1.0 - smoothstep(0.8, 1.0, r);
+    float rays = (pow(abs(sin(ang * 12.0 + Cnt0.w)), 12.0) * exp(-r * 2.2) + pow(abs(sin(ang * 7.0 - Cnt0.w * 0.7)), 20.0) * exp(-r * 1.5) * 0.7) * Cnt0.y * edge;
+    float flash = (exp(-r * r * 10.0) * 2.0 + exp(-r * r * 40.0) * 3.0) * Cnt0.x;
+    float turn = (ang / 6.2831853 + 0.5) * 64.0;
+    float idx = floor(turn);
+    float len = 0.05 + 0.15 * frac(Hash(idx) * 7.1 + Cnt0.w * 0.5);
+    float ring = (step(frac(turn), 0.5) * step(0.45, r) * step(r, 0.45 + len) + exp(-(r - 0.43) * (r - 0.43) * 900.0) * 0.6) * Cnt0.z;
+    float3 col = Teal * rays + (Teal + 0.6) * flash + Teal * ring * 1.2;
+    return float4(col * soft, saturate(max(rays * 0.6, max(flash, ring))) * soft);
+}
+
 float4 Pillar(float4 color : COLOR0, float2 uv : TEXCOORD0, float2 c : TEXCOORD1, float2 z : TEXCOORD2) : COLOR
 {
     float soft = saturate((Depth(uv) - z.x + 24.0) * 0.05);
@@ -364,7 +466,7 @@ struct BitVertex { float x, y, z, rhw; DWORD color; float u, v, cx, cy, depth, k
 
 inline fx::Frame g_frame;
 inline IDirect3DDevice9* g_device;
-inline IDirect3DPixelShader9 *g_light, *g_beam, *g_bit, *g_count, *g_pillar;
+inline IDirect3DPixelShader9 *g_light, *g_beam, *g_bit, *g_count, *g_pillar, *g_floor, *g_star, *g_bars, *g_spot, *g_burst;
 inline bool g_tried = false;
 inline std::vector<Bit> g_bits;
 inline std::vector<BitVertex> g_vertices;
@@ -376,6 +478,7 @@ inline void Release()
     fx::SafeRelease(g_bit);
     fx::SafeRelease(g_count);
     fx::SafeRelease(g_pillar);
+    for (auto* p : { &g_floor, &g_star, &g_bars, &g_spot, &g_burst }) fx::SafeRelease(*p);
     g_frame.Release();
     g_device = nullptr;
     g_tried = false;
@@ -450,6 +553,125 @@ inline void Layout(const MW3NCP_Camera& cam, float dt)
     g_bits.erase(std::remove_if(g_bits.begin(), g_bits.end(), [](const Bit& b) { return b.life <= 0; }), g_bits.end());
 }
 
+// A square (or an upright strip, when upward) facing wherever x and y say, drawn with whatever shader is set.
+inline void Sprite(IDirect3DDevice9* dev, const MW3NCP_Camera& cam, V3 x, V3 y, V3 middle, bool upward)
+{
+    const V3 eye{ cam.origin[0], cam.origin[1], cam.origin[2] }, ahead{ cam.forward[0], cam.forward[1], cam.forward[2] },
+        right{ cam.right[0], cam.right[1], cam.right[2] }, up{ cam.up[0], cam.up[1], cam.up[2] };
+    const float w = static_cast<float>(g_frame.width), h = static_cast<float>(g_frame.height);
+    BitVertex v[4];
+    for (int i = 0; i < 4; ++i) {
+        const float cx = i & 1 ? 1.0f : -1.0f, cy = i & 2 ? (upward ? 0.0f : -1.0f) : 1.0f;
+        const V3 to = middle + x * cx + y * cy - eye;
+        const float d = vip::dot(to, ahead);
+        if (d < 8) return; // too close, or behind the camera
+        const float sx = (0.5f + 0.5f * vip::dot(to, right) / (d * cam.tanHalfFovX)) * w, sy = (0.5f - 0.5f * vip::dot(to, up) / (d * cam.tanHalfFovY)) * h;
+        v[i] = { sx - 0.5f, sy - 0.5f, 0, 1, 0xFFFFFFFF, sx / w, sy / h, cx, cy, d, 0 };
+    }
+    const BitVertex list[6] = { v[0], v[1], v[2], v[2], v[1], v[3] };
+    dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, list, sizeof(BitVertex));
+}
+
+// The show around her, timed from the frames of the original: an equalizer sweeps round her, a burst (flash, rays,
+// spotlights, a ring of light on the floor) when the beam fires, then a big star behind her, small stars, blocks of
+// equalizer bars and swivelling spotlights until it ends, with a ring of bars round her chest at the close.
+template <class Pass, class FullScreen> inline void DrawStage(IDirect3DDevice9* dev, const MW3NCP_Camera& cam, const Shot* shots, const Pass& pass, const FullScreen& screen)
+{
+    const V3 eye{ cam.origin[0], cam.origin[1], cam.origin[2] }, ahead{ cam.forward[0], cam.forward[1], cam.forward[2] },
+        right{ cam.right[0], cam.right[1], cam.right[2] }, up{ cam.up[0], cam.up[1], cam.up[2] }, sky{ 0, 0, 1 };
+    V3 flat{ right.x, right.y, 0 };
+    flat = vip::len(flat) > 0.1f ? vip::norm(flat) : V3{ 1, 0, 0 };
+    const auto set = [&](float a, float b, float c, float d) { const float k[4] = { a, b, c, d }; dev->SetPixelShaderConstantF(6, k, 1); };
+    for (int k = 0; k < 2; ++k) {
+        const Shot& s = shots[k];
+        if (!s.stage) continue;
+        const float t = s.clock;
+        const auto around = [&](float degrees, float radius) {
+            const float a = (s.facing + degrees) / 57.2957795f;
+            return s.feet + V3{ std::cos(a), std::sin(a), 0 } * radius;
+        };
+        const float show = Ramp(t, 5.3f, 5.6f) * (1 - Ramp(t, 9.5f, 9.8f));
+
+        // Rings of light on the floor (full screen, painted on whatever is there).
+        const float floor[6][4] = {
+            { cam.origin[0] - s.feet.x, cam.origin[1] - s.feet.y, cam.origin[2] - s.feet.z, t },
+            { cam.right[0] * cam.tanHalfFovX, cam.right[1] * cam.tanHalfFovX, cam.right[2] * cam.tanHalfFovX, 0 },
+            { cam.up[0] * cam.tanHalfFovY, cam.up[1] * cam.tanHalfFovY, cam.up[2] * cam.tanHalfFovY, 0 },
+            { cam.forward[0], cam.forward[1], cam.forward[2], 0 },
+            { 0, 0, 0, 0 },
+            { 10 + std::max(0.0f, t - 5.25f) * 180, Bump(t, 5.2f, 5.3f, 5.65f), show, 0 },
+        };
+        if (floor[5][1] > 0 || show > 0) {
+            dev->SetPixelShaderConstantF(0, &floor[0][0], 6);
+            pass(g_floor, D3DBLEND_ONE, D3DBLEND_ONE);
+            screen();
+        }
+        dev->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX3);
+
+        // The big star behind her, the small ones round her.
+        const float big = Ramp(t, 5.55f, 5.8f) * (1 - Ramp(t, 8.2f, 8.45f));
+        if (big > 0) {
+            pass(g_star, D3DBLEND_ONE, D3DBLEND_INVSRCALPHA);
+            set(big, 0.9f, 1.0f, 0);
+            Sprite(dev, cam, right * 48, up * 48, s.chest + sky * 12 + ahead * 25, false);
+        }
+        const float little = Ramp(t, 5.6f, 5.9f) * (1 - Ramp(t, 9.4f, 9.7f));
+        if (little > 0) {
+            pass(g_star, D3DBLEND_ONE, D3DBLEND_INVSRCALPHA);
+            static const float place[10][3] = { { -40, 55, 70 }, { -75, 62, 40 }, { -120, 50, 85 }, { -160, 58, 55 }, { 160, 60, 75 },
+                                                { 120, 52, 45 }, { 75, 66, 88 }, { 35, 58, 60 }, { -15, 70, 95 }, { 15, 64, 30 } };
+            for (int i = 0; i < 10; ++i) {
+                const float pop = Ramp(t, 5.6f + i * 0.04f, 5.8f + i * 0.04f) * little, size = 8.5f + (i % 3) * 2.0f;
+                set(pop, 0.25f, 0, 0);
+                Sprite(dev, cam, right * size, up * size, around(place[i][0], place[i][1]) + sky * (place[i][2] + std::sin(t * 3 + i) * 3), false);
+            }
+        }
+
+        // Equalizer: one block sweeping round her before the beam, then blocks standing round her.
+        pass(g_bars, D3DBLEND_ONE, D3DBLEND_INVSRCALPHA);
+        const float sweep = Bump(t, 3.9f, 4.1f, 5.2f);
+        if (sweep > 0) {
+            set(sweep, 0, t, 0);
+            Sprite(dev, cam, flat * 26, sky * 20, around(70 - 270 * Ramp(t, 3.9f, 5.2f), 35) + sky * 20, false);
+        }
+        if (show > 0) {
+            static const float blocks[6] = { -150, -110, -60, 60, 110, 150 };
+            for (int i = 0; i < 6; ++i) {
+                set(show, 0, t, static_cast<float>(i + 1));
+                Sprite(dev, cam, flat * 14, sky * 12, around(blocks[i], 55) + sky * 12, false);
+            }
+        }
+
+        // Spotlights on the floor round her, swivelling.
+        const float spots = Ramp(t, 5.25f, 5.45f) * (1 - Ramp(t, 9.5f, 9.8f));
+        if (spots > 0) {
+            pass(g_spot, D3DBLEND_ONE, D3DBLEND_ONE);
+            static const float angles[6] = { -130, -70, -20, 20, 70, 130 };
+            for (int i = 0; i < 6; ++i) {
+                const V3 base = around(angles[i], 80), in = vip::norm(s.feet - base);
+                const V3 side{ -in.y, in.x, 0 };
+                const V3 dir = vip::norm(sky + in * (0.35f + 0.2f * std::sin(t * 0.9f + i)) + side * 0.35f * std::sin(t * 1.3f + i * 1.7f));
+                V3 across = vip::cross(dir, eye - base);
+                across = vip::len(across) > 0.01f ? vip::norm(across) : flat;
+                set(spots, 0.5f + 0.5f * std::sin(t * 2 + i), 0, 0);
+                Sprite(dev, cam, across * 22, dir * 260, base, true);
+            }
+        }
+
+        // The burst when it fires, and the ring of bars round her chest at the close.
+        const float flash = Bump(t, 5.2f, 5.3f, 5.6f), rays = Bump(t, 5.25f, 5.4f, 6.0f) + 0.6f * Bump(t, 8.2f, 8.5f, 9.7f), ring = Bump(t, 8.2f, 8.4f, 9.6f);
+        if (flash > 0 || rays > 0 || ring > 0) {
+            pass(g_burst, D3DBLEND_ONE, D3DBLEND_INVSRCALPHA);
+            set(0, rays, ring, t * 2);
+            Sprite(dev, cam, right * 70, up * 70, s.chest + ahead * 20, false);
+            if (flash > 0) {
+                set(flash, 0, 0, 0);
+                Sprite(dev, cam, right * 40, up * 40, s.chest - ahead * 15, false);
+            }
+        }
+    }
+}
+
 // The countdown's timeline for one number, from the frames of the original: pop in with a pink flash, a white disc that
 // turns teal and empties into a ring of bars, the number glowing alone, a pillar of light, a glitch, a collapse to a point.
 inline float Bump(float a, float t0, float t1, float t2) { return Ramp(a, t0, t1) * (1 - Ramp(a, t1, t2)); }
@@ -516,7 +738,7 @@ inline void OnScene(void* devicePointer)
     const float dt = std::min(0.05f, static_cast<float>(tick - before) * 0.001f);
     before = tick;
     const Shot shots[2] = { Look(0), Look(1) };
-    const auto on = [](const Shot& s) { return s.power > 0.01f || s.charge > 0.01f || s.digit > 0; };
+    const auto on = [](const Shot& s) { return s.power > 0.01f || s.charge > 0.01f || s.digit > 0 || s.stage; };
     if (!on(shots[0]) && !on(shots[1]) && g_bits.empty()) return;
 
     auto* dev = static_cast<IDirect3DDevice9*>(devicePointer);
@@ -534,8 +756,13 @@ inline void OnScene(void* devicePointer)
         g_bit = fx::CompilePs(g_api, dev, kShaders, "Bit");
         g_count = fx::CompilePs(g_api, dev, kShaders, "Count");
         g_pillar = fx::CompilePs(g_api, dev, kShaders, "Pillar");
+        g_floor = fx::CompilePs(g_api, dev, kShaders, "Floor");
+        g_star = fx::CompilePs(g_api, dev, kShaders, "StarS");
+        g_bars = fx::CompilePs(g_api, dev, kShaders, "Bars");
+        g_spot = fx::CompilePs(g_api, dev, kShaders, "Spot");
+        g_burst = fx::CompilePs(g_api, dev, kShaders, "Burst");
     }
-    if (!g_light || !g_beam || !g_bit || !g_count || !g_pillar) return;
+    if (!g_light || !g_beam || !g_bit || !g_count || !g_pillar || !g_floor || !g_star || !g_bars || !g_spot || !g_burst) return;
     for (int i = 0; i < 2; ++i) if (on(shots[i])) Emit(shots[i], i, dt);
     Layout(cam, dt);
     auto* depth = static_cast<IDirect3DTexture9*>(g_core->AcquireSceneDepthTexture());
@@ -548,12 +775,14 @@ inline void OnScene(void* devicePointer)
         dev->SetSamplerState(0, s.first, s.second);
     dev->SetTexture(0, depth);
     const float w = static_cast<float>(g_frame.width) - 0.5f, h = static_cast<float>(g_frame.height) - 0.5f;
-    const float quad[4][6] = { { -0.5f, -0.5f, 0, 1, 0, 0 }, { w, -0.5f, 0, 1, 1, 0 }, { -0.5f, h, 0, 1, 0, 1 }, { w, h, 0, 1, 1, 1 } };
+    const float quadVerts[4][6] = { { -0.5f, -0.5f, 0, 1, 0, 0 }, { w, -0.5f, 0, 1, 1, 0 }, { -0.5f, h, 0, 1, 0, 1 }, { w, h, 0, 1, 1, 1 } };
+    const auto quad = [&] { dev->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1); dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quadVerts, sizeof(quadVerts[0])); };
     const auto pass = [&](IDirect3DPixelShader9* shader, D3DBLEND from, D3DBLEND to) {
         dev->SetPixelShader(shader);
         dev->SetRenderState(D3DRS_SRCBLEND, from);
         dev->SetRenderState(D3DRS_DESTBLEND, to);
     };
+    DrawStage(dev, cam, shots, pass, quad);
     for (const Shot& s : shots) {
         if (s.power <= 0.01f && s.charge <= 0.01f) continue;
         const float c[6][4] = {
@@ -567,9 +796,9 @@ inline void OnScene(void* devicePointer)
         dev->SetPixelShaderConstantF(0, &c[0][0], 6);
         dev->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1);
         pass(g_light, D3DBLEND_DESTCOLOR, D3DBLEND_ONE);
-        dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]));
+        dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quadVerts, sizeof(quadVerts[0]));
         pass(g_beam, D3DBLEND_ONE, D3DBLEND_INVSRCALPHA);
-        dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]));
+        dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quadVerts, sizeof(quadVerts[0]));
     }
     DrawCount(dev, cam, shots, pass);
     if (!g_vertices.empty()) {

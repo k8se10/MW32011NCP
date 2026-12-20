@@ -495,11 +495,11 @@ inline bool Steer(float dt)
     const int f = g_rawForward, r = g_rawRight, buttons = g_rawButtons;
     const int pressed = buttons & ~g_heldButtons; // held since before the emote does not count
     g_heldButtons &= buttons;
-    const bool walk = l.hasMove && (f > 24 || (l.emote.anyWay && (abs(f) > 24 || abs(r) > 24)));
+    const bool beamTurn = beam::IsBeam(l.emote.id); // the beam never walks: the left stick turns it instead
+    const bool walk = !beamTurn && l.hasMove && (f > 24 || (l.emote.anyWay && (abs(f) > 24 || abs(r) > 24)));
     if (Get(MoveCancels)) {
         if (pressed & (kJump | kAttack)) return false;
-        const bool beamTurn = beam::IsBeam(l.emote.id); // the beam turns on the left stick instead of ending
-        if (!walk && (abs(f) > 24 || (!beamTurn && abs(r) > 24))) {
+        if (!walk && ((abs(f) > 24 && (!beamTurn || abs(f) > 2 * abs(r))) || (!beamTurn && abs(r) > 24))) {
             if (!g_moveSince) g_moveSince = g_now;
             if (g_now - g_moveSince > 0.12) return false;
         } else g_moveSince = 0;
