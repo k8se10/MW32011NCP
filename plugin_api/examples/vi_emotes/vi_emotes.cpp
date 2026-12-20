@@ -25,12 +25,13 @@ const MW3NCP_CoreAPI* g_core;
 
 constexpr int kSlots = 8;
 constexpr double kHoldOpen = 0.18;
-constexpr int kModalTag = 0x56494D45, kExtraModalTag = 0x56494D46;
+constexpr int kModalTag = 0x56494D45, kExtraModalTag = 0x56494D46, kPropsModalTag = 0x56494D47;
 constexpr WORD kPadLeft = 0x4, kPadRight = 0x8, kPadLB = 0x100, kPadRB = 0x200, kPadB = 0x2000, kPadX = 0x4000, kPadY = 0x8000;
 
 std::vector<media::Emote> g_list;
 int g_lastMediaState = -1;
 bool g_extraOn = false; // what g_list was made for
+bool g_propsAsked = false;
 fx::Frame g_frame;
 double g_nextIniCheck = 0;
 
@@ -135,14 +136,30 @@ void AskForEmotes()
 void AskForExtra()
 {
     g_core->ModalShow(kExtraModalTag,
-        "\x03" "EXTRA EMOTES\n\nMore than 1,100 more emotes, as a separate download.\n\n"
-        "Enter / A: download them from GitHub. 2.4 GB to download and 2.2 GB installed; about 4.5 GB of free space is needed while it runs.\n"
+        "\x03" "EXTRA EMOTES\n\nMore than 1,100 more emotes, as a separate download, with the things they hold.\n\n"
+        "Enter / A: download them from GitHub. 3.4 GB to download and 3.6 GB installed; about 5.5 GB of free space is needed while it runs.\n"
         "Esc / B: not now. You can also put the zips in the game's plugins\\vi_emotes folder and restart.\n\n"
         "They are a fan-made release by CheesyPoofs346, not part of NCP or of VI Emotes itself.", MW3NCP_MODAL_CANCELABLE);
 }
 
+void AskForProps()
+{
+    g_core->ModalShow(kPropsModalTag,
+        "\x03" "EMOTE PROPS\n\nThe extra emotes can now hold and ride things: instruments, vehicles, drinks and more.\n\n"
+        "Enter / A: download them from GitHub. 1 GB to download and 1.4 GB installed.\n"
+        "Esc / B: leave them out. They can be turned on later in the plugin menu (F8).\n\n"
+        "They are part of the same fan-made release by CheesyPoofs346.", MW3NCP_MODAL_CANCELABLE);
+}
+
 void MediaTick()
 {
+    media::detail::g_wantProps = Get(Props) != 0;
+    const int propsChoice = g_core->ModalTakeChoice(kPropsModalTag);
+    if (propsChoice == MW3NCP_MODAL_CHOICE_CONFIRMED) media::StartDownload(true);
+    if (propsChoice == MW3NCP_MODAL_CHOICE_CANCELLED) Save(Props, 0);
+    const bool wantProps = Get(Props) && Get(ExtraEmotes) && media::g_state != media::kWorking;
+    if (wantProps && !g_propsAsked && media::HaveExtra() && !media::detail::ExtraComplete()) AskForProps();
+    if (wantProps || !Get(Props)) g_propsAsked = wantProps;
     if (g_core->ModalTakeChoice(kModalTag) == MW3NCP_MODAL_CHOICE_CONFIRMED) media::StartDownload(false);
     const int extraChoice = g_core->ModalTakeChoice(kExtraModalTag);
     if (extraChoice == MW3NCP_MODAL_CHOICE_CONFIRMED) media::StartDownload(true);
@@ -365,6 +382,7 @@ void OnFrame(void* device)
         if (g_ini.Changed()) LoadSettings();
     }
     MediaTick();
+    propgpu::OnGpu(dev);
 
     const double sinceTick = now - emote::g_lastTick;
     const bool inLevel = sinceTick < 0.5, paused = g_core->IsGameplayPaused() != 0;
@@ -455,7 +473,7 @@ void OnQuery(const char*, const void*, unsigned int, const char*)
     Add(s, "bindpad", std::string("Wheel button: ") + PadName(Get(PadButton)), MW3NCP_UI_BUTTON);
     for (const Setting& x : g_set) if (x.label) Add(s, x.key, x.label, x.type, x.value, x.minimum, x.maximum, x.step);
     Add(s, "download", "Download the latest emotes (550 MB)", MW3NCP_UI_BUTTON);
-    Add(s, "extra", "Download the extra emotes (2.4 GB)", MW3NCP_UI_BUTTON);
+    Add(s, "extra", "Download the extra emotes (3.4 GB)", MW3NCP_UI_BUTTON);
     Add(s, "import", "Import zips from plugins\\vi_emotes", MW3NCP_UI_BUTTON);
     g_core->PluginMessagePublish(MW3NCP_UI_SECTION, &s, sizeof(s));
     // Only the standard emotes: the menu has no room for pages and pages of the extra ones.
@@ -535,6 +553,7 @@ extern "C" __declspec(dllexport) int MW3NCP_PluginInit(const MW3NCP_PluginAPI* a
     if (g_core->GetGameExecutable() != MW3NCP_GAME_SP) { api->Log("[vi_emotes] single player only: not loaded"); return 0; }
     g_ini.Open("vi_emotes", kIniDefaults);
     LoadSettings();
+    if (!propgpu::Resolve()) api->Log("[vi_emotes] props are not supported on this build of the game");
     if (!InstallHooks()) { api->Log("[vi_emotes] this build of the game is not supported: not loaded"); return 0; }
     CreateDirectoryW(media::Root().c_str(), nullptr);
     media::StartImport(false); // a zip the player added since last time

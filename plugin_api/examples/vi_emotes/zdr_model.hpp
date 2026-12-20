@@ -3,6 +3,7 @@
 // shares this file. The files come from the player's own download, so every read is bounds-checked and a bad file is
 // rejected, never trusted.
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -14,10 +15,14 @@ namespace zdr {
 struct Vec3 { float x = 0, y = 0, z = 0; };
 struct Vec2 { float u = 0, v = 0; };
 
+struct Bone { uint32_t name = 0; int parent = -1; float q[4] = {0, 0, 0, 1}; Vec3 t; }; // at rest, from the parent
+struct Influence { uint16_t bone[8] = {}; uint8_t weight[8] = {}; };         // weights add up to 255
+
 struct Mesh {
     std::vector<Vec3> pos;   // metres, x right, y forward, z up (GTA model space)
     std::vector<Vec3> nrm;   // unit, same space; empty when the file has none
     std::vector<Vec2> uv;    // empty when the file has none
+    std::vector<Influence> skin; // empty when the file has none
     std::vector<uint32_t> tris; // three indices per triangle
     bool usesColour = true;     // drawn with the colour texture's shader
 };
@@ -32,6 +37,7 @@ struct Model {
     std::vector<Mesh> meshes; // the geometries that use the colour texture (placeholders dropped)
     Texture colour;           // empty rgba when the file has none
     Vec3 boundsMin, boundsMax;
+    std::vector<Bone> bones; // parents first
 };
 
 namespace detail {
@@ -273,6 +279,24 @@ inline bool Load(const uint8_t* data, size_t size, Model& out, std::string* why 
     }
     if (!r.fine()) return fail("bad material data");
 
+    const uint64_t skeletonPtr = r.u64(0x10 + 0x18);
+    if (Reader::IsV(skeletonPtr)) {
+        const size_t s = r.V(skeletonPtr);
+        const unsigned n = r.u16(s + 0x6C);
+        const size_t bones = n ? r.V(r.u64(s + 0x28)) : 0;
+        for (unsigned i = 0; i < n && i < 1024; ++i) {
+            const size_t b = bones + i * 0x50ull;
+            Bone o;
+            for (int k = 0; k < 4; ++k) o.q[k] = r.f32(b + 4ull * k);
+            o.t = {r.f32(b + 0x10), r.f32(b + 0x14), r.f32(b + 0x18)};
+            o.name = r.u32(b + 0x1C);
+            o.parent = static_cast<int16_t>(r.u16(b + 0x46));
+            if (o.parent >= static_cast<int>(i)) return fail("bad skeleton");
+            out.bones.push_back(o);
+        }
+        if (!r.fine() || out.bones.size() != n) return fail("bad skeleton");
+    }
+
     // Geometry: the high detail list's models.
     const size_t list = r.V(r.u64(0x10 + 0x50));
     const size_t models = r.V(r.u64(list));
@@ -299,14 +323,21 @@ inline bool Load(const uint8_t* data, size_t size, Model& out, std::string* why 
             const size_t va = r.P(r.u64(vb + 0x18));
             const float mn[3] = {r.f32(va + 0x60), r.f32(va + 0x64), r.f32(va + 0x68)};
             const float sc[3] = {r.f32(va + 0x70), r.f32(va + 0x74), r.f32(va + 0x78)};
+            // The shortest side of the model gets the 16-bit field, so the order of the axes differs between files.
+            static const int kOrders[3][3] = {{2, 1, 0}, {2, 0, 1}, {0, 1, 2}};
+            const uint32_t order = r.u32(va + 0x6C);
+            if (order > 2) return fail("unknown axis order");
+            const int* axis = kOrders[order];
             if (!r.at(va + offs[0], 8ull * nv)) return fail("vertex data past the end");
             Mesh mesh;
             mesh.usesColour = usesColour;
             mesh.pos.resize(nv);
             for (uint32_t k = 0; k < nv; ++k) {
                 const uint64_t v = r.u64(va + offs[0] + 8ull * k);
-                const uint64_t z = (v >> 8) & 0xFFFFFF, y = (((v >> 32) & 0xFFFF) << 8) | (v & 0xFF), x = v >> 48;
-                mesh.pos[k] = {mn[2] + x * sc[2], mn[1] + y * sc[1], mn[0] + z * sc[0]};
+                const uint64_t field[3] = {(v >> 8) & 0xFFFFFF, (((v >> 32) & 0xFFFF) << 8) | (v & 0xFF), v >> 48};
+                float p[3];
+                for (int i = 0; i < 3; ++i) p[axis[i]] = mn[i] + field[i] * sc[i];
+                mesh.pos[k] = {p[0], p[1], p[2]};
             }
             if (types[4] == 41 && r.at(va + offs[4], 4ull * nv)) {
                 mesh.nrm.resize(nv);
@@ -318,6 +349,21 @@ inline bool Load(const uint8_t* data, size_t size, Model& out, std::string* why 
             } else if (types[28] == 38 && r.at(va + offs[28], 4ull * nv)) {
                 mesh.uv.resize(nv);
                 for (uint32_t k = 0; k < nv; ++k) mesh.uv[k] = {Half(r.u16(va + offs[28] + 4ull * k)), Half(r.u16(va + offs[28] + 4ull * k + 2))};
+            }
+            // Up to four bones a vertex as bytes, or up to eight as words; a model with one bone stores neither.
+            if ((types[20] == 30 || types[20] == 12) && !out.bones.empty()) {
+                mesh.skin.resize(nv);
+                const int sets = types[20] == 12 && types[21] == 12 && types[17] ? 2 : 1;
+                for (uint32_t k = 0; k < nv; ++k)
+                    for (int s = 0; s < sets; ++s)
+                        for (int c = 0; c < 4; ++c) {
+                            const uint8_t w = r.u8(va + offs[16 + s] + 4ull * k + c);
+                            const unsigned b = types[20] == 30 ? r.u8(va + offs[20] + 4ull * k + c) : r.u16(va + offs[20 + s] + 8ull * k + 2ull * c);
+                            if (!w) continue;
+                            if (b >= out.bones.size()) return fail("bone out of range");
+                            mesh.skin[k].bone[s * 4 + c] = static_cast<uint16_t>(b);
+                            mesh.skin[k].weight[s * 4 + c] = w;
+                        }
             }
             // Indices: meshlets of up to 128 vertices, three 7-bit local indices per triangle.
             const size_t ia = r.P(r.u64(r.V(r.u64(ib)) + 0x18));

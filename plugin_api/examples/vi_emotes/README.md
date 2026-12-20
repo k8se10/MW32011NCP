@@ -4,8 +4,7 @@ The emote wheel of [VI Emotes](https://github.com/skicarver522/VI-Emotes), porte
 129 emotes with music, walking emotes, and a party mode that makes everyone nearby dance along. Over 1,100 more are an optional extra
 download.
 
-**Status:** builds, and passes offline checks (engine signatures, every emote, download, audio, wheel drawing). Not yet
-tested in game.
+**Status:** works in game. The props of the extra emotes pass every offline check but are not yet tested in game.
 
 **Single player only** (Campaign, Spec Ops, Survival). It reads and draws game characters, which NCP does not do in
 Multiplayer, so the plugin refuses to load there.
@@ -22,15 +21,18 @@ Multiplayer, so the plugin refuses to load there.
 ## Extra emotes (optional)
 
 [CheesyPoofs346's VI Emotes fork](https://github.com/CheesyPoofs346/VI-Emotes) adds over 1,100 Fortnite emotes, most of
-them with music. They are off by default and are a separate download: 2.4 GB, 2.2 GB once installed, and about 4.5 GB
-of free space while it installs.
+them with music. They are off by default and are a separate download: 2.4 GB, or 3.4 GB with their props (3.6 GB
+once installed). The download needs about as much free space again while it installs.
 
 - Turn on **Extra emotes** in the plugin menu (F8), or set `[Emotes] ExtraEmotes=1`. If they are not installed yet, a
   window offers the download: the full pack (`fortnite-full-1.2.0`) and its finger fix (`fortnite-fingers-1.3.1`), both
   fixed versions checked against their SHA-256. A dropped connection carries on where it stopped.
-- Or put those two zips in `<game>\plugins\vi_emotes\` and use **Import zips** (or restart).
-- They go in `plugins\vi_emotes\extra\`, apart from the standard emotes. Only the clips, icons and music are unpacked;
-  the release's own scripts and `.asi` plugin never are.
+- **Props** (`[Emotes] Props=1`, on by default) adds the props pack, `VI-Emotes-Props-Update-1.4.0.zip` of
+  `fortnite-props-1.4.0`: the guitars, karts, thrones and so on of 357 emotes. The plugin turns them into Modern Warfare 3
+  models as you play, so they are lit and shadowed like the rest of the level. Nothing is converted or bundled beforehand.
+- Or put those zips in `<game>\plugins\vi_emotes\` and use **Import zips** (or restart).
+- They go in `plugins\vi_emotes\extra\`, apart from the standard emotes. Only the clips, icons, music and prop
+  models are unpacked; the release's own scripts and `.asi` plugin never are.
 - In the wheel they come after the standard emotes, A to Z. The letter is shown under the page number; Left and Right
   (D-pad left and right) jump to the next letter. The plugin menu lists only the standard emotes.
 - Emotes in both packs appear once, as the standard one. Emotes marked **W** that walk any way follow the stick, not only
@@ -82,6 +84,9 @@ same emote files: one you do not have is not shown. `Share=0` turns all of it of
   music** (`Spatial`) turns that part off. The original keeps the music where you started the emote.
 - In Campaign, scripted scenes that wait for a held character wait until the party is over.
 - Office Chariot sits on whichever chair the level has loaded. Without one, the chair is invisible.
+- Props show on your own character only, not on dancing soldiers or your co-op partner. Three props that follow the
+  fingers of a grip are left out, and so is one that is empty in the pack. Props use their colour texture without its
+  shine or surface detail.
 - About 2% of the extra emotes (for example its own "Red Red") have arms twisted in the source clips, so the elbows bend
   oddly. The same dances from the standard pack are fine.
 - In co-op, both players need the extra emotes for one of them to be seen.
@@ -97,11 +102,15 @@ same emote files: one you do not have is not shown. `Share=0` turns all of it of
 | `game.hpp` | Engine functions found by signature, the player's body, the pose hook (animation threads) |
 | `iw5_rig.hpp` | Fits a clip to a Modern Warfare 3 skeleton |
 | `vian_clip.hpp` | Reads the `.vian` clips |
+| `zdr_model.hpp`, `prop_clip.hpp` | Read the prop models and their own bone animations |
+| `prop_data.hpp` | The prop list, motion tracks, conversion to the engine's vertices, skinning |
+| `prop_engine.hpp` | Puts the props in the engine: buffers, materials, models |
 | `media.hpp` | Download, import and emote list, standard and extra |
 | `audio.hpp`, `wheel_draw.hpp`, `settings.hpp` | Music, drawing, `vi_emotes.ini` |
 | `tests/test_rig.cpp` | Checks the fit of every clip without the game |
 
-Reverse-engineering notes: [`player_body_and_pose_x64.md`](../../../re_notes/x64_migration/player_body_and_pose_x64.md).
+Reverse-engineering notes: [`player_body_and_pose_x64.md`](../../../re_notes/x64_migration/player_body_and_pose_x64.md) and
+[`vi_emotes_props_format.md`](../../../re_notes/vi_emotes_props_format.md).
 
 ## Credit
 

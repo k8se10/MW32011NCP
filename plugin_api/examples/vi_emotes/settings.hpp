@@ -16,8 +16,10 @@ inline const char kIniDefaults[] =
     "; Tapping the wheel button stops the emote or repeats the last one\n"
     "QuickTap=0\n"
     "[Emotes]\n"
-    "; The extra Fortnite emotes, a separate download of 2.4 GB (2.2 GB installed)\n"
+    "; The extra Fortnite emotes, a separate download of 3.4 GB with the props (3.6 GB installed)\n"
     "ExtraEmotes=0\n"
+    "; The things the extra emotes hold or ride (1 GB of that download). 0 = leave them out\n"
+    "Props=1\n"
     "; Moving, jumping or firing stops the emote (walking emotes keep going while you walk forward)\n"
     "MovementCancels=1\n"
     "; Keep facing the same way while you turn the camera\n"
@@ -50,7 +52,7 @@ struct Setting {
     volatile int value; // written by the render thread, read by the game's
 };
 enum {
-    WheelKey, SyncKey, ResetKey, PadButton, PadTriggers, QuickTap, ExtraEmotes, MoveCancels, LockRotation, CamDistance, SlowWheel,
+    WheelKey, SyncKey, ResetKey, PadButton, PadTriggers, QuickTap, ExtraEmotes, Props, MoveCancels, LockRotation, CamDistance, SlowWheel,
     ShowStatus, MusicOn, Volume, Spatial, UiSounds, AutoJoin, Radius, MaxDancers, CoopShare, kSettingCount
 };
 inline Setting g_set[kSettingCount] = {
@@ -60,7 +62,8 @@ inline Setting g_set[kSettingCount] = {
     { "Controls", "PadButton", nullptr, 0, 0x20, 1, 0xFFFF, 1 },
     { "Controls", "PadTriggersTurnPages", "Turn pages with LT and RT", MW3NCP_UI_TOGGLE, 0, 0, 1, 1 },
     { "Controls", "QuickTap", "Tap to stop or repeat", MW3NCP_UI_TOGGLE, 0, 0, 1, 1 },
-    { "Emotes", "ExtraEmotes", "Extra emotes (2.4 GB download)", MW3NCP_UI_TOGGLE, 0, 0, 1, 1 },
+    { "Emotes", "ExtraEmotes", "Extra emotes (3.4 GB download)", MW3NCP_UI_TOGGLE, 0, 0, 1, 1 },
+    { "Emotes", "Props", "Props for the extra emotes", MW3NCP_UI_TOGGLE, 1, 0, 1, 1 },
     { "Emotes", "MovementCancels", "Movement cancels the emote", MW3NCP_UI_TOGGLE, 1, 0, 1, 1 },
     { "Emotes", "LockRotation", "Keep facing the same way", MW3NCP_UI_TOGGLE, 1, 0, 1, 1 },
     { "Emotes", "CameraDistance", "Camera distance", MW3NCP_UI_SLIDER, 110, 60, 250, 10 },

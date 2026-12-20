@@ -195,14 +195,18 @@ struct Sha256 {
     }
 };
 
-inline bool Unpack(const std::wstring& zip, bool extra)
+enum Kind { kStandard, kExtra, kExtraProps };
+inline bool Unpack(const std::wstring& zip, Kind kind)
 {
     wchar_t sys[MAX_PATH];
     GetSystemDirectoryW(sys, MAX_PATH);
+    const bool extra = kind != kStandard;
     // Windows' own bsdtar reads zips and refuses paths that leave the target folder.
     if (extra) CreateDirectoryW(Extra().c_str(), nullptr);
     std::wstring cmd = L"\"" + std::wstring(sys) + L"\\tar.exe\" -xf \"" + zip + L"\" -C \"" + (extra ? Extra() : Root()) +
-                       (extra ? L"\" scripts/vi_emotes/poses scripts/vi_emotes/rdr \"scripts/lib/vi_emotes_rdr*.luau\""
+                       (kind == kExtraProps ? L"\" scripts/vi_emotes/poses scripts/vi_emotes/rdr \"scripts/lib/vi_emotes_rdr*.luau\" scripts/lib/vi_emotes_prop_catalog.luau"
+                                              L" \"scripts/lib/vi_prop_*.luau\" \"mods/stream/vi-emotes-props/addon/*.zdr\" \"mods/stream/vi-emotes-props/addon/*.zcd\""
+                        : extra ? L"\" scripts/vi_emotes/poses scripts/vi_emotes/rdr \"scripts/lib/vi_emotes_rdr*.luau\""
                               : L"\" scripts/vi_emotes scripts/lib/vi_emotes_rdr.luau");
     STARTUPINFOW si = { sizeof(si) };
     PROCESS_INFORMATION pi = {};
@@ -231,7 +235,7 @@ inline bool RoomFor(unsigned long long bytes)
     return false;
 }
 
-struct Package { const char *url, *sha256; unsigned long long size; }; // sha256: "" when GitHub gave none
+struct Package { const char *url, *sha256; unsigned long long size; Kind kind; }; // sha256: "" when GitHub gave none
 
 // Downloads to DownloadFile() and checks it, carrying on after a dropped connection. Says why itself when it fails.
 // before, all: bytes of the whole job, for the percentage.
@@ -293,18 +297,20 @@ inline void Download()
     }
     if (url.empty() || size > (4ull << 30)) return Finish(kFailed, "The latest VI Emotes release has no zip to download.");
     if (!RoomFor(size * 5 / 2)) return;
-    if (!Fetch({ url.c_str(), digest.c_str(), size }, 0, size)) return;
-    const bool ok = Unpack(DownloadFile(), false);
+    if (!Fetch({ url.c_str(), digest.c_str(), size, kStandard }, 0, size)) return;
+    const bool ok = Unpack(DownloadFile(), kStandard);
     DeleteFileW(DownloadFile().c_str());
     Finish(ok ? kDone : kFailed, ok ? "Emotes installed." : "The downloaded emotes could not be unpacked.");
 }
 
-// The extra emotes and the later fix for their fingers. Fixed versions, so what is installed is what was checked.
+// The extra emotes, the later fix for their fingers, and their props with the poses made to go with them. Fixed versions, so what is installed is what was checked.
 constexpr Package kExtraPacks[] = {
     { "https://github.com/CheesyPoofs346/VI-Emotes/releases/download/fortnite-full-1.2.0/VI-Emotes-ALL-Fortnite-Emotes-Full.zip",
-      "91cba734a995c31cb71c51eb5a67232532c4b2a8ac947c87a79dc029f6333d07", 1871371730ull },
+      "91cba734a995c31cb71c51eb5a67232532c4b2a8ac947c87a79dc029f6333d07", 1871371730ull, kExtra },
     { "https://github.com/CheesyPoofs346/VI-Emotes/releases/download/fortnite-fingers-1.3.1/VI-Emotes-Finger-Fix-1.3.1.zip",
-      "bfd3698691a9b31c13ee6fe0dbc910175bbacc2f0a6649b5abb16ee019375ec4", 492167671ull },
+      "bfd3698691a9b31c13ee6fe0dbc910175bbacc2f0a6649b5abb16ee019375ec4", 492167671ull, kExtra },
+    { "https://github.com/CheesyPoofs346/VI-Emotes/releases/download/fortnite-props-1.4.0/VI-Emotes-Props-Update-1.4.0.zip",
+      "83e5f481ef5390a4ad34df891b781c07959764cd906e02a30fc957791e25867d", 1028834151ull, kExtraProps },
 };
 inline std::wstring ExtraDone(const Package& p) { return Extra() + L"\\" + Wide(std::string(p.sha256, 12)) + L".done"; }
 inline void MarkDone(const Package& p)
@@ -312,18 +318,24 @@ inline void MarkDone(const Package& p)
     FILE* f = nullptr;
     if (!_wfopen_s(&f, ExtraDone(p).c_str(), L"wb") && f) fclose(f);
 }
-inline bool ExtraComplete() { return HaveExtra() && Exists(ExtraDone(kExtraPacks[0])) && Exists(ExtraDone(kExtraPacks[1])); }
+inline std::atomic<bool> g_wantProps{true};
+inline bool Wanted(const Package& p) { return (p.kind != kExtraProps || g_wantProps) && !(HaveExtra() && Exists(ExtraDone(p))); }
+inline bool ExtraComplete()
+{
+    for (const Package& p : kExtraPacks) if (Wanted(p)) return false;
+    return true;
+}
 
 inline void DownloadExtra()
 {
     unsigned long long total = 0, before = 0;
-    for (const Package& p : kExtraPacks) if (!HaveExtra() || !Exists(ExtraDone(p))) total += p.size;
+    for (const Package& p : kExtraPacks) if (Wanted(p)) total += p.size;
     if (!total) return Finish(kDone, "Extra emotes installed.");
     if (!RoomFor(total + (2ull << 30))) return; // the zip and what comes out of it
     for (const Package& p : kExtraPacks) {
-        if (HaveExtra() && Exists(ExtraDone(p))) continue;
+        if (!Wanted(p)) continue;
         if (!Fetch(p, before, total)) return;
-        const bool ok = Unpack(DownloadFile(), true);
+        const bool ok = Unpack(DownloadFile(), p.kind);
         DeleteFileW(DownloadFile().c_str());
         if (!ok) return Finish(kFailed, "The extra emotes could not be unpacked.");
         MarkDone(p);
@@ -333,17 +345,17 @@ inline void DownloadExtra()
 }
 
 // Which release a zip is, from the file list at its end.
-inline bool IsExtraZip(const std::wstring& path)
+inline Kind KindOf(const std::wstring& path)
 {
     FILE* f = nullptr;
-    if (_wfopen_s(&f, path.c_str(), L"rb") || !f) return false;
+    if (_wfopen_s(&f, path.c_str(), L"rb") || !f) return kStandard;
     _fseeki64(f, 0, SEEK_END);
     const long long size = _ftelli64(f), tail = std::min(size, 4ll << 20);
     _fseeki64(f, size - tail, SEEK_SET);
     std::string end(static_cast<size_t>(tail), 0);
     end.resize(fread(&end[0], 1, end.size(), f));
     fclose(f);
-    return end.find("scripts/vi_emotes/poses/fn_") != std::string::npos;
+    return end.find("mods/stream/vi-emotes-props/addon/") != std::string::npos ? kExtraProps : end.find("scripts/vi_emotes/poses/fn_") != std::string::npos ? kExtra : kStandard;
 }
 
 } // namespace detail
@@ -381,16 +393,21 @@ inline bool StartImport(bool again)
     std::vector<char> old;
     if (!again && ReadFileTo(stampFile, old) && std::string(old.begin(), old.end()) == stamp) return false;
     if (!Begin()) return false;
-    // Biggest first: of the standard releases only that one is complete, and the extra pack's fixes go over its full zip.
-    std::sort(zips.begin(), zips.end(), [](const Zip& a, const Zip& b) { return a.size > b.size; });
+    // Biggest first: of the standard releases only that one is complete, and the extra pack's fixes go over its full zip,
+    // the props with their own poses last.
+    std::sort(zips.begin(), zips.end(), [](const Zip& a, const Zip& b) {
+        const bool x = a.size == detail::kExtraPacks[2].size, y = b.size == detail::kExtraPacks[2].size;
+        return x != y ? y : a.size > b.size;
+    });
     std::thread([zips, stampFile, stamp] {
         bool standard = false, ok = true;
         for (const Zip& z : zips) {
             const std::wstring path = Root() + L"\\" + z.name;
-            const bool extra = detail::IsExtraZip(path);
+            const detail::Kind kind = detail::KindOf(path);
+            const bool extra = kind != detail::kStandard;
             if (!extra && standard) continue;
             standard |= !extra;
-            const bool done = detail::Unpack(path, extra);
+            const bool done = detail::Unpack(path, kind);
             for (const detail::Package& p : detail::kExtraPacks) if (done && extra && z.size == p.size) detail::MarkDone(p);
             ok = done && ok;
         }

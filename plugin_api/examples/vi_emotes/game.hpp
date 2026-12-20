@@ -280,6 +280,7 @@ struct Body {
     std::vector<u8> modelMemory; // the engine's layout: the pointers, then one parent byte per model
     vip::Rig rig;
     std::vector<vip::RigBone> bones;
+    std::shared_ptr<void> keep; // whatever the models need to stay alive, when they are not the level's
 
     bool Build(const XModels& from, bool character)
     {

@@ -6,6 +6,7 @@
 #include "audio.hpp"
 #include "coop_link.hpp"
 #include "game.hpp"
+#include "prop_engine.hpp"
 #include "settings.hpp"
 
 namespace emote {
@@ -70,12 +71,15 @@ inline std::atomic<int> g_rawForward{0}, g_rawRight{0}, g_rawButtons{0};
 
 // ---- State (game thread only) ----------------------------------------------------------------------------------------
 
+struct Prop { props::Def def; props::Track track; propgpu::GpuPtr gpu; };
 struct Loaded {
     media::Emote emote;
     vip::Clip stand, move;
     bool hasMove = false;
     std::shared_ptr<audio::Music> music;
     std::atomic<int> state{0}; // 1 ready, 2 failed
+    std::vector<Prop> props;
+    std::atomic<bool> propsRead{false}; // they come a moment after the emote itself
 };
 typedef std::shared_ptr<Loaded> LoadedPtr;
 
@@ -105,7 +109,9 @@ inline double g_start = 0, g_walkStart = 0, g_stillSince = 0, g_moveSince = 0, g
 inline bool g_walking = false;
 inline float g_yaw = 0;
 inline int g_health = 0, g_heldButtons = 0;
-inline std::shared_ptr<game::Body> g_body, g_chair;
+inline std::shared_ptr<game::Body> g_body, g_chair, g_props; // g_props: one object with a bone and a model per prop
+inline std::vector<std::shared_ptr<propgpu::Model>> g_propModels;
+inline LoadedPtr g_propsOf;
 inline std::shared_ptr<Skeleton> g_bodySkeleton;
 inline std::shared_ptr<const vip::Pose> g_pose, g_fadeFrom;
 
@@ -142,6 +148,27 @@ inline std::map<std::string, std::shared_ptr<Skeleton>> g_skeletons;
 
 // ---- Loading ---------------------------------------------------------------------------------------------------------
 
+inline void LoadProps(Loaded& l)
+{
+    const auto all = props::ReadList();
+    const auto mine = all.find(l.emote.id);
+    if (mine == all.end()) return;
+    for (const props::Def& d : mine->second) {
+        Prop p;
+        p.def = d;
+        for (const Prop& other : l.props) if (other.def.SameMesh(d)) p.gpu = other.gpu;
+        auto mesh = std::make_shared<props::Mesh>();
+        std::shared_ptr<const props::Motion> motion;
+        bool ok = props::ReadTrack(d.motion, p.track) && (p.gpu || props::ReadMesh(d, *mesh));
+        if (ok && !p.gpu && !d.parts.empty()) ok = (motion = props::ReadMotion(d, *mesh)) != nullptr;
+        if (ok) {
+            if (!p.gpu) p.gpu = propgpu::Upload(mesh, motion);
+            l.props.push_back(std::move(p));
+        } else g_api->Log(("[vi_emotes] this prop could not be read: " + d.model).c_str());
+    }
+    l.propsRead = true;
+}
+
 inline LoadedPtr Load(const media::Emote& e, bool byIdOnly = false) // byIdOnly: the rest comes from our own list
 {
     auto l = std::make_shared<Loaded>();
@@ -165,6 +192,7 @@ inline LoadedPtr Load(const media::Emote& e, bool byIdOnly = false) // byIdOnly:
             l->music = m;
         }
         l->state = 1;
+        if (l->emote.extra && Get(Props)) LoadProps(*l);
     }).detach();
     return l;
 }
@@ -235,8 +263,16 @@ inline void Retire(std::shared_ptr<game::Body>& body)
     body.reset();
 }
 
+inline void DropProps()
+{
+    Retire(g_props);
+    g_propModels.clear();
+    g_propsOf.reset();
+}
+
 inline void StopPlayer()
 {
+    DropProps();
     g_current.reset();
     g_walking = false;
     g_control = kFree;
@@ -323,6 +359,40 @@ inline void MakeChair()
     Toast("This level has no chair, so you get an invisible one");
 }
 
+// The emote's props as one object of our own, once every one of them is on the GPU.
+inline void MakeProps()
+{
+    if (g_propsOf == g_current) return;
+    DropProps();
+    if (!g_current->propsRead || g_current->props.empty()) return;
+    for (const Prop& p : g_current->props) {
+        if (p.gpu->state == 0) return;
+        if (p.gpu->state == 2) { g_propsOf = g_current; return; }
+    }
+    if (!propgpu::Room(g_current->props.size())) return; // the last emote's are still in use
+    game::XModels x;
+    float radius = 0;
+    for (const Prop& p : g_current->props) {
+        auto m = propgpu::Make(p.gpu, g_body->x);
+        if (!m) { // no free material yet, or a level is loading: again next frame
+            g_propModels.clear();
+            return;
+        }
+        radius = std::max(radius, m->Radius());
+        x.models.push_back(m->xmodel);
+        x.parents.push_back(0xFF);
+        x.names.push_back(p.def.model);
+        g_propModels.push_back(m);
+    }
+    auto body = std::make_shared<game::Body>();
+    if (body->Build(x, false)) {
+        game::Put<float>(body->obj, 0x88, radius + 120.0f); // props can be well away from the dancer
+        body->keep = std::make_shared<std::vector<std::shared_ptr<propgpu::Model>>>(g_propModels);
+        g_props = body;
+    }
+    g_propsOf = g_current;
+}
+
 inline bool Choose(const LoadedPtr& l, bool party)
 {
     if (g_slot != 0 && !PartnerActive()) { Toast("To emote in someone else's game, they need NCP with VI Emotes too"); return false; }
@@ -351,6 +421,7 @@ inline void StartPending()
         g_fadeFrom = g_pose;
         g_fadeStart = g_now;
     }
+    DropProps();
     g_current = g_last = l;
     g_start = g_now;
     g_walking = false;
@@ -455,14 +526,43 @@ inline game::Override Own(const std::shared_ptr<game::Body>& body, std::shared_p
     return o;
 }
 
+// Where each prop is at this moment of the clip: in a hand, or standing free around the dancer.
+inline std::shared_ptr<const vip::Pose> PoseProps(const vip::Clip& clip, const vip::Rig::Binding& binding, float seconds)
+{
+    auto out = std::make_shared<vip::Pose>();
+    const vip::Rig& rig = g_bodySkeleton->rig;
+    const int hands[2] = { rig.Find("j_wrist_ri"), rig.Find("j_wrist_le") };
+    for (const Prop& p : g_current->props) {
+        V3 at, to{ 0, 0, -20000.0f }; // out of sight
+        vip::Q turn, rot;
+        if (p.track.Sample(clip, seconds, at, turn)) {
+            p.gpu->Pose(p.track.Frame(clip, seconds) / clip.fps, clip.loop);
+            const int hand = p.def.on == props::On::Root ? -1 : hands[p.def.on == props::On::LeftHand];
+            if (p.def.on == props::On::Root) {
+                rot = vip::mul(vip::ModelBasis(), turn);
+                to = vip::rotate(vip::ModelBasis(), at) * vip::kInches;
+            } else if (hand >= 0 && binding.entry[hand] >= 0) {
+                // The track is in the clip's own hand axes: undo the turn that fitted them to this character's hand.
+                const vip::Q frame = vip::qnorm(vip::mul(g_pose->rot[hand], vip::conj(binding.fix[hand])));
+                rot = vip::mul(frame, turn);
+                to = g_pose->pos[hand] + vip::rotate(frame, at) * (rig.Scale() * vip::kInches);
+            }
+        }
+        out->rot.push_back(vip::qnorm(rot));
+        out->pos.push_back(to);
+    }
+    return out;
+}
+
 inline void PosePlayer(std::vector<game::Override>& out)
 {
     const Loaded& l = *g_current;
     const vip::Clip& clip = g_walking ? l.move : l.stand;
     const auto fit = Fit(g_current, &clip, g_bodySkeleton);
+    const float seconds = static_cast<float>(g_now - (g_walking ? g_walkStart : g_start));
     if (fit->ready) {
         auto pose = std::make_shared<vip::Pose>();
-        g_bodySkeleton->rig.Evaluate(clip, fit->binding, static_cast<float>(g_now - (g_walking ? g_walkStart : g_start)), *pose);
+        g_bodySkeleton->rig.Evaluate(clip, fit->binding, seconds, *pose);
         const float w = static_cast<float>((g_now - g_fadeStart) / kBlend);
         if (g_fadeFrom && w < 1.0f && g_fadeFrom->rot.size() == pose->rot.size())
             for (size_t i = 0; i < pose->rot.size(); ++i) {
@@ -474,6 +574,7 @@ inline void PosePlayer(std::vector<game::Override>& out)
     if (!g_pose) return;
     const V3 origin = PlayerOrigin();
     out.push_back(Own(g_body, g_pose, origin, g_yaw));
+    if (g_props && fit->ready) out.push_back(Own(g_props, PoseProps(clip, fit->binding, seconds), origin, g_yaw));
     if (!g_chair) return;
 
     // The chair stands under the thighs, turned the way the hips face.
@@ -890,6 +991,8 @@ inline void Tick()
     if (g_chair && !g_chair->StillLoaded()) Retire(g_chair);
     if (g_current && !paused && !Steer(static_cast<float>(std::min(dt, 0.1)))) StopPlayer();
 
+    if (!propgpu::Refresh(g_propModels)) DropProps();
+    if (g_current) MakeProps();
     std::vector<game::Override> next;
     if (g_current) PosePlayer(next);
     const size_t own = next.size();
@@ -916,7 +1019,7 @@ inline void Tick()
     const unsigned player = At<unsigned short>(game::Cent(g_slot), game::kCentNumber);
     for (size_t i = 0; i < own; ++i) {
         const game::Override& o = game::g_overrides[i];
-        o.body->AddToScene(o.origin, o.yaw, i == 0 ? player : 0x7ff); // 0x7ff: the hidden viewmodel's slot
+        o.body->AddToScene(o.origin, o.yaw, i == 0 ? player : o.body == g_props ? 0x7fe : 0x7ff); // the world's slot, which no object uses, and the hidden viewmodel's
     }
     std::lock_guard<std::mutex> l(g_shared);
     g_statusEmote = g_current ? g_current->emote.label : g_partyEmote ? g_partyEmote->emote.label : "";

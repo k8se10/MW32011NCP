@@ -97,6 +97,7 @@ public:
     }
     const std::vector<RigBone>& Bones() const { return bones_; }
     const Pose& Bind() const { return bind_; }
+    float Scale() const { return scale_; } // of the clips' own size, to this character
 
     // Per clip: which clip entry drives each bone, and how far to move the body so the feet meet the ground.
     struct Binding {

@@ -1,6 +1,6 @@
 # VI Emotes prop models: file format notes
 
-**Status:** Investigating (2026-12-20). The GTA side is solved: all 458 model files parse (every index in range, every texture inside its allocation) and render correctly. The MW3 side is mapped (see "MW3 side" below). Next: the builder in the plugin. Goal: the vi_emotes plugin fetches CheesyPoofs346's `fortnite-props-1.4.0`
+**Status:** Solved offline (2026-12-20), not yet tested in game. All 458 models and 327 clip files parse, and the plugin builds MW3 models from them at runtime (`prop_data.hpp`, `prop_clip.hpp`, `prop_engine.hpp`). Goal: the vi_emotes plugin fetches CheesyPoofs346's `fortnite-props-1.4.0`
 release and converts its prop models at runtime into MW3 models, which are never bundled. Plugins may build engine
 assets (direct decision, 2026-12-20); the core mod still may not.
 
@@ -56,13 +56,17 @@ data pointer, +0x28 and +0x40 pointers. +0x40 points at a **vertex format block*
 vertex size, bits 10-31 vertex count).
 
 Vertex data is SOA: a 0x80-byte header, then one stream per element at the listed offset. Header +0x60 is a float3
-minimum and +0x70 a float3 scale, stored in the order (z, y, x). Each detail level's geometry is stored as its own
+minimum, +0x6C an axis order code and +0x70 a float3 scale. The three packed fields (first 24-bit, second 24-bit, 16-bit)
+go from the model's longest side to its shortest; code 0 = (z, y, x), 1 = (z, x, y), 2 = (x, y, z). Checked against every
+file's own bounding box, and with it the normals of all models agree with their triangles. Each detail level's geometry is stored as its own
 copy (each copy starts with the same header).
 
 | Semantic index | Size | Type | Decoding |
 |---|---|---|---|
-| 0 position | 8 | 16 | 64-bit word `v`: z = bits 8-31 (24 bits); y = (bits 32-47 << 8) OR bits 0-7 (24 bits); x = bits 48-63 (16 bits); each axis = min + q * scale. Found from per-bit flip rates; the scales give the widths exactly (extent / 2^bits). |
+| 0 position | 8 | 16 | 64-bit word `v`: first field = bits 8-31 (24 bits); second = (bits 32-47 << 8) OR bits 0-7 (24 bits); third = bits 48-63 (16 bits); each = min + q * scale, put on the axis the order code names. Found from per-bit flip rates; the scales give the widths exactly (extent / 2^bits). |
 | 4 normal | 4 | 41 | Octahedral: x = bits 0-9, y = bits 10-19, each `v / 511.5 - 1`, then unfold (z = 1 - abs(x) - abs(y); where z < 0, x and y become `(1 - abs(other)) * sign`). Bits 20-31 are probably the tangent. Median agreement with the triangle normals 0.976. |
+| 16/17 bone weights | 4 | 28 | bytes adding up to 255 (17: influences 5-8) |
+| 20/21 bone numbers | 4 or 8 | 30 / 12 | four bytes, or four u16 (21: influences 5-8). They index the skeleton directly; the geometry's palette (model +0x28) is only a bit mask of the bones used |
 | 24/25 colour | 4 | 28 | RGBA8 |
 | 28/29 texcoord | 8 or 4 | 16 / 38 | type 16: two float32 in 0..1 |
 
@@ -172,8 +176,7 @@ Engine globals the plugin needs (all by signature scan, never fixed addresses): 
 - Normal type 41 and the vertex buffer's +0x08 word (0x2bb2 for 1859 vertices).
 - Which detail level copy belongs to which LOD list, and the 3-vertex placeholder geometries.
 - Mip tail placement (only level 0 is needed for conversion; smaller levels can be regenerated).
-- Prop skeletons (the pickaxe has a root and trail bones) and the `.zcd` clip format.
-- MW3 side: only the material and image fields still need a static check (see below); then the builder itself.
+- An in-game test.
 
 Reference: CodeWalker (`dexyfex/CodeWalker`, `CodeWalker.Core/GameFiles/Resources/Drawable.cs`) reads GTA V Gen9;
 this format is a close relative, nearer RDR2 (SOA vertex streams).
@@ -183,3 +186,44 @@ this format is a close relative, nearer RDR2 (SOA vertex streams).
 - List: `scripts/lib/vi_emotes_prop_catalog.luau`, `defs["<emote id>"] = { {models={...}, bone="SKEL_R_Hand"|"SKEL_L_Hand"|nil, ox,oy,oz, rx,ry,rz, motion="vi_prop_<hash>", max_guests, scale?, root_space?, native_anim?, grip?}, ... }`. Emote ids are the extra pack's `fn_*` ids. 548 entries: 221 `root_space`, 407 `native_anim`, 16 `scale`, 3 `grip`.
 - Motion: `scripts/lib/vi_prop_<hash>.luau` = `{fps=30, frames=N, tag=..., data=<base64>}`; 28 bytes per frame = position xyz + quaternion xyzw (float32), in the source hand's canonical frame. The frame count equals the emote clip's; a walking clip leaves out the intro, so its phase is offset by the difference.
 - Sampling: lerp position, slerp rotation, same loop start and loop blend as the clip. `attach(p, q, fix, scale)` = (rotate(inv(fix), p) * scale, inv(fix) * q); `fix` is a per-character calibration. `root_space` entries are relative to the character root.
+
+## Skeleton (drawable +0x18)
+
++0x28 bone array (0x50 each), +0x30 inverse bind matrices, +0x38 local matrices, +0x6C u16 bone count (up to 307).
+Bone: +0x00 quaternion, +0x10 position, +0x1C name hash, +0x20 scale (always 1), +0x30 name, +0x46 i16 parent (always
+earlier in the list), +0x48 index.
+
+## Prop clips (`.zcd`)
+
+407 list entries have a `native_anim`: the motion track then only places the object (often a fixed half turn) and the
+clip moves the model's own bones. Clips hold whole local bone poses that replace the bind pose. They are not additive,
+although the script sets flag 0x100 for most of them (compared with the bind poses of the models).
+
+All 327 files are the same 103-clip dictionary with one animation swapped, so the animation header is always at data
+offset 0x15BB0 (data starts at file offset 0x10). The layout is a relative of GTA V's:
+
+- **Animation:** +0x24 u16 frames, +0x26 u16 frames per sequence (111), +0x28 float duration, +0x50 sequence pointer array,
+  +0x58 u16 count, +0x60 track array, +0x68 u16 count. Frames are spread evenly over the duration (30 a second in all but
+  three files, which have 64).
+- **Track** (12 bytes): bone name hash, kind hash (`0xF791A95F` position, `0x98E1750C` rotation, `0x7AAA9F60` scale), format.
+  Two extra tracks per file have other kinds and no bone; two bones belong to the donor prop only.
+- **Sequence:** +0x04 u32 data length, +0x0C u32 offset of the frame data, +0x16 u16 frames (one more than it covers, shared
+  with the next), +0x18 u16 bytes per frame, +0x1C u16 bits per frame without raw channels; data from +0x20.
+- **Data:** static values, then frame data, then eleven u16 channel counts, then one u16 per channel (`track << 2 | part`),
+  each kind's list padded to a multiple of four. Kinds: 0 static quaternion (x y z, w derived), 1 static vector, 2 static
+  float, 3 raw float (32 bits a frame), 4 quantised float (static: bits, quantum, offset), 7 "w is derived from the other
+  three", 8 "all four parts are stored". The other kinds are unused.
+
+Checked on all 994 sequences: every byte of static data, frame data and channel table is accounted for.
+
+Scale is animated in most clips (parts appear by growing from 0.001), with parent scales near zero cancelled by huge child
+values. MW3 bones have no scale and a model may have 192 of them, so the plugin skins the vertices itself each frame
+(0.06 ms on average, 1 ms at worst) and draws each prop as a one-bone model.
+
+Which moment plays: `vi_emotes_prop_native.luau`. Without sections the clip runs with the emote; with sections each has a
+start, a length and its own loop flag, and before the first one the prop is at rest.
+
+## MW3 facts confirmed while building
+
+Triangles are clockwise. XSurface +0x0C (quantize scale) must be 1.0. A zone record's name is a char array at +8 of a
+0x100-byte record.
