@@ -37,30 +37,70 @@ struct Wave {
         return size > 0;
     }
     float Seconds() const { return format.nSamplesPerSec ? static_cast<float>(size / format.nBlockAlign) / format.nSamplesPerSec : 0; }
-    // Repeats of the loop skip its near-silent edges; the first pass plays the whole file, so the music keeps its
-    // own timing. Same rule as the Fortnite collection's player: a gap counts from 10 ms, with a 2 ms guard kept.
-    UINT32 loopBegin = 0, loopLength = 0; // in sample frames, 0 = the whole file
-    void FindLoop()
+    // What repeats, in sample frames; 0 = the whole file.
+    UINT32 loopBegin = 0, loopLength = 0;
+
+    // Makes the music repeat in step with the dance, whose loop lasts `dance` seconds. Most files already last a whole
+    // number of dance loops, silence at their end included, so that silence is part of the timing and stays. Files that
+    // miss by a little are cut or padded to it, with a ringing end mixed over the start of the next repeat. Songs whose
+    // length has nothing to do with the dance keep their own; trimEdges then skips their silent ends on repeats.
+    void FitLoop(double dance, bool trimEdges)
     {
         loopBegin = loopLength = 0;
-        if (format.wBitsPerSample != 16 || !format.nSamplesPerSec) return;
+        if (format.wBitsPerSample != 16 || !format.nSamplesPerSec || !format.nChannels || format.nBlockAlign != format.nChannels * 2) return;
         const short* s = reinterpret_cast<const short*>(data);
-        const UINT32 step = format.nBlockAlign / 2, frames = size / format.nBlockAlign;
+        const UINT32 step = format.nChannels, frames = size / format.nBlockAlign, rate = format.nSamplesPerSec;
         int peak = 0;
         for (UINT32 i = 0; i < frames * step; ++i) peak = std::max(peak, abs(static_cast<int>(s[i])));
-        if (!peak) return;
         const int threshold = std::max(1, std::min(16, peak / 1024));
         const auto heard = [&](UINT32 f) { for (UINT32 c = 0; c < step; ++c) if (abs(s[f * step + c]) > threshold) return true; return false; };
         UINT32 first = 0, end = frames;
         while (first < end && !heard(first)) ++first;
         while (end > first && !heard(end - 1)) --end;
         if (first == end) return;
-        const UINT32 rate = format.nSamplesPerSec, minimum = std::max<UINT32>(1, rate / 100), guard = std::max<UINT32>(1, rate / 500);
+
+        const double period = Period(dance, static_cast<double>(frames) / rate, static_cast<double>(end) / rate);
+        if (period > 0) { Rebuild(static_cast<UINT32>(period * rate + 0.5), end); return; }
+        if (!trimEdges) return;
+        // A gap counts from 10 ms, and 2 ms of it is kept: the rule of the Fortnite collection's own player.
+        const UINT32 minimum = std::max<UINT32>(1, rate / 100), guard = std::max<UINT32>(1, rate / 500);
         const UINT32 begin = first >= minimum ? (first > guard ? first - guard : 0) : 0;
         end = frames - end >= minimum ? std::min(frames, end + guard) : frames;
         if (begin == 0 && end == frames) return;
         loopBegin = begin;
         loopLength = end - begin;
+    }
+    // The length in seconds the music should repeat at, or 0 for its own. full: the file's, sound: up to its last sound.
+    static double Period(double dance, double full, double sound)
+    {
+        if (dance < 0.1) return 0;
+        const double nearest = dance * std::max(1.0, std::floor(full / dance + 0.5));
+        if (std::fabs(nearest - full) <= 0.06) return nearest;
+        const double enough = dance * std::max(1.0, std::ceil((sound - 0.15) / dance));
+        if (enough <= full + 0.2 || sound <= dance) return enough;
+        return sound <= dance + 1.0 ? dance : 0;
+    }
+
+private:
+    std::vector<short> fitted_;
+    void Rebuild(UINT32 period, UINT32 end)
+    {
+        const UINT32 step = format.nChannels, frames = size / format.nBlockAlign;
+        const short* s = reinterpret_cast<const short*>(data);
+        // Without an end to mix in, one pass repeats. With one, the first pass starts clean and the second repeats.
+        const UINT32 over = end > period ? std::min(end - period, period) : 0;
+        fitted_.assign(static_cast<size_t>(period) * step * (over ? 2 : 1), 0);
+        for (int pass = 0; pass < (over ? 2 : 1); ++pass)
+            memcpy(&fitted_[static_cast<size_t>(period) * step * pass], s, static_cast<size_t>(std::min(period, frames)) * format.nBlockAlign);
+        for (UINT32 i = 0; i < over * step; ++i) {
+            short& to = fitted_[static_cast<size_t>(period) * step + i];
+            to = static_cast<short>(std::max(-32768, std::min(32767, to + s[static_cast<size_t>(period) * step + i])));
+        }
+        data = reinterpret_cast<const BYTE*>(fitted_.data());
+        size = static_cast<UINT32>(fitted_.size() * 2);
+        loopBegin = over ? period : 0;
+        loopLength = period;
+        file = std::vector<char>();
     }
 };
 
@@ -111,7 +151,7 @@ public:
         const bool intro = m->hasIntro && skip < samples(m->intro);
         if (!intro && !m->hasLoop) return; // over already
         if (!intro && m->hasIntro) skip -= samples(m->intro);
-        if (!intro) skip %= samples(m->loop);
+        if (!intro && !m->loop.loopLength) skip %= samples(m->loop); // else Submit wraps it
         const Wave& first = intro ? m->intro : m->loop;
         XAUDIO2_SEND_DESCRIPTOR to[2] = { { 0, master_ }, { 0, echo_ } };
         const XAUDIO2_VOICE_SENDS sends = { echo_ ? 2u : 1u, to };
@@ -237,7 +277,7 @@ private:
         if (forever && w.loopLength) {
             b.LoopBegin = w.loopBegin;
             b.LoopLength = w.loopLength;
-            // A late start inside the trailing silence joins the next repeat instead.
+            // A late start joins the repeat it would be in by now.
             if (from >= w.loopBegin + w.loopLength) from = w.loopBegin + (from - w.loopBegin) % w.loopLength;
         }
         b.PlayBegin = from;

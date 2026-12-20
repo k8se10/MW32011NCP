@@ -34,8 +34,8 @@ of free space while it installs.
 - In the wheel they come after the standard emotes, A to Z. The letter is shown under the page number; Left and Right
   (D-pad left and right) jump to the next letter. The plugin menu lists only the standard emotes.
 - Emotes in both packs appear once, as the standard one. Emotes marked **W** that walk any way follow the stick, not only
-  forward. Each song plays in full the first time; when it repeats, its silent start and end are skipped, as in the
-  pack's own player.
+  forward. Music loops repeat in step with the dance. A song whose length has nothing to do with the dance plays in full,
+  and its repeats skip its silent start and end.
 - Turning it off hides them again; the files stay until you delete the `extra` folder.
 
 ## Controls

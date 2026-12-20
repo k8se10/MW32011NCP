@@ -177,3 +177,9 @@ Engine globals the plugin needs (all by signature scan, never fixed addresses): 
 
 Reference: CodeWalker (`dexyfex/CodeWalker`, `CodeWalker.Core/GameFiles/Resources/Drawable.cs`) reads GTA V Gen9;
 this format is a close relative, nearer RDR2 (SOA vertex streams).
+
+## Prop list and motion (from the props release's own scripts, 2026-12-20)
+
+- List: `scripts/lib/vi_emotes_prop_catalog.luau`, `defs["<emote id>"] = { {models={...}, bone="SKEL_R_Hand"|"SKEL_L_Hand"|nil, ox,oy,oz, rx,ry,rz, motion="vi_prop_<hash>", max_guests, scale?, root_space?, native_anim?, grip?}, ... }`. Emote ids are the extra pack's `fn_*` ids. 548 entries: 221 `root_space`, 407 `native_anim`, 16 `scale`, 3 `grip`.
+- Motion: `scripts/lib/vi_prop_<hash>.luau` = `{fps=30, frames=N, tag=..., data=<base64>}`; 28 bytes per frame = position xyz + quaternion xyzw (float32), in the source hand's canonical frame. The frame count equals the emote clip's; a walking clip leaves out the intro, so its phase is offset by the difference.
+- Sampling: lerp position, slerp rotation, same loop start and loop blend as the clip. `attach(p, q, fix, scale)` = (rotate(inv(fix), p) * scale, inv(fix) * q); `fix` is a per-character calibration. `root_space` entries are relative to the character root.
