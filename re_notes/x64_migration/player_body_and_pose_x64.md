@@ -66,3 +66,17 @@ share bones by name, else a bone index of the whole object).
 - Client entities 0 and 1 are the two players; the host is 0.
 - Steam peer-to-peer carries only the joiner's address at connect time, on channel 0. Gameplay uses the game's own sockets.
 - In co-op the host also simulates the partner's movement, so a Pmove listener sees both players.
+
+## Server damage (vi_emotes beam)
+
+Single player, build of 2026-09-03; the plugin finds both functions by signature.
+
+| What | Where |
+|---|---|
+| Damage function | `0x14012c280`: `(target, inflictor, attacker, float* dir, float* point, int damage, int flags, int means, int weapon, char altWeapon, int hitLocation, int model, int part)`. Returns at once when the target takes no damage |
+| Means of death | 14 = explosive (accepted by vehicles), 15 = impact, 13 = trigger, 3 = explosive bullet, 2 = rifle |
+| Server entity | `+0xb4` in use, `+0xd4` box middle, `+0xe0` box half size, `+0x110` client, `+0x118` actor, `+0x120` sentient, `+0x128` vehicle, `+0x130` turret, `+0x141` takes damage, `+0x16c` health |
+| Teams | sentient `+8`, vehicle `+0x228`: 1 = axis, 2 = allies |
+| Level time | compared at `+19` in the per-entity think function `0x140138670`; that function is a safe place to deal damage from |
+
+None of this has been confirmed in game yet.

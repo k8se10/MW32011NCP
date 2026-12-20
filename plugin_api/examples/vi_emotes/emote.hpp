@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <map>
 #include "audio.hpp"
+#include "beam.hpp"
 #include "coop_link.hpp"
 #include "game.hpp"
 #include "loop_fix.hpp"
@@ -404,6 +405,7 @@ inline bool Choose(const LoadedPtr& l, bool party)
     if (g_slot != 0 && !PartnerActive()) { Toast("To emote in someone else's game, they need NCP with VI Emotes too"); return false; }
     if (!CanEmote()) { Toast("You can't emote right now"); return false; }
     g_core->RequestMapData(); // for the camera; returns at once when already asked
+    if (beam::IsBeam(l->emote.id) && Get(BeamEffect)) g_core->RequestSceneAccess(); // in case it was off at the start
     g_pending = l;
     g_pendingParty = party;
     return true;
@@ -579,6 +581,7 @@ inline void PosePlayer(std::vector<game::Override>& out)
     }
     if (!g_pose) return;
     const V3 origin = PlayerOrigin();
+    if (beam::IsBeam(l.emote.id) && !g_walking && fit->ready) beam::Follow(0, clip, g_bodySkeleton->rig, *g_pose, origin, g_yaw, seconds);
     out.push_back(Own(g_body, g_pose, origin, g_yaw));
     if (g_props && fit->ready) out.push_back(Own(g_props, PoseProps(clip, fit->binding, seconds), origin, g_yaw));
     if (!g_chair) return;
@@ -827,6 +830,7 @@ inline void PosePartner(std::vector<game::Override>& out, float dt)
     p.yaw = Turn(p.yaw, p.said.yaw, 540.0f * dt);
     auto pose = std::make_shared<vip::Pose>();
     skeleton->rig.Evaluate(clip, fit->binding, static_cast<float>(move ? SamePhase(l.stand, t, l.move) : t), *pose);
+    if (beam::IsBeam(l.emote.id) && !move) beam::Follow(1, clip, skeleton->rig, *pose, at, p.yaw, t);
     game::Override o;
     o.obj = obj;
     o.pose = pose;
@@ -1059,6 +1063,7 @@ inline void Hook_CalcView(int localClient)
     if (g_core->GetMapState() == 2 && g_core->RaycastMap(pivot, back, distance + 8.0f, &hit))
         distance = std::max(12.0f, std::min(distance, hit.distance - 8.0f));
     for (int i = 0; i < 3; ++i) view[i] = pivot[i] + back[i] * distance;
+    if (Get(BeamEffect) && beam::IsBeam(g_current->emote.id)) beam::Shake(view);
 }
 
 // Whether the server should leave this entity alone this frame.
@@ -1095,7 +1100,7 @@ inline void SeeEntity(game::u8* ent)
     const unsigned number = At<unsigned short>(ent, game::kEntNumber);
     if (!game::g_entities && number < game::kMaxEntities) game::g_entities = ent - number * static_cast<size_t>(game::kEntStride);
 }
-inline void Hook_Think(game::u8* ent) { SeeEntity(ent); if (!Held(ent)) game::o_Think(ent); }
+inline void Hook_Think(game::u8* ent) { SeeEntity(ent); beam::OnServerEntity(g_slot); if (!Held(ent)) game::o_Think(ent); }
 inline void Hook_AnimTime(game::u8* ent, float seconds) { if (!Held(ent)) game::o_AnimTime(ent, seconds); }
 inline int Hook_AnimMarks(game::u8* ent, int notify) { return Held(ent) ? 0 : game::o_AnimMarks(ent, notify); }
 

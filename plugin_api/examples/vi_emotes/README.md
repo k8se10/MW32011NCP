@@ -62,6 +62,17 @@ also in `plugins\vi_emotes.ini`, which is read again while the game runs.
 Emotes marked **W** keep going while you walk forward. Being hurt, falling, jumping, firing or moving any other way stops
 an emote.
 
+## Miku Miku Beam
+
+The standard emote "Miku Miku Beam" fires a real beam: the hands gather light, then a beam leaves them for four and a half
+seconds. It stays level, follows her hands as they sweep from side to side, and ends at the first wall, so face what you
+want to hit before you start. Everything along it takes damage over time: enemies, hostile vehicles, and objects that can
+break, such as barrels and cars. Players, friendly soldiers and turrets are never hurt.
+
+`BeamDamage` sets the damage per second (300 at first, 0 = only the light show), and `BeamEffect=0` hides the beam. In
+co-op the partner's beam is shown and hurts as well; damage is worked out by the host, with the host's setting. Dancing
+party guests do not fire.
+
 ## Co-op
 
 When both players have NCP with this plugin, a message says so as the level starts. From then on each sees and hears the
@@ -110,6 +121,7 @@ same emote files: one you do not have is not shown. `Share=0` turns all of it of
 | `prop_data.hpp` | The prop list, motion tracks, conversion to the engine's vertices, skinning |
 | `prop_engine.hpp` | Puts the props in the engine: buffers, materials, models |
 | `media.hpp` | Download, import and emote list, standard and extra |
+| `beam.hpp` | The Miku Miku Beam: where it goes, its damage, its look |
 | `loop_fix.hpp` | Finds the true loop of the extra emotes and their songs |
 | `audio.hpp`, `wheel_draw.hpp`, `settings.hpp` | Music, drawing, `vi_emotes.ini` |
 | `tests/test_rig.cpp` | Checks the fit of every clip without the game |

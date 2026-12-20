@@ -435,6 +435,7 @@ void OnFrame(void* device)
 
 void OnDeviceReset(void*)
 {
+    beam::Release();
     draw::ReleaseAll();
     g_frame.Release();
 }
@@ -525,6 +526,7 @@ bool InstallHooks()
 {
     game::Targets t;
     if (!game::Resolve(t)) return false;
+    beam::Resolve(t.think);
     struct { void *target, *detour; void** original; } hooks[] = {
         { t.calcPose, reinterpret_cast<void*>(&game::Hook_CalcPose), reinterpret_cast<void**>(&game::o_CalcPose) },
         { t.calcView, reinterpret_cast<void*>(&emote::Hook_CalcView), reinterpret_cast<void**>(&game::o_CalcView) },
@@ -559,6 +561,8 @@ extern "C" __declspec(dllexport) int MW3NCP_PluginInit(const MW3NCP_PluginAPI* a
     media::StartImport(false); // a zip the player added since last time
     g_core->AddPmoveTickListener(&emote::OnPmove);
     g_core->AddFrameCallback(&OnFrame);
+    if (Get(BeamEffect)) g_core->RequestSceneAccess();
+    g_core->AddScenePassCallback(&beam::OnScene);
     g_core->AddDeviceResetCallback(&OnDeviceReset);
     g_core->PluginMessageSubscribe(MW3NCP_UI_QUERY, &OnQuery);
     g_core->PluginMessageSubscribe(MW3NCP_UI_SET, &OnSet);
@@ -572,6 +576,7 @@ extern "C" __declspec(dllexport) void MW3NCP_PluginShutdown(void)
     media::g_cancel = true;
     g_core->RemovePmoveTickListener(&emote::OnPmove);
     g_core->RemoveFrameCallback(&OnFrame);
+    g_core->RemoveScenePassCallback(&beam::OnScene);
     g_core->RemoveDeviceResetCallback(&OnDeviceReset);
     g_core->PluginMessageUnsubscribe(MW3NCP_UI_QUERY, &OnQuery);
     g_core->PluginMessageUnsubscribe(MW3NCP_UI_SET, &OnSet);
