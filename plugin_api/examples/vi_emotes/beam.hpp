@@ -23,7 +23,6 @@ constexpr float kClipLength = 10.37f;
 constexpr float kRange = 4000.0f;  // game units, about 100 m
 constexpr float kRadius = 17.0f;
 constexpr float kReach = 24.0f;    // how far from its middle it hurts
-constexpr int kStepMs = 100;       // damage in ten steps a second
 // The countdown before it: "1", "2", "3" pop in on the beat, each lives a second (seconds into the clip).
 constexpr float kCount[3] = { 0.20f, 1.30f, 2.60f };
 constexpr float kCountLife = 1.0f;
@@ -183,7 +182,7 @@ inline bool MayHurt(const game::u8* e)
     return true; // barrels, glass, cars: what any bullet could break
 }
 
-inline void Hurt(const Shot& s, game::u8* attacker, int damage)
+inline void Hurt(const Shot& s, game::u8* attacker, int damage, int hits)
 {
     struct Target { float along; int number; };
     std::vector<Target> targets;
@@ -199,7 +198,7 @@ inline void Hurt(const Shot& s, game::u8* attacker, int damage)
         game::u8* e = all + t.number * static_cast<size_t>(game::kEntStride);
         const V3 at = s.from + s.way * t.along;
         const float point[3] = { at.x, at.y, at.z };
-        for (int hit = 0; hit < Get(BeamHits); ++hit) { // several separate hits per step
+        for (int hit = 0; hit < hits; ++hit) { // each one a separate hit, like rounds from a gun
             if (!MayHurt(e)) break; // dead, or an explosion just now got there first
             Damage(e, attacker, attacker, dir, point, damage, 0, kExplosive, 0, 0, 0, 0, 0);
         }
@@ -209,20 +208,27 @@ inline void Hurt(const Shot& s, game::u8* attacker, int damage)
 // Called before every entity the server updates; the first one of a frame runs the damage.
 inline void OnServerEntity(int mySlot)
 {
+    // It fires like a gun: BeamFireRate hits a minute (a PPSh is about 1000), BeamHitDamage each. The server only runs
+    // 20 frames a second, so each frame lands however many hits are owed since the last one.
     static int last = 0;
+    static float owed[2];
     static bool busy = false;
     if (!g_any || !Damage || !game::g_entities || busy) return;
     const int now = *g_levelTime;
-    if (now >= last && now - last < kStepMs) return;
+    if (now == last) return;
+    const int elapsed = now > last ? std::min(now - last, 200) : 0; // a new level starts the clock again
     last = now;
-    const int damage = Get(BeamDamage) * kStepMs / 1000;
+    const int damage = Get(BeamHitDamage);
     if (damage <= 0) return;
     busy = true;
     for (int who = 0; who < 2; ++who) {
         const Shot s = Look(who);
-        if (s.power < 0.5f) continue;
+        if (s.power < 0.5f) { owed[who] = 0; continue; }
+        owed[who] += elapsed * Get(BeamFireRate) / 60000.0f;
+        const int hits = static_cast<int>(owed[who]);
+        owed[who] -= hits;
         game::u8* attacker = game::g_entities + (who ? 1 - mySlot : mySlot) * static_cast<size_t>(game::kEntStride);
-        if (At<void*>(attacker, game::kEntClient)) Hurt(s, attacker, damage);
+        if (hits > 0 && At<void*>(attacker, game::kEntClient)) Hurt(s, attacker, damage, hits);
     }
     busy = false;
 }

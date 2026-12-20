@@ -72,9 +72,8 @@ seconds. It stays level, follows her hands as they sweep from side to side, and 
 left stick points where she faces, any way round from the camera's view, to aim it (controller only), and only jump ends it. Everything along it takes damage over time: enemies, hostile vehicles, and objects that can
 break, such as barrels and cars. Players, friendly soldiers and turrets are never hurt. Being hurt does not stop this emote, but you can still die.
 
-`BeamDamage` sets the damage per second (300 at first, 0 = only the light show). `BeamHits` (1 to 10, 3 at first) is
-how many separate hits land on each target every tenth of a second, each doing that full step of damage, so 3 triples
-it. `BeamEffect=0` hides the beam. In
+It hits like a gun: `BeamFireRate` is hits a minute (1000 at first, about a PPSh) and `BeamHitDamage` the health
+each hit takes (20 at first, 0 = only the light show), so about 330 damage a second to everything in it. `BeamEffect=0` hides the beam. In
 co-op the partner's beam is shown and hurts as well; damage is worked out by the host, with the host's setting. Dancing
 party guests do not fire.
 
