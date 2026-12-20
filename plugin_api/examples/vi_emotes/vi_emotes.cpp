@@ -25,11 +25,12 @@ const MW3NCP_CoreAPI* g_core;
 
 constexpr int kSlots = 8;
 constexpr double kHoldOpen = 0.18;
-constexpr int kModalTag = 0x56494D45;
-constexpr WORD kPadLB = 0x100, kPadRB = 0x200, kPadB = 0x2000, kPadX = 0x4000, kPadY = 0x8000;
+constexpr int kModalTag = 0x56494D45, kExtraModalTag = 0x56494D46;
+constexpr WORD kPadLeft = 0x4, kPadRight = 0x8, kPadLB = 0x100, kPadRB = 0x200, kPadB = 0x2000, kPadX = 0x4000, kPadY = 0x8000;
 
 std::vector<media::Emote> g_list;
 int g_lastMediaState = -1;
+bool g_extraOn = false; // what g_list was made for
 fx::Frame g_frame;
 double g_nextIniCheck = 0;
 
@@ -104,6 +105,21 @@ void TurnPage(int by)
     if (!Slot(g_slot)) g_slot = -1;
     Sound(L"nav.wav");
 }
+// Among the extra emotes, the page where the next or previous letter starts.
+char LetterOf(int i) { return i >= 0 && i < static_cast<int>(g_list.size()) && g_list[i].extra ? media::Letter(g_list[i]) : 0; }
+void JumpLetter(int by)
+{
+    const int total = static_cast<int>(g_list.size());
+    if (!total || !g_list.back().extra) return;
+    int page = -1, last = 0;
+    for (int i = 0; i < total; ++i) {
+        if (i && LetterOf(i) == LetterOf(i - 1)) continue;
+        last = i / kSlots;
+        if (by > 0 ? last > g_page && page < 0 : last < g_page) page = last;
+    }
+    if (page < 0) page = by > 0 ? 0 : last;
+    TurnPage(page - g_page);
+}
 
 // ---- Getting the emotes ----------------------------------------------------------------------------------------------
 
@@ -116,19 +132,37 @@ void AskForEmotes()
         "The emotes, icons and music come from the VI Emotes project, not from NCP.", MW3NCP_MODAL_CANCELABLE);
 }
 
+void AskForExtra()
+{
+    g_core->ModalShow(kExtraModalTag,
+        "\x03" "EXTRA EMOTES\n\nMore than 1,100 more emotes, as a separate download.\n\n"
+        "Enter / A: download them from GitHub. 2.4 GB to download and 2.2 GB installed; about 4.5 GB of free space is needed while it runs.\n"
+        "Esc / B: not now. You can also put the zips in the game's plugins\\vi_emotes folder and restart.\n\n"
+        "They are a fan-made release by CheesyPoofs346, not part of NCP or of VI Emotes itself.", MW3NCP_MODAL_CANCELABLE);
+}
+
 void MediaTick()
 {
-    if (g_core->ModalTakeChoice(kModalTag) == MW3NCP_MODAL_CHOICE_CONFIRMED) media::StartDownload();
+    if (g_core->ModalTakeChoice(kModalTag) == MW3NCP_MODAL_CHOICE_CONFIRMED) media::StartDownload(false);
+    const int extraChoice = g_core->ModalTakeChoice(kExtraModalTag);
+    if (extraChoice == MW3NCP_MODAL_CHOICE_CONFIRMED) media::StartDownload(true);
+    if (extraChoice == MW3NCP_MODAL_CHOICE_CANCELLED) Save(ExtraEmotes, 0);
+    const bool extraOn = Get(ExtraEmotes) != 0;
+    if (extraOn != g_extraOn && media::g_state != media::kWorking) {
+        g_extraOn = extraOn;
+        g_lastMediaState = -1; // read the list again
+        if (extraOn && !media::HaveExtra()) AskForExtra();
+    }
     const int state = media::g_state;
     if (state == g_lastMediaState) return;
     if (state == media::kDone || g_lastMediaState == -1) {
-        g_list = media::LoadCatalog();
+        g_list = media::LoadCatalog(g_extraOn);
         g_page = 0;
         g_slot = -1;
     }
     if (state == media::kWorking) Toast("VI Emotes: getting the emotes...");
-    if (state == media::kDone) Toast("VI Emotes: " + std::to_string(g_list.size()) + " emotes ready. Hold " + KeyName(Get(WheelKey)) + ".");
-    if (state == media::kFailed) g_core->ShowToast(media::g_message, 6000);
+    if (state == media::kDone && g_lastMediaState != -1) Toast("VI Emotes: " + std::to_string(g_list.size()) + " emotes ready. Hold " + KeyName(Get(WheelKey)) + ".");
+    if (state == media::kFailed && g_lastMediaState != -1) g_core->ShowToast(media::g_message, 6000);
     g_lastMediaState = state;
 }
 
@@ -210,6 +244,8 @@ void WheelInput(const MW3NCP_ControllerState& cs, WORD pad, float w, float h, fl
     const bool comma = KeyHit(VK_OEM_COMMA), up = KeyHit(VK_PRIOR), period = KeyHit(VK_OEM_PERIOD), down = KeyHit(VK_NEXT);
     if (comma || up || (byTrigger ? trigger[0] && !g_triggerBefore[0] : (hit & kPadLB) != 0)) TurnPage(-1);
     if (period || down || (byTrigger ? trigger[1] && !g_triggerBefore[1] : (hit & kPadRB) != 0)) TurnPage(1);
+    if (KeyHit(VK_LEFT) || (hit & kPadLeft)) JumpLetter(-1);
+    if (KeyHit(VK_RIGHT) || (hit & kPadRight)) JumpLetter(1);
     g_triggerBefore[0] = trigger[0];
     g_triggerBefore[1] = trigger[1];
     if (hypotf(cs.rightX, cs.rightY) > 0.6f) SelectSlot(SlotAt(cs.rightX, cs.rightY));
@@ -257,7 +293,7 @@ void DrawWheel(IDirect3DDevice9* dev, float w, float h, float scale)
         if (!e) continue;
         const float a = i * 6.2831853f / kSlots, x = cx + sinf(a) * 178 * scale, y = cy - cosf(a) * 178 * scale;
         const float s = 104 * scale * (i == g_slot ? 1.12f : 1.0f);
-        if (const Image* icon = Png(dev, media::EmoteFile(e->id, L"icon.png"))) Centred(dev, icon, x, y, s, s, i == g_slot ? 1.0f : 0.72f);
+        if (const Image* icon = Png(dev, media::EmoteFile(*e, L"icon.png"))) Centred(dev, icon, x, y, s, s, i == g_slot ? 1.0f : 0.72f);
         else Text(dev, e->label, x, y, px(13), 0xFFFFFFFF);
         if (e->move) Text(dev, "W", x + s * 0.36f, y + s * 0.36f, px(17), 0xFFFFD94D);
         if (e->experimental) Text(dev, "EXP", x, y - s * 0.46f, px(14), 0xFFFF7324);
@@ -287,13 +323,17 @@ void DrawWheel(IDirect3DDevice9* dev, float w, float h, float scale)
         line(name.substr(split + 1), cy - 3 * scale);
     }
     if (prop) Text(dev, "EXPERIMENTAL PROP", cx, cy + 18 * scale, px(12), 0xFFFF7324);
-    Text(dev, "PAGE " + std::to_string(g_page + 1) + "/" + std::to_string(Pages()), cx, cy + (prop ? 34 : 24) * scale, px(15), 0xFFC8D0DC);
+    char letter = 0;
+    for (int i = 0; i < kSlots && !letter; ++i) letter = LetterOf(g_page * kSlots + i);
+    Text(dev, "PAGE " + std::to_string(g_page + 1) + "/" + std::to_string(Pages()) + (letter ? std::string("   ") + letter : ""), cx, cy + (prop ? 34 : 24) * scale, px(15), 0xFFC8D0DC);
 
     const float under = cy + size / 2 + 12 * scale;
     MW3NCP_ControllerState cs;
     const bool pad = g_core->GetControllerState(&cs) != 0;
     const std::string choose = pad ? std::string("Right stick: choose    ") + (Get(PadTriggers) ? "LT / RT" : "LB / RB") + ": page    Release: play"
                                    : "Mouse or 1-8: choose    Scroll: page    Release: play";
+    const bool letters = !g_list.empty() && g_list.back().extra;
+    if (letters) Text(dev, pad ? "D-pad left / right: next letter" : "Left / Right: next letter", cx, under + 44 * scale, px(16), 0xFFC8D0DC);
     const std::string other = pad ? "Y: party    X: reset    B: cancel"
                                   : KeyName(Get(SyncKey)) + ": party    " + KeyName(Get(ResetKey)) + ": reset    Esc: cancel";
     Text(dev, choose, cx, under, px(16), 0xFFFFFFFF);
@@ -415,9 +455,11 @@ void OnQuery(const char*, const void*, unsigned int, const char*)
     Add(s, "bindpad", std::string("Wheel button: ") + PadName(Get(PadButton)), MW3NCP_UI_BUTTON);
     for (const Setting& x : g_set) if (x.label) Add(s, x.key, x.label, x.type, x.value, x.minimum, x.maximum, x.step);
     Add(s, "download", "Download the latest emotes (550 MB)", MW3NCP_UI_BUTTON);
-    Add(s, "import", "Import a zip from plugins\\vi_emotes", MW3NCP_UI_BUTTON);
+    Add(s, "extra", "Download the extra emotes (2.4 GB)", MW3NCP_UI_BUTTON);
+    Add(s, "import", "Import zips from plugins\\vi_emotes", MW3NCP_UI_BUTTON);
     g_core->PluginMessagePublish(MW3NCP_UI_SECTION, &s, sizeof(s));
-    const int total = static_cast<int>(g_list.size());
+    // Only the standard emotes: the menu has no room for pages and pages of the extra ones.
+    const int total = static_cast<int>(std::count_if(g_list.begin(), g_list.end(), [](const media::Emote& e) { return !e.extra; }));
     for (int from = 0; from < total; from += kPerMenuPage) {
         const int to = std::min(from + kPerMenuPage, total);
         s = Section("Emotes " + std::to_string(from + 1) + "-" + std::to_string(to));
@@ -451,7 +493,8 @@ void OnSet(const char*, const void* data, unsigned int size, const char*)
     else if (key == "sync") Post(Cmd::Sync);
     else if (key == "bindkey") StartRebind(1);
     else if (key == "bindpad") StartRebind(2);
-    else if (key == "download") media::StartDownload();
+    else if (key == "download") media::StartDownload(false);
+    else if (key == "extra") { if (!Get(ExtraEmotes)) Save(ExtraEmotes, 1); if (media::detail::ExtraComplete()) Toast("The extra emotes are installed"); else { g_extraOn = true; media::StartDownload(true); } }
     else if (key == "import") { if (!media::StartImport(true)) Toast("There is no zip in the plugins\\vi_emotes folder"); }
     else if (key.size() > 1 && key[0] == 'e' && key[1] >= '0' && key[1] <= '9') {
         const size_t i = strtoul(key.c_str() + 1, nullptr, 10);

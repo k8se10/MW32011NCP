@@ -10,7 +10,7 @@ using game::u8;
 typedef unsigned long long u64;
 
 constexpr int kChannel = 7761;
-inline const char kMark[] = "ncp_vi_emotes", kVersion[] = "1"; // raise the version when Wire changes
+inline const char kMark[] = "ncp_vi_emotes", kVersion[] = "2"; // raise the version when Wire changes
 
 // Virtual functions by position, as in the game's own calls on the same interfaces.
 template <class F> F Method(void* object, int index) { return reinterpret_cast<F>((*static_cast<void***>(object))[index]); }
@@ -84,6 +84,7 @@ private:
 
 // Everything one player tells the other, whole each time, so a lost message does not matter.
 enum { kEmoting = 1, kWalking = 2, kParty = 4 };
+constexpr size_t kMaxId = 72;     // with its ending zero; media.hpp drops longer ids
 constexpr int kMaxGuests = 500; // keeps a message within Steam's 1200 bytes
 #pragma pack(push, 1)
 struct Wire {
@@ -93,7 +94,7 @@ struct Wire {
     signed char forward, right;    // movement while walking
     float yaw, elapsed, partyElapsed;
     unsigned partySerial; // counts party changes; the highest wins
-    char emote[32], party[32];
+    char emote[kMaxId], party[kMaxId];
     unsigned short guestCount, guests[kMaxGuests]; // entity numbers, from the host
 };
 #pragma pack(pop)
@@ -103,11 +104,11 @@ static_assert(sizeof(Wire) <= 1200, "too large for one message");
 // Nothing from the network is used before it passed this.
 inline bool Valid(Wire& w, unsigned size)
 {
-    if (size < kHeader || memcmp(w.magic, "VIE1", 4) || w.guestCount > kMaxGuests || size != kHeader + w.guestCount * 2u) return false;
+    if (size < kHeader || memcmp(w.magic, "VIE2", 4) || w.guestCount > kMaxGuests || size != kHeader + w.guestCount * 2u) return false;
     if (w.control > 2 || w.partyOwner > 1 || w.partySerial > 1000000000u) return false;
     for (float f : { w.yaw, w.elapsed, w.partyElapsed }) if (!(f > -1e6f && f < 1e6f)) return false;
     if (w.elapsed < 0 || w.partyElapsed < 0) return false;
-    w.emote[31] = w.party[31] = 0;
+    w.emote[kMaxId - 1] = w.party[kMaxId - 1] = 0;
     w.forward = std::max<signed char>(w.forward, -127);
     w.right = std::max<signed char>(w.right, -127);
     return true;

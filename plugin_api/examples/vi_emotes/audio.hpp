@@ -36,6 +36,27 @@ struct Wave {
         size -= size % format.nBlockAlign;
         return size > 0;
     }
+    float Seconds() const { return format.nSamplesPerSec ? static_cast<float>(size / format.nBlockAlign) / format.nSamplesPerSec : 0; }
+    // Drops near silence at both ends, so a loop has no hole in it, but never more than `most` seconds in all.
+    void Trim(float most)
+    {
+        if (format.wBitsPerSample != 16) return;
+        const short* s = reinterpret_cast<const short*>(data);
+        const UINT32 step = format.nBlockAlign / 2, n = size / 2;
+        const auto quiet = [&](UINT32 at) { for (UINT32 c = 0; c < step; ++c) if (abs(s[at + c]) > 130) return false; return true; };
+        UINT32 from = 0, to = n;
+        while (from < to && quiet(from)) from += step;
+        while (to > from && quiet(to - step)) to -= step;
+        if ((to - from) / step < format.nSamplesPerSec / 4) return; // all but silent
+        const UINT32 cap = static_cast<UINT32>(most * format.nSamplesPerSec) * step;
+        if (from + (n - to) > cap) { // keep the music's own timing: take the cut from the end first
+            const UINT32 end = std::min(n - to, cap);
+            to = n - end;
+            from = std::min(from, (cap - end) / step * step);
+        }
+        data += from * 2;
+        size = (to - from) * 2;
+    }
 };
 
 struct Music {

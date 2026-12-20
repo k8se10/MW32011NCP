@@ -124,8 +124,10 @@ inline uint32_t joaat(const char* s)
 // .vian clip
 // ---------------------------------------------------------------------------------------------
 
-enum : uint32_t { kAlignNone = 0, kAlignChild = 1, kAlignParent = 2, kAlignAxis = 3, kModeMask = 3, kPelvis = 4 };
-enum : uint32_t { kClipMetres = 1, kClipGroundStandingOnly = 2 };
+enum : uint32_t { kAlignNone = 0, kAlignChild = 1, kAlignParent = 2, kAlignAxis = 3, kModeMask = 3, kPelvis = 4, kBindDelta = 8 };
+// Bit 2 changed meaning: clips whose rotations are anatomical frames (4) use it for "ground every frame" and moved the
+// older meaning to 8.
+enum : uint32_t { kClipMetres = 1, kClipGround = 2, kClipAnatomical = 4, kClipStandingOnly = 8 };
 
 struct Entry {
     uint32_t tag = 0;
@@ -153,6 +155,8 @@ struct Clip {
     [[nodiscard]] size_t stride() const { return 3 + 4 * entries.size(); }
     [[nodiscard]] float duration() const { return frames > 0 ? frames / fps : 0.0f; }
     [[nodiscard]] float intro_duration() const { return loop_start / fps; }
+    [[nodiscard]] bool anatomical() const { return (flags & kClipAnatomical) != 0; }
+    [[nodiscard]] bool standing_only() const { return (flags & (anatomical() ? kClipStandingOnly : kClipGround)) != 0; }
 
     bool load(const wchar_t* path, std::string& err)
     {

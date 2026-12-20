@@ -150,17 +150,20 @@ inline LoadedPtr Load(const media::Emote& e, bool byIdOnly = false) // byIdOnly:
     std::thread([l, wantMusic, byIdOnly] {
         std::string err;
         if (byIdOnly) {
-            const auto list = media::LoadCatalog();
+            const auto list = media::LoadCatalog(true);
             const auto mine = std::find_if(list.begin(), list.end(), [&](const media::Emote& x) { return x.id == l->emote.id; });
             if (mine == list.end()) { l->state = 2; return; }
             l->emote = *mine;
         }
-        if (!l->stand.load(media::Pose(l->emote.id).c_str(), err)) { l->state = 2; return; }
-        l->hasMove = l->emote.move && l->move.load(media::Pose(l->emote.id + "_move").c_str(), err);
+        if (!l->stand.load(media::Pose(l->emote).c_str(), err)) { l->state = 2; return; }
+        l->hasMove = l->emote.move && l->move.load(media::MovePose(l->emote).c_str(), err);
         if (wantMusic) {
             auto m = std::make_shared<audio::Music>();
-            m->hasIntro = m->intro.Load(media::EmoteFile(l->emote.id, L"intro.wav"));
-            m->hasLoop = m->loop.Load(media::EmoteFile(l->emote.id, L"loop.wav"));
+            m->hasIntro = m->intro.Load(media::EmoteFile(l->emote, L"intro.wav"));
+            m->hasLoop = m->loop.Load(media::EmoteFile(l->emote, L"loop.wav"));
+            // Only a loop longer than its dance is cut, and only to the dance's length: other pauses belong to the music.
+            const float dance = l->stand.duration() - l->stand.intro_duration();
+            if (l->emote.extra && m->hasLoop && m->loop.Seconds() - dance > 0.05f) m->loop.Trim(m->loop.Seconds() - dance);
             l->music = m;
         }
         l->state = 1;
@@ -357,7 +360,7 @@ inline void StartPending()
     g_health = At<int>(game::g_ps, game::kPsHealth);
     g_control = kHold;
     Retire(g_chair);
-    if (l->emote.id == "officechariot") MakeChair();
+    if (l->emote.id == "officechariot" || !l->emote.id.compare(0, 18, "fn_office_chariot_")) MakeChair();
     if (Get(AutoJoin) || g_pendingParty) g_party = true;
     if (g_party) {
         ReleaseGuests(); // everyone is welcome again
@@ -413,7 +416,7 @@ inline bool Steer(float dt)
     const int f = g_rawForward, r = g_rawRight, buttons = g_rawButtons;
     const int pressed = buttons & ~g_heldButtons; // held since before the emote does not count
     g_heldButtons &= buttons;
-    const bool walk = f > 24 && l.hasMove;
+    const bool walk = l.hasMove && (f > 24 || (l.emote.anyWay && (abs(f) > 24 || abs(r) > 24)));
     if (Get(MoveCancels)) {
         if (pressed & (kJump | kAttack)) return false;
         if (!walk && (abs(f) > 24 || abs(r) > 24)) {
@@ -424,8 +427,10 @@ inline bool Steer(float dt)
     if (walk) {
         g_stillSince = 0;
         SetWalking(true);
-        // The emotes walk straight ahead: the body turns to the camera's direction, and the movement follows the body.
-        g_yaw = Turn(g_yaw, game::g_viewAngles[1], 540.0f * dt);
+        // The emotes walk straight ahead: the body turns to the camera's direction, or to where the stick points when the
+        // emote walks any way, and the movement follows the body.
+        const float aim = l.emote.anyWay ? atan2f(static_cast<float>(-r), static_cast<float>(f)) * 57.2957795f : 0.0f;
+        g_yaw = Turn(g_yaw, game::g_viewAngles[1] + aim, 540.0f * dt);
         const float off = remainderf(g_yaw - game::g_viewAngles[1], 360.0f) / 57.2957795f;
         const float speed = std::min(127.0f, l.emote.moveSpeed * vip::kInches / kRunSpeed * 127.0f);
         g_walkForward = static_cast<int>(lroundf(cosf(off) * speed));
@@ -669,7 +674,7 @@ inline void TellPartner(double real)
     before = now;
     last = real;
     memset(&w, 0, sizeof(w));
-    memcpy(w.magic, "VIE1", 4);
+    memcpy(w.magic, "VIE2", 4);
     w.sequence = ++sequence;
     w.yaw = remainderf(g_yaw, 360.0f);
     if (g_current) {

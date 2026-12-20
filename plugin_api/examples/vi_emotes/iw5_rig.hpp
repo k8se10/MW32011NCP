@@ -6,6 +6,11 @@
 // (the direction to the next joint, plus the axis the joint bends about or the body's right/left/up), and the
 // correction turns one description into the other. MW3's half is measured from the model's own bind pose, so any
 // character model with the standard bone names works. No game dependency: the offline test shares this file.
+//
+// Newer clips (kClipAnatomical) come free of any skeleton's bone axes: limb rotations are a frame made of the direction to
+// the next joint and the body's forward, torso rotations are changes from standing upright. One constant turn per bone
+// takes them to the axes of the standard clips, and from there both kinds share the same fit. The turns were measured on
+// dances that exist in both kinds.
 #pragma once
 #include "vian_clip.hpp"
 
@@ -93,6 +98,8 @@ public:
     // Per clip: which clip entry drives each bone, and how far to move the body so the feet meet the ground.
     struct Binding {
         std::vector<int> entry;
+        Q basis;            // clip space to model space
+        std::vector<Q> fix; // turns the clip's bone axes into the game's
         float ground = 0.0f;
     };
     Binding Bind(const Clip& clip) const
@@ -102,14 +109,22 @@ public:
         for (size_t b = 0; b < bones_.size(); ++b)
             for (size_t e = 0; tag_[b] && e < clip.entries.size(); ++e)
                 if (clip.entries[e].tag == tag_[b]) out.entry[b] = static_cast<int>(e);
+        out.basis = qnorm(mul(ModelBasis(), conj(clip.body))); // newer clips face backwards in their own space
+        out.fix = fix_;
+        for (size_t b = 0; clip.anatomical() && b < bones_.size(); ++b) {
+            if (out.entry[b] < 0) continue;
+            const Entry& e = clip.entries[out.entry[b]];
+            out.fix[b] = qnorm(mul(ToStandard(e.tag), fix_[b]));
+            if (e.flags & kBindDelta) out.fix[b] = qnorm(mul(clip.body, out.fix[b]));
+        }
         float lowest = 1e9f;
         Pose p;
-        const uint32_t step = clip.frames / 400 + 1;
+        const uint32_t step = clip.anatomical() && (clip.flags & kClipGround) ? 1 : clip.frames / 400 + 1;
         for (uint32_t f = 0; f < clip.frames; f += step) {
             V3 off;
             std::vector<Q> q;
             clip.sample(f / clip.fps, off, q);
-            if ((clip.flags & kClipGroundStandingOnly) && off.z * scale_ < -0.20f) continue;
+            if (clip.standing_only() && off.z * scale_ < -0.20f) continue;
             Evaluate(out, off, q, p);
             for (int foot : feet_)
                 if (foot >= 0) lowest = std::fmin(lowest, p.pos[foot].z - bind_.pos[foot].z);
@@ -127,6 +142,42 @@ public:
     }
 
 private:
+    // From an anatomical clip's bone axes to a standard clip's. The right side mirrors the left.
+    static Q ToStandard(uint32_t tag)
+    {
+        struct Turn { const char* bone; Q q; };
+        static const Turn body[] = {
+            {"SKEL_Pelvis", {0, 0.7071f, 0, 0.7071f}},
+            {"SKEL_Spine1", {-0.0690f, 0.7037f, 0.0690f, -0.7037f}},
+            {"SKEL_Spine3", {-0.1035f, 0.6995f, 0.1035f, -0.6995f}},
+            {"SKEL_Spine5", {-0.1209f, -0.6967f, 0.1209f, 0.6967f}},
+            {"SKEL_Neck0", {0, 0, 0.1233f, 0.9924f}},
+            {"SKEL_Head", {0, 0, -0.0214f, 0.9998f}},
+        };
+        static const Turn left[] = {
+            {"Clavicle", {0.0140f, 0, 0, 0.9999f}}, {"UpperArm", {0.0382f, 0, 0, 0.9993f}},
+            {"Forearm", {0.1159f, 0, 0, 0.9933f}}, {"Hand", {0.1033f, 0.0559f, -0.1706f, 0.9783f}},
+            {"Thigh", {-0.0215f, 0, 0, 0.9998f}}, {"Calf", {-0.0224f, 0, 0, 0.9997f}},
+            {"Foot", {-0.0468f, 0, 0, 0.9989f}}, {"Toe0", {-0.0458f, 0.0107f, 0.2003f, 0.9786f}},
+            {"Finger00", {0.1866f, 0, 0, 0.9824f}}, {"Finger01", {-0.0054f, 0, 0, 1}},
+            {"Finger02", {-0.0052f, 0, -0.0201f, 0.9998f}},
+            {"Finger11", {-0.5747f, 0, 0, 0.8184f}}, {"Finger12", {-0.5102f, 0, 0, 0.8601f}},
+            {"Finger13", {-0.5090f, -0.0325f, -0.0533f, 0.8585f}},
+            {"Finger21", {-0.6066f, 0, 0, 0.7950f}}, {"Finger22", {-0.5286f, 0, 0, 0.8489f}},
+            {"Finger23", {-0.5233f, -0.0732f, -0.1177f, 0.8408f}},
+            {"Finger31", {-0.6725f, 0, 0, 0.7401f}}, {"Finger32", {-0.6141f, 0, 0, 0.7892f}},
+            {"Finger33", {-0.6099f, -0.0733f, -0.0946f, 0.7834f}},
+            {"Finger41", {-0.7612f, 0, 0, 0.6485f}}, {"Finger42", {-0.7251f, 0, 0, 0.6887f}},
+            {"Finger43", {-0.7211f, -0.0731f, -0.0704f, 0.6853f}},
+        };
+        for (const Turn& t : body) if (joaat(t.bone) == tag) return qnorm(t.q);
+        for (const Turn& t : left) {
+            if (joaat((std::string("SKEL_L_") + t.bone).c_str()) == tag) return qnorm(t.q);
+            if (joaat((std::string("SKEL_R_") + t.bone).c_str()) == tag) return qnorm({-t.q.x, -t.q.y, t.q.z, t.q.w});
+        }
+        return {};
+    }
+
     enum class Along { Child, Down, Forward };
     enum class Side { Left, Right, Up, Bend };
     struct Map {
@@ -251,7 +302,7 @@ private:
 
     void Evaluate(const Binding& binding, V3 off, const std::vector<Q>& q, Pose& out) const
     {
-        const Q basis = ModelBasis();
+        const Q basis = binding.basis;
         const int n = static_cast<int>(bones_.size());
         out.rot.resize(n);
         out.pos.resize(n);
@@ -263,7 +314,7 @@ private:
             Forward(out, b, bones_[b].rot);
             if (alias_[b] >= 0) continue;
             const int e = binding.entry[b];
-            if (e >= 0 && e < static_cast<int>(q.size())) out.rot[b] = qnorm(mul(mul(basis, q[e]), fix_[b]));
+            if (e >= 0 && e < static_cast<int>(q.size())) out.rot[b] = qnorm(mul(mul(basis, q[e]), binding.fix[b]));
             if (b == root_) out.pos[b] = V3{0, 0, bind_.pos[b].z} + o;
         }
         for (const Twist& t : twists_)

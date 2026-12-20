@@ -1,7 +1,8 @@
 # vi_emotes
 
 The emote wheel of [VI Emotes](https://github.com/skicarver522/VI-Emotes), ported to Modern Warfare 3 as an NCP plugin:
-129 emotes with music, walking emotes, and a party mode that makes everyone nearby dance along.
+129 emotes with music, walking emotes, and a party mode that makes everyone nearby dance along. Over 1,100 more are an optional extra
+download.
 
 **Status:** builds, and passes offline checks (engine signatures, every emote, download, audio, wheel drawing). Not yet
 tested in game.
@@ -17,6 +18,24 @@ Multiplayer, so the plugin refuses to load there.
    - open the wheel in a level and accept the download (latest VI Emotes release, about 550 MB, checked against GitHub's
      SHA-256), or
    - put the release zip, or its unpacked `scripts` folder, in `<game>\plugins\vi_emotes\` and restart.
+
+## Extra emotes (optional)
+
+[CheesyPoofs346's VI Emotes fork](https://github.com/CheesyPoofs346/VI-Emotes) adds over 1,100 Fortnite emotes, most of
+them with music. They are off by default and are a separate download: 2.4 GB, 2.2 GB once installed, and about 4.5 GB
+of free space while it installs.
+
+- Turn on **Extra emotes** in the plugin menu (F8), or set `[Emotes] ExtraEmotes=1`. If they are not installed yet, a
+  window offers the download: the full pack (`fortnite-full-1.2.0`) and its finger fix (`fortnite-fingers-1.3.1`), both
+  fixed versions checked against their SHA-256. A dropped connection carries on where it stopped.
+- Or put those two zips in `<game>\plugins\vi_emotes\` and use **Import zips** (or restart).
+- They go in `plugins\vi_emotes\extra\`, apart from the standard emotes. Only the clips, icons and music are unpacked;
+  the release's own scripts and `.asi` plugin never are.
+- In the wheel they come after the standard emotes, A to Z. The letter is shown under the page number; Left and Right
+  (D-pad left and right) jump to the next letter. The plugin menu lists only the standard emotes.
+- Emotes in both packs appear once, as the standard one. Emotes marked **W** that walk any way follow the stick, not only
+  forward. Where a music loop is longer than its dance, its silent ends are trimmed so the gap goes.
+- Turning it off hides them again; the files stay until you delete the `extra` folder.
 
 ## Controls
 
@@ -60,6 +79,9 @@ same emote files: one you do not have is not shown. `Share=0` turns all of it of
   music** (`Spatial`) turns that part off. The original keeps the music where you started the emote.
 - In Campaign, scripted scenes that wait for a held character wait until the party is over.
 - Office Chariot sits on whichever chair the level has loaded. Without one, the chair is invisible.
+- About 2% of the extra emotes (for example its own "Red Red") have arms twisted in the source clips, so the elbows bend
+  oddly. The same dances from the standard pack are fine.
+- In co-op, both players need the extra emotes for one of them to be seen.
 - The original's GTA-only parts (vehicles, extra wheel pages, custom body animations) have no equivalent here.
 
 ## Files
@@ -72,7 +94,7 @@ same emote files: one you do not have is not shown. `Share=0` turns all of it of
 | `game.hpp` | Engine functions found by signature, the player's body, the pose hook (animation threads) |
 | `iw5_rig.hpp` | Fits a clip to a Modern Warfare 3 skeleton |
 | `vian_clip.hpp` | Reads the `.vian` clips |
-| `media.hpp` | Download, import and emote list |
+| `media.hpp` | Download, import and emote list, standard and extra |
 | `audio.hpp`, `wheel_draw.hpp`, `settings.hpp` | Music, drawing, `vi_emotes.ini` |
 | `tests/test_rig.cpp` | Checks the fit of every clip without the game |
 
@@ -83,4 +105,5 @@ Reverse-engineering notes: [`player_body_and_pose_x64.md`](../../../re_notes/x64
 VI Emotes is by [skicarver522](https://github.com/skicarver522/VI-Emotes), MIT licence
 ([`LICENSE-VI-Emotes.txt`](LICENSE-VI-Emotes.txt)). This port follows its clip format, wheel and behaviour. Its release
 also contains music and animations that belong to others and that the MIT licence does not cover, which is why none of it
-is included here.
+is included here. The same goes for the optional extra emotes, by
+[CheesyPoofs346](https://github.com/CheesyPoofs346/VI-Emotes): the plugin only downloads them when asked.

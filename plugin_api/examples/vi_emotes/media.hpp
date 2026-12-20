@@ -1,10 +1,13 @@
 // Where the emotes come from. The plugin ships none: they are downloaded from the latest VI Emotes release when the
 // player asks, or imported from a release zip (or its unpacked "scripts" folder) the player puts in
 // <game>\plugins\vi_emotes\. Only the emote data is ever unpacked, never the release's own plugin or scripts.
+//
+// The optional extra emotes are a separate release by somebody else, kept apart in the "extra" folder there.
 #pragma once
 #include <windows.h>
 #include <winhttp.h>
 #include <bcrypt.h>
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -17,6 +20,9 @@ namespace media {
 struct Emote {
     std::string id, label;
     bool loops = true, move = false, isNew = false, experimental = false;
+    bool extra = false;   // from the extra pack
+    bool anyWay = false;  // walks in every direction, not only forward
+    std::string movePose; // the clip for walking
     float moveSpeed = 0; // metres per second
 };
 
@@ -41,8 +47,11 @@ inline std::wstring Root() // <game>\plugins\vi_emotes
 }
 inline std::wstring Data() { return Root() + L"\\scripts\\vi_emotes"; }
 inline std::wstring Wide(const std::string& s) { return std::wstring(s.begin(), s.end()); } // ids are ASCII
-inline std::wstring Pose(const std::string& id) { return Data() + L"\\poses\\" + Wide(id) + L".vian"; }
-inline std::wstring EmoteFile(const std::string& id, const wchar_t* name) { return Data() + L"\\rdr\\" + Wide(id) + L"\\" + name; }
+inline std::wstring Extra() { return Root() + L"\\extra"; }
+inline std::wstring DataOf(const Emote& e) { return e.extra ? Extra() + L"\\scripts\\vi_emotes" : Data(); }
+inline std::wstring Pose(const Emote& e) { return DataOf(e) + L"\\poses\\" + Wide(e.id) + L".vian"; }
+inline std::wstring MovePose(const Emote& e) { return DataOf(e) + L"\\poses\\" + Wide(e.movePose) + L".vian"; }
+inline std::wstring EmoteFile(const Emote& e, const wchar_t* name) { return DataOf(e) + L"\\rdr\\" + Wide(e.id) + L"\\" + name; }
 inline bool Exists(const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
 inline bool ReadFileTo(const std::wstring& path, std::vector<char>& out)
@@ -58,12 +67,19 @@ inline bool ReadFileTo(const std::wstring& path, std::vector<char>& out)
     return ok;
 }
 
-// The release's own emote list: one "{ id = "...", label = "...", move = true, ... }" line per emote.
-inline std::vector<Emote> LoadCatalog()
+constexpr size_t kLongestId = 71; // coop::kMaxId
+inline bool SafeId(const std::string& id) // it becomes part of a path
 {
-    std::vector<Emote> list;
+    bool safe = !id.empty() && id.size() <= kLongestId;
+    for (char c : id) safe = safe && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_');
+    return safe;
+}
+
+// A release's own emote list: one "{ id = "...", label = "...", move = true, ... }" line per emote.
+inline void ReadCatalog(const std::wstring& file, bool extra, std::vector<Emote>& list)
+{
     std::vector<char> text;
-    if (!ReadFileTo(Root() + L"\\scripts\\lib\\vi_emotes_rdr.luau", text)) return list;
+    if (!ReadFileTo(file, text)) return;
     const std::string all(text.begin(), text.end());
     for (size_t at = 0; at < all.size();) {
         size_t end = all.find('\n', at);
@@ -75,22 +91,61 @@ inline std::vector<Emote> LoadCatalog()
             size_t p = line.find(k);
             if (p == std::string::npos) return "";
             p += k.size();
-            if (line[p] == '"') return line.substr(p + 1, line.find('"', p + 1) - p - 1);
-            return line.substr(p, line.find_first_of(", }", p) - p);
+            if (p >= line.size()) return "";
+            if (line[p] != '"') return line.substr(p, line.find_first_of(", }", p) - p);
+            std::string s;
+            for (++p; p < line.size() && line[p] != '"'; ++p) {
+                if (line[p] == '\\' && p + 1 < line.size()) ++p;
+                s += line[p];
+            }
+            return s;
         };
         Emote e;
+        e.extra = extra;
         e.id = field("id");
-        bool safe = !e.id.empty() && e.id.size() < 64; // it becomes part of a path
-        for (char c : e.id) safe = safe && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_');
-        if (!safe || !Exists(Pose(e.id))) continue;
+        if (!SafeId(e.id) || !Exists(Pose(e))) continue;
         e.label = field("label");
         e.loops = field("loops") != "false";
-        e.move = field("move") == "true" && Exists(Pose(e.id + "_move"));
+        e.movePose = field("move_pose");
+        if (e.movePose.empty()) e.movePose = e.id + "_move";
+        e.move = field("move") == "true" && SafeId(e.movePose) && Exists(MovePose(e));
+        e.anyWay = field("forward_only") == "false";
         e.moveSpeed = static_cast<float>(atof(field("move_speed").c_str()));
         e.isNew = field("is_new") == "true";
         e.experimental = field("is_experimental") == "true";
         list.push_back(e);
     }
+}
+
+// The character an emote is filed under when browsing the extra ones: A to Z, or # for the rest.
+inline char Letter(const Emote& e)
+{
+    for (char c : e.label) {
+        if (c >= 'a' && c <= 'z') return static_cast<char>(c - 32);
+        if (c >= 'A' && c <= 'Z') return c;
+        if (c >= '0' && c <= '9') break;
+    }
+    return '#';
+}
+
+inline std::wstring ExtraList(int part) { return Extra() + L"\\scripts\\lib\\vi_emotes_rdr_part" + std::to_wstring(part) + L".luau"; }
+inline bool HaveExtra() { return Exists(ExtraList(1)); }
+
+// The standard emotes in their own order, then the extra ones by name. The extra pack repeats most standard emotes.
+inline std::vector<Emote> LoadCatalog(bool withExtra)
+{
+    std::vector<Emote> list, more;
+    ReadCatalog(Root() + L"\\scripts\\lib\\vi_emotes_rdr.luau", false, list);
+    for (int part = 1; withExtra && part <= 9; ++part) ReadCatalog(ExtraList(part), true, more);
+    const auto byId = [](const Emote& a, const Emote& b) { return a.id < b.id; };
+    std::vector<Emote> known = list;
+    std::sort(known.begin(), known.end(), byId);
+    more.erase(std::remove_if(more.begin(), more.end(), [&](const Emote& e) { return std::binary_search(known.begin(), known.end(), e, byId); }), more.end());
+    std::stable_sort(more.begin(), more.end(), [](const Emote& a, const Emote& b) {
+        const char x = Letter(a), y = Letter(b);
+        return x != y ? x < y : _stricmp(a.label.c_str(), b.label.c_str()) < 0;
+    });
+    list.insert(list.end(), more.begin(), more.end());
     return list;
 }
 
@@ -104,7 +159,7 @@ struct Http {
         if (connect) WinHttpCloseHandle(connect);
         if (session) WinHttpCloseHandle(session);
     }
-    bool Get(const std::wstring& url)
+    bool Get(const std::wstring& url, unsigned long long from = 0) // from: skip what we already have
     {
         wchar_t host[256] = L"", path[2048] = L"";
         URL_COMPONENTS u = { sizeof(u) };
@@ -116,10 +171,11 @@ struct Http {
         WinHttpSetTimeouts(session, 10000, 10000, 15000, 30000);
         connect = WinHttpConnect(session, host, INTERNET_DEFAULT_HTTPS_PORT, 0);
         request = connect ? WinHttpOpenRequest(connect, L"GET", path, nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE) : nullptr;
-        if (!request || !WinHttpSendRequest(request, nullptr, 0, nullptr, 0, 0, 0) || !WinHttpReceiveResponse(request, nullptr)) return false;
+        const std::wstring range = from ? L"Range: bytes=" + std::to_wstring(from) + L"-" : L"";
+        if (!request || !WinHttpSendRequest(request, from ? range.c_str() : nullptr, from ? static_cast<DWORD>(-1) : 0, nullptr, 0, 0, 0) || !WinHttpReceiveResponse(request, nullptr)) return false;
         DWORD status = 0, size = sizeof(status);
         WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &status, &size, nullptr);
-        return status == 200;
+        return status == (from ? 206u : 200u);
     }
 };
 
@@ -139,13 +195,15 @@ struct Sha256 {
     }
 };
 
-inline bool Unpack(const std::wstring& zip)
+inline bool Unpack(const std::wstring& zip, bool extra)
 {
     wchar_t sys[MAX_PATH];
     GetSystemDirectoryW(sys, MAX_PATH);
     // Windows' own bsdtar reads zips and refuses paths that leave the target folder.
-    std::wstring cmd = L"\"" + std::wstring(sys) + L"\\tar.exe\" -xf \"" + zip + L"\" -C \"" + Root() +
-                       L"\" scripts/vi_emotes scripts/lib/vi_emotes_rdr.luau";
+    if (extra) CreateDirectoryW(Extra().c_str(), nullptr);
+    std::wstring cmd = L"\"" + std::wstring(sys) + L"\\tar.exe\" -xf \"" + zip + L"\" -C \"" + (extra ? Extra() : Root()) +
+                       (extra ? L"\" scripts/vi_emotes/poses scripts/vi_emotes/rdr \"scripts/lib/vi_emotes_rdr*.luau\""
+                              : L"\" scripts/vi_emotes scripts/lib/vi_emotes_rdr.luau");
     STARTUPINFOW si = { sizeof(si) };
     PROCESS_INFORMATION pi = {};
     if (!CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi)) return false;
@@ -154,13 +212,56 @@ inline bool Unpack(const std::wstring& zip)
     GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
-    return code == 0 && !LoadCatalog().empty();
+    return code == 0 && (extra ? HaveExtra() : !LoadCatalog(false).empty());
 }
 
 inline void Finish(State s, const char* text)
 {
     strncpy_s(g_message, text, _TRUNCATE);
     g_state = s;
+}
+
+inline std::wstring DownloadFile() { return Root() + L"\\download.tmp"; }
+
+inline bool RoomFor(unsigned long long bytes)
+{
+    ULARGE_INTEGER space = {};
+    if (!GetDiskFreeSpaceExW(Root().c_str(), &space, nullptr, nullptr) || space.QuadPart >= bytes) return true;
+    Finish(kFailed, "Not enough free disk space for the emotes.");
+    return false;
+}
+
+struct Package { const char *url, *sha256; unsigned long long size; }; // sha256: "" when GitHub gave none
+
+// Downloads to DownloadFile() and checks it, carrying on after a dropped connection. Says why itself when it fails.
+// before, all: bytes of the whole job, for the percentage.
+inline bool Fetch(const Package& p, unsigned long long before, unsigned long long all)
+{
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, DownloadFile().c_str(), L"wb") || !f) { Finish(kFailed, "The emote download could not be saved."); return false; }
+    Sha256 hash;
+    std::vector<char> buf(1 << 18);
+    unsigned long long total = 0;
+    bool saved = true;
+    for (int failures = 0; saved && !g_cancel && total < p.size && failures < 5;) {
+        if (failures) Sleep(2000);
+        const unsigned long long start = total;
+        Http http;
+        DWORD got = 0;
+        if (http.Get(Wide(p.url), total))
+            while (saved && !g_cancel && total < p.size && WinHttpReadData(http.request, buf.data(), static_cast<DWORD>(buf.size()), &got) && got) {
+                saved = fwrite(buf.data(), 1, got, f) == got;
+                hash.Add(buf.data(), got);
+                total += got;
+                g_percent = static_cast<int>((before + total) * 100 / all);
+            }
+        failures = total > start ? 1 : failures + 1;
+    }
+    saved = fclose(f) == 0 && saved;
+    if (saved && total == p.size && (!p.sha256[0] || hash.Hex() == p.sha256)) return true;
+    DeleteFileW(DownloadFile().c_str());
+    Finish(kFailed, g_cancel ? "Emote download stopped." : "The emote download was incomplete or damaged. Try again.");
+    return false;
 }
 
 inline void Download()
@@ -191,33 +292,58 @@ inline void Download()
         if (h != std::string::npos && h < p) digest = json.substr(h + 7, 64);
     }
     if (url.empty() || size > (4ull << 30)) return Finish(kFailed, "The latest VI Emotes release has no zip to download.");
-    ULARGE_INTEGER space = {};
-    if (GetDiskFreeSpaceExW(Root().c_str(), &space, nullptr, nullptr) && space.QuadPart < size * 5 / 2) return Finish(kFailed, "Not enough free disk space for the emotes.");
+    if (!RoomFor(size * 5 / 2)) return;
+    if (!Fetch({ url.c_str(), digest.c_str(), size }, 0, size)) return;
+    const bool ok = Unpack(DownloadFile(), false);
+    DeleteFileW(DownloadFile().c_str());
+    Finish(ok ? kDone : kFailed, ok ? "Emotes installed." : "The downloaded emotes could not be unpacked.");
+}
 
-    const std::wstring zip = Root() + L"\\download.tmp";
-    Http http;
+// The extra emotes and the later fix for their fingers. Fixed versions, so what is installed is what was checked.
+constexpr Package kExtraPacks[] = {
+    { "https://github.com/CheesyPoofs346/VI-Emotes/releases/download/fortnite-full-1.2.0/VI-Emotes-ALL-Fortnite-Emotes-Full.zip",
+      "91cba734a995c31cb71c51eb5a67232532c4b2a8ac947c87a79dc029f6333d07", 1871371730ull },
+    { "https://github.com/CheesyPoofs346/VI-Emotes/releases/download/fortnite-fingers-1.3.1/VI-Emotes-Finger-Fix-1.3.1.zip",
+      "bfd3698691a9b31c13ee6fe0dbc910175bbacc2f0a6649b5abb16ee019375ec4", 492167671ull },
+};
+inline std::wstring ExtraDone(const Package& p) { return Extra() + L"\\" + Wide(std::string(p.sha256, 12)) + L".done"; }
+inline void MarkDone(const Package& p)
+{
     FILE* f = nullptr;
-    if (!http.Get(Wide(url)) || _wfopen_s(&f, zip.c_str(), L"wb") || !f) return Finish(kFailed, "The emote download could not be started.");
-    Sha256 hash;
-    std::vector<char> buf(1 << 18);
-    unsigned long long total = 0;
-    bool ok = true;
-    for (DWORD got = 0; ok && !g_cancel;) {
-        if (!WinHttpReadData(http.request, buf.data(), static_cast<DWORD>(buf.size()), &got)) ok = false;
-        if (!ok || !got) break;
-        ok = fwrite(buf.data(), 1, got, f) == got;
-        hash.Add(buf.data(), got);
-        total += got;
-        g_percent = static_cast<int>(total * 100 / size);
+    if (!_wfopen_s(&f, ExtraDone(p).c_str(), L"wb") && f) fclose(f);
+}
+inline bool ExtraComplete() { return HaveExtra() && Exists(ExtraDone(kExtraPacks[0])) && Exists(ExtraDone(kExtraPacks[1])); }
+
+inline void DownloadExtra()
+{
+    unsigned long long total = 0, before = 0;
+    for (const Package& p : kExtraPacks) if (!HaveExtra() || !Exists(ExtraDone(p))) total += p.size;
+    if (!total) return Finish(kDone, "Extra emotes installed.");
+    if (!RoomFor(total + (2ull << 30))) return; // the zip and what comes out of it
+    for (const Package& p : kExtraPacks) {
+        if (HaveExtra() && Exists(ExtraDone(p))) continue;
+        if (!Fetch(p, before, total)) return;
+        const bool ok = Unpack(DownloadFile(), true);
+        DeleteFileW(DownloadFile().c_str());
+        if (!ok) return Finish(kFailed, "The extra emotes could not be unpacked.");
+        MarkDone(p);
+        before += p.size;
     }
+    Finish(kDone, "Extra emotes installed.");
+}
+
+// Which release a zip is, from the file list at its end.
+inline bool IsExtraZip(const std::wstring& path)
+{
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, path.c_str(), L"rb") || !f) return false;
+    _fseeki64(f, 0, SEEK_END);
+    const long long size = _ftelli64(f), tail = std::min(size, 4ll << 20);
+    _fseeki64(f, size - tail, SEEK_SET);
+    std::string end(static_cast<size_t>(tail), 0);
+    end.resize(fread(&end[0], 1, end.size(), f));
     fclose(f);
-    if (ok && total == size && (digest.empty() || hash.Hex() == digest)) {
-        ok = Unpack(zip);
-        DeleteFileW(zip.c_str());
-        return Finish(ok ? kDone : kFailed, ok ? "Emotes installed." : "The downloaded emotes could not be unpacked.");
-    }
-    DeleteFileW(zip.c_str());
-    Finish(kFailed, g_cancel ? "Emote download stopped." : "The emote download was incomplete or damaged. Try again.");
+    return end.find("scripts/vi_emotes/poses/fn_") != std::string::npos;
 }
 
 } // namespace detail
@@ -230,31 +356,47 @@ inline bool Begin()
     CreateDirectoryW(Root().c_str(), nullptr);
     return true;
 }
-inline void StartDownload()
+inline void StartDownload(bool extra)
 {
-    if (Begin()) std::thread(detail::Download).detach();
+    if (Begin()) std::thread(extra ? detail::DownloadExtra : detail::Download).detach();
 }
 
-// Unpacks a zip the player put in the folder. Returns false when there is none (or it was already imported).
+// Unpacks the zips the player put in the folder. Returns false when there are none (or they were already imported).
 inline bool StartImport(bool again)
 {
-    const std::wstring stampFile = Root() + L"\\imported.txt";
-    WIN32_FIND_DATAW fd, best = {};
+    struct Zip { unsigned long long size; std::wstring name; };
+    std::vector<Zip> zips;
+    std::string stamp;
+    WIN32_FIND_DATAW fd;
     HANDLE h = FindFirstFileW((Root() + L"\\*.zip").c_str(), &fd);
     if (h == INVALID_HANDLE_VALUE) return false;
-    do if (fd.nFileSizeLow > best.nFileSizeLow || fd.nFileSizeHigh > best.nFileSizeHigh) best = fd;
-    while (FindNextFileW(h, &fd));
+    do {
+        zips.push_back({ static_cast<unsigned long long>(fd.nFileSizeHigh) << 32 | fd.nFileSizeLow, fd.cFileName });
+        char one[96];
+        sprintf_s(one, "%llu %lu %lu\n", zips.back().size, fd.ftLastWriteTime.dwHighDateTime, fd.ftLastWriteTime.dwLowDateTime);
+        stamp += one;
+    } while (FindNextFileW(h, &fd));
     FindClose(h);
-    char stamp[96];
-    sprintf_s(stamp, "%lu %lu %lu %lu", best.nFileSizeHigh, best.nFileSizeLow, best.ftLastWriteTime.dwHighDateTime, best.ftLastWriteTime.dwLowDateTime);
+    const std::wstring stampFile = Root() + L"\\imported.txt";
     std::vector<char> old;
     if (!again && ReadFileTo(stampFile, old) && std::string(old.begin(), old.end()) == stamp) return false;
     if (!Begin()) return false;
-    std::thread([zip = Root() + L"\\" + best.cFileName, stampFile, text = std::string(stamp)] {
-        const bool ok = detail::Unpack(zip);
+    // Biggest first: of the standard releases only that one is complete, and the extra pack's fixes go over its full zip.
+    std::sort(zips.begin(), zips.end(), [](const Zip& a, const Zip& b) { return a.size > b.size; });
+    std::thread([zips, stampFile, stamp] {
+        bool standard = false, ok = true;
+        for (const Zip& z : zips) {
+            const std::wstring path = Root() + L"\\" + z.name;
+            const bool extra = detail::IsExtraZip(path);
+            if (!extra && standard) continue;
+            standard |= !extra;
+            const bool done = detail::Unpack(path, extra);
+            for (const detail::Package& p : detail::kExtraPacks) if (done && extra && z.size == p.size) detail::MarkDone(p);
+            ok = done && ok;
+        }
         FILE* f = nullptr;
-        if (ok && !_wfopen_s(&f, stampFile.c_str(), L"wb") && f) { fwrite(text.data(), 1, text.size(), f); fclose(f); }
-        detail::Finish(ok ? kDone : kFailed, ok ? "Emotes imported." : "That zip is not a full VI Emotes release.");
+        if (ok && !_wfopen_s(&f, stampFile.c_str(), L"wb") && f) { fwrite(stamp.data(), 1, stamp.size(), f); fclose(f); }
+        detail::Finish(ok ? kDone : kFailed, ok ? "Emotes imported." : "A zip in plugins\\vi_emotes is not a full emote release.");
     }).detach();
     return true;
 }
