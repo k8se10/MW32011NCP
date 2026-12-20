@@ -20,7 +20,6 @@ using vip::V3;
 
 constexpr float kMusicGain = 0.55f;
 constexpr double kBlend = 0.2;
-constexpr float kBeamTurnRate = 120.0f; // degrees per second at full left stick while aiming the Miku beam
 constexpr float kRunSpeed = 190.0f; // units per second at full stick, what forwardmove 127 means
 constexpr int kJump = 0x400, kAttack = 0x1;
 
@@ -495,11 +494,21 @@ inline bool Steer(float dt)
     const int f = g_rawForward, r = g_rawRight, buttons = g_rawButtons;
     const int pressed = buttons & ~g_heldButtons; // held since before the emote does not count
     g_heldButtons &= buttons;
-    const bool beamTurn = beam::IsBeam(l.emote.id); // the beam never walks: the left stick turns it instead
-    const bool walk = !beamTurn && l.hasMove && (f > 24 || (l.emote.anyWay && (abs(f) > 24 || abs(r) > 24)));
+    if (beam::IsBeam(l.emote.id)) { // Miku Miku Beam: no walking at all, only jump ends it, the left stick aims it
+        if (pressed & kJump) return false;
+        g_moveSince = 0;
+        if (g_walking) SetWalking(false);
+        g_control = kHold;
+        MW3NCP_ControllerState cs{};
+        // The left stick points where she faces, any way round, from the camera's view (down = towards the camera).
+        if (g_core->GetControllerState(&cs) && cs.leftX * cs.leftX + cs.leftY * cs.leftY > 0.09f)
+            g_yaw = Turn(g_yaw, game::g_viewAngles[1] + atan2f(-cs.leftX, cs.leftY) * 57.2957795f, 540.0f * dt);
+        return true;
+    }
+    const bool walk = l.hasMove && (f > 24 || (l.emote.anyWay && (abs(f) > 24 || abs(r) > 24)));
     if (Get(MoveCancels)) {
         if (pressed & (kJump | kAttack)) return false;
-        if (!walk && ((abs(f) > 24 && (!beamTurn || abs(f) > 2 * abs(r))) || (!beamTurn && abs(r) > 24))) {
+        if (!walk && (abs(f) > 24 || abs(r) > 24)) {
             if (!g_moveSince) g_moveSince = g_now;
             if (g_now - g_moveSince > 0.12) return false;
         } else g_moveSince = 0;
@@ -520,11 +529,7 @@ inline bool Steer(float dt)
         if (!g_stillSince) g_stillSince = g_now;
         if (g_now - g_stillSince > 0.07) SetWalking(false);
     }
-    if (beam::IsBeam(l.emote.id) && !g_walking) {
-        // Aim the beam: the left stick's sideways push turns the body (controller only, keyboard keys do nothing here).
-        MW3NCP_ControllerState cs{};
-        if (g_core->GetControllerState(&cs) && fabsf(cs.leftX) > 0.15f) g_yaw = remainderf(g_yaw - cs.leftX * kBeamTurnRate * dt, 360.0f);
-    } else if (!g_walking && !Get(LockRotation)) g_yaw = Turn(g_yaw, game::g_viewAngles[1], 540.0f * dt);
+    if (!g_walking && !Get(LockRotation)) g_yaw = Turn(g_yaw, game::g_viewAngles[1], 540.0f * dt);
     return true;
 }
 

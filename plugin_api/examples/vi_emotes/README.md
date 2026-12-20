@@ -68,10 +68,9 @@ The standard emote "Miku Miku Beam" counts in first: "1", "2" and "3" pop up ove
 each with a flash, a disc that empties into a ring of bars, a pillar of light and a glitch as it goes. An equalizer
 sweeps round her, and as it fires a flash, rays, spotlights and rings of light on the floor burst out; a big star stands
 behind her with small stars and blocks of equalizer bars round her until it ends. The beam itself: the hands gather light, then a beam leaves them for four and a half
-seconds. It stays level, follows her hands as they sweep from side to side, and ends at the first wall. Push the left stick
-left or right while it plays to turn and aim it (controller only; it never walks and does not stop the emote). Everything along it takes damage over time: enemies, hostile vehicles, and objects that can
-break, such as barrels and cars. Players, friendly soldiers and turrets are never hurt. Being hurt does not stop this
-emote, but you can still die.
+seconds. It stays level, follows her hands as they sweep from side to side, and ends at the first wall. You cannot walk during it; the
+left stick points where she faces, any way round from the camera's view, to aim it (controller only), and only jump ends it. Everything along it takes damage over time: enemies, hostile vehicles, and objects that can
+break, such as barrels and cars. Players, friendly soldiers and turrets are never hurt. Being hurt does not stop this emote, but you can still die.
 
 `BeamDamage` sets the damage per second (300 at first, 0 = only the light show). `BeamHits` (1 to 10, 3 at first) is
 how many separate hits land on each target every tenth of a second, each doing that full step of damage, so 3 triples
