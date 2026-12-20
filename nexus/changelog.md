@@ -7,6 +7,8 @@ itemized detail behind each entry.
 
 Hotfix for the texture cache builder: tools\TextureCacheBuilder.exe wrote its cache to tools\texture_upscale_cache\, a folder the mod never reads. It now uses the game folder. v0.0.5-x64 is archived.
 
+**Update (2026-12-20):** v0.0.6-x64 is now the long-term support (LTS) release, and v0.0.4-x64 is archived. On v0.0.4-x64? Copy the whole v0.0.6-x64 zip over your game folder and keep your `mw3ncp_config.ini`.
+
 ## v0.0.5-x64 — Alpha (2026-12-10) — The graphics suite release
 
 **A major release and the biggest graphical improvement to date, completing the graphical enhancement suite.**
@@ -24,9 +26,11 @@ Updating *from* v0.0.4-x64 is a manual copy because of the new layout.
 into menus, vibration only for controller play. **Hardening:** a large crash, freeze and stutter pass, and all
 diagnostics and developer tools are now off by default (gameplay stutter from diagnostic logging is gone).
 
-v0.0.5-x64 is not an LTS candidate; v0.0.4-x64 keeps that.
+*Archived 2026-12-10: replaced by v0.0.6-x64.*
 
 ## v0.0.4-x64 — Alpha (2026-12-07) — Stability release
+
+*Archived 2026-12-20: no longer offered for download. Update to v0.0.6-x64.*
 
 **Launch crashes fixed for good.** At boot, the mod writes several log lines
 into fixed-size buffers with `sprintf_s`, which kills the process if a line
@@ -110,7 +114,7 @@ bugs.
 
 ## v0.0.2-x64 — Alpha (2026-09-23) — archived
 
-*Archived 2026-12-07: no longer offered for download. Update to v0.0.4-x64.*
+*Archived 2026-12-07: no longer offered for download. Update to v0.0.6-x64.*
 
 **Internal render scale now works in Multiplayer** — the first
 visual-enhancement feature to ship there, on by default, no VAC-risk
@@ -148,7 +152,7 @@ previously listed as working.
 
 ## v0.0.1-x64 — Alpha (2026-09-22) — archived
 
-*Archived 2026-12-07: no longer offered for download. Update to v0.0.4-x64.*
+*Archived 2026-12-07: no longer offered for download. Update to v0.0.6-x64.*
 
 The first release on the `-x64` line, rebuilding this project from scratch
 against MW3's recompiled 64-bit binaries. **Survival's own controller

@@ -23,7 +23,7 @@ guidance, is live-confirmed.
 
 **`v0.0.6-x64` is a hotfix**: `tools\TextureCacheBuilder.exe` wrote its cache to the wrong folder (one the mod never reads); it now uses the game folder. `v0.0.5-x64` is archived — update to `v0.0.6-x64` if you're on it.
 
-**New since `v0.0.4-x64` (the graphics suite, `v0.0.5-x64`/`v0.0.6-x64`):** Vulkan + DLSS/DLAA at any render scale, opt-in AI texture upscaling, curved surfaces (preview), depth-aware dust (beta) and the `NCPConfigurator.exe` settings window with presets, plus in-game updates and a large crash/freeze/stutter pass. Updating from `v0.0.4-x64` is a manual copy (new loader + plugins layout). Neither `v0.0.5-x64` nor `v0.0.6-x64` is an LTS candidate.
+**New since `v0.0.4-x64` (the graphics suite, `v0.0.5-x64`/`v0.0.6-x64`):** Vulkan + DLSS/DLAA at any render scale, opt-in AI texture upscaling, curved surfaces (preview), depth-aware dust (beta) and the `NCPConfigurator.exe` settings window with presets, plus in-game updates and a large crash/freeze/stutter pass. Updating from `v0.0.4-x64` is a manual copy (new loader + plugins layout). `v0.0.6-x64` is the long-term support (LTS) release; `v0.0.4-x64` is archived.
 
 **From `v0.0.4-x64` (stability release):** the launch-crash bug class
 behind the "game won't start" reports is fixed for good, close-up shadows
@@ -34,8 +34,7 @@ the download for the first time on x64 (copy the `plugins` folder too).
 Campaign/Survival, opt-in NVIDIA DLSS/DLAA for RTX GPUs, major performance
 fixes (Dome at 250% render scale went from 23 to a 76 fps average), a fix
 for world audio sounding like it's in a small room, and controller menu
-navigation in Multiplayer. (Update, 2026-12-07: `v0.0.4-x64` is the LTS
-candidate. See `LTS_POLICY.md`. Also re-released due to very high demand: the frozen,
+navigation in Multiplayer. (Also re-released due to very high demand: the frozen,
 unsupported Legacy 32-bit build `v0.3.5-x86`, for the pre-2026-09-03 game
 only.)
 

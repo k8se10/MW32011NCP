@@ -2,17 +2,17 @@
 
 Condensed release history. Full, itemized detail lives in [`PATCHNOTES.md`](https://github.com/k8se10/MW32011NCP/blob/main/PATCHNOTES.md) in the main repo.
 
-## v0.0.6-x64 — Alpha (2026-12-10) — Hotfix, current release
+## v0.0.6-x64 — Alpha (2026-12-10) — Hotfix, current release, LTS
 
-Fixes the texture cache builder, which wrote its cache to `tools\texture_upscale_cache\` (a folder the mod never reads) instead of the game folder. Everything in `v0.0.5-x64` is included, and `v0.0.5-x64` is archived. Not an LTS candidate.
+Fixes the texture cache builder, which wrote its cache to `tools\texture_upscale_cache\` (a folder the mod never reads) instead of the game folder. Everything in `v0.0.5-x64` is included, and `v0.0.5-x64` is archived. **Long-term support (LTS) release since 2026-12-20.**
 
 ## v0.0.5-x64 — Alpha (2026-12-10) — The graphics suite release (archived)
 
 *Archived 2026-12-10: replaced by `v0.0.6-x64`.* A new loader + plugins layout with in-game update checks and per-version status. The graphics suite: Vulkan with NVIDIA DLSS/DLAA at any render scale, render scale, FSR sharpening, motion blur, opt-in AI texture upscaling, curved surfaces (preview), a depth-aware dust pass (beta), and a configurator with a Visual Enhancements page and presets. Controller input presses the game's real binds, and there is a broad crash, freeze and stutter hardening pass; diagnostic logging, a stutter source, is now off by default.
 
-## v0.0.4-x64 — Alpha (2026-12-07) — Stability release, LTS candidate
+## v0.0.4-x64 — Alpha (2026-12-07) — Stability release (archived)
 
-The recurring launch-crash bug class (log lines overflowing their buffer at boot, behind the "game won't start" reports on `v0.0.3-x64`) is fixed structurally. Close-up shadows are fixed for everyone, existing configs included. The netcode security plugin ships in the download for the first time on x64. AI texture upscaling is unfinished and stays off. *Corrected 2026-12-12: this entry previously claimed Multiplayer Sprint/Hold Breath shipped here — the install call for those hooks has been commented out since before this release and was never restored, so that was never true; see [[Known Issues]].*
+*Archived 2026-12-20: no longer offered for download. Update to `v0.0.6-x64`.* The recurring launch-crash bug class (log lines overflowing their buffer at boot, behind the "game won't start" reports on `v0.0.3-x64`) is fixed structurally. Close-up shadows are fixed for everyone, existing configs included. The netcode security plugin ships in the download for the first time on x64. AI texture upscaling is unfinished and stays off. *Corrected 2026-12-12: this entry previously claimed Multiplayer Sprint/Hold Breath shipped here — the install call for those hooks has been commented out since before this release and was never restored, so that was never true; see [[Known Issues]].*
 
 ## v0.0.3-x64 — Alpha (2026-09-27)
 
@@ -20,13 +20,13 @@ The biggest release yet: native Vulkan rendering by default in Campaign/Survival
 
 ## v0.0.2-x64 — Alpha (2026-09-23) — archived
 
-*Archived 2026-12-07: no longer offered for download. Update to `v0.0.4-x64`.*
+*Archived 2026-12-07: no longer offered for download. Update to `v0.0.6-x64`.*
 
 Internal render scale works in Multiplayer, a critical MP launch crash is fixed, and the render-scale stutter was root-caused to a native engine limit.
 
 ## v0.0.1-x64 — Alpha (2026-09-22) — archived
 
-*Archived 2026-12-07: no longer offered for download. Update to `v0.0.4-x64`.*
+*Archived 2026-12-07: no longer offered for download. Update to `v0.0.6-x64`.*
 
 The first release on the `-x64` line, rebuilt from scratch against MW3's recompiled 64-bit binaries, with the netcode security patches folded in. Survival controller support is Gameplay Complete.
 

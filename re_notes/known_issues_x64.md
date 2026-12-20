@@ -49,7 +49,7 @@ this whole session (grows as new fixes land, items move to its own
 index entries below it are frozen 2026-09-13 snapshots, kept for history, not
 maintained further; do not trust them over this line or over `PATCHNOTES.md`
 "Unreleased" and `README.md` "What works"/"Known gaps," the two docs this
-project actually keeps in sync per-release).** Latest release: `v0.0.4-x64` (2026-12-07, the `0.0.x` LTS candidate). Fixed since and unreleased (shipping in `v0.0.5-x64`): issues #21-#24 (Reload/Interact, the input contract audit, the texture-cache contract, and GitHub issue #3), all build-verified, none yet live-tested. Texture upscaling stays off by default (`TextureRenderRes=1`). `tools/iw5oat` now loads 152 of 153 English zones (rebased onto GuilhermeLobr's MW3 x64 fork, `fastfile_format_research.md` §5.49). As of 2026-09-22: Survival's own controller-
+project actually keeps in sync per-release).** Latest release: `v0.0.6-x64` (2026-12-10, the LTS since 2026-12-20; `v0.0.4-x64` is archived). Shipped in `v0.0.5-x64`: issues #21-#24 (Reload/Interact, the input contract audit, the texture-cache contract, and GitHub issue #3), all build-verified, none yet live-tested. Texture upscaling stays off by default (`TextureRenderRes=1`). `tools/iw5oat` now loads 152 of 153 English zones (rebased onto GuilhermeLobr's MW3 x64 fork, `fastfile_format_research.md` §5.49). As of 2026-09-22: Survival's own controller-
 support scope is **Gameplay Complete**: every core control (including
 Predator Missile guidance, the last one that had never worked on either
 architecture, fixed 2026-09-22) is live-confirmed, along with D-pad, the full

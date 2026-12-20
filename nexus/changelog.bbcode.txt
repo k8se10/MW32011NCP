@@ -6,6 +6,8 @@ Condensed from [font=Courier New]PATCHNOTES.md[/font] in the source repo — see
 
 Hotfix for the texture cache builder: tools\TextureCacheBuilder.exe wrote its cache to tools\texture_upscale_cache\, a folder the mod never reads. It now uses the game folder. v0.0.5-x64 is archived.
 
+[b]Update (2026-12-20):[/b] v0.0.6-x64 is now the long-term support (LTS) release, and v0.0.4-x64 is archived. On v0.0.4-x64? Copy the whole v0.0.6-x64 zip over your game folder and keep your [font=Courier New]mw3ncp_config.ini[/font].
+
 [size=4][b]v0.0.5-x64 — Alpha (2026-12-10) — The graphics suite release[/b][/size]
 
 [b]A major release and the biggest graphical improvement to date, completing the graphical enhancement suite.[/b] Vulkan with NVIDIA DLSS/DLAA at any render scale, render scale, FSR sharpening and motion blur, [b]AI texture upscaling[/b] (opt-in, [font=Courier New]TextureRenderRes[/font]) with a parallel-loading cache, [b]curved surfaces[/b] (preview) and a [b]depth-aware dust pass[/b] (beta, Dome). Ray-traced lighting is parked for v0.0.7-x64 and stays off.
@@ -16,9 +18,11 @@ Hotfix for the texture cache builder: tools\TextureCacheBuilder.exe wrote its ca
 
 [b]Controller:[/b] buttons now press the game's real binds, hold-Y ready-up survives rebinding, no more input leaking into menus, vibration only for controller play. [b]Hardening:[/b] a large crash, freeze and stutter pass; all diagnostics and developer tools are now off by default.
 
-v0.0.5-x64 is not an LTS candidate; v0.0.4-x64 keeps that.
+[i]Archived 2026-12-10: replaced by v0.0.6-x64.[/i]
 
 [size=4][b]v0.0.4-x64 — Alpha (2026-12-07) — Stability release[/b][/size]
+
+[i]Archived 2026-12-20: no longer offered for download. Update to v0.0.6-x64.[/i]
 
 [b]Launch crashes fixed for good.[/b] At boot, the mod writes several log lines into fixed-size buffers with sprintf_s, which kills the process if a line doesn't fit. That stopped the game starting six separate times, including the "won't start" reports on v0.0.3-x64. Every sprintf_s in the mod now truncates instead of crashing.
 
@@ -47,7 +51,7 @@ Also: the forced anisotropic filtering/shadow/lighting options and the Custom Op
 [b]Update (2026-09-28):[/b] the planned development break and v0.0.3-x64's LTS candidacy were both withdrawn. A recurring crash class (log lines overflowing a fixed-size buffer at launch) made it unsuitable as a long-term anchor; development continues normally and a fix is coming in the next release (see [font=Courier New]LTS_POLICY.md[/font] on GitHub). Please keep reporting bugs.
 
 [size=4][b]v0.0.2-x64 — Alpha (2026-09-23) — archived[/b][/size]
-[i]Archived 2026-12-07: no longer offered for download. Update to v0.0.4-x64.[/i]
+[i]Archived 2026-12-07: no longer offered for download. Update to v0.0.6-x64.[/i]
 
 [b]Internal render scale now works in Multiplayer[/b] — the first visual-enhancement feature to ship there, on by default, no VAC-risk opt-in needed (it never touches gameplay input or entity memory). [color=#e5c07b]⚠ Important[/color]: this release also confirms the render-scale stutter investigated below is content-dependent, not one fixed safe percentage — the exact same 200% that's completely clean throughout Campaign/Survival causes constant lag in Multiplayer. See the mod's own README/PATCHNOTES for the full detail; the practical takeaway is to test any increase above 100% deliberately in the mode you actually play, rather than assuming a number that's safe in one mode is safe everywhere.
 
@@ -58,7 +62,7 @@ Fixed a critical Multiplayer launch crash (a hardcoded address, valid only in Ca
 Real reverse-engineering groundwork: a first map of the native 3D renderer's own architecture (prep for a future renderer replacement), including the complete render-target table (shadow maps included, closing a gap open since 2026-08-29) and a genuine, previously-undocumented native SSAO implementation sitting dormant in the game's own binary. Also caught and corrected a real documentation bug: the forced anisotropic filtering/shadow/lighting-quality toggles have been silent no-ops on x64 since the port — not crashing, just doing nothing — despite being previously listed as working.
 
 [size=4][b]v0.0.1-x64 — Alpha (2026-09-22) — archived[/b][/size]
-[i]Archived 2026-12-07: no longer offered for download. Update to v0.0.4-x64.[/i]
+[i]Archived 2026-12-07: no longer offered for download. Update to v0.0.6-x64.[/i]
 
 The first release on the [font=Courier New]-x64[/font] line, rebuilding this project from scratch against MW3's recompiled 64-bit binaries. [b]Survival's own controller support is now Gameplay Complete (2026-09-22)[/b] — every core gameplay control is confirmed working live: analog movement/look, Jump, Interact, Fire, true hold-to-aim ADS, Reload, Melee, Lethal, Tactical, weapon switch, Crouch/Prone, Sprint, D-pad, pause menu open/close, Hold Breath, Predator Missile launch and post-fire guidance (the last core control that had never worked on either architecture), DPV/mortar/turret aiming, cutscene-skip audio, and Campaign QTE button presses.
 

@@ -7,9 +7,27 @@ reconstructed from a GitHub Releases page or inferred from patch notes.
 
 ## Current status
 
-**Current LTS: none yet on the `-x64` line.** Shipped so far: v0.0.1-x64
-(2026-09-22), v0.0.2-x64 (2026-09-23), v0.0.3-x64 (2026-09-27) and
-v0.0.4-x64 (2026-12-07).
+**Current LTS: `v0.0.6-x64`** (released 2026-12-10, LTS since 2026-12-20).
+It is the first LTS of the `-x64` line, and also the latest release.
+
+This is a direct decision by the maintainer, made ahead of the usual 4-week
+window (Promotion process below): everyday features are more solid in
+`v0.0.6-x64` than in `v0.0.4-x64`, and crucial problems were fixed in
+between, such as tapping X swapping weapons instead of reloading, aiming
+dropping out after a weapon switch, and controller input reaching the game
+behind menus. It also has the in-game updater, so players on it are offered
+fixes.
+
+One known issue remains: long waits at launch and level load, and a rare
+black screen, with **every** visual enhancement switched on at once
+(`re_notes/known_issues_x64.md` issue #30). The heavy visual features are off
+by default.
+
+**`v0.0.4-x64` is archived, effective 2026-12-20.** Its LTS candidacy ended
+the same day. It was never promoted, so the 4-week handover overlap does not
+apply. It is set to Draft on GitHub; nothing is deleted. Players on it should
+move to `v0.0.6-x64`. That is a manual copy of the whole zip, because
+`v0.0.4-x64` predates the updater's file layout.
 
 **`v0.0.1-x64` and `v0.0.2-x64` are archived, effective 2026-12-07**
 (direct decision: "0.01 and 0.0.2x64 are archived effective immediately").
@@ -19,23 +37,22 @@ superseded and unsupported, and neither ever shipped the netcode security
 plugin.
 
 <!-- scheduled-archival:v0.0.3-x64:start -->
-The supported x64 release is `v0.0.6-x64` (current).
+The supported x64 release is `v0.0.6-x64` (current, LTS).
 **`v0.0.3-x64` was archived on 2026-12-15** (announced in advance, carried out by the
 `scheduled-archival` workflow): set to Draft on GitHub, nothing deleted. Players on it
 should move to a newer release (currently `v0.0.6-x64`).
 <!-- scheduled-archival:v0.0.3-x64:end -->
 
-**`v0.0.5-x64` and its hotfix `v0.0.6-x64` are not LTS candidates (decision 2026-12-10).** It ships with a known issue, hangs at launch and level load and a rare black screen with every visual enhancement switched on (`re_notes/known_issues_x64.md` issue #30), so `v0.0.4-x64` keeps the `0.0.x` LTS candidacy and its 2027-01-04 eligibility date. A later release can take the candidacy only once it is free of that issue and starts its own clean 4-week window.
+**`v0.0.5-x64` was archived on 2026-12-10**, replaced the same day by its
+hotfix, `v0.0.6-x64`.
 
-**LTS candidate: `v0.0.4-x64` (released 2026-12-07). Eligible for
-promotion 2027-01-04**, if its 4-week window closes without a confirmed
-major regression (Promotion process below). Direct decision: "0.0.4-x64
-takes lts candidacy because i was unaware of the security not being
-bundled." It is the first x64 release that actually ships the netcode
-security plugin (`plugins\mw32011nsp_security.dll`). It also carries the
-structural fix for the recurring `sprintf_s` launch-crash class
-(`PATCHNOTES.md` v0.0.4-x64 Fixed item 29), which was the reason a
-candidacy was withdrawn on 2026-09-28.
+History of the `v0.0.4-x64` candidacy: it was designated 2026-12-07 as the
+first x64 release that actually shipped the netcode security plugin
+(`plugins\mw32011nsp_security.dll`), and it carried the structural fix for the
+recurring `sprintf_s` launch-crash class (`PATCHNOTES.md` v0.0.4-x64 Fixed
+item 29). `v0.0.6-x64` includes both. On 2026-12-10 `v0.0.6-x64` was ruled
+out as a candidate because of issue #30; the 2026-12-20 decision above
+replaces that.
 
 History of the `v0.0.3-x64` candidacy: it was designated 2026-09-27 and
 withdrawn 2026-09-28, when the `LoadModConfig` config-summary log line

@@ -54,10 +54,10 @@ There are two current releases, one per **game generation**. Pick the one that m
 |---|---|---|
 | **Release** | [`v0.0.6-x64`](https://github.com/k8se10/MW32011NCP/releases/latest) | [`v0.3.5-x86`](https://github.com/k8se10/MW32011NCP/releases/tag/v0.3.5) (also on [Nexus](https://www.nexusmods.com/callofdutymodernwarfare3/mods/29?tab=files), under older files) |
 | **For** | MW3 as Steam ships it **today** (updated 2026-09-03) | Only a copy kept on the **older, pre-2026-09-03** game version |
-| **Status** | ![Release v0.0.6-x64](https://img.shields.io/badge/release-v0.0.6--x64-2ea44f) ![LTS candidate v0.0.4-x64](https://img.shields.io/badge/LTS%20candidate-v0.0.4--x64-blue) | ![Legacy](https://img.shields.io/badge/legacy-frozen%2C%20no%20updates-lightgrey) |
+| **Status** | ![Release v0.0.6-x64](https://img.shields.io/badge/release-v0.0.6--x64-2ea44f) ![LTS v0.0.6-x64](https://img.shields.io/badge/LTS-v0.0.6--x64-blue) | ![Legacy](https://img.shields.io/badge/legacy-frozen%2C%20no%20updates-lightgrey) |
 | **Updates & support** | Yes, all development happens here | None. Re-released due to very high demand, as-is |
 
-Older x64 releases `v0.0.1-x64` and `v0.0.2-x64` (archived 2026-12-07) and `v0.0.5-x64` (archived 2026-12-10, replaced by the `v0.0.6-x64` hotfix) and no longer offered. If you're on one,
+Older x64 releases are archived and no longer offered: `v0.0.1-x64` and `v0.0.2-x64` (2026-12-07), `v0.0.5-x64` (2026-12-10, replaced by the `v0.0.6-x64` hotfix) and `v0.0.4-x64` (2026-12-20). If you're on one,
 update to `v0.0.6-x64`.
 
 <!-- scheduled-archival:v0.0.3-x64:start -->
@@ -110,10 +110,9 @@ Carried over from `v0.0.4-x64`: 🛡️ no more launch crashes from long config 
 security plugin, 🎮 Multiplayer controller menu navigation. Full list: [`PATCHNOTES.md`](PATCHNOTES.md).
 
 > [!IMPORTANT]
-> **LTS:** `v0.0.4-x64` is the **LTS candidate** for the `0.0.x` line, eligible for promotion 2027-01-04 after a clean
-> 4-week window. It is the first x64 release that ships the netcode security plugin, and it carries the structural
-> fix for the launch-crash class. See [`LTS_POLICY.md`](LTS_POLICY.md).
-> `v0.0.6-x64` is the latest release but not an LTS candidate.
+> **LTS:** `v0.0.6-x64` is the **long-term support release** (since 2026-12-20), the first on the 64-bit line, and also
+> the latest. `v0.0.4-x64` is archived: if you're on it, update by copying the whole zip over your game folder. See
+> [`LTS_POLICY.md`](LTS_POLICY.md).
 
 > [!WARNING]
 > **Still early software.** Expect some bugs and unfinished features. Known gaps are listed

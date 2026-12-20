@@ -42,7 +42,8 @@ v0.0.7-x64 and stays off.
   rebinding, no input leaking into menus, vibration only for controller play.
 - A large crash, freeze and stutter hardening pass. All diagnostics and
   developer tools are now off by default ([Developer] keys).
-v0.0.6-x64 is not an LTS candidate; v0.0.4-x64 keeps that.
+v0.0.6-x64 is the long-term support (LTS) release since 2026-12-20.
+v0.0.4-x64 is archived.
 
 Still here from v0.0.4-x64: no launch crashes from long log lines, the
 close-up shadow fix, the netcode security plugin, and Multiplayer controller
