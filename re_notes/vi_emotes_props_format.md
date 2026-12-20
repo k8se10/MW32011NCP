@@ -140,6 +140,28 @@ callback on the render thread. Our props then draw through every path (rigid or 
 Risk: if more than 31 zones are ever loaded at once, the engine takes slot 32 and our props draw garbage until it is
 unloaded; the plugin checks the slot's name every frame and hides the props if it is taken.
 
+**Materials have to be engine assets.** A draw does not use the surface's material pointer. It reads the material
+from the draw key: material = pool[sorted[key & 0x3FFF]] (`FUN_1401b2210`), where the material pool holds Material
+structs by value (0x80 each, `FUN_1400a6060`: entries from 0x1409651A8, 0x1260 = 4704 of them) and `sorted` is an
+array of 16-bit pool indices (`DAT_141885580`, count `DAT_141887B04`). The sort (`FUN_1401c5e70`, run when zones
+finish loading) enumerates asset type 5, sorts, and writes each material's drawSurf (+0x10): sort key (byte +9) at
+bits 57-62, sorted index at bits 29-40 (limit 0xFFF), the technique-type bits from the technique set. A copied
+material would carry the copied one's sorted index and draw with its textures.
+
+Pools: per-type pool table at 0x1404C2F60 (type 5 = 0x1409651A0: free-list head, then the entries), allocate with
+`PTR_1404C2C80[type](pool)`, free with `PTR_1404C2DF0[type](pool, header)` (both used by `FUN_1400a52b0` under the DB
+lock, released with `FUN_14024a7f0(&DAT_140C5CEF0)`).
+
+Plan for a prop material: take a pool slot through the engine's own allocator under the DB lock, fill it with a copy
+of the body's material (technique set for skinned/rigid model surfaces), our own name and texture table (colour map
+= our image; normal and specular maps = the engine's flat images), append its pool index to the sorted list and put
+that index in its drawSurf bits 29-40. Every later sort rebuilds the list without our slot (it enumerates registered
+assets only), so the plugin hooks the sort and appends again after it, and checks every frame that the slot and list
+entry are still ours. Images need no pool slot: drawing reads image->texture only.
+
+Asset types used: 5 material, 0xA image. Pools hold structs by value; the asset entry table (42000 x 0x18) is
+separate and is not touched.
+
 Engine globals the plugin needs (all by signature scan, never fixed addresses): the zone slot array (from the
 `LEA RCX,[slot+0xF0]` in `FUN_1400a6000`), and the D3D device comes from the frame callback.
 
