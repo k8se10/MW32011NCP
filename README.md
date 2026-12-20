@@ -36,7 +36,7 @@ in one community patch layer for MW3 on PC.**
 > - **[Plugin API 2](plugin_api/README.md)**: plugins get the whole game process and the whole mod — settings, controller, input, UI, events, a message bus between plugins and a small shared blob store. Core API 3 adds world-space drawing (under the HUD, with the scene's depth) and reading the loaded map's entities/lights/geometry, both Campaign/Survival only; Core API 4/5 add a generic broker on the engine's per-tick movement call and a glyph-position calibration surface. First-party plugins (the bundled security plugin) are now signed; enabling third-party plugins puts the mod in **UNSECURED MODE**.
 > - **Dev-only tooling (noclip, the F2/F3 glyph-position editor) no longer ships in the core mod at all** — both moved to [`dev_plugins/`](dev_plugins/README.md), built and loaded as ordinary (unsigned, never-released) plugins, so the shipped `mw32011ncp.dll` carries none of that logic even dormant behind a flag.
 > - **`mw32011ncptest.ini`: test your settings without touching your real config.** Drop it next to `mw3ncp_config.ini` and the mod uses it instead, with a loud on-screen "TEST CONFIG ACTIVE" notice while it exists; `NCPConfigurator.exe` has a "Save as Test Config" button. `[Developer]` keys are now read ONLY from the test config, never from the main one.
-> - **Two new example plugins**: `plugin_menu` (one shared in-game settings window, F8, any plugin can add a page) and `fun_effects` (ten screen effects, kill/wave confetti and fireworks, a map entity/light viewer).
+> - **Three new example plugins**: `plugin_menu` (one shared in-game settings window, F8, any plugin can add a page) and `fun_effects` (ten screen effects, kill/wave confetti and fireworks, a map entity/light viewer) and [`vi_emotes`](plugin_api/examples/vi_emotes/README.md) (an emote wheel with music and a party mode, Campaign/Spec Ops/Survival only, not yet tested in game).
 > - **The security plugin's first firewall stage**: rate limits on the Multiplayer connection requests a hosting player answers for anyone (`[Firewall] Mode`).
 > - **Signed updates.** The in-game updater only installs a release whose zip carries this project's own signature.
 > - **A real stability pass**: no more plugin/callback count limits, a damaged texture cache file can no longer crash the game, half-installed hooks are cleaned up instead of left dangling, and overflowing `strcpy_s`/`strcat_s` calls truncate instead of crashing the game outright.
@@ -868,6 +868,12 @@ it's been useful to you, a donation is completely optional and genuinely appreci
 - **[OpenAssetTools](https://github.com/Laupetin/OpenAssetTools)** (`tools/iw5oat/`, GPLv3), based on
   [GuilhermeLobr's MW3 x64 fork](https://github.com/GuilhermeLobr/OpenAssetTools-X64-IW5-IW4x/tree/mw3-x64-support).
   Developer tooling, merged with its full history.
+
+**Example plugins**
+
+- **[VI Emotes](https://github.com/skicarver522/VI-Emotes)** by skicarver522, MIT license
+  (`plugin_api/examples/vi_emotes/LICENSE-VI-Emotes.txt`): the clip format, wheel and behaviour ported by the
+  `vi_emotes` plugin. Its emotes, icons and music are not in this repo; players get them from its own release.
 
 **Techniques and shaders**
 

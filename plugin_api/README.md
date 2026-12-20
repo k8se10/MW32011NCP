@@ -31,6 +31,7 @@ The mod does ship first-party plugins of its own (today the netcode security plu
 | [`examples/hello_ncp/`](examples/hello_ncp/) | A small plugin that uses both halves of the API. |
 | [`examples/plugin_menu/`](examples/plugin_menu/) | One settings window (F8) for every plugin that speaks [`mw3ncp_ui_protocol.h`](include/mw3ncp_ui_protocol.h). |
 | [`examples/fun_effects/`](examples/fun_effects/) | Screen and world effects, kill and wave celebrations, a map viewer. All off by default; set from the menu or `fun_effects.ini`. |
+| [`examples/vi_emotes/`](examples/vi_emotes/README.md) | An emote wheel with music and a party mode, ported from VI Emotes. Shows drawing your own character, posing others, a camera and holding movement. Campaign, Spec Ops and Survival only. |
 | [`../tools/plugin_harness/`](../tools/plugin_harness/) | Runs a plugin against a test room without the game. |
 | [`../tools/example_plugin_rgb_text/`](../tools/example_plugin_rgb_text/) | "RGB Text": recolors text and glyphs, and turns red on a security event from the bus. |
 | [`../dev_plugins/`](../dev_plugins/README.md) | Developer tooling moved out of the core mod entirely (noclip, the glyph-position editor) -- never built for release, never greenlit. |

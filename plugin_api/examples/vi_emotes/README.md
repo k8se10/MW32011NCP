@@ -1,0 +1,66 @@
+# vi_emotes
+
+The emote wheel of [VI Emotes](https://github.com/skicarver522/VI-Emotes), ported to Modern Warfare 3 as an NCP plugin:
+129 emotes with music, walking emotes, and a party mode that makes everyone nearby dance along.
+
+**Status:** builds, and passes offline checks (engine signatures, every emote, download, audio, wheel drawing). Not yet
+tested in game.
+
+**Single player only** (Campaign, Spec Ops, Survival). It reads and draws game characters, which NCP does not do in
+Multiplayer, so the plugin refuses to load there.
+
+## Install
+
+1. Run `build.bat` from a 64-bit Visual Studio command prompt and copy `vi_emotes.dll` to `<game>\plugins\`.
+2. Set `[Plugins] Enabled=1` in `mw3ncp_config.ini` (UNSECURED MODE, like any third-party plugin).
+3. Get the emotes. They are **not** part of NCP. Either:
+   - open the wheel in a level and accept the download (latest VI Emotes release, about 550 MB, checked against GitHub's
+     SHA-256), or
+   - put the release zip, or its unpacked `scripts` folder, in `<game>\plugins\vi_emotes\` and restart.
+
+## Controls
+
+| Action | Keyboard and mouse | Controller |
+|---|---|---|
+| Open the wheel (hold, release to play) | B | Back/View |
+| Choose | Mouse, or 1-8 (0: none) | Right stick |
+| Turn the page | Scroll, `,` and `.`, PgUp and PgDn | LB and RB (or LT and RT) |
+| Party mode | Y (also without the wheel) | Y in the wheel |
+| Reset everything | R in the wheel | X in the wheel |
+| Cancel | Esc | B |
+
+The original uses D-pad left on a controller. That calls in support in Survival, so Back/View is the default here. The
+wheel key and button can be changed in the plugin menu (F8, needs `plugin_menu.dll`), with every other setting. They are
+also in `plugins\vi_emotes.ini`, which is read again while the game runs.
+
+Emotes marked **W** keep going while you walk forward. Being hurt, falling, jumping, firing or moving any other way stops
+an emote.
+
+## Limits
+
+- In co-op only the host can emote, and the partner does not see it: nothing is sent over the network.
+- Party mode changes how characters are drawn, not what they do. Enemies still move and shoot.
+- Office Chariot sits on whichever chair the level has loaded. Without one, the chair is invisible.
+- The original's GTA-only parts (vehicles, extra wheel pages, custom body animations) have no equivalent here.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `vi_emotes.cpp` | Plugin entry, input, wheel, menu pages (render thread) |
+| `emote.hpp` | The emote: start, stop, walking, party, camera (game thread) |
+| `game.hpp` | Engine functions found by signature, the player's body, the pose hook (animation threads) |
+| `iw5_rig.hpp` | Fits a clip to a Modern Warfare 3 skeleton |
+| `vian_clip.hpp` | Reads the `.vian` clips |
+| `media.hpp` | Download, import and emote list |
+| `audio.hpp`, `wheel_draw.hpp`, `settings.hpp` | Music, drawing, `vi_emotes.ini` |
+| `tests/test_rig.cpp` | Checks the fit of every clip without the game |
+
+Reverse-engineering notes: [`player_body_and_pose_x64.md`](../../../re_notes/x64_migration/player_body_and_pose_x64.md).
+
+## Credit
+
+VI Emotes is by [skicarver522](https://github.com/skicarver522/VI-Emotes), MIT licence
+([`LICENSE-VI-Emotes.txt`](LICENSE-VI-Emotes.txt)). This port follows its clip format, wheel and behaviour. Its release
+also contains music and animations that belong to others and that the MIT licence does not cover, which is why none of it
+is included here.

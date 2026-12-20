@@ -1,0 +1,285 @@
+// Puts a VI Emotes clip on a Modern Warfare 3 (IW5) character skeleton.
+//
+// The clips store one model-space rotation per bone of a RAGE skeleton, whose bones all point along their own +X and
+// bend about fixed local axes. MW3's bones point along +X on the left and -X on the right and are rolled differently,
+// so each mapped bone gets one constant correction: both skeletons' bones are described by the same anatomical frame
+// (the direction to the next joint, plus the axis the joint bends about or the body's right/left/up), and the
+// correction turns one description into the other. MW3's half is measured from the model's own bind pose, so any
+// character model with the standard bone names works. No game dependency: the offline test shares this file.
+#pragma once
+#include "vian_clip.hpp"
+
+namespace vip {
+
+constexpr float kInches = 39.3700787f; // game units per metre
+// Clip space (x right, y forward, z up) to MW3 model space (x forward, y left, z up).
+inline Q ModelBasis() { return from_columns({0, -1, 0}, {1, 0, 0}, {0, 0, 1}); }
+
+inline Q FrameOf(V3 x, V3 z)
+{
+    x = norm(x);
+    z = norm(z - x * dot(z, x));
+    return from_columns(x, cross(z, x), z);
+}
+inline Q AxisAngle(V3 u, float a)
+{
+    const float s = std::sin(a * 0.5f);
+    return {u.x * s, u.y * s, u.z * s, std::cos(a * 0.5f)};
+}
+
+struct RigBone {
+    std::string name;
+    int parent = -1; // index of an earlier bone, or -1
+    Q rot;           // bind pose, relative to the parent (model space for a root)
+    V3 pos;          // game units
+};
+
+struct Pose {
+    std::vector<Q> rot; // model space, per bone
+    std::vector<V3> pos;
+};
+
+class Rig {
+public:
+    // Bones parents-first. A bone whose name already appeared (a head model repeats the body's spine and neck) is an
+    // alias: it gets the first one's transform.
+    bool Build(std::vector<RigBone> bones)
+    {
+        bones_ = std::move(bones);
+        const int n = static_cast<int>(bones_.size());
+        alias_.assign(n, -1);
+        tag_.assign(n, 0);
+        fix_.assign(n, Q{});
+        bind_.rot.assign(n, Q{});
+        bind_.pos.assign(n, V3{});
+        twists_.clear();
+        for (int b = 0; b < n; ++b) {
+            if (bones_[b].parent >= b) return false;
+            for (int k = 0; k < b && alias_[b] < 0; ++k)
+                if (alias_[k] < 0 && bones_[k].name == bones_[b].name) alias_[b] = k;
+            Forward(bind_, b, bones_[b].rot);
+        }
+        root_ = Find("j_mainroot");
+        if (root_ < 0) root_ = Find("pelvis");
+        if (root_ < 0) return false;
+        int mapped = 0;
+        for (const Map& m : Table()) mapped += MapBone(m);
+        AddTwist("j_wristtwist_", "j_elbow_", "j_wrist_", 0.5f);
+        AddTwist("j_shouldertwist_", "j_clavicle_", "j_shoulder_", -0.5f);
+        AddTwist("j_hiptwist_", "pelvis", "j_hip_", -0.5f);
+        const int hip = Find("j_hip_le"), knee = Find("j_knee_le"), ankle = Find("j_ankle_le");
+        const int required[] = { hip, knee, ankle, Find("j_hip_ri"), Find("j_ankle_ri"), Find("j_spine4"),
+                                 Find("j_shoulder_le"), Find("j_shoulder_ri") };
+        for (int b : required)
+            if (b < 0) return false;
+        const float leg = (len(bind_.pos[hip] - bind_.pos[knee]) + len(bind_.pos[knee] - bind_.pos[ankle])) / kInches;
+        scale_ = std::fmax(0.70f, std::fmin(1.30f, leg / 0.86f)); // 0.86 m: the clips' own leg length
+        feet_[0] = ankle;
+        feet_[1] = Find("j_ankle_ri");
+        feet_[2] = Find("j_ball_le");
+        feet_[3] = Find("j_ball_ri");
+        return mapped >= 20;
+    }
+
+    int Find(const char* name) const
+    {
+        for (size_t b = 0; b < bones_.size(); ++b)
+            if (bones_[b].name == name) return static_cast<int>(b);
+        return -1;
+    }
+    const std::vector<RigBone>& Bones() const { return bones_; }
+    const Pose& Bind() const { return bind_; }
+
+    // Per clip: which clip entry drives each bone, and how far to move the body so the feet meet the ground.
+    struct Binding {
+        std::vector<int> entry;
+        float ground = 0.0f;
+    };
+    Binding Bind(const Clip& clip) const
+    {
+        Binding out;
+        out.entry.assign(bones_.size(), -1);
+        for (size_t b = 0; b < bones_.size(); ++b)
+            for (size_t e = 0; tag_[b] && e < clip.entries.size(); ++e)
+                if (clip.entries[e].tag == tag_[b]) out.entry[b] = static_cast<int>(e);
+        float lowest = 1e9f;
+        Pose p;
+        const uint32_t step = clip.frames / 400 + 1;
+        for (uint32_t f = 0; f < clip.frames; f += step) {
+            V3 off;
+            std::vector<Q> q;
+            clip.sample(f / clip.fps, off, q);
+            if ((clip.flags & kClipGroundStandingOnly) && off.z * scale_ < -0.20f) continue;
+            Evaluate(out, off, q, p);
+            for (int foot : feet_)
+                if (foot >= 0) lowest = std::fmin(lowest, p.pos[foot].z - bind_.pos[foot].z);
+        }
+        if (lowest < 1e8f) out.ground = std::fmax(-0.12f * kInches, std::fmin(0.15f * kInches, lowest));
+        return out;
+    }
+
+    void Evaluate(const Clip& clip, const Binding& binding, float seconds, Pose& out) const
+    {
+        V3 off;
+        std::vector<Q> q;
+        clip.sample(seconds, off, q);
+        Evaluate(binding, off, q, out);
+    }
+
+private:
+    enum class Along { Child, Down, Forward };
+    enum class Side { Left, Right, Up, Bend };
+    struct Map {
+        std::string bone, clipBone, child; // child: the joint this bone points at ("" = use `along`)
+        Along along;
+        Side side;
+        V3 clipSide;       // the same side axis in the clip bone's own frame
+        std::string bendA, bendB, bendC; // Side::Bend: three joints whose bind bend defines the axis
+    };
+
+    static std::vector<Map> Table()
+    {
+        const V3 z{0, 0, 1}, nz{0, 0, -1};
+        std::vector<Map> t = {
+            {"j_mainroot", "SKEL_Pelvis", "", Along::Down, Side::Right, z},
+            {"pelvis", "SKEL_Pelvis", "", Along::Down, Side::Right, z},
+            {"j_spinelower", "SKEL_Spine1", "j_spineupper", Along::Child, Side::Left, z},
+            {"j_spineupper", "SKEL_Spine3", "j_spine4", Along::Child, Side::Left, z},
+            {"j_spine4", "SKEL_Spine5", "j_neck", Along::Child, Side::Left, z},
+            {"j_neck", "SKEL_Neck0", "j_head", Along::Child, Side::Left, z},
+            {"j_head", "SKEL_Head", "", Along::Child, Side::Left, z},
+        };
+        for (int right = 0; right < 2; ++right) {
+            const std::string s = right ? "ri" : "le", c = right ? "SKEL_R_" : "SKEL_L_";
+            t.push_back({"j_hip_" + s, c + "Thigh", "j_knee_" + s, Along::Child, Side::Right, z});
+            t.push_back({"j_knee_" + s, c + "Calf", "j_ankle_" + s, Along::Child, Side::Right, z});
+            t.push_back({"j_ankle_" + s, c + "Foot", "j_ball_" + s, Along::Child, Side::Right, z});
+            t.push_back({"j_ball_" + s, c + "Toe0", "", Along::Forward, Side::Right, z});
+            t.push_back({"j_clavicle_" + s, c + "Clavicle", "j_shoulder_" + s, Along::Child, Side::Up,
+                         right ? z : nz});
+            const std::string sh = "j_shoulder_" + s, el = "j_elbow_" + s, wr = "j_wrist_" + s;
+            t.push_back({sh, c + "UpperArm", el, Along::Child, Side::Bend, z, sh, el, wr});
+            t.push_back({el, c + "Forearm", wr, Along::Child, Side::Bend, z, sh, el, wr});
+            // The clip's finger bases sit 85 degrees rolled in the hand, so its knuckle axis is this in hand space.
+            const std::string mid = "j_mid_" + s + "_";
+            const V3 knuckles = rotate(AxisAngle({1, 0, 0}, (right ? 85.4f : -85.4f) / 57.29578f), nz);
+            t.push_back({wr, c + "Hand", mid + "1", Along::Child, Side::Bend, knuckles, mid + "1", mid + "2", mid + "3"});
+            const char* fingers[] = {"thumb", "index", "mid", "ring", "pinky"};
+            for (int f = 0; f < 5; ++f)
+                for (int j = 1; j <= 3; ++j) {
+                    const std::string base = std::string("j_") + fingers[f] + "_" + s + "_";
+                    t.push_back({base + std::to_string(j),
+                                 c + "Finger" + std::to_string(f) + std::to_string(f == 0 ? j - 1 : j),
+                                 j < 3 ? base + std::to_string(j + 1) : "", Along::Child, Side::Bend, nz,
+                                 base + "1", base + "2", base + "3"});
+                }
+        }
+        return t;
+    }
+
+    int MapBone(const Map& m)
+    {
+        const int b = Find(m.bone.c_str());
+        if (b < 0) return 0;
+        const Q toLocal = conj(bind_.rot[b]);
+        V3 x; // where the bone points, model space
+        const int child = m.child.empty() ? -1 : Find(m.child.c_str());
+        if (!m.child.empty() && child < 0) return 0;
+        if (child >= 0) x = bind_.pos[child] - bind_.pos[b];
+        else if (m.along == Along::Down) x = {0, 0, -1};
+        else if (m.along == Along::Forward) x = {1, 0, 0};
+        else { // the last bone of a chain carries straight on from its parent, in the parent's own local direction
+            const int p = bones_[b].parent;
+            if (p < 0) return 0;
+            x = rotate(bind_.rot[b], rotate(conj(bind_.rot[p]), bind_.pos[b] - bind_.pos[p]));
+            if (m.bone == "j_head") x = {0, 0, 1};
+        }
+        V3 side = m.side == Side::Left ? V3{0, 1, 0} : m.side == Side::Right ? V3{0, -1, 0} : V3{0, 0, 1};
+        if (m.side == Side::Bend) {
+            const int a = Find(m.bendA.c_str()), k = Find(m.bendB.c_str()), c = Find(m.bendC.c_str());
+            if (a < 0 || k < 0 || c < 0) return 0;
+            side = norm(cross(norm(bind_.pos[k] - bind_.pos[a]), norm(bind_.pos[c] - bind_.pos[k])));
+            if (len(side) < 0.5f) return 0;
+        }
+        fix_[b] = qnorm(mul(FrameOf({1, 0, 0}, m.clipSide), conj(mul(toLocal, FrameOf(x, side)))));
+        tag_[b] = joaat(m.clipBone.c_str());
+        return 1;
+    }
+
+    // Skin-helper bones that spread a limb's roll along it. The game's own animations key them; here they take half.
+    struct Twist {
+        int bone, parent, limb;
+        V3 axis;
+        float share;
+    };
+    void AddTwist(const char* bone, const char* parent, const char* limb, float share)
+    {
+        for (const char* s : {"le", "ri"}) {
+            const std::string p = parent[0] == 'p' ? std::string(parent) : std::string(parent) + s;
+            const int b = Find((std::string(bone) + s).c_str()), l = Find((std::string(limb) + s).c_str());
+            const int a = Find(p.c_str());
+            if (b < 0 || l < 0 || a < 0 || bones_[l].parent != a) continue;
+            twists_.push_back({b, a, l, norm(bones_[b].pos), share});
+        }
+    }
+    float TwistAngle(const Pose& p, const Twist& t) const
+    {
+        const Q local = mul(conj(p.rot[t.parent]), p.rot[t.limb]);
+        // Hand roll is measured in the forearm's frame, limb roll in the limb's own.
+        Q d = t.share > 0 ? mul(local, conj(bones_[t.limb].rot)) : mul(conj(bones_[t.limb].rot), local);
+        if (d.w < 0) d = {-d.x, -d.y, -d.z, -d.w};
+        const float a = 2.0f * std::atan2(dot({d.x, d.y, d.z}, t.axis), d.w);
+        // Fade out towards half a turn, where the direction flips and the skin would snap.
+        const float fade = std::fmax(0.0f, std::fmin(1.0f, (3.0f - std::fabs(a)) / 1.0f));
+        return a * fade;
+    }
+
+    void Forward(Pose& p, int b, Q local) const
+    {
+        const int up = bones_[b].parent;
+        if (alias_[b] >= 0) {
+            p.rot[b] = p.rot[alias_[b]];
+            p.pos[b] = p.pos[alias_[b]];
+        } else if (up < 0) {
+            p.rot[b] = qnorm(local);
+            p.pos[b] = bones_[b].pos;
+        } else {
+            p.rot[b] = qnorm(mul(p.rot[up], local));
+            p.pos[b] = p.pos[up] + rotate(p.rot[up], bones_[b].pos);
+        }
+    }
+
+    void Evaluate(const Binding& binding, V3 off, const std::vector<Q>& q, Pose& out) const
+    {
+        const Q basis = ModelBasis();
+        const int n = static_cast<int>(bones_.size());
+        out.rot.resize(n);
+        out.pos.resize(n);
+        V3 o = rotate(basis, off) * scale_;
+        o.x = std::fmax(-0.45f, std::fmin(0.45f, o.x)) * kInches;
+        o.y = std::fmax(-0.45f, std::fmin(0.45f, o.y)) * kInches;
+        o.z = std::fmax(-0.90f, std::fmin(0.55f, o.z)) * kInches - binding.ground;
+        for (int b = 0; b < n; ++b) {
+            Forward(out, b, bones_[b].rot);
+            if (alias_[b] >= 0) continue;
+            const int e = binding.entry[b];
+            if (e >= 0 && e < static_cast<int>(q.size())) out.rot[b] = qnorm(mul(mul(basis, q[e]), fix_[b]));
+            if (b == root_) out.pos[b] = V3{0, 0, bind_.pos[b].z} + o;
+        }
+        for (const Twist& t : twists_)
+            out.rot[t.bone] = qnorm(mul(out.rot[bones_[t.bone].parent],
+                                        mul(AxisAngle(t.axis, TwistAngle(out, t) * t.share), bones_[t.bone].rot)));
+    }
+
+    std::vector<RigBone> bones_;
+    std::vector<int> alias_;
+    std::vector<uint32_t> tag_;
+    std::vector<Q> fix_;
+    std::vector<Twist> twists_;
+    Pose bind_;
+    int root_ = -1;
+    int feet_[4] = {-1, -1, -1, -1};
+    float scale_ = 1.0f;
+};
+
+} // namespace vip

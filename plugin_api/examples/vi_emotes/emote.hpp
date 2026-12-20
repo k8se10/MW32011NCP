@@ -1,0 +1,628 @@
+// The emote itself, on the game's client-frame thread: what the player and the party are doing, the poses handed to the
+// engine each frame, movement while dancing, and the camera.
+#pragma once
+#include <algorithm>
+#include <map>
+#include "audio.hpp"
+#include "game.hpp"
+#include "settings.hpp"
+
+namespace emote {
+
+using game::At;
+using game::g_api;
+using game::g_core;
+using vip::V3;
+
+constexpr float kMusicGain = 0.55f;
+constexpr double kBlend = 0.2;
+constexpr float kRunSpeed = 190.0f; // units per second at full stick, what forwardmove 127 means
+constexpr int kJump = 0x400, kAttack = 0x1;
+
+inline void Toast(const std::string& text) { g_core->ShowToast(text.c_str(), 2500); }
+
+inline double RealTime()
+{
+    static const LARGE_INTEGER f = [] { LARGE_INTEGER x; QueryPerformanceFrequency(&x); return x; }();
+    LARGE_INTEGER n;
+    QueryPerformanceCounter(&n);
+    return static_cast<double>(n.QuadPart) / f.QuadPart;
+}
+
+// ---- Shared with the render thread -----------------------------------------------------------------------------------
+
+enum class Cmd { Play, Stop, Reset, Sync, Again }; // Again: stop, or repeat the last emote
+struct Command { Cmd kind; media::Emote emote; };
+inline std::mutex g_shared; // guards the next block
+inline std::vector<Command> g_commands;
+inline std::string g_statusEmote;
+inline int g_statusDancers = 0;
+
+inline void Post(Cmd kind, const media::Emote& e = {})
+{
+    std::lock_guard<std::mutex> l(g_shared);
+    g_commands.push_back({ kind, e });
+}
+
+inline std::mutex g_audioLock;
+inline audio::Player g_audio;
+inline std::atomic<float> g_musicFade{1.0f}; // distance part of the volume
+inline std::atomic<double> g_lastTick{-100.0};  // real time of the last client frame
+inline std::atomic<bool> g_wantSlow{false};
+
+// Movement held for the emote, and what the player is really pressing; see OnPmove.
+enum { kFree, kHold, kWalk };
+inline std::atomic<int> g_control{kFree}, g_walkForward{0}, g_walkRight{0};
+inline std::atomic<int> g_rawForward{0}, g_rawRight{0}, g_rawButtons{0};
+
+// ---- State (game thread only) ----------------------------------------------------------------------------------------
+
+struct Loaded {
+    media::Emote emote;
+    vip::Clip stand, move;
+    bool hasMove = false;
+    std::shared_ptr<audio::Music> music;
+    std::atomic<int> state{0}; // 1 ready, 2 failed
+};
+typedef std::shared_ptr<Loaded> LoadedPtr;
+
+struct Skeleton { vip::Rig rig; bool ok = false; };
+struct Bound { // one clip fitted to one skeleton, worked out on a thread of its own
+    LoadedPtr owner; // keeps the clip alive
+    const vip::Clip* clip = nullptr;
+    std::shared_ptr<Skeleton> skeleton;
+    vip::Rig::Binding binding;
+    std::atomic<bool> ready{false};
+};
+struct Guest {
+    double since = 0, lastTime = 0;
+    V3 last;
+    bool moving = false;
+    std::shared_ptr<std::atomic<int>> done;
+};
+struct Retired { game::Override o; int frames; };
+
+inline double g_now = 0, g_lastReal = 0; // g_now: seconds of unpaused play
+inline int g_lastPsTime = 0;
+
+inline LoadedPtr g_pending;         // chosen, still loading
+inline bool g_pendingParty = false; // chosen by the party key: everyone starts together
+inline LoadedPtr g_current, g_last; // what the player is doing, and did last
+inline double g_start = 0, g_walkStart = 0, g_stillSince = 0, g_moveSince = 0, g_camSince = 0, g_fadeStart = 0;
+inline bool g_walking = false;
+inline float g_yaw = 0;
+inline int g_health = 0, g_heldButtons = 0;
+inline std::shared_ptr<game::Body> g_body, g_chair;
+inline std::shared_ptr<Skeleton> g_bodySkeleton;
+inline std::shared_ptr<const vip::Pose> g_pose, g_fadeFrom;
+
+inline bool g_party = false;
+inline LoadedPtr g_partyEmote;
+inline double g_partyStart = 0;
+inline V3 g_musicAt;
+inline std::map<int, Guest> g_guests; // by client entity
+
+inline std::vector<Retired> g_retired; // our own objects stay known to the hook until the engine is done with them
+inline std::vector<std::shared_ptr<Bound>> g_bounds;
+inline std::map<std::string, std::shared_ptr<Skeleton>> g_skeletons;
+
+// ---- Loading ---------------------------------------------------------------------------------------------------------
+
+inline LoadedPtr Load(const media::Emote& e)
+{
+    auto l = std::make_shared<Loaded>();
+    l->emote = e;
+    const bool wantMusic = Get(MusicOn) != 0;
+    std::thread([l, wantMusic] {
+        std::string err;
+        if (!l->stand.load(media::Pose(l->emote.id).c_str(), err)) { l->state = 2; return; }
+        l->hasMove = l->emote.move && l->move.load(media::Pose(l->emote.id + "_move").c_str(), err);
+        if (wantMusic) {
+            auto m = std::make_shared<audio::Music>();
+            m->hasIntro = m->intro.Load(media::EmoteFile(l->emote.id, L"intro.wav"));
+            m->hasLoop = m->loop.Load(media::EmoteFile(l->emote.id, L"loop.wav"));
+            l->music = m;
+        }
+        l->state = 1;
+    }).detach();
+    return l;
+}
+
+inline std::shared_ptr<Bound> Fit(const LoadedPtr& owner, const vip::Clip* clip, const std::shared_ptr<Skeleton>& skeleton)
+{
+    for (auto& b : g_bounds) if (b->clip == clip && b->skeleton == skeleton) return b;
+    auto b = std::make_shared<Bound>();
+    b->owner = owner;
+    b->clip = clip;
+    b->skeleton = skeleton;
+    g_bounds.push_back(b);
+    std::thread([b] { b->binding = b->skeleton->rig.Bind(*b->clip); b->ready = true; }).detach();
+    return b;
+}
+
+// Everyone wearing the same models shares one skeleton.
+inline std::shared_ptr<Skeleton> SkeletonOf(const game::u8* obj)
+{
+    const game::XModels x = game::ModelsOf(obj, false);
+    std::string key;
+    for (size_t i = 0; i < x.models.size(); ++i) {
+        char part[40];
+        sprintf_s(part, "|%p:%d:", static_cast<void*>(x.models[i]), x.parents[i]);
+        key += part + x.names[i];
+    }
+    auto& s = g_skeletons[key];
+    if (!s) {
+        s = std::make_shared<Skeleton>();
+        std::vector<vip::RigBone> bones;
+        s->ok = game::BuildBones(x, bones) && bones.size() == At<game::u8>(obj, 0x0E) && s->rig.Build(bones);
+    }
+    return s;
+}
+
+// ---- Starting and stopping -------------------------------------------------------------------------------------------
+
+inline V3 PlayerOrigin() { return At<V3>(game::g_ps, game::kPsOrigin); }
+inline bool CanEmote()
+{
+    return At<int>(game::g_ps, game::kPsHealth) > 0 && At<int>(game::g_ps, game::kPsType) == 0 &&
+           At<int>(game::g_ps, game::kPsGround) != 0x7ff;
+}
+
+inline float MusicVolume() { return kMusicGain * Get(Volume) / 100.0f * g_musicFade; }
+inline void StartMusic(const LoadedPtr& l, V3 at)
+{
+    g_musicAt = at;
+    g_musicFade = 1.0f;
+    std::lock_guard<std::mutex> a(g_audioLock);
+    if (Get(MusicOn)) g_audio.Play(l->music, MusicVolume());
+    else g_audio.Stop();
+}
+inline void StopMusic()
+{
+    std::lock_guard<std::mutex> a(g_audioLock);
+    g_audio.Stop();
+}
+
+inline void Retire(std::shared_ptr<game::Body>& body)
+{
+    if (body)
+        for (const game::Override& o : game::g_overrides)
+            if (o.body == body) { g_retired.push_back({ o, 10 }); break; }
+    body.reset();
+}
+
+inline void StopPlayer()
+{
+    g_current.reset();
+    g_walking = false;
+    g_control = kFree;
+    g_fadeFrom.reset();
+    g_pose.reset();
+    Retire(g_body);
+    Retire(g_chair);
+    if (!g_partyEmote) StopMusic();
+}
+inline void EndParty()
+{
+    g_party = false;
+    g_partyEmote.reset();
+    g_guests.clear();
+    if (!g_current) StopMusic();
+}
+inline void ResetAll()
+{
+    g_pending.reset();
+    EndParty();
+    StopPlayer();
+    g_bounds.clear();
+    g_skeletons.clear();
+}
+
+inline bool EnsureBody()
+{
+    if (g_body && g_body->StillLoaded()) return true;
+    Retire(g_body);
+    std::shared_ptr<game::Body> b = game::MakePlayerBody(PlayerOrigin());
+    if (!b) return false;
+    g_body = b;
+    g_bodySkeleton = std::make_shared<Skeleton>();
+    g_bodySkeleton->rig = b->rig;
+    g_bodySkeleton->ok = true;
+    return true;
+}
+
+// Office Chariot's chair: whichever chair this level has loaded.
+inline void MakeChair()
+{
+    std::vector<std::string> names = { "com_office_chair_black", "com_office_chair_blue", "com_office_chair",
+                                       "furniture_chair_office", "com_restaurantchair_2", "com_restaurantchair_1",
+                                       "com_folding_chair", "com_barstool" };
+    if (g_core->GetMapState())
+        for (int i = 0, n = g_core->GetMapEntityCount(); i < n; ++i) {
+            MW3NCP_MapEntity e;
+            if (g_core->GetMapEntity(i, &e) && strstr(e.model, "chair")) names.push_back(e.model);
+        }
+    for (const std::string& n : names)
+        if (game::u8* m = game::FindModel(n.c_str())) {
+            game::XModels x;
+            x.models.push_back(m);
+            x.parents.push_back(0xFF);
+            x.names.push_back(n);
+            auto c = std::make_shared<game::Body>();
+            if (c->Build(x, false)) { g_chair = c; return; }
+        }
+    Toast("This level has no chair, so you get an invisible one");
+}
+
+inline bool Choose(const LoadedPtr& l, bool party)
+{
+    if (game::LocalPlayer(0) != 0) { Toast("In co-op only the host can emote"); return false; }
+    if (!CanEmote()) { Toast("You can't emote right now"); return false; }
+    g_core->RequestMapData(); // for the camera; returns at once when already asked
+    g_pending = l;
+    g_pendingParty = party;
+    return true;
+}
+
+inline void StartPending()
+{
+    if (!g_pending || g_pending->state == 0) return;
+    const LoadedPtr l = g_pending;
+    if (l->state == 2) { g_pending.reset(); Toast("That emote could not be loaded"); return; }
+    if (!CanEmote()) { g_pending.reset(); return; }
+    if (!EnsureBody()) { g_pending.reset(); Toast("There is no character model to use here"); return; }
+    const bool standReady = Fit(l, &l->stand, g_bodySkeleton)->ready;
+    if (!standReady || (l->hasMove && !Fit(l, &l->move, g_bodySkeleton)->ready)) return;
+    g_pending.reset();
+    if (!g_current) {
+        g_yaw = game::g_viewAngles[1];
+        g_camSince = g_now;
+        g_heldButtons = g_rawButtons;
+    } else {
+        g_fadeFrom = g_pose;
+        g_fadeStart = g_now;
+    }
+    g_current = g_last = l;
+    g_start = g_now;
+    g_walking = false;
+    g_moveSince = g_stillSince = 0;
+    g_health = At<int>(game::g_ps, game::kPsHealth);
+    g_control = kHold;
+    Retire(g_chair);
+    if (l->emote.id == "officechariot") MakeChair();
+    if (Get(AutoJoin) || g_pendingParty) g_party = true;
+    if (g_party) {
+        g_partyEmote = l;
+        g_partyStart = g_now;
+    }
+    StartMusic(l, PlayerOrigin());
+    g_bounds.erase(std::remove_if(g_bounds.begin(), g_bounds.end(), [](const std::shared_ptr<Bound>& b) {
+        return b->owner != g_current && b->owner != g_partyEmote; }), g_bounds.end());
+}
+
+// ---- Every frame -----------------------------------------------------------------------------------------------------
+
+// The same moment of the loop in another version of the clip.
+inline double SamePhase(const vip::Clip& from, double t, const vip::Clip& to)
+{
+    const double introA = from.intro_duration(), loopA = from.duration() - introA;
+    const double introB = to.intro_duration(), loopB = to.duration() - introB;
+    const double phase = t > introA && loopA > 0.01 ? fmod(t - introA, loopA) / loopA : 0.0;
+    return introB + phase * loopB;
+}
+
+inline float Turn(float from, float to, float most)
+{
+    const float d = remainderf(to - from, 360.0f);
+    return from + std::max(-most, std::min(most, d));
+}
+
+inline void SetWalking(bool on)
+{
+    if (on == g_walking) return;
+    const Loaded& l = *g_current;
+    if (on) g_walkStart = g_now - SamePhase(l.stand, g_now - g_start, l.move);
+    else g_start = g_now - SamePhase(l.move, g_now - g_walkStart, l.stand);
+    g_walking = on;
+    g_fadeFrom = g_pose;
+    g_fadeStart = g_now;
+    if (!on) g_control = kHold;
+}
+
+// Everything that ends or steers the player's emote. False when it ended.
+inline bool Steer(float dt)
+{
+    const int health = At<int>(game::g_ps, game::kPsHealth);
+    if (health < g_health || !CanEmote()) return false;
+    g_health = health;
+    const Loaded& l = *g_current;
+    if (!l.emote.loops && g_now - g_start > l.stand.duration() + 0.1) return false;
+
+    const int f = g_rawForward, r = g_rawRight, buttons = g_rawButtons;
+    const int pressed = buttons & ~g_heldButtons; // held since before the emote does not count
+    g_heldButtons &= buttons;
+    const bool walk = f > 24 && l.hasMove;
+    if (Get(MoveCancels)) {
+        if (pressed & (kJump | kAttack)) return false;
+        if (!walk && (abs(f) > 24 || abs(r) > 24)) {
+            if (!g_moveSince) g_moveSince = g_now;
+            if (g_now - g_moveSince > 0.12) return false;
+        } else g_moveSince = 0;
+    }
+    if (walk) {
+        g_stillSince = 0;
+        SetWalking(true);
+        // The emotes walk straight ahead: the body turns to the camera's direction, and the movement follows the body.
+        g_yaw = Turn(g_yaw, game::g_viewAngles[1], 540.0f * dt);
+        const float off = remainderf(g_yaw - game::g_viewAngles[1], 360.0f) / 57.2957795f;
+        const float speed = std::min(127.0f, l.emote.moveSpeed * vip::kInches / kRunSpeed * 127.0f);
+        g_walkForward = static_cast<int>(lroundf(cosf(off) * speed));
+        g_walkRight = static_cast<int>(lroundf(-sinf(off) * speed));
+        g_control = kWalk;
+    } else if (g_walking) {
+        if (!g_stillSince) g_stillSince = g_now;
+        if (g_now - g_stillSince > 0.07) SetWalking(false);
+    }
+    if (!g_walking && !Get(LockRotation)) g_yaw = Turn(g_yaw, game::g_viewAngles[1], 540.0f * dt);
+    return true;
+}
+
+inline game::Override Own(const std::shared_ptr<game::Body>& body, std::shared_ptr<const vip::Pose> pose, V3 origin, float yaw)
+{
+    game::Override o;
+    o.obj = body->obj;
+    o.body = body;
+    o.pose = pose;
+    o.origin = origin;
+    o.yaw = yaw;
+    for (const game::Override& old : game::g_overrides) if (old.obj == o.obj) o.done = old.done;
+    if (!o.done) o.done = std::make_shared<std::atomic<int>>(0);
+    return o;
+}
+
+inline void PosePlayer(std::vector<game::Override>& out)
+{
+    const Loaded& l = *g_current;
+    const vip::Clip& clip = g_walking ? l.move : l.stand;
+    const auto fit = Fit(g_current, &clip, g_bodySkeleton);
+    if (fit->ready) {
+        auto pose = std::make_shared<vip::Pose>();
+        g_bodySkeleton->rig.Evaluate(clip, fit->binding, static_cast<float>(g_now - (g_walking ? g_walkStart : g_start)), *pose);
+        const float w = static_cast<float>((g_now - g_fadeStart) / kBlend);
+        if (g_fadeFrom && w < 1.0f && g_fadeFrom->rot.size() == pose->rot.size())
+            for (size_t i = 0; i < pose->rot.size(); ++i) {
+                pose->rot[i] = vip::qnorm(vip::slerp(g_fadeFrom->rot[i], pose->rot[i], w));
+                pose->pos[i] = g_fadeFrom->pos[i] + (pose->pos[i] - g_fadeFrom->pos[i]) * w;
+            }
+        g_pose = pose;
+    }
+    if (!g_pose) return;
+    const V3 origin = PlayerOrigin();
+    out.push_back(Own(g_body, g_pose, origin, g_yaw));
+    if (!g_chair) return;
+
+    // The chair stands under the thighs, turned the way the hips face.
+    const vip::Rig& rig = g_bodySkeleton->rig;
+    const int hl = rig.Find("j_hip_le"), hr = rig.Find("j_hip_ri"), kl = rig.Find("j_knee_le"), kr = rig.Find("j_knee_ri");
+    const auto& p = g_pose->pos;
+    V3 at{};
+    float yaw = g_yaw;
+    if (kr >= 0 && p[hl].z < rig.Bind().pos[hl].z - 8.7f) {
+        at = (p[hl] + p[hr] + p[kl] + p[kr]) * 0.25f;
+        at.x = std::max(-11.0f, std::min(11.0f, at.x));
+        at.y = std::max(-11.0f, std::min(11.0f, at.y));
+        at.z = 0;
+        const V3 left = p[hl] - p[hr];
+        yaw += atan2f(-left.x, left.y) * 57.2957795f;
+    }
+    auto chair = std::make_shared<vip::Pose>();
+    for (const vip::RigBone& b : g_chair->bones) {
+        const bool root = b.parent < 0;
+        chair->rot.push_back(root ? b.rot : vip::qnorm(vip::mul(chair->rot[b.parent], b.rot)));
+        chair->pos.push_back(root ? b.pos : chair->pos[b.parent] + vip::rotate(chair->rot[b.parent], b.pos));
+    }
+    out.push_back(Own(g_chair, chair, origin + vip::rotate(game::YawQ(g_yaw), at), yaw));
+}
+
+// Party mode. Only what is drawn changes: the characters' own behaviour is untouched, so enemies still fight.
+inline void PoseGuests(std::vector<game::Override>& out)
+{
+    if (!g_partyEmote) { g_guests.clear(); return; }
+    const Loaded& l = *g_partyEmote;
+    if (!l.emote.loops && g_now - g_partyStart > l.stand.duration() + 0.1) {
+        g_partyEmote.reset();
+        g_guests.clear();
+        return;
+    }
+    const V3 me = PlayerOrigin();
+    const float radius = Get(Radius) * vip::kInches;
+    std::vector<std::pair<float, int>> around;
+    for (int i = 0; i < game::kMaxEntities; ++i) {
+        const game::u8* c = game::Cent(i);
+        if (!game::IsLiveActor(c)) continue;
+        const float d = vip::len(At<V3>(c, game::kCentOrigin) - me);
+        if (d <= radius) around.push_back({ d, i });
+    }
+    std::sort(around.begin(), around.end());
+    if (static_cast<int>(around.size()) > Get(MaxDancers)) around.resize(Get(MaxDancers));
+    std::map<int, Guest> kept;
+    for (const auto& n : around) {
+        const game::u8* c = game::Cent(n.second);
+        game::u8* obj = game::GetDObj(At<unsigned short>(c, game::kCentNumber), 0);
+        if (!obj) continue;
+        const auto skeleton = SkeletonOf(obj);
+        if (!skeleton->ok) continue; // dogs and machines
+        const V3 at = At<V3>(c, game::kCentOrigin);
+        Guest& g = kept[n.second];
+        const auto old = g_guests.find(n.second);
+        if (old != g_guests.end()) g = old->second;
+        else { g.since = g.lastTime = g_now; g.last = at; g.done = std::make_shared<std::atomic<int>>(0); }
+        if (g_now - g.lastTime > 0.1) {
+            g.moving = vip::len(at - g.last) / (g_now - g.lastTime) > 25.0;
+            g.last = at;
+            g.lastTime = g_now;
+        }
+        const bool move = g.moving && l.hasMove;
+        const vip::Clip& clip = move ? l.move : l.stand;
+        const auto fit = Fit(g_partyEmote, &clip, skeleton);
+        if (!fit->ready) { g.since = g_now; continue; }
+        const double t = g_now - g_partyStart;
+        auto pose = std::make_shared<vip::Pose>();
+        skeleton->rig.Evaluate(clip, fit->binding, static_cast<float>(move ? SamePhase(l.stand, t, l.move) : t), *pose);
+        game::Override o;
+        o.obj = obj;
+        o.pose = pose;
+        o.origin = at;
+        o.yaw = At<float>(c, game::kCentAngles + 4);
+        o.weight = std::min(1.0f, static_cast<float>((g_now - g.since) / 0.3) + 0.02f);
+        o.done = g.done;
+        out.push_back(o);
+    }
+    g_guests.swap(kept);
+}
+
+inline void SlowMotion(bool on)
+{
+    static bool active = false;
+    static float before = 1.0f;
+    if (on == active || !game::FindDvar || !game::SetDvarFloat) return;
+    game::u8* d = game::FindDvar("timescale");
+    if (!d || At<game::u8>(d, 0x0C) != 1) return; // expected to be a float setting
+    if (on) before = At<float>(d, 0x10);
+    game::SetDvarFloat(d, on ? 0.3f : before);
+    active = on;
+}
+
+inline void Run(const Command& c)
+{
+    switch (c.kind) {
+    case Cmd::Play: Choose(Load(c.emote), false); break;
+    case Cmd::Stop: if (g_current) StopPlayer(); break;
+    case Cmd::Again:
+        if (g_current) StopPlayer();
+        else if (g_last) Choose(g_last, false);
+        break;
+    case Cmd::Reset: ResetAll(); Toast("Emotes reset"); break;
+    case Cmd::Sync:
+        if (g_party) { EndParty(); Toast("Party over"); }
+        else if (!g_last) Toast("Pick an emote first");
+        else if (Choose(g_last, true)) Toast("Party mode: everyone dance");
+        break;
+    }
+}
+
+inline void Tick()
+{
+    const double real = RealTime();
+    const double dt = g_lastReal ? real - g_lastReal : 0.0;
+    g_lastReal = real;
+    g_lastTick = real;
+    const bool paused = g_core->IsGameplayPaused() != 0;
+    if (!paused) g_now += dt;
+
+    const int psTime = At<int>(game::g_ps, 0);
+    if (psTime + 1000 < g_lastPsTime) ResetAll(); // another level, or a reloaded checkpoint
+    g_lastPsTime = psTime;
+
+    std::vector<Command> commands;
+    {
+        std::lock_guard<std::mutex> l(g_shared);
+        commands.swap(g_commands);
+    }
+    for (const Command& c : commands) Run(c);
+    SlowMotion(g_wantSlow && !paused);
+    StartPending();
+    if (g_current && (!g_body || !g_body->StillLoaded())) ResetAll();
+    if (g_chair && !g_chair->StillLoaded()) Retire(g_chair);
+    if (g_current && !paused && !Steer(static_cast<float>(std::min(dt, 0.1)))) StopPlayer();
+
+    std::vector<game::Override> next;
+    if (g_current) PosePlayer(next);
+    const size_t own = next.size();
+    PoseGuests(next);
+    for (Retired& r : g_retired) { next.push_back(r.o); --r.frames; }
+    g_retired.erase(std::remove_if(g_retired.begin(), g_retired.end(), [](const Retired& r) { return r.frames <= 0; }), g_retired.end());
+
+    // The party keeps dancing when the player walks away from it: its music fades with distance.
+    if (g_current) {
+        g_musicAt = PlayerOrigin();
+        g_musicFade = 1.0f;
+    } else if (g_partyEmote) {
+        const float metres = vip::len(PlayerOrigin() - g_musicAt) / vip::kInches;
+        const float k = std::max(0.0f, std::min(1.0f, 1.0f - (metres - 4.0f) / 41.0f));
+        g_musicFade = k * k;
+    } else StopMusic();
+
+    {
+        std::unique_lock<std::shared_mutex> l(game::g_poseLock);
+        game::g_overrides.swap(next);
+    }
+    const unsigned player = At<unsigned short>(game::Cent(0), game::kCentNumber);
+    for (size_t i = 0; i < own; ++i) {
+        const game::Override& o = game::g_overrides[i];
+        o.body->AddToScene(o.origin, o.yaw, i == 0 ? player : 0x7ff); // 0x7ff: the hidden viewmodel's slot
+    }
+    std::lock_guard<std::mutex> l(g_shared);
+    g_statusEmote = g_current ? g_current->emote.label : g_partyEmote ? g_partyEmote->emote.label : "";
+    g_statusDancers = static_cast<int>(g_guests.size());
+}
+
+// ---- Hooks -----------------------------------------------------------------------------------------------------------
+
+inline void Hook_AddPlayers(int localClient, char pip)
+{
+    game::o_AddPlayers(localClient, pip);
+    if (localClient == 0 && pip == 0) Tick();
+}
+
+inline void Hook_AddViewmodel(void* obj, void* cent, unsigned num, unsigned flags, const float* light, float a, int b)
+{
+    if (!g_current) game::o_AddViewmodel(obj, cent, num, flags, light, a, b);
+}
+
+inline void Hook_CalcView(int localClient)
+{
+    game::o_CalcView(localClient);
+    if (!g_current || localClient != 0) return;
+    float* view = game::g_viewOrigin; // followed by the forward, left and up axes
+    const V3 origin = PlayerOrigin();
+    const float pivot[3] = { origin.x, origin.y, origin.z + 52.0f };
+    const float back[3] = { -view[3], -view[4], -view[5] };
+    const float e = std::min(1.0f, static_cast<float>((g_now - g_camSince) / 0.25));
+    float distance = Get(CamDistance) * (0.4f + 0.6f * e * (2.0f - e));
+    MW3NCP_MapHit hit;
+    if (g_core->GetMapState() == 2 && g_core->RaycastMap(pivot, back, distance + 8.0f, &hit))
+        distance = std::max(12.0f, std::min(distance, hit.distance - 8.0f));
+    for (int i = 0; i < 3; ++i) view[i] = pivot[i] + back[i] * distance;
+}
+
+// The engine's movement step, run by the server and again by the client's prediction: both must see the same input.
+inline void OnPmove(int phase, unsigned long long pmovePtr)
+{
+    if (phase != 0) return;
+    game::u8* pm = reinterpret_cast<game::u8*>(pmovePtr);
+    struct { game::u8* ps; int time, buttons; } head = {};
+    signed char move[2] = {};
+    V3 at;
+    if (!g_api->ReadMemory(pm, &head, sizeof(head)) || !g_api->ReadMemory(pm + 0x24, move, 2) || !head.ps ||
+        !g_api->ReadMemory(head.ps + game::kPsOrigin, &at, sizeof(at))) return;
+    // The host also moves its co-op partner: only our own player is ours to hold.
+    if (head.ps != game::g_ps && vip::len(at - PlayerOrigin()) > 64.0f) return;
+    static std::atomic<int> newest{0};
+    const int seen = newest;
+    if (head.time >= seen || seen - head.time > 2000) { // prediction replays older commands too
+        newest = head.time;
+        g_rawForward = move[0];
+        g_rawRight = move[1];
+        g_rawButtons = head.buttons;
+    }
+    const int control = g_control;
+    if (control == kFree || RealTime() - g_lastTick > 1.0) return;
+    const int none = 0;
+    const signed char held[2] = { static_cast<signed char>(control == kWalk ? g_walkForward.load() : 0),
+                                  static_cast<signed char>(control == kWalk ? g_walkRight.load() : 0) };
+    g_api->WriteMemory(pm + 0x0C, &none, sizeof(none));
+    g_api->WriteMemory(pm + 0x24, held, 2);
+}
+
+} // namespace emote
