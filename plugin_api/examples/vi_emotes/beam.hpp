@@ -153,10 +153,12 @@ inline void Hurt(const Shot& s, game::u8* attacker, int damage)
     const float dir[3] = { s.way.x, s.way.y, s.way.z };
     for (const Target& t : targets) {
         game::u8* e = all + t.number * static_cast<size_t>(game::kEntStride);
-        if (!MayHurt(e)) continue; // an explosion just now got there first
         const V3 at = s.from + s.way * t.along;
         const float point[3] = { at.x, at.y, at.z };
-        Damage(e, attacker, attacker, dir, point, damage, 0, kExplosive, 0, 0, 0, 0, 0);
+        for (int hit = 0; hit < Get(BeamHits); ++hit) { // several separate hits per step
+            if (!MayHurt(e)) break; // dead, or an explosion just now got there first
+            Damage(e, attacker, attacker, dir, point, damage, 0, kExplosive, 0, 0, 0, 0, 0);
+        }
     }
 }
 

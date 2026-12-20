@@ -22,6 +22,8 @@ inline const char kIniDefaults[] =
     "Props=1\n"
     "; Miku Miku Beam fires a real beam. BeamDamage is its damage per second to enemies and objects, 0 to 1000 (0 = none)\n"
     "BeamEffect=1\nBeamDamage=300\n"
+    "; Separate hits the beam lands on each target every tenth of a second, each doing the full damage step, 1 to 10\n"
+    "BeamHits=3\n"
     "; Moving, jumping or firing stops the emote (walking emotes keep going while you walk forward)\n"
     "MovementCancels=1\n"
     "; Keep facing the same way while you turn the camera\n"
@@ -54,7 +56,7 @@ struct Setting {
     volatile int value; // written by the render thread, read by the game's
 };
 enum {
-    WheelKey, SyncKey, ResetKey, PadButton, PadTriggers, QuickTap, ExtraEmotes, Props, BeamEffect, BeamDamage, MoveCancels, LockRotation, CamDistance, SlowWheel,
+    WheelKey, SyncKey, ResetKey, PadButton, PadTriggers, QuickTap, ExtraEmotes, Props, BeamEffect, BeamDamage, BeamHits, MoveCancels, LockRotation, CamDistance, SlowWheel,
     ShowStatus, MusicOn, Volume, Spatial, UiSounds, AutoJoin, Radius, MaxDancers, CoopShare, kSettingCount
 };
 inline Setting g_set[kSettingCount] = {
@@ -68,6 +70,7 @@ inline Setting g_set[kSettingCount] = {
     { "Emotes", "Props", "Props for the extra emotes", MW3NCP_UI_TOGGLE, 1, 0, 1, 1 },
     { "Emotes", "BeamEffect", "Miku Miku Beam effect", MW3NCP_UI_TOGGLE, 1, 0, 1, 1 },
     { "Emotes", "BeamDamage", "Miku Miku Beam damage per second", MW3NCP_UI_SLIDER, 300, 0, 1000, 50 },
+    { "Emotes", "BeamHits", "Miku Miku Beam hits per tick", MW3NCP_UI_SLIDER, 3, 1, 10, 1 },
     { "Emotes", "MovementCancels", "Movement cancels the emote", MW3NCP_UI_TOGGLE, 1, 0, 1, 1 },
     { "Emotes", "LockRotation", "Keep facing the same way", MW3NCP_UI_TOGGLE, 1, 0, 1, 1 },
     { "Emotes", "CameraDistance", "Camera distance", MW3NCP_UI_SLIDER, 110, 60, 250, 10 },
