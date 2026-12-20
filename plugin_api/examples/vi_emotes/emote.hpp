@@ -74,7 +74,7 @@ struct Loaded {
 };
 typedef std::shared_ptr<Loaded> LoadedPtr;
 
-struct Skeleton { vip::Rig rig; bool ok = false; };
+struct Skeleton { vip::Rig rig; bool ok = false; std::shared_ptr<const std::vector<bool>> guns; };
 struct Bound { // one clip fitted to one skeleton, worked out on a thread of its own
     LoadedPtr owner; // keeps the clip alive
     const vip::Clip* clip = nullptr;
@@ -163,6 +163,7 @@ inline std::shared_ptr<Skeleton> SkeletonOf(const game::u8* obj)
         s = std::make_shared<Skeleton>();
         std::vector<vip::RigBone> bones;
         s->ok = game::BuildBones(x, bones) && bones.size() == At<game::u8>(obj, 0x0E) && s->rig.Build(bones);
+        if (s->ok) s->guns = std::make_shared<const std::vector<bool>>(game::GunBones(x, bones));
     }
     return s;
 }
@@ -506,6 +507,7 @@ inline void PoseGuests(std::vector<game::Override>& out)
         o.yaw = At<float>(c, game::kCentAngles + 4);
         o.weight = std::min(1.0f, static_cast<float>((g_now - g.since) / 0.3) + 0.02f);
         o.done = g.done;
+        o.hidden = skeleton->guns;
         out.push_back(o);
     }
     g_guests.swap(kept);

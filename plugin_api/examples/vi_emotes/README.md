@@ -42,6 +42,7 @@ an emote.
 - Party mode holds every soldier in range in place, friend and enemy, so nobody moves or shoots until it ends. Anyone you
   hurt leaves the party and fights again. Soldiers riding something do not join. Dogs stop but do not dance. Helicopters,
   vehicles and turrets carry on as normal.
+- Dancing soldiers' guns are hidden and come back when they stop.
 - Once you stop dancing, the party's music comes from the nearest dancer: full volume within 4 m, silent beyond 45 m. The
   original keeps it where you started the emote.
 - In Campaign, scripted scenes that wait for a held character wait until the party is over.

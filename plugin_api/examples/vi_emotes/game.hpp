@@ -141,6 +141,7 @@ struct Override {
     V3 origin;
     float yaw = 0, weight = 1;              // weight below 1 mixes with the engine's own pose
     std::shared_ptr<std::atomic<int>> done; // skeleton timestamp already filled
+    std::shared_ptr<const std::vector<bool>> hidden; // bones of models not to be seen, or null
 };
 inline std::shared_mutex g_poseLock; // taken on the engine's worker threads: never call the engine while holding it
 inline std::vector<Override> g_overrides;
@@ -158,6 +159,8 @@ inline void Fill(BoneMatrix* out, const Override& o)
             m.q = vip::qnorm(vip::slerp(vip::qnorm(out[i].q), m.q, o.weight));
             m.t = out[i].t + (m.t - out[i].t) * o.weight;
         }
+        // A matrix cannot shrink a model to nothing, so it goes far below the level. Only whole models are moved.
+        if (o.hidden && (*o.hidden)[i]) m.t.z -= 20000.0f;
         out[i] = m;
     }
 }
@@ -245,6 +248,23 @@ inline XModels ModelsOf(const u8* obj, bool bodyOnly)
         x.names.push_back(ModelName(models[i]));
     }
     return x;
+}
+
+// Which bones belong to guns: models hung from a weapon tag, and anything (scopes, magazines) hung from those.
+inline std::vector<bool> GunBones(const XModels& x, const std::vector<vip::RigBone>& bones)
+{
+    std::vector<bool> gun;
+    for (size_t m = 0; m < x.models.size(); ++m) {
+        const size_t parent = x.parents[m];
+        bool is = false;
+        if (parent < gun.size()) {
+            is = gun[parent];
+            for (const char* tag : { "tag_weapon", "tag_stowed", "tag_inhand", "tag_shield" })
+                is = is || bones[parent].name.compare(0, strlen(tag), tag) == 0;
+        }
+        gun.insert(gun.end(), At<u8>(x.models[m], 8), is);
+    }
+    return gun;
 }
 
 // An object of our own, drawn by the engine like any other.
