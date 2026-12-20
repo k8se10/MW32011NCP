@@ -360,17 +360,13 @@ float4 Floor(float2 uv : TEXCOORD0) : COLOR
     return float4(c, 1.0);
 }
 
-float Star5(float2 p, float r, float rf) // distance to a five-point star
+float Star5(float2 p, float r, float rf) // a five-point star, top point up: about the distance to its edge
 {
-    float2 k1 = float2(0.809017, -0.587785), k2 = float2(-0.809017, -0.587785);
-    p.x = abs(p.x);
-    p -= 2.0 * max(dot(k1, p), 0.0) * k1;
-    p -= 2.0 * max(dot(k2, p), 0.0) * k2;
-    p.x = abs(p.x);
-    p.y -= r;
-    float2 ba = rf * float2(-k1.y, k1.x) - float2(0.0, 1.0);
-    float h = clamp(dot(p, ba) / dot(ba, ba), 0.0, r);
-    return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
+    float a = atan2(p.x, p.y) / 1.2566371;       // a whole number at each point
+    float f = abs(frac(a + 0.5) - 0.5) * 2.0;    // 0 at a point, 1 halfway between two
+    float th = f * 0.6283185, inner = r * rf;     // straight edges from each point to the inner corner beside it
+    float edge = r * inner * 0.5877853 / (inner * 0.5877853 * cos(th) - sin(th) * (inner * 0.8090170 - r));
+    return (length(p) - edge) * 0.7;
 }
 
 // A star: outline, halftone dots, a glowing middle. Cnt0 = strength, dots, middle.
