@@ -34,7 +34,8 @@ of free space while it installs.
 - In the wheel they come after the standard emotes, A to Z. The letter is shown under the page number; Left and Right
   (D-pad left and right) jump to the next letter. The plugin menu lists only the standard emotes.
 - Emotes in both packs appear once, as the standard one. Emotes marked **W** that walk any way follow the stick, not only
-  forward. Where a music loop is longer than its dance, its silent ends are trimmed so the gap goes.
+  forward. Each song plays in full the first time; when it repeats, its silent start and end are skipped, as in the
+  pack's own player.
 - Turning it off hides them again; the files stay until you delete the `extra` folder.
 
 ## Controls
@@ -74,6 +75,8 @@ same emote files: one you do not have is not shown. `Share=0` turns all of it of
   hurt leaves the party and fights again. Soldiers riding something do not join. Dogs stop but do not dance. Helicopters,
   vehicles and turrets carry on as normal.
 - Dancing soldiers' guns are hidden and come back when they stop.
+- Where a clip bends the neck or head joint very far, the bend is shared by both joints so the neck does not tear. The
+  head still faces the same way; only the curve of the neck changes.
 - Once you stop dancing, the party's music comes from the dancers themselves, each at full volume within 4 m and silent
   beyond 45 m. You hear which way they are, on headphones or surround speakers; walls muffle them and rooms echo. **3D party
   music** (`Spatial`) turns that part off. The original keeps the music where you started the emote.

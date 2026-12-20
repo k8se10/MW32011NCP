@@ -161,9 +161,7 @@ inline LoadedPtr Load(const media::Emote& e, bool byIdOnly = false) // byIdOnly:
             auto m = std::make_shared<audio::Music>();
             m->hasIntro = m->intro.Load(media::EmoteFile(l->emote, L"intro.wav"));
             m->hasLoop = m->loop.Load(media::EmoteFile(l->emote, L"loop.wav"));
-            // Only a loop longer than its dance is cut, and only to the dance's length: other pauses belong to the music.
-            const float dance = l->stand.duration() - l->stand.intro_duration();
-            if (l->emote.extra && m->hasLoop && m->loop.Seconds() - dance > 0.05f) m->loop.Trim(m->loop.Seconds() - dance);
+            if (l->emote.extra && m->hasLoop) m->loop.FindLoop();
             l->music = m;
         }
         l->state = 1;

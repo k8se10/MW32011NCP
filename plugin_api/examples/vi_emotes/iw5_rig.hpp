@@ -64,6 +64,9 @@ public:
                 if (alias_[k] < 0 && bones_[k].name == bones_[b].name) alias_[b] = k;
             Forward(bind_, b, bones_[b].rot);
         }
+        neck_ = Find("j_neck");
+        head_ = Find("j_head");
+        if (neck_ < 0 || head_ < 0 || bones_[head_].parent != neck_) neck_ = head_ = -1;
         root_ = Find("j_mainroot");
         if (root_ < 0) root_ = Find("pelvis");
         if (root_ < 0) return false;
@@ -316,10 +319,33 @@ private:
             const int e = binding.entry[b];
             if (e >= 0 && e < static_cast<int>(q.size())) out.rot[b] = qnorm(mul(mul(basis, q[e]), binding.fix[b]));
             if (b == root_) out.pos[b] = V3{0, 0, bind_.pos[b].z} + o;
+            if (b == head_) SpreadNeck(out);
         }
         for (const Twist& t : twists_)
             out.rot[t.bone] = qnorm(mul(out.rot[bones_[t.bone].parent],
                                         mul(AxisAngle(t.axis, TwistAngle(out, t) * t.share), bones_[t.bone].rot)));
+    }
+
+    // Some clips bend one neck joint very far (up to ~170 degrees), which tears the neck mesh and looks like the head
+    // comes off. Past 45 degrees on either joint the whole neck-to-head turn is shared evenly by both joints (fully by
+    // 75): the head still faces where the clip says, only the bend moves down the neck. Bone lengths do not change.
+    void SpreadNeck(Pose& p) const
+    {
+        const int s = bones_[neck_].parent;
+        if (s < 0) return;
+        const Q bn = bones_[neck_].rot, bh = bones_[head_].rot;
+        const auto angle = [](Q q) { return 2.0f * acosf(std::fmin(1.0f, std::fabs(q.w))) * 57.2957795f; };
+        const Q dn = mul(conj(bn), mul(conj(p.rot[s]), p.rot[neck_]));
+        const Q dh = mul(conj(bh), mul(conj(p.rot[neck_]), p.rot[head_]));
+        const float worst = std::fmax(angle(dn), angle(dh));
+        if (worst <= 45.0f) return;
+        Q t = qnorm(mul(conj(bn), mul(conj(p.rot[s]), mul(p.rot[head_], conj(bh)))));
+        if (t.w < 0) t = Q{-t.x, -t.y, -t.z, -t.w};
+        const Q even = slerp(Q{}, t, 0.5f);
+        const float w = std::fmin(1.0f, (worst - 45.0f) / 30.0f);
+        const Q neck = slerp(dn, even, w * w * (3.0f - 2.0f * w));
+        p.rot[neck_] = qnorm(mul(p.rot[s], mul(bn, neck)));
+        p.pos[head_] = p.pos[neck_] + rotate(p.rot[neck_], bones_[head_].pos);
     }
 
     std::vector<RigBone> bones_;
@@ -328,7 +354,7 @@ private:
     std::vector<Q> fix_;
     std::vector<Twist> twists_;
     Pose bind_;
-    int root_ = -1;
+    int root_ = -1, neck_ = -1, head_ = -1;
     int feet_[4] = {-1, -1, -1, -1};
     float scale_ = 1.0f;
 };

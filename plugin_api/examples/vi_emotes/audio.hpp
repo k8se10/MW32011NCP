@@ -37,25 +37,30 @@ struct Wave {
         return size > 0;
     }
     float Seconds() const { return format.nSamplesPerSec ? static_cast<float>(size / format.nBlockAlign) / format.nSamplesPerSec : 0; }
-    // Drops near silence at both ends, so a loop has no hole in it, but never more than `most` seconds in all.
-    void Trim(float most)
+    // Repeats of the loop skip its near-silent edges; the first pass plays the whole file, so the music keeps its
+    // own timing. Same rule as the Fortnite collection's player: a gap counts from 10 ms, with a 2 ms guard kept.
+    UINT32 loopBegin = 0, loopLength = 0; // in sample frames, 0 = the whole file
+    void FindLoop()
     {
-        if (format.wBitsPerSample != 16) return;
+        loopBegin = loopLength = 0;
+        if (format.wBitsPerSample != 16 || !format.nSamplesPerSec) return;
         const short* s = reinterpret_cast<const short*>(data);
-        const UINT32 step = format.nBlockAlign / 2, n = size / 2;
-        const auto quiet = [&](UINT32 at) { for (UINT32 c = 0; c < step; ++c) if (abs(s[at + c]) > 130) return false; return true; };
-        UINT32 from = 0, to = n;
-        while (from < to && quiet(from)) from += step;
-        while (to > from && quiet(to - step)) to -= step;
-        if ((to - from) / step < format.nSamplesPerSec / 4) return; // all but silent
-        const UINT32 cap = static_cast<UINT32>(most * format.nSamplesPerSec) * step;
-        if (from + (n - to) > cap) { // keep the music's own timing: take the cut from the end first
-            const UINT32 end = std::min(n - to, cap);
-            to = n - end;
-            from = std::min(from, (cap - end) / step * step);
-        }
-        data += from * 2;
-        size = (to - from) * 2;
+        const UINT32 step = format.nBlockAlign / 2, frames = size / format.nBlockAlign;
+        int peak = 0;
+        for (UINT32 i = 0; i < frames * step; ++i) peak = std::max(peak, abs(static_cast<int>(s[i])));
+        if (!peak) return;
+        const int threshold = std::max(1, std::min(16, peak / 1024));
+        const auto heard = [&](UINT32 f) { for (UINT32 c = 0; c < step; ++c) if (abs(s[f * step + c]) > threshold) return true; return false; };
+        UINT32 first = 0, end = frames;
+        while (first < end && !heard(first)) ++first;
+        while (end > first && !heard(end - 1)) --end;
+        if (first == end) return;
+        const UINT32 rate = format.nSamplesPerSec, minimum = std::max<UINT32>(1, rate / 100), guard = std::max<UINT32>(1, rate / 500);
+        const UINT32 begin = first >= minimum ? (first > guard ? first - guard : 0) : 0;
+        end = frames - end >= minimum ? std::min(frames, end + guard) : frames;
+        if (begin == 0 && end == frames) return;
+        loopBegin = begin;
+        loopLength = end - begin;
     }
 };
 
@@ -228,8 +233,14 @@ private:
         XAUDIO2_BUFFER b = {};
         b.AudioBytes = w.size;
         b.pAudioData = w.data;
-        b.PlayBegin = from;
         b.LoopCount = forever ? XAUDIO2_LOOP_INFINITE : 0;
+        if (forever && w.loopLength) {
+            b.LoopBegin = w.loopBegin;
+            b.LoopLength = w.loopLength;
+            // A late start inside the trailing silence joins the next repeat instead.
+            if (from >= w.loopBegin + w.loopLength) from = w.loopBegin + (from - w.loopBegin) % w.loopLength;
+        }
+        b.PlayBegin = from;
         if (forever || !v) b.Flags = XAUDIO2_END_OF_STREAM;
         v->SubmitSourceBuffer(&b);
     }
