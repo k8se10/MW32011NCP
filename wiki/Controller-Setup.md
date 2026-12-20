@@ -23,7 +23,7 @@ Status is for Campaign/Survival on the x64 line. See [[Known Issues]] for detail
 | Left stick click (L3) | Sprint; while aiming with a sniper rifle, Hold Breath | ✅ Confirmed live |
 | A | Jump (stands up first if crouched or prone) | ✅ Confirmed live |
 | B | Crouch/Prone (tap = crouch, hold = prone, ladder below); goes back in menus | ✅ Confirmed live. Known regression in `v0.0.6-x64`: can stop responding until another action clears a stuck flag; fixed for the next release |
-| X | Tap = Reload, hold = Interact (use, pick up, buy) | ✅ Confirmed live. In `v0.0.4-x64`, tapping X near a dropped weapon swaps it instantly; fixed for the next release |
+| X | Tap = Reload, hold = Interact (use, pick up, buy) | ✅ Confirmed live. |
 | Right stick click (R3) | Melee | ✅ Confirmed live |
 | Left bumper (LB) | Tactical | ✅ Confirmed live |
 | Right bumper (RB) | Lethal | ✅ Confirmed live |

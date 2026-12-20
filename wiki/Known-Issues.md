@@ -4,10 +4,11 @@ A plain-language summary of the `-x64` line's status for players, current as of 
 
 ## Fixed in the repo, not released yet (`v0.0.7-x64`)
 
-None of these have been tested in game yet.
+Only the first one has been confirmed in game so far.
 
 | Problem in `v0.0.6-x64` | Fix |
 |---|---|
+| Controls can need a click (or a key press) at level start | The engine's stuck "a menu has input" flag is now cleared when a level starts. Confirmed in game |
 | Crouch can stop responding until you press another action (the "needs a knife" bug is back) | A leftover "this B press touched a menu" flag is now cleared on a fresh B press |
 | Survival ready-up prompt disappears once a teammate readies, while holding Y still works | The prompt now also draws for the teammate-ready version, with its first line |
 | The turret placement prompt shows the interact button icon instead of Fire | It now shows the Fire icon |

@@ -34,7 +34,7 @@ in one community patch layer for MW3 on PC.**
 > - **Curved surfaces (crack-free tessellation) get a per-frame GPU safety budget** (`[Video] CurvedSurfacesFrameBudget`) after a black-screen GPU hang from an oversized single-frame draw batch.
 > - **The game tries to recover from a lost GPU device instead of staying black** (Vulkan) — detects device loss and queues the engine's own `vid_restart`.
 > - **[Plugin API 2](plugin_api/README.md)**: plugins get the whole game process and the whole mod — settings, controller, input, UI, events, a message bus between plugins and a small shared blob store. Core API 3 adds world-space drawing (under the HUD, with the scene's depth) and reading the loaded map's entities/lights/geometry, both Campaign/Survival only; Core API 4/5 add a generic broker on the engine's per-tick movement call and a glyph-position calibration surface. First-party plugins (the bundled security plugin) are now signed; enabling third-party plugins puts the mod in **UNSECURED MODE**.
-> - **Dev-only tooling (noclip, the F2/F3 glyph-position editor) no longer ships in the core mod at all** — both moved to [`dev_plugins/`](dev_plugins/README.md), built and loaded as ordinary (unsigned, never-released) plugins, so the shipped `mw32011ncp.dll` carries none of that logic even dormant behind a flag.
+> - **Dev-only tooling (noclip, the F2/F3 glyph-position editor, the F4/F9/F10/F11 hotkeys) no longer ships in the core mod at all** — all of it moved to [`dev_plugins/`](dev_plugins/README.md), built and loaded as ordinary (unsigned, never-released) plugins, so the shipped `mw32011ncp.dll` carries none of that logic even dormant behind a flag.
 > - **`mw32011ncptest.ini`: test your settings without touching your real config.** Drop it next to `mw3ncp_config.ini` and the mod uses it instead, with a loud on-screen "TEST CONFIG ACTIVE" notice while it exists; `NCPConfigurator.exe` has a "Save as Test Config" button. `[Developer]` keys are now read ONLY from the test config, never from the main one.
 > - **Three new example plugins**: `plugin_menu` (one shared in-game settings window, F8, any plugin can add a page) and `fun_effects` (ten screen effects, kill/wave confetti and fireworks, a map entity/light viewer) and [`vi_emotes`](plugin_api/examples/vi_emotes/README.md) (an emote wheel with music and a party mode, Campaign/Spec Ops/Survival only, not yet tested in game).
 > - **The security plugin's first firewall stage**: rate limits on the Multiplayer connection requests a hosting player answers for anyone (`[Firewall] Mode`).
@@ -57,14 +57,10 @@ There are two current releases, one per **game generation**. Pick the one that m
 | **Status** | ![Release v0.0.6-x64](https://img.shields.io/badge/release-v0.0.6--x64-2ea44f) ![LTS v0.0.6-x64](https://img.shields.io/badge/LTS-v0.0.6--x64-blue) | ![Legacy](https://img.shields.io/badge/legacy-frozen%2C%20no%20updates-lightgrey) |
 | **Updates & support** | Yes, all development happens here | None. Re-released due to very high demand, as-is |
 
-Older x64 releases are archived and no longer offered: `v0.0.1-x64` and `v0.0.2-x64` (2026-12-07), `v0.0.5-x64` (2026-12-10, replaced by the `v0.0.6-x64` hotfix) and `v0.0.4-x64` (2026-12-20). If you're on one,
-update to `v0.0.6-x64`.
-
-<!-- scheduled-archival:v0.0.3-x64:start -->
 > [!NOTE]
-> **`v0.0.3-x64` was archived on 2026-12-15** and is no longer offered or supported. If you're still on
-> it, move to a newer release (currently `v0.0.6-x64`).
-<!-- scheduled-archival:v0.0.3-x64:end -->
+> **`v0.0.6-x64` is the only supported x64 release.** Everything before it (`v0.0.1-x64` to `v0.0.5-x64`) is archived and
+> no longer offered or supported. If you're on one of those, update to the [latest release](https://github.com/k8se10/MW32011NCP/releases/latest).
+> Coming from `v0.0.4-x64` or older, copy the whole zip over your game folder by hand.
 
 > [!TIP]
 > **Not sure which one you need? Use x64.** "x86" and "x64" mean 32-bit and 64-bit. Here it is about **the game's own
@@ -111,8 +107,7 @@ security plugin, 🎮 Multiplayer controller menu navigation. Full list: [`PATCH
 
 > [!IMPORTANT]
 > **LTS:** `v0.0.6-x64` is the **long-term support release** (since 2026-12-20), the first on the 64-bit line, and also
-> the latest. `v0.0.4-x64` is archived: if you're on it, update by copying the whole zip over your game folder. See
-> [`LTS_POLICY.md`](LTS_POLICY.md).
+> the latest. See [`LTS_POLICY.md`](LTS_POLICY.md).
 
 > [!WARNING]
 > **Still early software.** Expect some bugs and unfinished features. Known gaps are listed
@@ -220,7 +215,7 @@ The zip also contains `LICENSE`, `PATCHNOTES.md` and a short `README.txt`; you d
 3. Keep your `mw3ncp_config.ini`. The mod carries your settings forward automatically, even when settings are renamed.
 
 Since `v0.0.5-x64` the game checks for updates by itself (turn off with `[General] CheckForUpdates=0`).
-Updating *from* `v0.0.4-x64` is still a manual copy, because `v0.0.5-x64` introduces the loader and plugins layout.
+Updating *from* `v0.0.4-x64` or older is a manual copy, because `v0.0.5-x64` introduced the loader and plugins layout.
 
 ### Uninstall
 
@@ -628,7 +623,7 @@ gyro, FSR sharpening, forced shadows, keyboard/mouse safe mode. Full breakdown: 
 
 | Known gap | Impact | Notes |
 |---|---|---|
-| **Long waits at launch or level load, rare black screen, with every visual enhancement on (`v0.0.5-x64`)** | 🟠 Medium | The waits are normal, not a failure or freeze of the mod: the 2011 engine loads far more, and far larger, textures than it was built for and carries on by itself. Rarely the GPU is lost after heavy curved-surface tessellation and the screen goes black. **Use fewer enhancements** (`TextureRenderRes=1x`, `CurvedSurfaces=0`, or a lower preset); restart after a black screen. Mitigated: the full enhancement stack is reported running well with these fixes in; the rare GPU device loss is still unresolved. [Issue #30](re_notes/known_issues_x64.md) |
+| **Long waits at launch or level load, rare black screen, with every visual enhancement on (`v0.0.6-x64`)** | 🟠 Medium | The waits are normal, not a failure or freeze of the mod: the 2011 engine loads far more, and far larger, textures than it was built for and carries on by itself. Rarely the GPU is lost after heavy curved-surface tessellation and the screen goes black. **Use fewer enhancements** (`TextureRenderRes=1x`, `CurvedSurfaces=0`, or a lower preset); restart after a black screen. Mitigated: the full enhancement stack is reported running well with these fixes in; the rare GPU device loss is still unresolved. [Issue #30](re_notes/known_issues_x64.md) |
 | Rare black screen or crash at launch or around a display-mode change | 🔴 High | **Restart the game, up to twice.** Saves and settings aren't affected. A root cause was fixed in `v0.0.4-x64`; report it if it still happens (`known_issues_x64.md` issue #12) |
 | **Controls can need a click at level start** (every x64 release up to `v0.0.6-x64`) | 🟠 Medium | Hidden only by a workaround (a synthetic ESC press, controller sessions only). The real cause is fixed in the repo and live-confirmed, not yet released |
 | Render scale above 100% can stutter on some maps and modes | 🟠 Medium | See the [render scale caution](#graphics-and-performance) |
@@ -640,7 +635,7 @@ gyro, FSR sharpening, forced shadows, keyboard/mouse safe mode. Full breakdown: 
 | Custom Options screen: 7 of 9 tabs don't save vanilla settings | 🟡 Low | Off by default and deferred; use `mw3ncp_config.ini` |
 | SMAA anti-aliasing | 🟢 Parked | Off by default; not good enough to ship yet |
 | AI texture upscaling | 🟢 Opt-in | Off by default (`TextureRenderRes=1x`). First loads with it on are slow while the cache fills |
-| Ray-traced lighting | 🟢 Opt-in | Settings, ambient occlusion and coloured bounce light exist (`[Video] RayTracing*`); off by default and build-verified only, not confirmed in game. Finishing it (sun shadows, reflections) is planned for `v0.0.7-x64` |
+| Ray-traced lighting | 🟢 Opt-in | Settings, ambient occlusion and coloured bounce light exist (`[Video] RayTracing*`); off by default and unfinished in `v0.0.6-x64`. Fixes for its flicker and skipped pixels are in the repo, not yet released. Finishing it (sun shadows, reflections) is planned for `v0.0.7-x64` |
 
 Every open item, with its full investigation: [`re_notes/known_issues_x64.md`](re_notes/known_issues_x64.md). The
 complete feature comparison with the old 32-bit line: [`re_notes/x64_feature_parity_audit.md`](re_notes/x64_feature_parity_audit.md).

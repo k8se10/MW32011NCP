@@ -5,7 +5,7 @@
 
 Welcome to the wiki for **MW32011NCP** — a native, from-scratch reverse-engineering platform for **Call of Duty: Modern Warfare 3 (2011, IW5 engine)**, covering **Campaign and Survival**, with partial **Multiplayer** support (see below). Not a single mod: a patch layer with four real, distinct components — real controller support (the flagship, most mature piece), a growing suite of visual/performance enhancements, native netcode security patches for the base game's own real vulnerabilities, and Multiplayer support.
 
-It ships as three files: a small **loader** (`d3d9.dll`) that the game loads, the mod itself, **NCP** (`plugins\mw32011ncp.dll`), and the netcode security patches, **NSP** (`plugins\mw32011nsp_security.dll`). NCP and NSP each work without the other. This three-part layout arrives with the release after `v0.0.4-x64`; see [[Technical Documentation]].
+It ships as three files: a small **loader** (`d3d9.dll`) that the game loads, the mod itself, **NCP** (`plugins\mw32011ncp.dll`), and the netcode security patches, **NSP** (`plugins\mw32011nsp_security.dll`). NCP and NSP each work without the other. This three-part layout started with `v0.0.5-x64`; see [[Technical Documentation]].
 
 MW3 (2011) shipped on PC with **zero working controller input path** — no `xinput`/`dinput8` import anywhere in the binary, no hidden setting to unlock. This project doesn't fake keyboard/mouse input under a mapper tool; it hooks the game's own real engine functions directly, so analog movement, look, and most buttons are driven through the exact same internal calls a real keyboard/mouse player uses — just fed from a controller instead. See [[Technical Documentation]] for how that actually works.
 

@@ -52,8 +52,9 @@ touched.
 
 **`v0.0.6-x64` is live as of 2026-12-10** (a hotfix for `v0.0.5-x64`, which
 is archived) — the same release zip built for GitHub Releases
-(`d3d9.dll`, `plugins\mw32011nsp_security.dll`, `LICENSE`, `PATCHNOTES.md`,
-`README.txt`), uploaded here rather than maintaining a separate Nexus-only
+(`d3d9.dll`, the `plugins` folder with `mw32011ncp.dll` and
+`mw32011nsp_security.dll`, `NCPConfigurator.exe`, `tools`, `custom_assets`,
+`LICENSE`, `PATCHNOTES.md`, `README.txt`), uploaded here rather than maintaining a separate Nexus-only
 archive. The `nexus-upload.yml` GitHub Actions workflow pushes future
 releases here automatically whenever a GitHub Release is published.
 

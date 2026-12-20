@@ -58,11 +58,10 @@ def notice(version, date, latest, doc):
     if doc == "README.md":
         return (f"> [!NOTE]\n"
                 f"> **`{version}` was archived on {date}** and is no longer offered or supported. If you're still on\n"
-                f"> it, move to a newer release (currently `{latest}`).\n")
-    return (f"The supported x64 release is `{latest}` (current).\n"
-            f"**`{version}` was archived on {date}** (announced in advance, carried out by the\n"
+                f"> it, move to the [latest release](https://github.com/k8se10/MW32011NCP/releases/latest).\n")
+    return (f"**`{version}` was archived on {date}** (announced in advance, carried out by the\n"
             f"`scheduled-archival` workflow): set to Draft on GitHub, nothing deleted. Players on it\n"
-            f"should move to a newer release (currently `{latest}`).\n")
+            f"should move to the [latest release](https://github.com/k8se10/MW32011NCP/releases/latest).\n")
 
 
 def rewrite_block(path, version, text, dry_run):

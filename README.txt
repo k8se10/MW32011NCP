@@ -14,9 +14,9 @@ which is opt-in.
 Survival's own controller support is Gameplay Complete: every core control
 is live-confirmed working, including Predator Missile guidance. Campaign
 ships best-effort (never a release gate, same as the prior 32-bit line).
-Multiplayer has controller menu navigation (D-pad + A/B, B back), Sprint
-and Hold Breath, but no in-game controller movement/aiming yet; render scale
-and the performance fixes work there too.
+Multiplayer has controller menu navigation (D-pad + A/B, B back) but no
+in-game controller support yet; render scale and the performance fixes work
+there too.
 
 NEW IN v0.0.6-x64: hotfix. tools\TextureCacheBuilder.exe now writes its cache to the game's
 texture_upscale_cache folder (it wrote to tools\texture_upscale_cache, which the mod never reads).
@@ -43,11 +43,10 @@ v0.0.7-x64 and stays off.
 - A large crash, freeze and stutter hardening pass. All diagnostics and
   developer tools are now off by default ([Developer] keys).
 v0.0.6-x64 is the long-term support (LTS) release since 2026-12-20.
-v0.0.4-x64 is archived.
+Every earlier x64 release is archived.
 
 Still here from v0.0.4-x64: no launch crashes from long log lines, the
-close-up shadow fix, the netcode security plugin, and Multiplayer controller
-Sprint/Hold Breath. From v0.0.3-x64: Vulkan by default in Campaign/Survival
+close-up shadow fix and the netcode security plugin. From v0.0.3-x64: Vulkan by default in Campaign/Survival
 (GraphicsApi=LegacyD3D9 to go back), major performance fixes, the small-room
 reverb fix and Multiplayer menu navigation.
 

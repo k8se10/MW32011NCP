@@ -8,7 +8,8 @@ reconstructed from a GitHub Releases page or inferred from patch notes.
 ## Current status
 
 **Current LTS: `v0.0.6-x64`** (released 2026-12-10, LTS since 2026-12-20).
-It is the first LTS of the `-x64` line, and also the latest release.
+It is the first LTS of the `-x64` line, the latest release, and the only
+supported x64 release: every earlier one is archived.
 
 This is a direct decision by the maintainer, made ahead of the usual 4-week
 window (Promotion process below): everyday features are more solid in
@@ -36,12 +37,7 @@ tags, release notes and assets remain and can be restored. Both are
 superseded and unsupported, and neither ever shipped the netcode security
 plugin.
 
-<!-- scheduled-archival:v0.0.3-x64:start -->
-The supported x64 release is `v0.0.6-x64` (current, LTS).
-**`v0.0.3-x64` was archived on 2026-12-15** (announced in advance, carried out by the
-`scheduled-archival` workflow): set to Draft on GitHub, nothing deleted. Players on it
-should move to a newer release (currently `v0.0.6-x64`).
-<!-- scheduled-archival:v0.0.3-x64:end -->
+**`v0.0.3-x64` was archived on 2026-12-15**, announced in advance.
 
 **`v0.0.5-x64` was archived on 2026-12-10**, replaced the same day by its
 hotfix, `v0.0.6-x64`.
