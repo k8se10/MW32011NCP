@@ -24,6 +24,10 @@ constexpr float kRange = 4000.0f;  // game units, about 100 m
 constexpr float kRadius = 17.0f;
 constexpr float kReach = 24.0f;    // how far from its middle it hurts
 constexpr int kStepMs = 100;       // damage in ten steps a second
+// The countdown before it: "1", "2", "3" pop in on the beat, each lives a second (seconds into the clip).
+constexpr float kCount[3] = { 0.20f, 1.30f, 2.60f };
+constexpr float kCountLife = 1.0f;
+constexpr float kCountHalf = 32.0f; // half the size of the square each number is drawn in, game units
 
 inline bool IsBeam(const std::string& emote) { return emote == "mikumikubeam"; }
 
@@ -33,6 +37,9 @@ struct Shot {
     float charge = 0, power = 0; // 0 to 1 each
     float time = 0;         // seconds since the beam started
     bool wall = false;      // it ends at something
+    int digit = 0;          // the countdown number showing, 0 for none
+    float age = 0;          // seconds since it popped in
+    V3 mark;                // where it hangs (it stays where it appeared)
     ULONGLONG at = 0;       // when this was written; old ones are not used
 };
 inline std::mutex g_lock;
@@ -43,7 +50,7 @@ inline Shot Look(int who)
 {
     std::lock_guard<std::mutex> l(g_lock);
     Shot s = g_shots[who];
-    if (GetTickCount64() - s.at > 200) s.charge = s.power = 0;
+    if (GetTickCount64() - s.at > 200) { s.charge = s.power = 0; s.digit = 0; }
     return s;
 }
 inline float Ramp(float t, float a, float b) { const float x = std::max(0.0f, std::min(1.0f, (t - a) / (b - a))); return x * x * (3 - 2 * x); }
@@ -56,6 +63,29 @@ inline void Follow(int who, const vip::Clip& clip, const vip::Rig& rig, const vi
     const double start = clip.intro_duration(), whole = clip.duration();
     const float t = static_cast<float>(seconds < whole ? seconds : start + std::fmod(seconds - start, whole - start));
     Shot s;
+    const vip::Q turn = game::YawQ(yaw);
+    static int lastDigit[2];
+    static V3 mark[2];
+    int digit = 0;
+    float age = 0;
+    for (int i = 0; i < 3; ++i)
+        if (t >= kCount[i] && t < kCount[i] + kCountLife) { digit = i + 1; age = t - kCount[i]; }
+    if (digit) {
+        if (digit != lastDigit[who]) { // just popped in: hang it over the raised hand ("1") or the head
+            const auto valid = [&](int b) { return b >= 0 && b < static_cast<int>(pose.pos.size()); };
+            const int hl = rig.Find("j_mid_le_1"), hr = rig.Find("j_mid_ri_1"), head = rig.Find("j_head");
+            V3 local{ 0, 0, 70 };
+            if (digit == 1 && valid(hl) && valid(hr)) local = (pose.pos[hl].z > pose.pos[hr].z ? pose.pos[hl] : pose.pos[hr]) + V3{ 0, 0, 7 };
+            else if (valid(head)) local = pose.pos[head] + V3{ 0, 0, 20 };
+            mark[who] = origin + vip::rotate(turn, local);
+        }
+        s.digit = digit;
+        s.age = age;
+        s.mark = mark[who];
+        s.at = GetTickCount64();
+        g_any = true;
+    }
+    lastDigit[who] = digit;
     if (t > kGather && t < kOver) {
         const int bones[4] = { rig.Find("j_mid_le_1"), rig.Find("j_mid_ri_1"), rig.Find("j_elbow_le"), rig.Find("j_elbow_ri") };
         for (int b : bones) if (b < 0 || b >= static_cast<int>(pose.pos.size())) return;
@@ -63,7 +93,6 @@ inline void Follow(int who, const vip::Clip& clip, const vip::Rig& rig, const vi
         V3 way = vip::norm(left - pose.pos[bones[2]]) + vip::norm(right - pose.pos[bones[3]]);
         way.z = 0;
         if (vip::len(way) < 0.2f) return; // the arms point straight up or down
-        const vip::Q turn = game::YawQ(yaw);
         s.way = vip::norm(vip::rotate(turn, way));
         s.charge = Ramp(t, kGather, kFire) * (1 - Ramp(t, kFire, kFire + 0.25f));
         s.power = Ramp(t, kFire, kFire + 0.12f) * (1 - Ramp(t, kFading, kOver));
@@ -268,8 +297,65 @@ float4 Bit(float4 color : COLOR0, float2 uv : TEXCOORD0, float2 c : TEXCOORD1, f
     float stem = (1.0 - smoothstep(0.06, 0.10, abs(c.x - 0.02))) * step(-0.9, c.y) * step(c.y, 0.58);
     float flag = (1.0 - smoothstep(0.10, 0.16, abs(c.y + 0.78 - (c.x - 0.02) * 0.9))) * step(0.0, c.x) * step(c.x, 0.55);
     float note = max(head, max(stem, flag));
-    float shape = z.y < 0.5 ? dotted * dotted : (z.y < 1.5 ? star : note);
+    float tri = saturate((0.5 - max(q.x * 0.866 + c.y * 0.5, -c.y)) * 6.0);
+    float shape = z.y < 0.5 ? dotted * dotted : (z.y < 1.5 ? star : (z.y < 2.5 ? note : tri));
     return float4(color.rgb, color.a * shape * soft);
+}
+
+// The countdown. c = place in the square (-1 to 1, y up), or along the light pillar (x across, y 0 to 1 up). Everything
+// that changes with time is worked out on the CPU (CountLook) and passed in, to stay inside ps_2_b's constants.
+float4 Cnt0 : register(c6); // the number, pop-in scale, vertical stretch, glitch
+float4 Cnt1 : register(c7); // pink flash, white flash, halo, still alive
+float4 Cnt2 : register(c8); // disc radius, disc, rim, bar ring
+float4 Cnt3 : register(c9); // bars still there, collapse point, glitch seed, bar motion
+
+float Seg(float2 p, float2 a, float2 b) { float2 pa = p - a, ba = b - a; return length(pa - ba * saturate(dot(pa, ba) / dot(ba, ba))); }
+float Digit(float2 p, float n) // our own slanted digital numbers, distance to the stroke
+{
+    p.x -= p.y * 0.22;
+    float2 tl = float2(-0.2, 0.36), tr = float2(0.2, 0.36), ml = float2(-0.2, 0.0), mr = float2(0.2, 0.0), bl = float2(-0.2, -0.36), br = float2(0.2, -0.36);
+    float one = min(Seg(p, float2(0.0, 0.36), float2(0.0, -0.36)), Seg(p, float2(0.0, 0.36), float2(-0.2, 0.2)));
+    float top = min(Seg(p, tl, tr), Seg(p, bl, br));
+    float two = min(top, min(min(Seg(p, tr, mr), Seg(p, mr, ml)), Seg(p, ml, bl)));
+    float three = min(top, min(Seg(p, tr, br), Seg(p, ml, mr)));
+    return (n < 1.5 ? one : (n < 2.5 ? two : three)) - 0.055;
+}
+float Hash(float x) { return frac(sin(x * 91.7) * 43758.55); }
+
+float4 Pillar(float4 color : COLOR0, float2 uv : TEXCOORD0, float2 c : TEXCOORD1, float2 z : TEXCOORD2) : COLOR
+{
+    float soft = saturate((Depth(uv) - z.x + 24.0) * 0.05);
+    float k = Cnt3.y * (1.0 - c.y);
+    float beam = exp(-c.x * c.x * 12.0), core = exp(-c.x * c.x * 140.0);
+    return float4((Teal * beam + core) * k * 1.4 * soft, saturate((beam * 0.5 + core) * k) * soft);
+}
+
+float4 Count(float4 color : COLOR0, float2 uv : TEXCOORD0, float2 c : TEXCOORD1, float2 z : TEXCOORD2) : COLOR
+{
+    float soft = saturate((Depth(uv) - z.x + 24.0) * 0.05);
+    float2 q = c * 2.2;
+    float2 qd = q;
+    qd.x += (Hash(floor(q.y * 14.0) + Cnt3.z) - 0.5) * 0.35 * Cnt0.w;  // glitch: rows slide sideways
+    qd /= float2(Cnt0.y, Cnt0.y * Cnt0.z);
+    float d = Digit(qd, Cnt0.x) * Cnt0.y;
+    float tube = 1.0 - smoothstep(0.0, 0.035, abs(d + 0.025));
+    float fill = 1.0 - smoothstep(-0.01, 0.01, d);
+    float num = max(tube, fill * (0.25 + 0.2 * sin(q.y * 140.0))) * Cnt1.w;
+    float3 numCol = lerp(lerp(Teal + 0.15, Pink * 1.2, Cnt1.x), 1.0, Cnt1.y);
+    float halo = exp(-max(d, 0.0) * 18.0) * Cnt1.z;
+
+    float r = length(q);                                                 // the disc, its rim, and the ring of bars
+    float disc = (1.0 - smoothstep(Cnt2.x - 0.03, Cnt2.x, r)) * Cnt2.y;
+    float rim = exp(-(r - Cnt2.x) * (r - Cnt2.x) * 400.0) * Cnt2.z;
+    float turn = (atan2(q.y, q.x) / 6.2831853 + 0.5) * 56.0;
+    float idx = floor(turn);
+    float len = 0.06 + 0.22 * frac(Hash(idx) * 7.1 + Cnt3.w);
+    float ring = step(frac(turn), 0.5) * step(0.86, r) * step(r, 0.86 + len) * step(Hash(idx + 17.0), Cnt3.x) * Cnt2.w;
+    float streak = (exp(-(q.x * q.x * 6.0 + q.y * q.y * 600.0)) + exp(-dot(q, q) * 80.0)) * Cnt3.y * (1.0 - Cnt1.w);
+
+    float3 col = numCol * num + Teal * halo + lerp(Teal * 1.1, 1.0, Cnt1.y) * disc + rim + Teal * ring * 1.2 + (Teal + 0.5) * streak * 1.5;
+    float cover = saturate(max(max(num, disc * 0.85), max(rim, max(ring, streak))));
+    return float4(col * soft, cover * soft);
 }
 )HLSL";
 
@@ -278,7 +364,7 @@ struct BitVertex { float x, y, z, rhw; DWORD color; float u, v, cx, cy, depth, k
 
 inline fx::Frame g_frame;
 inline IDirect3DDevice9* g_device;
-inline IDirect3DPixelShader9 *g_light, *g_beam, *g_bit;
+inline IDirect3DPixelShader9 *g_light, *g_beam, *g_bit, *g_count, *g_pillar;
 inline bool g_tried = false;
 inline std::vector<Bit> g_bits;
 inline std::vector<BitVertex> g_vertices;
@@ -288,6 +374,8 @@ inline void Release()
     fx::SafeRelease(g_light);
     fx::SafeRelease(g_beam);
     fx::SafeRelease(g_bit);
+    fx::SafeRelease(g_count);
+    fx::SafeRelease(g_pillar);
     g_frame.Release();
     g_device = nullptr;
     g_tried = false;
@@ -296,13 +384,24 @@ inline void Release()
 inline float Random(float a, float b) { return a + (b - a) * (rand() / static_cast<float>(RAND_MAX)); }
 inline V3 Scatter() { return { Random(-1, 1), Random(-1, 1), Random(-1, 1) }; }
 
-inline void Emit(const Shot& s, float dt)
+inline void Emit(const Shot& s, int who, float dt)
 {
     const DWORD colors[4] = { 0x19F2D9, 0xFF4D9E, 0xFFFFFF, 0x7DFFF0 };
     const auto some = [dt](float perSecond) { return static_cast<int>(perSecond * dt + Random(0, 1)); };
     const auto add = [&](V3 p, V3 v, float life, float size, int kind) {
         if (g_bits.size() < 900) g_bits.push_back({ p, v, life, life, size, kind == 2 ? Random(-0.35f, 0.35f) : Random(0, 1.57f), kind, colors[rand() & 3] });
     };
+    static float lastAge[2] = { 9, 9 };
+    if (s.digit) { // the countdown's sparkle as it pops in, and the shards when its disc bursts
+        if (lastAge[who] > s.age || lastAge[who] < 0.03f && s.age >= 0.03f)
+            for (int i = 0; i < 8; ++i) add(s.mark + Scatter() * 4.0f, Scatter() * 30.0f, Random(0.2f, 0.4f), Random(0.6f, 1.2f), rand() % 2);
+        if (lastAge[who] < 0.15f && s.age >= 0.15f)
+            for (int i = 0; i < 16; ++i) {
+                const V3 out = vip::norm(Scatter());
+                if (g_bits.size() < 900) g_bits.push_back({ s.mark + out * 8.0f, out * Random(15, 45), Random(0.5f, 0.9f), 0.9f, Random(1.2f, 2.2f), Random(0, 6.28f), 3, rand() % 3 ? 0xFF4D9Eu : 0x19F2D9u });
+            }
+    }
+    lastAge[who] = s.digit ? s.age : 9.0f;
     const V3 side{ -s.way.y, s.way.x, 0 }, up{ 0, 0, 1 };
     if (s.charge > 0.02f && s.power < 0.05f)
         for (int i = some(90); i > 0; --i) { // drawn in from all around
@@ -351,6 +450,64 @@ inline void Layout(const MW3NCP_Camera& cam, float dt)
     g_bits.erase(std::remove_if(g_bits.begin(), g_bits.end(), [](const Bit& b) { return b.life <= 0; }), g_bits.end());
 }
 
+// The countdown's timeline for one number, from the frames of the original: pop in with a pink flash, a white disc that
+// turns teal and empties into a ring of bars, the number glowing alone, a pillar of light, a glitch, a collapse to a point.
+inline float Bump(float a, float t0, float t1, float t2) { return Ramp(a, t0, t1) * (1 - Ramp(a, t1, t2)); }
+inline void CountLook(int digit, float a, float* o)
+{
+    const float alive = 1 - Ramp(a, 0.88f, 0.95f);
+    const float stretch = (1 + 0.35f * Bump(a, 0.79f, 0.83f, 0.88f)) * (1 - Ramp(a, 0.86f, 0.93f));
+    const float pop = 0.55f + 0.45f * Ramp(a, 0.0f, 0.06f);
+    const float v[16] = {
+        static_cast<float>(digit), pop, std::max(stretch, 0.02f), Bump(a, 0.82f, 0.86f, 0.90f),
+        Bump(a, 0.02f, 0.05f, 0.10f), Bump(a, 0.07f, 0.12f, 0.24f), (0.3f + 0.45f * Bump(a, 0.5f, 0.62f, 0.86f)) * alive, stretch > 0.02f ? alive : 0,
+        0.8f * Ramp(a, 0.06f, 0.18f), Bump(a, 0.07f, 0.13f, 0.34f) * (1 - 0.85f * Ramp(a, 0.2f, 0.34f)), Bump(a, 0.08f, 0.15f, 0.40f), Bump(a, 0.26f, 0.34f, 0.58f),
+        1 - Ramp(a, 0.38f, 0.56f), Bump(a, 0.86f, 0.91f, 1.0f), std::floor(a * 60), a * 3,
+    };
+    std::copy(v, v + 16, o);
+}
+
+// The countdown numbers: a square facing the camera, and the pillar of light (upright) that goes through it at the end.
+template <class Pass> inline void DrawCount(IDirect3DDevice9* dev, const MW3NCP_Camera& cam, const Shot* shots, const Pass& pass)
+{
+    const V3 eye{ cam.origin[0], cam.origin[1], cam.origin[2] }, ahead{ cam.forward[0], cam.forward[1], cam.forward[2] },
+        right{ cam.right[0], cam.right[1], cam.right[2] }, up{ cam.up[0], cam.up[1], cam.up[2] };
+    const float w = static_cast<float>(g_frame.width), h = static_cast<float>(g_frame.height);
+    for (int k = 0; k < 2; ++k) {
+        const Shot& s = shots[k];
+        if (!s.digit) continue;
+        const float depth = vip::dot(s.mark - eye, ahead);
+        if (depth < 16) continue;
+        const auto quad = [&](V3 x, V3 y, V3 middle, float y0, float y1, float mode) {
+            BitVertex v[4];
+            for (int i = 0; i < 4; ++i) {
+                const float cx = i & 1 ? 1.0f : -1.0f, cy = i & 2 ? y0 : y1;
+                const V3 p = middle + x * cx + y * cy;
+                const V3 to = p - eye;
+                const float d = std::max(8.0f, vip::dot(to, ahead));
+                const float sx = (0.5f + 0.5f * vip::dot(to, right) / (d * cam.tanHalfFovX)) * w, sy = (0.5f - 0.5f * vip::dot(to, up) / (d * cam.tanHalfFovY)) * h;
+                v[i] = { sx - 0.5f, sy - 0.5f, 0, 1, 0xFFFFFFFF, sx / w, sy / h, cx, mode > 0.5f ? (i & 2 ? 0.0f : 1.0f) : cy, depth, mode };
+            }
+            const BitVertex list[6] = { v[0], v[1], v[2], v[2], v[1], v[3] };
+            dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, list, sizeof(BitVertex));
+        };
+        float look[16];
+        CountLook(s.digit, s.age, look);
+        dev->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX3);
+        if (s.age > 0.77f && s.age < 0.88f) { // the pillar, upright, its width facing the camera
+            V3 flat{ right.x, right.y, 0 };
+            flat = vip::len(flat) > 0.1f ? vip::norm(flat) : V3{ 1, 0, 0 };
+            const float pillar[4] = { 0, Bump(s.age, 0.78f, 0.81f, 0.87f), 0, 0 };
+            dev->SetPixelShaderConstantF(9, pillar, 1);
+            pass(g_pillar, D3DBLEND_ONE, D3DBLEND_INVSRCALPHA);
+            quad(flat * 5.0f, V3{ 0, 0, 1 }, s.mark, -30.0f, 600.0f, 1);
+        }
+        dev->SetPixelShaderConstantF(6, look, 4);
+        pass(g_count, D3DBLEND_ONE, D3DBLEND_INVSRCALPHA);
+        quad(right * kCountHalf, up * kCountHalf, s.mark, -1.0f, 1.0f, 0);
+    }
+}
+
 inline void OnScene(void* devicePointer)
 {
     if (!g_any || !Get(BeamEffect)) return;
@@ -359,7 +516,7 @@ inline void OnScene(void* devicePointer)
     const float dt = std::min(0.05f, static_cast<float>(tick - before) * 0.001f);
     before = tick;
     const Shot shots[2] = { Look(0), Look(1) };
-    const auto on = [](const Shot& s) { return s.power > 0.01f || s.charge > 0.01f; };
+    const auto on = [](const Shot& s) { return s.power > 0.01f || s.charge > 0.01f || s.digit > 0; };
     if (!on(shots[0]) && !on(shots[1]) && g_bits.empty()) return;
 
     auto* dev = static_cast<IDirect3DDevice9*>(devicePointer);
@@ -375,9 +532,11 @@ inline void OnScene(void* devicePointer)
         g_light = fx::CompilePs(g_api, dev, kShaders, "Light");
         g_beam = fx::CompilePs(g_api, dev, kShaders, "Beam");
         g_bit = fx::CompilePs(g_api, dev, kShaders, "Bit");
+        g_count = fx::CompilePs(g_api, dev, kShaders, "Count");
+        g_pillar = fx::CompilePs(g_api, dev, kShaders, "Pillar");
     }
-    if (!g_light || !g_beam || !g_bit) return;
-    for (const Shot& s : shots) if (on(s)) Emit(s, dt);
+    if (!g_light || !g_beam || !g_bit || !g_count || !g_pillar) return;
+    for (int i = 0; i < 2; ++i) if (on(shots[i])) Emit(shots[i], i, dt);
     Layout(cam, dt);
     auto* depth = static_cast<IDirect3DTexture9*>(g_core->AcquireSceneDepthTexture());
     if (!depth) return;
@@ -396,7 +555,7 @@ inline void OnScene(void* devicePointer)
         dev->SetRenderState(D3DRS_DESTBLEND, to);
     };
     for (const Shot& s : shots) {
-        if (!on(s)) continue;
+        if (s.power <= 0.01f && s.charge <= 0.01f) continue;
         const float c[6][4] = {
             { cam.origin[0] - s.from.x, cam.origin[1] - s.from.y, cam.origin[2] - s.from.z, s.time },
             { cam.right[0] * cam.tanHalfFovX, cam.right[1] * cam.tanHalfFovX, cam.right[2] * cam.tanHalfFovX, 0 },
@@ -412,6 +571,7 @@ inline void OnScene(void* devicePointer)
         pass(g_beam, D3DBLEND_ONE, D3DBLEND_INVSRCALPHA);
         dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]));
     }
+    DrawCount(dev, cam, shots, pass);
     if (!g_vertices.empty()) {
         pass(g_bit, D3DBLEND_SRCALPHA, D3DBLEND_ONE);
         dev->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX3);
