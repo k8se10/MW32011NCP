@@ -56,6 +56,7 @@ enum { kNotHeld, kAsked, kHeld, kLeft }; // kLeft: hurt, dead or riding somethin
 inline std::atomic<int> g_hold[game::kMaxEntities];
 inline std::atomic<int> g_holdHealth[game::kMaxEntities], g_holdUses[game::kMaxEntities]; // at the first server look
 inline std::atomic<double> g_holdSince[game::kMaxEntities];
+inline std::atomic<const game::u8*> g_holdEnt[game::kMaxEntities];
 
 // Movement held for the emote, and what the player is really pressing; see OnPmove.
 enum { kFree, kHold, kWalk };
@@ -106,7 +107,7 @@ inline std::shared_ptr<const vip::Pose> g_pose, g_fadeFrom;
 inline bool g_party = false;
 inline LoadedPtr g_partyEmote;
 inline double g_partyStart = 0;
-inline V3 g_musicAt;
+inline std::map<unsigned, V3> g_dancers; // where party guests dance, by entity number, also while out of view
 inline std::map<int, Guest> g_guests; // by client entity
 
 inline std::vector<Retired> g_retired; // our own objects stay known to the hook until the engine is done with them
@@ -176,9 +177,8 @@ inline bool CanEmote()
 }
 
 inline float MusicVolume() { return kMusicGain * Get(Volume) / 100.0f * g_musicFade; }
-inline void StartMusic(const LoadedPtr& l, V3 at)
+inline void StartMusic(const LoadedPtr& l)
 {
-    g_musicAt = at;
     g_musicFade = 1.0f;
     std::lock_guard<std::mutex> a(g_audioLock);
     if (Get(MusicOn)) g_audio.Play(l->music, MusicVolume());
@@ -211,6 +211,7 @@ inline void StopPlayer()
 }
 inline void ReleaseGuests()
 {
+    g_dancers.clear();
     for (auto& h : g_hold) h = kNotHeld;
 }
 inline void AskToHold(unsigned number)
@@ -315,7 +316,7 @@ inline void StartPending()
         g_partyEmote = l;
         g_partyStart = g_now;
     }
-    StartMusic(l, PlayerOrigin());
+    StartMusic(l);
     g_bounds.erase(std::remove_if(g_bounds.begin(), g_bounds.end(), [](const std::shared_ptr<Bound>& b) {
         return b->owner != g_current && b->owner != g_partyEmote; }), g_bounds.end());
 }
@@ -481,6 +482,7 @@ inline void PoseGuests(std::vector<game::Override>& out)
         const auto skeleton = SkeletonOf(obj);
         if (!skeleton->ok) continue; // dogs and machines
         const V3 at = At<V3>(c, game::kCentOrigin);
+        g_dancers[At<unsigned short>(c, game::kCentNumber)] = at;
         Guest& g = kept[n.second];
         const auto old = g_guests.find(n.second);
         if (old != g_guests.end()) g = old->second;
@@ -507,6 +509,23 @@ inline void PoseGuests(std::vector<game::Override>& out)
         out.push_back(o);
     }
     g_guests.swap(kept);
+}
+
+// The party's music comes from its dancers: full volume within 4 m of the nearest one, silent beyond 45 m.
+inline float PartyVolume(V3 listener)
+{
+    float nearest = 1e9f;
+    for (auto d = g_dancers.begin(); d != g_dancers.end();) {
+        const game::u8* ent = g_holdEnt[d->first];
+        const int state = g_hold[d->first];
+        const bool gone = state == kNotHeld || state == kLeft ||
+            (state == kHeld && (At<int>(ent, game::kEntUses) != g_holdUses[d->first] || At<int>(ent, game::kEntHealth) <= 0));
+        if (gone) { d = g_dancers.erase(d); continue; }
+        nearest = std::min(nearest, vip::len(d->second - listener) / vip::kInches);
+        ++d;
+    }
+    const float k = std::max(0.0f, std::min(1.0f, 1.0f - (nearest - 4.0f) / 41.0f));
+    return k * k;
 }
 
 inline void SlowMotion(bool on)
@@ -571,14 +590,11 @@ inline void Tick()
     for (Retired& r : g_retired) { next.push_back(r.o); --r.frames; }
     g_retired.erase(std::remove_if(g_retired.begin(), g_retired.end(), [](const Retired& r) { return r.frames <= 0; }), g_retired.end());
 
-    // The party keeps dancing when the player walks away from it: its music fades with distance.
-    if (g_current) {
-        g_musicAt = PlayerOrigin();
-        g_musicFade = 1.0f;
-    } else if (g_partyEmote) {
-        const float metres = vip::len(PlayerOrigin() - g_musicAt) / vip::kInches;
-        const float k = std::max(0.0f, std::min(1.0f, 1.0f - (metres - 4.0f) / 41.0f));
-        g_musicFade = k * k;
+    // With nobody near enough it plays on silently, so it is still in time with the dance when someone is.
+    if (g_current) g_musicFade = 1.0f;
+    else if (g_partyEmote) {
+        const float step = static_cast<float>(std::min(dt, 0.1)) * 2.0f; // half a second, when a dancer joins or leaves
+        g_musicFade = g_musicFade + std::max(-step, std::min(step, PartyVolume(PlayerOrigin()) - g_musicFade));
     } else StopMusic();
 
     {
@@ -650,6 +666,7 @@ inline bool Held(const game::u8* ent)
     // Let a jump or a climb finish first.
     if (At<unsigned short>(ent, game::kEntGround) == 0x7ff && RealTime() - g_holdSince[number] < 1.2) return false;
     g_holdHealth[number] = health;
+    g_holdEnt[number] = ent;
     return hold.compare_exchange_strong(expected, kHeld);
 }
 inline void Hook_Think(game::u8* ent) { if (!Held(ent)) game::o_Think(ent); }
