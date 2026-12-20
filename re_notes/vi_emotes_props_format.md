@@ -1,6 +1,6 @@
 # VI Emotes prop models: file format notes
 
-**Status:** Investigating (2026-12-20). Goal: the vi_emotes plugin fetches CheesyPoofs346's `fortnite-props-1.4.0`
+**Status:** Investigating (2026-12-20). Mesh, texture coordinates and textures decode and render correctly on test props; normals, skeletons and `.zcd` are still open. Goal: the vi_emotes plugin fetches CheesyPoofs346's `fortnite-props-1.4.0`
 release and converts its prop models at runtime into MW3 models, which are never bundled. Plugins may build engine
 assets (direct decision, 2026-12-20); the core mod still may not.
 
@@ -55,26 +55,44 @@ data pointer, +0x28 and +0x40 pointers. +0x40 points at a **vertex format block*
 `VertexDeclarationG9` shape: `u32 offsets[52]`, `u8 sizes[52]`, `u8 types[52]`, `u64 data` (bit 0 SOA, bits 2-9
 vertex size, bits 10-31 vertex count).
 
-The first one decoded is SOA, vertex size 24, 3 vertices, and has four elements:
+Vertex data is SOA: a 0x80-byte header, then one stream per element at the listed offset. Header +0x60 is a float3
+minimum and +0x70 a float3 scale, stored in the order (z, y, x). Each detail level's geometry is stored as its own
+copy (each copy starts with the same header).
 
-| Semantic index | Offset | Size | Type | Meaning |
-|---|---|---|---|---|
-| 0 | 128 | 8 | 16 (`R32G32_TYPELESS`) | position, packed into 64 bits |
-| 4 | 152 | 4 | 41 | normal (likely 10:10:10:2) |
-| 24 | 164 | 4 | 28 (`R8G8B8A8_UNORM`) | colour |
-| 28 | 176 | 8 | 16 | texture coordinates |
+| Semantic index | Size | Type | Decoding |
+|---|---|---|---|
+| 0 position | 8 | 16 | 64-bit word `v`: z = bits 8-31 (24 bits); y = (bits 32-47 << 8) OR bits 0-7 (24 bits); x = bits 48-63 (16 bits); each axis = min + q * scale. Found from per-bit flip rates; the scales give the widths exactly (extent / 2^bits). |
+| 4 normal | 4 | 41 | Not decoded: no 10:10:10 or octahedral packing matches the triangle normals. Normals are computed from the triangles for now. |
+| 24/25 colour | 4 | 28 | RGBA8 |
+| 28/29 texcoord | 8 or 4 | 16 / 38 | type 16: two float32 in 0..1 |
 
-The SOA streams start at "offset" bytes into a record whose first 0x40 bytes hold a header. Two float3 values in the
-header are the bounding box minimum and a per-axis scale (`4.56e-9, 4.81e-9, 9.81e-7`), which suggests positions are
-quantized: `min + q * scale`. This is a guess still to be checked against a larger mesh.
+**Index data (meshlets).** The geometry's buffer object at +0x40 points (+0x18) at physical data laid out as:
+16-byte header (u16 meshlet count, u32 triangle count at +4, u32 vertex-reference count at +8), then one 16-byte
+descriptor per meshlet (low 16 bits of the first u32 = the meshlet's first vertex reference, high 16 = first
+triangle; the rest look like cone/culling data), then one u32 per triangle (three 7-bit local indices at bits 0, 7,
+14; meshlet index from bit 21), then u16 vertex references. A triangle's vertex = `refs[first_ref[m] + local]`.
+Meshlets hold up to 128 triangles. The block repeats once per detail level.
+
+**Textures.** Texture dictionary (shader group +0x08): +0x20 hash array, +0x30 texture pointer array, +0x38 u16
+count. Texture record: +0x18 physical data pointer, +0x38 u16 width, +0x3A u16 height, +0x3F u8 DXGI format
+(71 BC1, 72 BC1 sRGB = colour, 83 BC5 = normal map), +0x42 u8 mip count.
+
+Texture data is GPU-tiled. Layout (format facts read from 6to5m's `src/texture/rage.rs`, GPL-3.0; our code is
+written separately): 4 KB tiles in row order, 32x16 blocks per tile for 8-byte blocks and 16x16 for 16-byte blocks;
+within a tile the byte-address bits from bit 3 are x0 y0 y1 x1 x2 y2 x3 y3 x4 (8-byte blocks) or, from bit 4,
+x0 y0 y1 x1 x2 y2 x3 y3 (16-byte blocks). Mips are stored smallest first: a 4 KB tile holding the mip tail (levels at
+most half a tile wide and one tile high, at most 8 levels), then the remaining levels from small to large, each
+padded to whole tiles. The level 0 offset is therefore the sum of everything before it. Checked: computed allocation
+sizes equal the gaps between texture data pointers, and the colour map renders cleanly on the decoded mesh.
 
 ## Open
 
 - Header size words, so the physical block start comes from the header and not from inference.
-- The vertex buffer's count/stride words (50 vs the format block's 3 vertices), the packed position bit layout,
-  normal type 41, and the index buffer (likely the object at geometry +0x40; one candidate holds `0x4b4` and a
-  physical pointer).
-- Embedded textures: the texture dictionary at shader group +0x08, and their formats.
+- Header size words (the physical block currently starts at 0x10 + (word 2 rounded down to 16), which holds for the
+  files checked).
+- Normal type 41 and the vertex buffer's +0x08 word (0x2bb2 for 1859 vertices).
+- Which detail level copy belongs to which LOD list, and the 3-vertex placeholder geometries.
+- Mip tail placement (only level 0 is needed for conversion; smaller levels can be regenerated).
 - Prop skeletons (the pickaxe has a root and trail bones) and the `.zcd` clip format.
 - MW3 side: XModel/XSurface/Material/GfxImage layouts for x64 IW5 (OpenAssetTools' IW5 headers, Guilherme's x64 fork),
   then building them in plugin memory and attaching them to the hand bone of the plugin's body object.
