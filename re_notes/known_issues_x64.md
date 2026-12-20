@@ -12437,7 +12437,7 @@ Planned fix: clamp the on-screen text height to a minimum of about 12-14 real pi
 
 ([Git issue #411](https://github.com/k8se10/MW32011NCP/issues/411))
 
-**Status:** Investigating (two dumps, not reproduced on demand). Reported by the developer as uncommon. Both times in the first minute of a launch, while the startup movies play.
+**Status:** Investigating (recurring: five Windows crash reports between 2026-12-09 and 2026-12-20, all at `bink2w64.dll+0x3f5dd`; not reproduced on demand). Reported by the developer as uncommon. Both times in the first minute of a launch, while the startup movies play.
 
 `iw5sp.exe.18392.dmp` (Windows WER dump): a null read (`0x500`) inside `bink2w64.dll` on a decode thread started by the game's own code (`iw5sp+0x1a1bc0`, via `BinkGoto`/`BinkDoFramePlane`). No mod code is on the faulting stack. Whether the mod contributes (memory pressure, a hooked loader path) is unknown.
 
@@ -12749,3 +12749,11 @@ substitution path (image-only, keyed by image name) or the main-menu logo/backgr
 RE has been done on how/where the game loads or binds a player viewmodel model asset on x64. Likely needs its own
 investigation into the native XModel load path (see `tools/iw5oat`'s XModel export pipeline, 2026-09-17, for
 related — but not directly reusable — RE of this engine's model-asset handling) before any implementation attempt.
+
+## 51. Crash in the renderer's texture bind during Campaign (2026-12-20)
+
+**Status:** Investigating. One dump (`iw5sp.exe.7552.dmp`, 2026-12-20 06:52), cause not found. The developer reports a recurring Campaign crash; whether this one, issue #32 (Bink) or a hang recorded at 09:34 the same day is the one that recurs is not yet known.
+
+Access violation at `iw5sp.exe+0x1dffc3` (`mov r8, [r9]`), in the function at `0x1401dff70` that binds a texture to a sampler. `r9`, the image pointer, is `0x42c8000042480000`: the two floats 50.0 and 100.0. So the engine read an image pointer from memory that held other data (a freed, moved or overwritten material or image). Sampler index 0x101 - 0x101 = 0, a vertex-shader sampler. Return addresses on the stack, not yet mapped: `0x1401de7ff`, `0x1401db91f`, `0x140198e20`, `0x1401db4eb`, `0x1401dbc69`, `0x140184eaf`, `0x14018c511`.
+
+Next steps: map those callers and find which material or constant the pointer came from; check it against materials made at run time (the `vi_emotes` props) and the displacement/tessellation path, the two places that touch vertex samplers or create materials; compare with the map and settings in use when it next happens.
