@@ -2655,6 +2655,45 @@ struct GameplayHookCtxScopeX64 {
     ~GameplayHookCtxScopeX64() { g_inGameplayHookCtxX64 = prev; }
 };
 
+// A plugin's menu has the input (core API SetUiCapture). Every gameplay read of the pad goes through these: while the
+// menu is open everything reads as released, and whatever is still held when it closes stays released until the player
+// lets go of it. Without the second half, a trigger held while closing a plugin's wheel fired the gun (2026-12-20).
+static void GateGameplayPadX64(unsigned short& buttons, unsigned char& leftTrigger, unsigned char& rightTrigger)
+{
+    static unsigned short heldButtons = 0;
+    static bool heldLeft = false, heldRight = false;
+    constexpr unsigned char kTriggerReleased = 16; // below every trigger threshold in use
+    if (NcpPluginUiCaptureX64()) {
+        heldButtons = buttons;
+        heldLeft = leftTrigger > kTriggerReleased;
+        heldRight = rightTrigger > kTriggerReleased;
+        buttons = 0;
+        leftTrigger = rightTrigger = 0;
+        return;
+    }
+    heldButtons &= buttons;
+    heldLeft = heldLeft && leftTrigger > kTriggerReleased;
+    heldRight = heldRight && rightTrigger > kTriggerReleased;
+    buttons &= ~heldButtons;
+    if (heldLeft) leftTrigger = 0;
+    if (heldRight) rightTrigger = 0;
+}
+
+// The same for the sticks. Only the right one has to come back to the middle first: it is the one that points at
+// things in a plugin's wheel, and would swing the view.
+static void GateGameplaySticksX64(float& leftX, float& leftY, float& rightX, float& rightY)
+{
+    static bool rightHeld = false;
+    const bool out = rightX * rightX + rightY * rightY > 0.2f * 0.2f;
+    if (NcpPluginUiCaptureX64()) {
+        rightHeld = out;
+        leftX = leftY = rightX = rightY = 0.0f;
+        return;
+    }
+    rightHeld = rightHeld && out;
+    if (rightHeld) rightX = rightY = 0.0f;
+}
+
 void __fastcall Hook_SprintTick(void* param1, void* param2)
 {
     GameplayHookCtxScopeX64 gameplayCtx;
@@ -2667,6 +2706,7 @@ void __fastcall Hook_SprintTick(void* param1, void* param2)
     unsigned short buttons = 0;
     unsigned char leftTrigger = 0, rightTrigger = 0;
     bool haveController = Controller_GetRawButtonsAndTriggers(buttons, leftTrigger, rightTrigger);
+    GateGameplayPadX64(buttons, leftTrigger, rightTrigger);
     bool sprintHeld = haveController && IsPhysicalHeld_Exported(g_buttonMap.sprint, buttons, leftTrigger, rightTrigger);
     bool adsHeldNow = haveController && IsPhysicalHeld_Exported(g_buttonMap.ads, buttons, leftTrigger, rightTrigger);
     bool active = sprintHeld && !adsHeldNow;
@@ -5554,6 +5594,7 @@ void __fastcall Hook_MovementTick(void* param1, unsigned int param2)
     if (param1 && g_pitchAccum && g_yawAccum && !g_modConfig.disableControllerInputX64 && !menuOpenX64) {
         float leftX, leftY, rightX, rightY;
         if (Controller_GetLeftStick(leftX, leftY) && Controller_GetRightStick(rightX, rightY)) {
+            GateGameplaySticksX64(leftX, leftY, rightX, rightY);
             float moveX, moveY, lookX, lookY;
             RouteStickAxes_Exported(leftX, leftY, rightX, rightY, g_modConfig.stickLayout, moveX, moveY, lookX, lookY);
             float dt = Controller_DeltaTimeSeconds();
@@ -5694,6 +5735,7 @@ void __fastcall Hook_MovementTick(void* param1, unsigned int param2)
     float leftX, leftY, rightX, rightY;
     if (!Controller_GetLeftStick(leftX, leftY)) return;
     if (!Controller_GetRightStick(rightX, rightY)) return;
+    GateGameplaySticksX64(leftX, leftY, rightX, rightY);
 
     float moveX, moveY, lookX, lookY;
     RouteStickAxes_Exported(leftX, leftY, rightX, rightY, g_modConfig.stickLayout, moveX, moveY, lookX, lookY);
@@ -5759,6 +5801,7 @@ void __fastcall Hook_MovementTick(void* param1, unsigned int param2)
     unsigned short xiButtons = 0;
     unsigned char leftTrigger = 0, rightTrigger = 0;
     if (Controller_GetRawButtonsAndTriggers(xiButtons, leftTrigger, rightTrigger)) {
+        GateGameplayPadX64(xiButtons, leftTrigger, rightTrigger);
         if (menuOpenX64) { xiButtons = 0; leftTrigger = 0; rightTrigger = 0; } // see menuOpenX64
         if (g_kbuttonActivate && g_kbuttonDeactivate) {
             int timestamp = g_timestampPtr ? static_cast<int>(*g_timestampPtr) : 0;
@@ -6361,7 +6404,7 @@ constexpr float kMountedAimBytesPerSecond = 60.0f;
 void __fastcall Hook_MountedAimTick(int player, void* cmd)
 {
     g_realMountedAimTick(player, cmd);
-    if (!cmd) return;
+    if (!cmd || NcpPluginUiCaptureX64()) return;
     auto* cmdBytesEarly = reinterpret_cast<unsigned char*>(cmd);
 
     if (g_missileGuidanceLinkedX64) {
@@ -6394,6 +6437,7 @@ void __fastcall Hook_MountedAimTick(int player, void* cmd)
     float leftX, leftY, rightX, rightY;
     if (!Controller_GetLeftStick(leftX, leftY)) return;
     if (!Controller_GetRightStick(rightX, rightY)) return;
+    GateGameplaySticksX64(leftX, leftY, rightX, rightY);
 
     float moveX, moveY, lookX, lookY;
     RouteStickAxes_Exported(leftX, leftY, rightX, rightY, g_modConfig.stickLayout, moveX, moveY, lookX, lookY);
@@ -10269,6 +10313,7 @@ void __fastcall Hook_MovementTickMP(int param1, void* param2, unsigned int param
     if (applyStickInjection && param2 && g_pitchAccum && g_yawAccum && !g_modConfig.disableControllerInputX64) {
         float leftX, leftY, rightX, rightY;
         if (Controller_GetLeftStick(leftX, leftY) && Controller_GetRightStick(rightX, rightY)) {
+            GateGameplaySticksX64(leftX, leftY, rightX, rightY);
             float moveXUnused, moveYUnused, lookX, lookY;
             RouteStickAxes_Exported(leftX, leftY, rightX, rightY, g_modConfig.stickLayout, moveXUnused, moveYUnused, lookX, lookY);
             float dt = Controller_DeltaTimeSeconds();
@@ -10294,6 +10339,7 @@ void __fastcall Hook_MovementTickMP(int param1, void* param2, unsigned int param
     if (applyStickInjection && param2 && !g_modConfig.disableControllerInputX64) {
         float leftX, leftY, rightX, rightY;
         if (Controller_GetLeftStick(leftX, leftY) && Controller_GetRightStick(rightX, rightY)) {
+            GateGameplaySticksX64(leftX, leftY, rightX, rightY);
             float moveX, moveY, lookX, lookY;
             RouteStickAxes_Exported(leftX, leftY, rightX, rightY, g_modConfig.stickLayout, moveX, moveY, lookX, lookY);
             (void)lookX; (void)lookY; // already consumed above, pre-hook
@@ -10335,6 +10381,7 @@ void __fastcall Hook_MovementTickMP(int param1, void* param2, unsigned int param
         unsigned char leftTrigger = 0, rightTrigger = 0;
         if (Controller_GetRawButtonsAndTriggers(xiButtons, leftTrigger, rightTrigger)
             && g_kbuttonActivate && g_kbuttonDeactivate) {
+            GateGameplayPadX64(xiButtons, leftTrigger, rightTrigger);
             int timestamp = g_timestampPtrMP ? static_cast<int>(*g_timestampPtrMP) : 0;
 
             if (g_fireStructMP) {

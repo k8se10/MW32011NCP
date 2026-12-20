@@ -271,7 +271,8 @@ typedef struct MW3NCP_CoreAPI {
     // ---- A plugin's own menu (v3) ---------------------------------------------------------------------------------
     // While on, the game gets no new key or button presses, its view does not turn and controller gameplay input is
     // held. Call with 1 every frame while the menu is open (it lapses after a second without that, so a broken menu cannot
-    // lock the player out) and with 0 when it closes. One flag for all plugins.
+    // lock the player out) and with 0 when it closes. Pad input still held then stays ignored until it is let go.
+    // One flag for all plugins.
     void (*SetUiCapture)(int on);
     int (*GetUiMouse)(MW3NCP_UiMouse* out); // 1 when out was filled
 

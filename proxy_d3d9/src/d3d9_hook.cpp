@@ -1557,6 +1557,12 @@ extern "C" int NcpPluginUiCaptureX64() { return PluginUiCapture(); }
 extern "C" void NcpSetPluginUiCaptureX64(int on)
 {
     if (on) {
+        // A mouse button held while the menu opens would keep firing or aiming behind it: the game gets its release.
+        if (!PluginUiCapture())
+            if (HWND window = GetGameWindow()) {
+                if (g_leftMouseButtonHeld) PostMessageA(window, WM_LBUTTONUP, 0, 0);
+                if (g_rightMouseButtonHeld) PostMessageA(window, WM_RBUTTONUP, 0, 0);
+            }
         InstallGetCursorPosHook();
         InstallMouseCaptureSuppressionHooks();
         if (g_origClipCursor) g_origClipCursor(nullptr);

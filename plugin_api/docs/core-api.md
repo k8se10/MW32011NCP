@@ -111,7 +111,7 @@ The main mod listens to `nsp.event` itself and shows a notice (at most every 15 
 
 ## A plugin menu
 
-`SetUiCapture(1)`, called every frame while your window is open, stops new key and button presses reaching the game, holds its view still and pauses controller gameplay input. It lapses after a second without a call; `SetUiCapture(0)` ends it at once. `GetUiMouse` gives the cursor, buttons and wheel.
+`SetUiCapture(1)`, called every frame while your window is open, stops new key and button presses reaching the game, holds its view still and pauses controller gameplay input. Triggers, buttons, the D-pad and the right stick that are still held when it ends stay ignored until the player lets go of them. It lapses after a second without a call; `SetUiCapture(0)` ends it at once. `GetUiMouse` gives the cursor, buttons and wheel.
 
 To add settings to the shared menu instead of drawing your own, include `mw3ncp_ui_protocol.h`, answer `MW3NCP_UI_QUERY` with one `MW3NCP_UI_SECTION` per page, and apply `MW3NCP_UI_SET`. See `examples/fun_effects`.
 
