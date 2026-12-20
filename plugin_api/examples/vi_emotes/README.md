@@ -72,7 +72,7 @@ emote, but you can still die.
 
 `BeamDamage` sets the damage per second (300 at first, 0 = only the light show). `BeamHits` (1 to 10, 3 at first) is
 how many separate hits land on each target every tenth of a second, each doing that full step of damage, so 3 triples
-it. `BeamEffect=0` `BeamEffect=0` hides the beam. In
+it. `BeamEffect=0` hides the beam. In
 co-op the partner's beam is shown and hurts as well; damage is worked out by the host, with the host's setting. Dancing
 party guests do not fire.
 
