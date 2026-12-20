@@ -484,7 +484,8 @@ inline void SetWalking(bool on)
 inline bool Steer(float dt)
 {
     const int health = At<int>(game::g_ps, game::kPsHealth);
-    if (health < g_health || !CanEmote()) return false;
+    const bool hurt = health < g_health && !beam::IsBeam(g_current->emote.id); // the beam is for fighting: only death ends it
+    if (hurt || !CanEmote()) return false;
     if (g_slot != 0 && !PartnerActive()) return false; // nobody holds us on the host's side any more
     g_health = health;
     const Loaded& l = *g_current;

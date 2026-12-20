@@ -67,7 +67,8 @@ an emote.
 The standard emote "Miku Miku Beam" fires a real beam: the hands gather light, then a beam leaves them for four and a half
 seconds. It stays level, follows her hands as they sweep from side to side, and ends at the first wall, so face what you
 want to hit before you start. Everything along it takes damage over time: enemies, hostile vehicles, and objects that can
-break, such as barrels and cars. Players, friendly soldiers and turrets are never hurt.
+break, such as barrels and cars. Players, friendly soldiers and turrets are never hurt. Being hurt does not stop this
+emote, but you can still die.
 
 `BeamDamage` sets the damage per second (300 at first, 0 = only the light show), and `BeamEffect=0` hides the beam. In
 co-op the partner's beam is shown and hurts as well; damage is worked out by the host, with the host's setting. Dancing
