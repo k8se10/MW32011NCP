@@ -43,8 +43,9 @@ an emote.
   hurt leaves the party and fights again. Soldiers riding something do not join. Dogs stop but do not dance. Helicopters,
   vehicles and turrets carry on as normal.
 - Dancing soldiers' guns are hidden and come back when they stop.
-- Once you stop dancing, the party's music comes from the nearest dancer: full volume within 4 m, silent beyond 45 m. The
-  original keeps it where you started the emote.
+- Once you stop dancing, the party's music comes from the dancers themselves, each at full volume within 4 m and silent
+  beyond 45 m. You hear which way they are, on headphones or surround speakers; walls muffle them and rooms echo. **3D party
+  music** (`Spatial`) turns that part off. The original keeps the music where you started the emote.
 - In Campaign, scripted scenes that wait for a held character wait until the party is over.
 - Office Chariot sits on whichever chair the level has loaded. Without one, the chair is invisible.
 - The original's GTA-only parts (vehicles, extra wheel pages, custom body animations) have no equivalent here.

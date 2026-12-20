@@ -28,6 +28,8 @@ inline const char kIniDefaults[] =
     "Enabled=1\n"
     "; Percent, 0 to 200\n"
     "Volume=100\n"
+    "; Party music comes from the dancers, is muffled by walls and echoes in rooms\n"
+    "Spatial=1\n"
     "WheelSounds=1\n"
     "[Party]\n"
     "; Characters join in without pressing the party key\n"
@@ -44,7 +46,7 @@ struct Setting {
 };
 enum {
     WheelKey, SyncKey, ResetKey, PadButton, PadTriggers, QuickTap, MoveCancels, LockRotation, CamDistance, SlowWheel,
-    ShowStatus, MusicOn, Volume, UiSounds, AutoJoin, Radius, MaxDancers, kSettingCount
+    ShowStatus, MusicOn, Volume, Spatial, UiSounds, AutoJoin, Radius, MaxDancers, kSettingCount
 };
 inline Setting g_set[kSettingCount] = {
     { "Controls", "WheelKey", nullptr, 0, 'B', 1, 254, 1 },
@@ -60,6 +62,7 @@ inline Setting g_set[kSettingCount] = {
     { "Emotes", "ShowStatus", "Show what is playing", MW3NCP_UI_TOGGLE, 0, 0, 1, 1 },
     { "Music", "Enabled", "Emote music", MW3NCP_UI_TOGGLE, 1, 0, 1, 1 },
     { "Music", "Volume", "Music volume", MW3NCP_UI_SLIDER, 100, 0, 200, 25 },
+    { "Music", "Spatial", "3D party music", MW3NCP_UI_TOGGLE, 1, 0, 1, 1 },
     { "Music", "WheelSounds", "Wheel sounds", MW3NCP_UI_TOGGLE, 1, 0, 1, 1 },
     { "Party", "AutoJoin", "Others join automatically", MW3NCP_UI_TOGGLE, 0, 0, 1, 1 },
     { "Party", "Radius", "Party radius (metres)", MW3NCP_UI_SLIDER, 500, 10, 500, 10 },

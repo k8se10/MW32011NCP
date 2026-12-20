@@ -107,7 +107,8 @@ inline std::shared_ptr<const vip::Pose> g_pose, g_fadeFrom;
 inline bool g_party = false;
 inline LoadedPtr g_partyEmote;
 inline double g_partyStart = 0;
-inline std::map<unsigned, V3> g_dancers; // where party guests dance, by entity number, also while out of view
+struct Dancer { V3 at; float open = -1; }; // open: how little the level is in the way, -1 before the first look
+inline std::map<unsigned, Dancer> g_dancers; // party guests by entity number, also while out of view
 inline std::map<int, Guest> g_guests; // by client entity
 
 inline std::vector<Retired> g_retired; // our own objects stay known to the hook until the engine is done with them
@@ -483,7 +484,7 @@ inline void PoseGuests(std::vector<game::Override>& out)
         const auto skeleton = SkeletonOf(obj);
         if (!skeleton->ok) continue; // dogs and machines
         const V3 at = At<V3>(c, game::kCentOrigin);
-        g_dancers[At<unsigned short>(c, game::kCentNumber)] = at;
+        g_dancers[At<unsigned short>(c, game::kCentNumber)].at = at + V3{ 0, 0, 50 };
         Guest& g = kept[n.second];
         const auto old = g_guests.find(n.second);
         if (old != g_guests.end()) g = old->second;
@@ -513,21 +514,106 @@ inline void PoseGuests(std::vector<game::Override>& out)
     g_guests.swap(kept);
 }
 
-// The party's music comes from its dancers: full volume within 4 m of the nearest one, silent beyond 45 m.
-inline float PartyVolume(V3 listener)
+// ---- Where the music is ----------------------------------------------------------------------------------------------
+
+struct Listener { V3 at, ahead, left, up; };
+inline Listener Ears()
 {
-    float nearest = 1e9f;
+    const float* v = game::g_viewOrigin; // the camera, then its axes
+    return { { v[0], v[1], v[2] }, { v[3], v[4], v[5] }, { v[6], v[7], v[8] }, { v[9], v[10], v[11] } };
+}
+// Metres to the level's nearest surface, or `most`.
+inline float Reach(V3 from, V3 way, float most)
+{
+    const float o[3] = { from.x, from.y, from.z }, w[3] = { way.x, way.y, way.z };
+    MW3NCP_MapHit hit;
+    return g_core->RaycastMap(o, w, most * vip::kInches, &hit) ? hit.distance / vip::kInches : most;
+}
+
+// The listener's room, from one ray a frame: three towards a ceiling and eight around.
+inline void FeelRoom(const Listener& ear, audio::Placement& p)
+{
+    static float reach[11] = { 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40 };
+    static int next = 0;
+    const float a = next < 3 ? next * 2.0944f : (next - 3) * 0.7854f;
+    reach[next] = Reach(ear.at, next < 3 ? V3{ cosf(a) * 0.35f, sinf(a) * 0.35f, 1 } : V3{ cosf(a), sinf(a), 0 }, 40);
+    next = (next + 1) % 11;
+    float roof = 0, walls = 0, size = 0;
+    for (int i = 0; i < 11; ++i) {
+        if (i < 3) roof += reach[i] < 12 ? 1 / 3.0f : 0; // higher up may be the sky
+        else { walls += reach[i] < 25 ? 0.125f : 0; size += reach[i] / 8; }
+    }
+    p.echo = walls * (0.08f + 0.42f * roof);
+    p.decay = 0.4f + std::min(40.0f, size) * 0.05f;
+}
+
+// The party's music comes from its dancers, all of those near enough at once. Each is at full volume within 4 m and silent
+// beyond 45 m, and quieter and duller with a wall in between. Returns the volume.
+inline float PartyMix(const Listener& ear, bool mapReady, float dt, audio::Placement& p)
+{
+    struct Near { float metres, gain; Dancer* dancer; };
+    std::vector<Near> near_;
     for (auto d = g_dancers.begin(); d != g_dancers.end();) {
         const game::u8* ent = g_holdEnt[d->first];
         const int state = g_hold[d->first];
         const bool gone = state == kNotHeld || state == kLeft ||
             (state == kHeld && (At<int>(ent, game::kEntUses) != g_holdUses[d->first] || At<int>(ent, game::kEntHealth) <= 0));
         if (gone) { d = g_dancers.erase(d); continue; }
-        nearest = std::min(nearest, vip::len(d->second - listener) / vip::kInches);
+        const float metres = vip::len(d->second.at - ear.at) / vip::kInches;
+        const float k = std::max(0.0f, std::min(1.0f, 1.0f - (metres - 4.0f) / 41.0f));
+        if (k > 0) near_.push_back({ metres, k * k, &d->second });
         ++d;
     }
-    const float k = std::max(0.0f, std::min(1.0f, 1.0f - (nearest - 4.0f) / 41.0f));
-    return k * k;
+    if (near_.empty()) return 0;
+    std::sort(near_.begin(), near_.end(), [](const Near& a, const Near& b) { return a.metres < b.metres; });
+    if (near_.size() > 16) near_.resize(16);
+
+    // Walls: a few rays a frame, each to a slightly different spot so that a doorway or a fence counts as half open.
+    static unsigned turn = 0;
+    for (size_t i = 0; i < std::min<size_t>(4, near_.size()); ++i) {
+        Dancer& d = *near_[++turn % near_.size()].dancer;
+        const V3 spot = d.at + V3{ (turn * 37 % 25) - 12.0f, (turn * 53 % 25) - 12.0f, (turn * 71 % 31) - 15.0f };
+        const float far_ = vip::len(spot - ear.at) / vip::kInches;
+        const bool clear = !mapReady || far_ < 1 || Reach(ear.at, spot - ear.at, far_) >= far_ - 0.4f;
+        d.open = d.open < 0 ? (clear ? 1.0f : 0.0f) : d.open + ((clear ? 1.0f : 0.0f) - d.open) * 0.15f;
+    }
+
+    float power[audio::kMaxSpeakers] = {}, total = 0, open = 0, loudest = 0;
+    for (const Near& n : near_) {
+        const V3 to = n.dancer->at - ear.at;
+        const auto along = [&](V3 axis) { return (to.x * axis.x + to.y * axis.y + to.z * axis.z) / vip::kInches; };
+        const float ahead = along(ear.ahead), clear = n.dancer->open < 0 ? 1.0f : n.dancer->open;
+        const float w = n.gain * (0.35f + 0.65f * clear);
+        float speakers[audio::kMaxSpeakers] = {};
+        if (!g_audio.Aim(-along(ear.left), along(ear.up), ahead, speakers)) speakers[0] = speakers[1] = 0.7f;
+        for (int s = 0; s < audio::kMaxSpeakers; ++s) power[s] += w * w * speakers[s] * speakers[s];
+        // Ears hear less treble from behind, which is how front and back differ on two speakers.
+        open += w * w * clear * (1 - 0.15f * std::max(0.0f, -ahead / std::max(1.0f, n.metres)));
+        total += w * w;
+        loudest = std::max(loudest, w);
+    }
+    for (int s = 0; s < audio::kMaxSpeakers; ++s) p.speakers[s] = sqrtf(power[s] / total);
+    p.open = open / total;
+    p.spread = std::max(0.25f, std::min(0.8f, 1 - (near_[0].metres - 1) / 3)); // surrounds you up close, and never one ear only
+    return loudest;
+}
+
+inline void PlaceMusic(float dt)
+{
+    static audio::Placement p; // kept while nobody is near, so the sound fades out where it was
+    const Listener ear = Ears();
+    const bool mapReady = Get(Spatial) && g_core->GetMapState() == 2;
+    std::lock_guard<std::mutex> l(g_audioLock);
+    float volume = 1;
+    if (g_current) { p.spread = 1; p.open = 1; }
+    else volume = PartyMix(ear, mapReady, dt, p);
+    if (mapReady) FeelRoom(ear, p);
+    else p.echo = 0;
+    if (!Get(Spatial)) { p.spread = 1; p.open = 1; }
+    g_audio.Place(p, dt);
+    // With nobody near enough it plays on silently, so it is still in time with the dance when someone is.
+    const float step = dt * 2.0f;
+    g_musicFade = g_current ? 1.0f : g_musicFade + std::max(-step, std::min(step, volume - g_musicFade));
 }
 
 inline void SlowMotion(bool on)
@@ -592,12 +678,8 @@ inline void Tick()
     for (Retired& r : g_retired) { next.push_back(r.o); --r.frames; }
     g_retired.erase(std::remove_if(g_retired.begin(), g_retired.end(), [](const Retired& r) { return r.frames <= 0; }), g_retired.end());
 
-    // With nobody near enough it plays on silently, so it is still in time with the dance when someone is.
-    if (g_current) g_musicFade = 1.0f;
-    else if (g_partyEmote) {
-        const float step = static_cast<float>(std::min(dt, 0.1)) * 2.0f; // half a second, when a dancer joins or leaves
-        g_musicFade = g_musicFade + std::max(-step, std::min(step, PartyVolume(PlayerOrigin()) - g_musicFade));
-    } else StopMusic();
+    if (g_current || g_partyEmote) PlaceMusic(static_cast<float>(std::min(dt, 0.1)));
+    else StopMusic();
 
     {
         std::unique_lock<std::shared_mutex> l(game::g_poseLock);

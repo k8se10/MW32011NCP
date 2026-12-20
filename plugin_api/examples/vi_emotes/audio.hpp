@@ -1,6 +1,11 @@
 // Emote music (an intro, then a loop with no gap) and the wheel's sounds, through XAudio2.
 #pragma once
+#define XAUDIO2_HELPER_FUNCTIONS
 #include <xaudio2.h>
+#include <xaudio2fx.h>
+#include <x3daudio.h>
+#include <algorithm>
+#include <cmath>
 #include <memory>
 #include "media.hpp"
 
@@ -38,6 +43,14 @@ struct Music {
     bool hasIntro = false, hasLoop = false;
 };
 
+constexpr int kMaxSpeakers = 8;
+struct Placement { // how the music reaches the listener, apart from its volume
+    float speakers[kMaxSpeakers] = {}; // of a sound at a point, see Player::Aim
+    float spread = 1;                  // 1 = plain stereo, 0 = only the point
+    float open = 1;                    // 0 = fully muffled by walls
+    float echo = 0, decay = 1;         // the listener's room: reverb level and seconds
+};
+
 class Player {
 public:
     bool Init()
@@ -45,7 +58,21 @@ public:
         if (engine_) return true;
         if (failed_) return false;
         CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-        if (FAILED(XAudio2Create(&engine_)) || FAILED(engine_->CreateMasteringVoice(&master_))) { engine_ = nullptr; failed_ = true; }
+        if (FAILED(XAudio2Create(&engine_)) || FAILED(engine_->CreateMasteringVoice(&master_, XAUDIO2_DEFAULT_CHANNELS, kRate))) { engine_ = nullptr; failed_ = true; }
+        if (!engine_) return false;
+        XAUDIO2_VOICE_DETAILS d;
+        master_->GetVoiceDetails(&d);
+        DWORD mask = 0;
+        speakers_ = d.InputChannels;
+        placed_ = speakers_ >= 2 && speakers_ <= kMaxSpeakers && SUCCEEDED(master_->GetChannelMask(&mask)) && mask &&
+                  SUCCEEDED(X3DAudioInitialize(mask, X3DAUDIO_SPEED_OF_SOUND, x3d_));
+        IUnknown* effect = nullptr;
+        if (placed_ && SUCCEEDED(XAudio2CreateReverb(&effect))) {
+            XAUDIO2_EFFECT_DESCRIPTOR e = { effect, TRUE, 2 };
+            const XAUDIO2_EFFECT_CHAIN chain = { 1, &e };
+            if (FAILED(engine_->CreateSubmixVoice(&echo_, 2, kRate, 0, 0, nullptr, &chain))) echo_ = nullptr;
+            effect->Release();
+        }
         return engine_ != nullptr;
     }
     void Play(std::shared_ptr<Music> m, float volume)
@@ -53,7 +80,17 @@ public:
         Stop();
         if (!m || (!m->hasIntro && !m->hasLoop) || !Init()) return;
         const Wave& first = m->hasIntro ? m->intro : m->loop;
-        if (FAILED(engine_->CreateSourceVoice(&voice_, &first.format))) { voice_ = nullptr; return; }
+        XAUDIO2_SEND_DESCRIPTOR to[2] = { { 0, master_ }, { 0, echo_ } };
+        const XAUDIO2_VOICE_SENDS sends = { echo_ ? 2u : 1u, to };
+        if (FAILED(engine_->CreateSourceVoice(&voice_, &first.format, XAUDIO2_VOICE_USEFILTER, 2.0f, nullptr, &sends))) { voice_ = nullptr; return; }
+        channels_ = first.format.nChannels;
+        if (channels_ <= 2 && speakers_ <= kMaxSpeakers) {
+            voice_->GetOutputMatrix(master_, channels_, speakers_, stereo_);
+            memcpy(matrix_, stereo_, sizeof(matrix_));
+        }
+        open_ = 1;
+        level_ = 0;
+        Echo();
         music_ = m;
         if (m->hasIntro) Submit(voice_, m->intro, false);
         // A loop in another sample format cannot follow on the same voice; in the releases both parts of an emote always match.
@@ -75,6 +112,57 @@ public:
         if (on) voice_->Stop(); else voice_->Start();
     }
     void Volume(float v) { if (voice_) voice_->SetVolume(v); }
+    // Speaker levels for a sound in a direction: metres to the right, up and ahead of the listener.
+    bool Aim(float right, float up, float ahead, float* out)
+    {
+        if (!Init() || !placed_) return false;
+        X3DAUDIO_LISTENER ear = {};
+        ear.OrientFront = { 0, 0, 1 };
+        ear.OrientTop = { 0, 1, 0 };
+        X3DAUDIO_DISTANCE_CURVE_POINT points[2] = { { 0, 1 }, { 1, 1 } }; // direction only: the caller owns the distance
+        X3DAUDIO_DISTANCE_CURVE flat = { points, 2 };
+        X3DAUDIO_EMITTER from = {};
+        from.OrientFront = { 0, 0, 1 };
+        from.OrientTop = { 0, 1, 0 };
+        from.Position = { right, up, ahead };
+        from.ChannelCount = 1;
+        from.CurveDistanceScaler = 1;
+        from.InnerRadius = 2;
+        from.InnerRadiusAngle = X3DAUDIO_PI / 4;
+        from.pVolumeCurve = &flat;
+        X3DAUDIO_DSP_SETTINGS dsp = {};
+        dsp.SrcChannelCount = 1;
+        dsp.DstChannelCount = speakers_;
+        dsp.pMatrixCoefficients = out;
+        X3DAudioCalculate(x3d_, &ear, &from, X3DAUDIO_CALCULATE_MATRIX, &dsp);
+        return true;
+    }
+    // Moves the sound towards the placement, smoothly. False when XAudio2 refused something.
+    bool Place(const Placement& p, float seconds)
+    {
+        if (!voice_ || !placed_ || channels_ > 2) return true;
+        const float k = std::min(1.0f, seconds * 8.0f);
+        const float share = channels_ == 2 ? 0.7f : 1.0f; // both of the music's channels meet at the point
+        for (UINT32 s = 0; s < speakers_; ++s)
+            for (UINT32 c = 0; c < channels_; ++c) {
+                float& m = matrix_[s * channels_ + c];
+                m += (stereo_[s * channels_ + c] * p.spread + p.speakers[s] * share * (1 - p.spread) - m) * k;
+            }
+        open_ += (p.open - open_) * k;
+        level_ += (p.echo - level_) * k;
+        bool ok = SUCCEEDED(voice_->SetOutputMatrix(master_, channels_, speakers_, matrix_));
+        XAUDIO2_FILTER_PARAMETERS f = { LowPassOnePoleFilter, 1.0f, 1.0f };
+        if (open_ < 0.98f) f.Frequency = XAudio2CutoffFrequencyToOnePoleCoefficient(700.0f * powf(28.0f, open_), kRate);
+        ok = SUCCEEDED(voice_->SetFilterParameters(&f)) && ok;
+        if (echo_ && fabsf(p.decay - decay_) > 0.15f * decay_) {
+            XAUDIO2FX_REVERB_I3DL2_PARAMETERS room = XAUDIO2FX_I3DL2_PRESET_ROOM;
+            room.DecayTime = decay_ = p.decay;
+            XAUDIO2FX_REVERB_PARAMETERS native;
+            ReverbConvertI3DL2ToNative(&room, &native);
+            ok = SUCCEEDED(echo_->SetEffectParameters(0, &native, sizeof(native))) && ok;
+        }
+        return Echo() && ok;
+    }
     void Sound(const wchar_t* name, float volume)
     {
         if (!Init()) return;
@@ -95,6 +183,13 @@ public:
     }
 
 private:
+    static constexpr UINT32 kRate = 48000; // one rate for all voices, and one the reverb takes
+    bool Echo()
+    {
+        if (!echo_ || channels_ > 2) return true;
+        const float two[4] = { level_, 0, 0, level_ }, one[2] = { level_, level_ };
+        return SUCCEEDED(voice_->SetOutputMatrix(echo_, channels_, 2, channels_ == 2 ? two : one));
+    }
     struct Effect {
         std::wstring name;
         Wave wave;
@@ -112,6 +207,11 @@ private:
     IXAudio2* engine_ = nullptr;
     IXAudio2MasteringVoice* master_ = nullptr;
     IXAudio2SourceVoice* voice_ = nullptr;
+    IXAudio2SubmixVoice* echo_ = nullptr;
+    X3DAUDIO_HANDLE x3d_ = {};
+    UINT32 speakers_ = 0, channels_ = 0;
+    bool placed_ = false;
+    float stereo_[2 * kMaxSpeakers] = {}, matrix_[2 * kMaxSpeakers] = {}, open_ = 1, level_ = 0, decay_ = 0.01f;
     std::shared_ptr<Music> music_;
     std::vector<std::unique_ptr<Effect>> effects_;
     bool paused_ = false, failed_ = false;
