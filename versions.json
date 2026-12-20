@@ -7,9 +7,9 @@
       "version": "v0.0.6-x64",
       "tag": "v0.0.6-x64",
       "released": "2026-12-10",
-      "status": "latest",
-      "label": "Latest - not an LTS candidate",
-      "note": "Hotfix for v0.0.5-x64. Not an LTS candidate: known hangs with every visual enhancement on (issue #30). v0.0.4-x64 stays the 0.0.x LTS candidate.",
+      "status": "lts",
+      "note": "LTS since 2026-12-20 by direct decision (LTS_POLICY.md). Known issue: hangs with every visual enhancement on (issue #30).",
+      "label": "LTS",
       "latest": true
     },
     {
@@ -24,9 +24,9 @@
       "version": "v0.0.4-x64",
       "tag": "v0.0.4-x64",
       "released": "2026-12-07",
-      "status": "lts-candidate",
-      "note": "LTS candidate since 2026-12-07; eligible for LTS promotion 2027-01-04 (LTS_POLICY.md)",
-      "label": "LTS candidate"
+      "status": "archived",
+      "label": "Archived on 2026-12-20 - please update",
+      "note": "Archived 2026-12-20; its LTS candidacy ended when v0.0.6-x64 became the LTS (LTS_POLICY.md)."
     },
     {
       "version": "v0.0.3-x64",
