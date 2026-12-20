@@ -15,6 +15,10 @@ code must find them by signature (`plugin_api/examples/vi_emotes/game.hpp` has t
 | `14006af30` | Calculate the view (camera) |
 | `1402f41b0` | Set up a DObj from models |
 | `140049430` | Player slot of a local client |
+| `1401383c0` | Run one server entity for this frame |
+| `140138670` | Run its think function when due (AI behaviour and movement for a soldier) |
+| `14026a250` | Give its animation this frame's time |
+| `14016a160` | Spend that time and emit animation markers; returns nonzero while more remain |
 | `1402c3890`, `1402c5700` | `Dvar_FindVar`, `Dvar_SetFloat` (writes only work on the main thread) |
 
 ## Data
@@ -40,12 +44,17 @@ Each is read from a sig-scanned instruction's displacement.
 **Client entity** (stride `0x1a8`): `+0x18` origin, `+0x24` angles, `+0xdc` type (`0xD` = character), `+0x160` number,
 `+0x18c` bit 0 valid.
 
+**Server entity** (stride `0x2a0`): `+0x74` times the slot was freed, `+0x84` number, `+0x88` ground entity (`0x7ff` = in
+the air), `+0x118` actor, `+0x16c` health, `+0x1f0` link to a parent, `+0x168` next think time.
+
 **DObj:** `+8` duplicate-bone string, `+0xD` model count, `+0xE` bone count, `+0x60` bones already calculated (24 bytes),
 `+0x78` skeleton timestamp, `+0x80` skeleton, `+0x88` radius, `+0xA8` models, then one parent byte per model (`0xFF`:
 share bones by name, else a bone index of the whole object).
 
 ## Behaviour worth knowing
 
+- AI scripts fire a weapon only after a "fire" or "end" animation marker. Skipping a soldier's think, animation time and
+  markers therefore stops movement, aiming and shooting together, and the soldier resumes where they left off.
 - Skeleton matrices are 32 bytes: quaternion, translation, and a scale of 2. The translation is relative to the refdef's
   view offset, not to the camera origin.
 - The player has no third-person body in first person, so a plugin must build its own object from the models of the level's

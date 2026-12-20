@@ -39,7 +39,10 @@ an emote.
 ## Limits
 
 - In co-op only the host can emote, and the partner does not see it: nothing is sent over the network.
-- Party mode changes how characters are drawn, not what they do. Enemies still move and shoot.
+- Party mode holds every soldier in range in place, friend and enemy, so nobody moves or shoots until it ends. Anyone you
+  hurt leaves the party and fights again. Soldiers riding something do not join. Dogs stop but do not dance. Helicopters,
+  vehicles and turrets carry on as normal.
+- In Campaign, scripted scenes that wait for a held character wait until the party is over.
 - Office Chariot sits on whichever chair the level has loaded. Without one, the chair is invisible.
 - The original's GTA-only parts (vehicles, extra wheel pages, custom body animations) have no equivalent here.
 

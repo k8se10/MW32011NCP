@@ -468,6 +468,9 @@ bool InstallHooks()
         { t.calcPose, reinterpret_cast<void*>(&game::Hook_CalcPose), reinterpret_cast<void**>(&game::o_CalcPose) },
         { t.calcView, reinterpret_cast<void*>(&emote::Hook_CalcView), reinterpret_cast<void**>(&game::o_CalcView) },
         { t.addViewmodel, reinterpret_cast<void*>(&emote::Hook_AddViewmodel), reinterpret_cast<void**>(&game::o_AddViewmodel) },
+        { t.think, reinterpret_cast<void*>(&emote::Hook_Think), reinterpret_cast<void**>(&game::o_Think) },
+        { t.animTime, reinterpret_cast<void*>(&emote::Hook_AnimTime), reinterpret_cast<void**>(&game::o_AnimTime) },
+        { t.animMarks, reinterpret_cast<void*>(&emote::Hook_AnimMarks), reinterpret_cast<void**>(&game::o_AnimMarks) },
         { t.addPlayers, reinterpret_cast<void*>(&emote::Hook_AddPlayers), reinterpret_cast<void**>(&game::o_AddPlayers) }, // last: it starts emotes
     };
     for (auto& h : hooks)

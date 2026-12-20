@@ -35,6 +35,9 @@ typedef void (*CalcView_t)(int localClient);
 typedef u8* (*GetDObj_t)(int entnum, int localClient);
 typedef const char* (*ScriptString_t)(unsigned id);
 typedef u8* (*FindAsset_t)(unsigned type, const char* name);
+typedef void (*EntityStep_t)(u8* ent);
+typedef void (*EntityTime_t)(u8* ent, float seconds);
+typedef int (*EntityMarks_t)(u8* ent, int notify);
 typedef unsigned (*LocalPlayer_t)(unsigned localClient);
 typedef u8* (*FindDvar_t)(const char* name);
 typedef void (*SetDvarFloat_t)(u8* dvar, float value);
@@ -48,6 +51,9 @@ inline AddDObj_t AddDObj;
 inline GetDObj_t GetDObj;
 inline ScriptString_t ScriptString;
 inline FindAsset_t FindAsset;
+inline EntityStep_t o_Think;   // the server's three steps for one entity: its behaviour,
+inline EntityTime_t o_AnimTime; // the time its animation gets this frame,
+inline EntityMarks_t o_AnimMarks; // and spending that time, which emits the markers scripts shoot on
 inline LocalPlayer_t LocalPlayer; // which player slot is ours
 inline FindDvar_t FindDvar;       // these two only serve the slow-motion wheel and may be missing
 inline SetDvarFloat_t SetDvarFloat;
@@ -60,6 +66,8 @@ inline u8* g_emptyString;      // the engine's id for "" (read when needed: it i
 constexpr int kCentStride = 0x1a8, kMaxEntities = 0x800;
 constexpr int kCentOrigin = 0x18, kCentAngles = 0x24, kCentType = 0xdc, kCentNumber = 0x160, kCentValid = 0x18c;
 constexpr int kTypeActor = 0xD;
+// Server entity
+constexpr int kEntUses = 0x74 /* times the slot was freed */, kEntNumber = 0x84, kEntGround = 0x88, kEntActor = 0x118, kEntHealth = 0x16c, kEntLink = 0x1f0;
 constexpr int kPsType = 4, kPsOrigin = 0x1c, kPsGround = 0x6c, kPsAngles = 0x10c, kPsHealth = 0x160;
 constexpr unsigned kAssetXModel = 4;
 
@@ -90,13 +98,16 @@ inline u8* Rip(u8* fn, int off, const char* opcode, int opcodeLen, int insnLen)
     return fn + off + insnLen + At<int>(fn, off + opcodeLen);
 }
 
-struct Targets { u8 *calcPose, *addPlayers, *addViewmodel, *calcView; };
+struct Targets { u8 *calcPose, *addPlayers, *addViewmodel, *calcView, *think, *animTime, *animMarks; };
 inline bool Resolve(Targets& t)
 {
     t.calcPose = Scan("pose", "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 49 8B D8 48 8B FA 48 8B F1 4C 8D 44 24 48");
     t.addPlayers = Scan("players", "48 8B C4 48 89 68 10 48 89 70 18 57 41 56 41 57");
     t.addViewmodel = Scan("viewmodel", "41 56 48 83 EC 40 F3 0F 10 4C 24 78 45 8B D1 41 83 E2 02");
     t.calcView = Scan("view", "40 55 56 48 81 EC A8 00 00 00 F6 05 ?? ?? ?? ?? 02");
+    t.think = Scan("behaviour", "40 53 48 83 EC 20 8B 81 68 01 00 00 48 8B D9 85 C0 7E ?? 3B 05 ?? ?? ?? ?? 7F ?? 0F B6 81 43 01 00 00");
+    t.animTime = Scan("animation time", "48 83 EC 38 0F 29 74 24 20 0F 28 F1 E8 ?? ?? ?? ?? 48 85 C0 74 0B 0F 28 CE 48 8B C8 E8 ?? ?? ?? ?? 0F 28 74 24 20 48 83 C4 38 C3");
+    t.animMarks = Scan("animation markers", "81 A1 58 01 00 00 FF FF FB FF 44 8B C2");
     AllocSkel = reinterpret_cast<AllocSkel_t>(Scan("skeleton", "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 8B 35 ?? ?? ?? ??"));
     AddDObj = reinterpret_cast<AddDObj_t>(Scan("scene", "48 89 54 24 10 55 56 41 54 41 55 41 57 48 83 EC 40"));
     GetDObj = reinterpret_cast<GetDObj_t>(Scan("object", "48 63 C1 48 8D 0D ?? ?? ?? ?? 0F BF 0C 41 85 C9 74 14 8B C1 48 8D 0D ?? ?? ?? ?? 48 69 C0 B0 00 00 00 48 03 C1 C3 33 C0 C3 CC CC CC CC CC CC CC 48 63 C1"));
@@ -106,7 +117,7 @@ inline bool Resolve(Targets& t)
     FindDvar = reinterpret_cast<FindDvar_t>(Scan("settings", "48 89 5C 24 18 57 48 83 EC 20 48 89 6C 24 30 48 8B F9"));
     SetDvarFloat = reinterpret_cast<SetDvarFloat_t>(Scan("setting write", "40 53 48 83 EC 50 80 79 0C 01 48 8B D9 75 08 F3 0F 11 4C 24 20 EB ?? 0F 57 DB 4C 8D 05 ?? ?? ?? ?? F3 0F 5A D9 BA 20 00 00 00 48 8D 4C 24 30"));
     u8* create = Scan("object setup", "4C 8B DC 4D 89 4B 20 45 89 43 18 49 89 53 10 49 89 4B 08");
-    if (!t.calcPose || !t.addPlayers || !t.addViewmodel || !t.calcView || !AllocSkel || !AddDObj || !GetDObj || !ScriptString || !FindAsset || !LocalPlayer || !create) return false;
+    if (!t.calcPose || !t.addPlayers || !t.addViewmodel || !t.calcView || !t.think || !t.animTime || !t.animMarks || !AllocSkel || !AddDObj || !GetDObj || !ScriptString || !FindAsset || !LocalPlayer || !create) return false;
     u8* firstOrigin = Rip(t.addPlayers, 0x1b, "\x48\x8D\x3D", 3, 7);
     g_ps = Rip(t.calcView, 0x16f, "\x48\x8D\x0D", 3, 7);
     g_viewAngles = reinterpret_cast<float*>(Rip(t.calcView, 0x33c, "\x4C\x8D\x3D", 3, 7));

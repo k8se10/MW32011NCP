@@ -50,6 +50,13 @@ inline std::atomic<float> g_musicFade{1.0f}; // distance part of the volume
 inline std::atomic<double> g_lastTick{-100.0};  // real time of the last client frame
 inline std::atomic<bool> g_wantSlow{false};
 
+// Party guests stand still and stop fighting: the server skips their behaviour and animation steps, and the engine's AI
+// only fires on animation markers. Written by the game thread, read and updated by the server's frame.
+enum { kNotHeld, kAsked, kHeld, kLeft }; // kLeft: hurt, dead or riding something, so out of this party
+inline std::atomic<int> g_hold[game::kMaxEntities];
+inline std::atomic<int> g_holdHealth[game::kMaxEntities], g_holdUses[game::kMaxEntities]; // at the first server look
+inline std::atomic<double> g_holdSince[game::kMaxEntities];
+
 // Movement held for the emote, and what the player is really pressing; see OnPmove.
 enum { kFree, kHold, kWalk };
 inline std::atomic<int> g_control{kFree}, g_walkForward{0}, g_walkRight{0};
@@ -202,8 +209,20 @@ inline void StopPlayer()
     Retire(g_chair);
     if (!g_partyEmote) StopMusic();
 }
+inline void ReleaseGuests()
+{
+    for (auto& h : g_hold) h = kNotHeld;
+}
+inline void AskToHold(unsigned number)
+{
+    if (number >= game::kMaxEntities || g_hold[number] != kNotHeld) return;
+    g_holdSince[number] = RealTime();
+    g_holdUses[number] = -1;
+    g_hold[number] = kAsked;
+}
 inline void EndParty()
 {
+    ReleaseGuests();
     g_party = false;
     g_partyEmote.reset();
     g_guests.clear();
@@ -292,6 +311,7 @@ inline void StartPending()
     if (l->emote.id == "officechariot") MakeChair();
     if (Get(AutoJoin) || g_pendingParty) g_party = true;
     if (g_party) {
+        ReleaseGuests(); // everyone is welcome again
         g_partyEmote = l;
         g_partyStart = g_now;
     }
@@ -424,7 +444,7 @@ inline void PosePlayer(std::vector<game::Override>& out)
     out.push_back(Own(g_chair, chair, origin + vip::rotate(game::YawQ(g_yaw), at), yaw));
 }
 
-// Party mode. Only what is drawn changes: the characters' own behaviour is untouched, so enemies still fight.
+// Party mode: everyone in range is drawn dancing and held in place, see g_hold.
 inline void PoseGuests(std::vector<game::Override>& out)
 {
     if (!g_partyEmote) { g_guests.clear(); return; }
@@ -432,6 +452,7 @@ inline void PoseGuests(std::vector<game::Override>& out)
     if (!l.emote.loops && g_now - g_partyStart > l.stand.duration() + 0.1) {
         g_partyEmote.reset();
         g_guests.clear();
+        ReleaseGuests();
         return;
     }
     const V3 me = PlayerOrigin();
@@ -440,14 +461,21 @@ inline void PoseGuests(std::vector<game::Override>& out)
     for (int i = 0; i < game::kMaxEntities; ++i) {
         const game::u8* c = game::Cent(i);
         if (!game::IsLiveActor(c)) continue;
+        const unsigned number = At<unsigned short>(c, game::kCentNumber);
+        if (number >= game::kMaxEntities || g_hold[number] == kLeft) continue;
         const float d = vip::len(At<V3>(c, game::kCentOrigin) - me);
         if (d <= radius) around.push_back({ d, i });
+        else g_hold[number] = kNotHeld;
     }
     std::sort(around.begin(), around.end());
-    if (static_cast<int>(around.size()) > Get(MaxDancers)) around.resize(Get(MaxDancers));
+    while (static_cast<int>(around.size()) > Get(MaxDancers)) {
+        g_hold[At<unsigned short>(game::Cent(around.back().second), game::kCentNumber)] = kNotHeld;
+        around.pop_back();
+    }
     std::map<int, Guest> kept;
     for (const auto& n : around) {
         const game::u8* c = game::Cent(n.second);
+        AskToHold(At<unsigned short>(c, game::kCentNumber));
         game::u8* obj = game::GetDObj(At<unsigned short>(c, game::kCentNumber), 0);
         if (!obj) continue;
         const auto skeleton = SkeletonOf(obj);
@@ -595,6 +623,38 @@ inline void Hook_CalcView(int localClient)
         distance = std::max(12.0f, std::min(distance, hit.distance - 8.0f));
     for (int i = 0; i < 3; ++i) view[i] = pivot[i] + back[i] * distance;
 }
+
+// Whether the server should leave this entity alone this frame.
+inline bool Held(const game::u8* ent)
+{
+    const unsigned number = At<unsigned short>(ent, game::kEntNumber);
+    if (number >= game::kMaxEntities) return false;
+    std::atomic<int>& hold = g_hold[number];
+    const int state = hold;
+    if (state == kNotHeld) return false;
+    int expected = -1;
+    const int uses = At<int>(ent, game::kEntUses);
+    if (!g_holdUses[number].compare_exchange_strong(expected, uses) && expected != uses) {
+        hold = kNotHeld; // somebody new in this slot
+        return false;
+    }
+    if (state == kLeft) return false;
+    if (RealTime() - g_lastTick > 1.0 || !At<void*>(ent, game::kEntActor)) return false; // no frames: the party is gone
+    const int health = At<int>(ent, game::kEntHealth);
+    expected = state;
+    if (health <= 0 || At<void*>(ent, game::kEntLink) || (state == kHeld && health < g_holdHealth[number])) {
+        hold.compare_exchange_strong(expected, kLeft);
+        return false;
+    }
+    if (state == kHeld) return true;
+    // Let a jump or a climb finish first.
+    if (At<unsigned short>(ent, game::kEntGround) == 0x7ff && RealTime() - g_holdSince[number] < 1.2) return false;
+    g_holdHealth[number] = health;
+    return hold.compare_exchange_strong(expected, kHeld);
+}
+inline void Hook_Think(game::u8* ent) { if (!Held(ent)) game::o_Think(ent); }
+inline void Hook_AnimTime(game::u8* ent, float seconds) { if (!Held(ent)) game::o_AnimTime(ent, seconds); }
+inline int Hook_AnimMarks(game::u8* ent, int notify) { return Held(ent) ? 0 : game::o_AnimMarks(ent, notify); }
 
 // The engine's movement step, run by the server and again by the client's prediction: both must see the same input.
 inline void OnPmove(int phase, unsigned long long pmovePtr)
