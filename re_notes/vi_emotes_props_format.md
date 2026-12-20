@@ -87,7 +87,6 @@ sizes equal the gaps between texture data pointers, and the colour map renders c
 
 ## Open
 
-- Header size words, so the physical block start comes from the header and not from inference.
 - Header size words (the physical block currently starts at 0x10 + (word 2 rounded down to 16), which holds for the
   files checked).
 - Normal type 41 and the vertex buffer's +0x08 word (0x2bb2 for 1859 vertices).
