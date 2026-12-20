@@ -1,6 +1,6 @@
 # VI Emotes prop models: file format notes
 
-**Status:** Investigating (2026-12-20). Mesh, texture coordinates and textures decode and render correctly on test props; normals, skeletons and `.zcd` are still open. Goal: the vi_emotes plugin fetches CheesyPoofs346's `fortnite-props-1.4.0`
+**Status:** Investigating (2026-12-20). The GTA side is solved: all 458 model files parse (every index in range, every texture inside its allocation) and render correctly. Next: building the MW3 model at runtime. Goal: the vi_emotes plugin fetches CheesyPoofs346's `fortnite-props-1.4.0`
 release and converts its prop models at runtime into MW3 models, which are never bundled. Plugins may build engine
 assets (direct decision, 2026-12-20); the core mod still may not.
 
@@ -62,16 +62,24 @@ copy (each copy starts with the same header).
 | Semantic index | Size | Type | Decoding |
 |---|---|---|---|
 | 0 position | 8 | 16 | 64-bit word `v`: z = bits 8-31 (24 bits); y = (bits 32-47 << 8) OR bits 0-7 (24 bits); x = bits 48-63 (16 bits); each axis = min + q * scale. Found from per-bit flip rates; the scales give the widths exactly (extent / 2^bits). |
-| 4 normal | 4 | 41 | Not decoded: no 10:10:10 or octahedral packing matches the triangle normals. Normals are computed from the triangles for now. |
+| 4 normal | 4 | 41 | Octahedral: x = bits 0-9, y = bits 10-19, each `v / 511.5 - 1`, then unfold (z = 1 - abs(x) - abs(y); where z < 0, x and y become `(1 - abs(other)) * sign`). Bits 20-31 are probably the tangent. Median agreement with the triangle normals 0.976. |
 | 24/25 colour | 4 | 28 | RGBA8 |
 | 28/29 texcoord | 8 or 4 | 16 / 38 | type 16: two float32 in 0..1 |
 
 **Index data (meshlets).** The geometry's buffer object at +0x40 points (+0x18) at physical data laid out as:
-16-byte header (u16 meshlet count, u32 triangle count at +4, u32 vertex-reference count at +8), then one 16-byte
-descriptor per meshlet (low 16 bits of the first u32 = the meshlet's first vertex reference, high 16 = first
-triangle; the rest look like cone/culling data), then one u32 per triangle (three 7-bit local indices at bits 0, 7,
-14; meshlet index from bit 21), then u16 vertex references. A triangle's vertex = `refs[first_ref[m] + local]`.
-Meshlets hold up to 128 triangles. The block repeats once per detail level.
+12-byte header (u16 meshlet count, u16 flags, u32 triangle count, u32 vertex-reference count), then one 16-byte
+record per meshlet (+0 cone/culling word; +4: low 16 bits = the meshlet's first vertex reference, high 16 = its first
+triangle; +8, +12 more culling data), then one u32 per triangle (three 7-bit local indices at bits 0, 7, 14; meshlet
+index from bit 21), then u16 vertex references. A triangle's vertex = `refs[first_ref[m] + local]`. Meshlets hold up to
+128 triangles and 128 vertex references. The buffer object at geometry +0x40 points (+0) at a record whose +0x18 is
+the physical data pointer.
+
+**Which geometry and texture to use.** Each model has one real geometry plus 3-vertex placeholders left from the GTA
+shell prop (skip them). The model's shader map (+0x20, one u16 per geometry) sends the real geometry to the one shader
+whose slot 0 names an embedded texture. A shader's texture slots (+0x10) point at records whose +0x30 name record holds
+a 64-bit hash at +8; the dictionary texture whose own name record (texture +0x30) has the same hash is the match.
+Checked on all 458 files: slot 0 of that shader is always the colour map (format 72 or 78, sRGB), and every real
+geometry uses that shader.
 
 **Textures.** Texture dictionary (shader group +0x08): +0x20 hash array, +0x30 texture pointer array, +0x38 u16
 count. Texture record: +0x18 physical data pointer, +0x38 u16 width, +0x3A u16 height, +0x3F u8 DXGI format
