@@ -6,6 +6,7 @@
 #include "audio.hpp"
 #include "coop_link.hpp"
 #include "game.hpp"
+#include "loop_fix.hpp"
 #include "prop_engine.hpp"
 #include "settings.hpp"
 
@@ -184,11 +185,16 @@ inline LoadedPtr Load(const media::Emote& e, bool byIdOnly = false) // byIdOnly:
         }
         if (!l->stand.load(media::Pose(l->emote).c_str(), err)) { l->state = 2; return; }
         l->hasMove = l->emote.move && l->move.load(media::MovePose(l->emote).c_str(), err);
+        const double full = l->stand.duration() - l->stand.intro_duration();
+        const bool fortnite = l->emote.extra && !l->emote.id.compare(0, 3, "fn_"); // the collection's own conversions
+        const loopfix::Dance dance = fortnite ? loopfix::FixClip(l->stand) : loopfix::Dance();
         if (wantMusic) {
             auto m = std::make_shared<audio::Music>();
             m->hasIntro = m->intro.Load(media::EmoteFile(l->emote, L"intro.wav"));
             m->hasLoop = m->loop.Load(media::EmoteFile(l->emote, L"loop.wav"));
-            if (m->hasLoop && l->stand.loop) m->loop.FitLoop(l->stand.duration() - l->stand.intro_duration(), l->emote.extra);
+            if (dance.found) loopfix::Retime(l->stand, loopfix::FixSong(*m, dance, dance.doubled && std::fabs(m->loop.Seconds() - full) < 0.05));
+            else if (m->hasLoop && l->stand.loop && fortnite) loopfix::KeepStep(l->stand, m->loop);
+            else if (m->hasLoop && l->stand.loop) m->loop.FitLoop(l->stand.duration() - l->stand.intro_duration());
             l->music = m;
         }
         l->state = 1;

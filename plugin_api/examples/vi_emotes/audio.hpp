@@ -43,8 +43,8 @@ struct Wave {
     // Makes the music repeat in step with the dance, whose loop lasts `dance` seconds. Most files already last a whole
     // number of dance loops, silence at their end included, so that silence is part of the timing and stays. Files that
     // miss by a little are cut or padded to it, with a ringing end mixed over the start of the next repeat. Songs whose
-    // length has nothing to do with the dance keep their own; trimEdges then skips their silent ends on repeats.
-    void FitLoop(double dance, bool trimEdges)
+    // length has nothing to do with the dance keep their own.
+    void FitLoop(double dance)
     {
         loopBegin = loopLength = 0;
         if (format.wBitsPerSample != 16 || !format.nSamplesPerSec || !format.nChannels || format.nBlockAlign != format.nChannels * 2) return;
@@ -60,15 +60,17 @@ struct Wave {
         if (first == end) return;
 
         const double period = Period(dance, static_cast<double>(frames) / rate, static_cast<double>(end) / rate);
-        if (period > 0) { Rebuild(static_cast<UINT32>(period * rate + 0.5), end); return; }
-        if (!trimEdges) return;
-        // A gap counts from 10 ms, and 2 ms of it is kept: the rule of the Fortnite collection's own player.
-        const UINT32 minimum = std::max<UINT32>(1, rate / 100), guard = std::max<UINT32>(1, rate / 500);
-        const UINT32 begin = first >= minimum ? (first > guard ? first - guard : 0) : 0;
-        end = frames - end >= minimum ? std::min(frames, end + guard) : frames;
-        if (begin == 0 && end == frames) return;
+        if (period > 0) Rebuild(static_cast<UINT32>(period * rate + 0.5), end);
+    }
+    // Plays these samples instead, and repeats the part given.
+    void Use(std::vector<short> samples, UINT32 begin, UINT32 length)
+    {
+        fitted_ = std::move(samples);
+        data = reinterpret_cast<const BYTE*>(fitted_.data());
+        size = static_cast<UINT32>(fitted_.size() * 2);
         loopBegin = begin;
-        loopLength = end - begin;
+        loopLength = length;
+        file = std::vector<char>();
     }
     // The length in seconds the music should repeat at, or 0 for its own. full: the file's, sound: up to its last sound.
     static double Period(double dance, double full, double sound)

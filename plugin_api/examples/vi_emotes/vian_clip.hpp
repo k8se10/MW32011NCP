@@ -144,6 +144,7 @@ struct Clip {
     uint32_t version = 2;
     bool loop = true;
     uint32_t loop_start = 0; // frames before it play once (the intro)
+    uint32_t intro_kept = 0; // loop_fix.hpp took frames out after this many; 0 = none, or from the very start
     uint32_t flags = 0;
     Q body;                  // the clip's T-pose body frame (right, forward, up) in S space
     std::vector<Entry> entries;
@@ -205,6 +206,12 @@ struct Clip {
             err = "not a VI Emotes pose file (version 2 or 3)";
             return false;
         }
+        close_loop();
+        return true;
+    }
+
+    void close_loop()
+    {
         // Precompute C1-smooth shortest-path loop-seam closure toward loop_start so non-cyclic
         // source loops wrap cleanly without 1-frame snaps or shoulder/arm wind-up overshoot.
         loop_blend = 0.0f;
@@ -266,7 +273,6 @@ struct Clip {
             else if (seam_deg > 6.0f || seam_off > 0.012f)
                 loop_blend = std::fmin(3.0f, L * 0.12f);
         }
-        return true;
     }
 
     // frame position at time t: the intro once, then the loop part over and over

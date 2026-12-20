@@ -222,7 +222,9 @@ struct Track { // 30 frames per second, 7 floats per frame: position in metres, 
     float Frame(const vip::Clip& clip, float seconds) const
     {
         const uint32_t n = frames, start = clip.loop_start + (frames - clip.frames);
-        const float f = std::fmax(0.0f, seconds * clip.fps) + static_cast<float>(frames - clip.frames);
+        float f = std::fmax(0.0f, seconds * clip.fps);
+        if (f < clip.intro_kept) return f;
+        f += static_cast<float>(frames - clip.frames);
         if (clip.loop && f >= n) return start + std::fmod(f - start, static_cast<float>(n - start));
         return clip.loop ? f : std::fmin(f, n - 1.0f);
     }

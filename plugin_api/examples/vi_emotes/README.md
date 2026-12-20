@@ -36,8 +36,12 @@ once installed). The download needs about as much free space again while it inst
 - In the wheel they come after the standard emotes, A to Z. The letter is shown under the page number; Left and Right
   (D-pad left and right) jump to the next letter. The plugin menu lists only the standard emotes.
 - Emotes in both packs appear once, as the standard one. Emotes marked **W** that walk any way follow the stick, not only
-  forward. Music loops repeat in step with the dance. A song whose length has nothing to do with the dance plays in full,
-  and its repeats skip its silent start and end.
+  forward.
+- About half of these emotes were converted without their loop point: the dance snapped back to its very start and the song
+  restarted in the middle. The plugin finds where each dance really loops, joins its song again, and repeats the two
+  together. Files on disk are not changed.
+- The glows, particles and other effects these emotes have in Fortnite are not in the packs. Their author ported effects for
+  two emotes, for GTA VI only, and lists the rest as unfinished.
 - Turning it off hides them again; the files stay until you delete the `extra` folder.
 
 ## Controls
@@ -106,6 +110,7 @@ same emote files: one you do not have is not shown. `Share=0` turns all of it of
 | `prop_data.hpp` | The prop list, motion tracks, conversion to the engine's vertices, skinning |
 | `prop_engine.hpp` | Puts the props in the engine: buffers, materials, models |
 | `media.hpp` | Download, import and emote list, standard and extra |
+| `loop_fix.hpp` | Finds the true loop of the extra emotes and their songs |
 | `audio.hpp`, `wheel_draw.hpp`, `settings.hpp` | Music, drawing, `vi_emotes.ini` |
 | `tests/test_rig.cpp` | Checks the fit of every clip without the game |
 
