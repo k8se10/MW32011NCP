@@ -12422,6 +12422,14 @@ Developer: still flickers with `DlssTestNoHistory=1` (an earlier "no flicker" re
 **Not yet tried:** a Windows Defender exclusion for `texture_upscale_cache` (needs an administrator), serving fewer or smaller upscales during loads, and `CurvedSurfaces=0` to separate the GPU hang from the loading stalls.
 
 **Workaround:** run with fewer enhancements. `TextureRenderRes=1x` and `CurvedSurfaces=0` remove the two heaviest loads; the Visual Enhancements page in `NCPConfigurator.exe` has presets.
+
+### 2026-12-20: every level load hanging, size cap added
+
+The developer could not get into a level at all ("hanging and freezing on every single load"). The last session's log shows one level load (`ny_harbor`) handing the engine 2,241 cached upscales totalling 6.7 GB, single files up to 89 MB (8192x8192, with mips); the cache itself has grown to 37 GB and 18,220 files. On an 11 GB card that also runs ray tracing, DLSS and curved surfaces at 1440p this cannot fit, and the existing memory gate (`IsMemorySafeToContinueX64`) reacts too late, because video memory use only rises after the textures it already let through are created.
+
+Fix (build-verified, not yet tested in game): new `[Video] MaxUpscaledTextureSize`, default 2048. A served copy larger than that has its largest mip levels left out before the engine sees it (`TextureUpscaleIwi::TrimToMaxDimension`; the payload is stored smallest level first, so it is a truncation plus a rewritten header). Checked offline on real cache files: 300 files, every result passes `MatchesNativeLoadContract`; the 40 largest go from 2,304 MB to 140 MB. Estimated for that ny_harbor load: 6.7 GB at no cap, 6.4 GB at 4096, about 3.2 GB at 2048. Files are still read and decompressed whole, so load time is helped less than memory.
+
+Not yet known whether this was the only cause; the hang watchdog is on in the developer's test config (`mw32011ncptest.ini`) to capture the next one.
 
 ## 31. Corner overlay text (build watermark, status line, caching bar) is unreadable below 1440p (2026-12-10)
 

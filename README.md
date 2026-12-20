@@ -365,6 +365,7 @@ If you play with keyboard and mouse and want the visual features without any con
 | Frame pacing, wait coalescing, `.iwd` read cache | `[Video] FramePacingEnabled` / `WaitCoalescingEnabled` / `IwdReadAccelEnabled` | `1` (on) | No |
 | Blur-step performance caps | `[Video] PauseBlurStepCap`, `LiveBlurStepCap` | on (`2` paused, `3` live) | No |
 | AI texture upscaling | `[Video] TextureRenderRes` | `1x` (off) | 🔁 Yes |
+| Largest upscaled texture size | `[Video] MaxUpscaledTextureSize` | `2048` (0 = no limit) | 🔁 Yes |
 
 <details>
 <summary><b>How to switch the renderer (Vulkan or the game's own Direct3D 9)</b></summary>
@@ -491,7 +492,7 @@ Campaign/Survival only. Filtering and lighting are confirmed working; forced sha
 `[Video] TextureRenderRes` upscales the game's textures with a Real-ESRGAN model (`2x`, `3x` or `4x`) and caches the
 result. It's a real, working, opt-in feature, off by default.
 
-1. In `[Video]`, set `TextureRenderRes=2x`, `3x` or `4x`.
+1. In `[Video]`, set `TextureRenderRes=2x`, `3x` or `4x`. `MaxUpscaledTextureSize` (default `2048`) is the largest side a texture is used at; larger upscaled copies are used at a lower detail level, which keeps level loads and video memory in check.
 2. Save and **restart the game**.
 
 The cache fills as you play (captured on load and on first use, paced to about 25% of the GPU in a level and 10%

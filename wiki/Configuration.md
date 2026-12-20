@@ -66,6 +66,7 @@ Unless noted, these apply to Campaign/Survival only. Multiplayer gets render sca
 | `[Video]` | `SkipRedundantMasterSequencerReactivation` | `0` | Another redundant-work skip. Off by default: it never actually ran before 2026-12-08 (its code address failed to resolve), so its effect is untested |
 | `[Video]` | `SkipRedundantShadowActivation` | `0` | **Leave off.** It breaks close-up shadows |
 | `[Video]` | `SmaaEnabled` | `0` | SMAA anti-aliasing. Parked: currently looks worse than off |
+| `[Video]` | `MaxUpscaledTextureSize` | `2048` | Largest side, in pixels, an upscaled texture is used at; bigger cached copies are used one or more detail levels lower. `0` = no limit |
 | `[Video]` | `TextureRenderRes` | `1x` | AI texture upscaling (`2x`/`3x`/`4x`), Real-ESRGAN. Opt-in, off by default; the cache fills as you play and first loads with it on are slower while it does |
 | `[Video]` | `CustomAssetOverrides` | `1` | Loads replacement textures from `custom_assets\` (this is how the mod's own main-menu art is applied) |
 | `[Video]` | `DLSSModeX64` | `3` | DLSS mode: `0` off, `1` Max Performance, `2` Balanced, `3` Max Quality, `4` Ultra Performance, `5` Ultra Quality, `6` DLAA. Above 100% render scale the mod switches to DLAA for that session |

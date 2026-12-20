@@ -163,6 +163,13 @@ namespace TextureUpscaleIwi
     // 16-byte blocks, BitmapRGBA = 4 bpp, BitmapRGB = 3 bpp).
     uint32_t LevelByteSize(int8_t format, uint32_t width, uint32_t height);
 
+    // Drops the largest mip levels of a complete IWI v8 file in place until neither side is above
+    // maxDimension (the payload is stored smallest level first, so this is a truncation plus a new
+    // header). Returns the new size, or `size` unchanged when nothing applies (no mips, cube or
+    // volume, unmapped format, already small enough) or the result would not pass
+    // MatchesNativeLoadContract. maxDimension 0 = no limit.
+    uint32_t TrimToMaxDimension(uint8_t* data, uint32_t size, uint32_t maxDimension);
+
     // Would the native loader (FUN_1401bae80 -> FUN_1401bac70) accept this
     // whole IWI file without a fatal error or an out-of-bounds read?
     //  - "IWi" tag, version 8;

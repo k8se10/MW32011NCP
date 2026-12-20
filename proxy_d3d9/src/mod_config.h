@@ -1125,6 +1125,12 @@ struct ModConfig
     // real ceiling, not a warning-only threshold.
     int maxMemoryUsagePercentForProactiveFeatures = 80;
 
+    // [Video] MaxUpscaledTextureSize (2026-12-20): the largest side, in pixels, an upscaled texture
+    // is handed to the game at; bigger cached copies are served with their largest mip levels left
+    // out (TextureUpscaleIwi::TrimToMaxDimension). One level load was measured pulling 6.7 GB of 4x
+    // copies (single textures up to 75 MB), which stalled loads on an 11 GB card. 0 = no limit.
+    int maxUpscaledTextureSize = 2048;
+
     // [Video] CustomAssetOverrides (2026-09-28, generalized same day) --
     // real, general, zero-code-change custom asset substitution: any real,
     // correctly-formatted .iwi file dropped into custom_assets\ (named

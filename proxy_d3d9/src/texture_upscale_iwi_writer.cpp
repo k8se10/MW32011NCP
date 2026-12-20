@@ -154,6 +154,45 @@ uint32_t LevelByteSize(int8_t format, uint32_t width, uint32_t height)
     return bytes > 0xFFFFFFFFull ? 0 : static_cast<uint32_t>(bytes);
 }
 
+uint32_t TrimToMaxDimension(uint8_t* data, uint32_t size, uint32_t maxDimension)
+{
+    constexpr uint32_t kHeaderSize = 0x20;
+    if (!maxDimension || !data || size <= kHeaderSize || !MatchesNativeLoadContract(data, size, nullptr)) return size;
+    uint32_t flags; memcpy(&flags, data + 0x04, 4);
+    const int8_t format = static_cast<int8_t>(data[0x08]);
+    uint16_t dims[3]; memcpy(dims, data + 0x0A, 6);
+    uint32_t w = dims[0], h = dims[1];
+    const uint32_t depth = dims[2] < 1 ? 1u : dims[2];
+    if (!IsUpscalableSource(flags, depth) || LevelByteSize(format, 1, 1) == 0) return size;
+    uint32_t newSize = size;
+    while ((w > maxDimension || h > maxDimension) && NativeMipCount(flags, w, h, depth) > 1) {
+        newSize -= LevelByteSize(format, w, h);
+        w = w > 1 ? w >> 1 : 1;
+        h = h > 1 ? h >> 1 : 1;
+    }
+    if (newSize == size) return size;
+
+    uint8_t saved[kHeaderSize];
+    memcpy(saved, data, kHeaderSize);
+    const uint16_t nd[2] = { static_cast<uint16_t>(w), static_cast<uint16_t>(h) };
+    memcpy(data + 0x0A, nd, 4);
+    // fileSizeForPicmip[i]: the header plus level i and every smaller level.
+    const int levels = NativeMipCount(flags, w, h, depth);
+    uint32_t running = kHeaderSize;
+    uint32_t picmip[kMaxPicmipEntries] = {};
+    for (int i = levels - 1; i >= 0; --i) {
+        const uint32_t lw = (w >> i) < 1 ? 1 : (w >> i), lh = (h >> i) < 1 ? 1 : (h >> i);
+        running += LevelByteSize(format, lw, lh);
+        if (i < kMaxPicmipEntries) picmip[i] = running;
+    }
+    memcpy(data + 0x10, picmip, sizeof(picmip));
+    if (running != newSize || !MatchesNativeLoadContract(data, newSize, nullptr)) {
+        memcpy(data, saved, kHeaderSize);
+        return size;
+    }
+    return newSize;
+}
+
 bool MatchesNativeLoadContract(const uint8_t* data, uint32_t size, const char** outReason)
 {
     const char* dummy = nullptr;
