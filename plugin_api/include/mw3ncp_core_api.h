@@ -45,7 +45,12 @@ extern "C" {
 // ai_disableSpawn dvar write, same reasoning -- a dev plugin owns the F4 toggle, the core mod still does the
 // actual write). None of these need NativeHookIW5: they were never riding on a native hook the core mod
 // exclusively owns, just a WM_KEYDOWN check in the core mod's own WndProc subclass.
-#define MW3NCP_CORE_API_VERSION 6u
+// v7 (2026-12-21): the first-person pass. AddViewmodelPassCallback runs a callback inside the game's own frame, right
+// after it draws the player's gun and hands and before the world: what you draw there with the game's own camera
+// (GetPassView) and depth buffer sits behind the gun and is covered by the world wherever the world is nearer, like
+// real scene geometry. AcquireViewmodelMask gives the gun's shape as a texture, for effects drawn later (scene pass)
+// that must not cover the gun. Both share the core mod's one hook on that draw with ray tracing, on or off.
+#define MW3NCP_CORE_API_VERSION 7u
 
 // Which game executable NCP is running in.
 #define MW3NCP_GAME_UNKNOWN 0
@@ -122,6 +127,16 @@ typedef struct MW3NCP_ControllerState {
 // back-buffer scene in a frame, so time animations from a clock, not by counting calls. device is the IDirect3DDevice9* (it is a DXVK device under GraphicsApi=Vulkan). You may issue draw calls
 // on it; restore any state you change. Keep it fast.
 typedef void (*MW3NCP_FrameCallback)(void* d3dDevice);
+
+// The game's own camera inside the first-person pass (v7). Matrices are row-major, row-vector (D3D) convention: a
+// position goes through mul(float4(p, 1), viewProjection). The game draws relative to the camera: when cameraRelative
+// is 1, subtract cameraOrigin from world positions before the matrix (doing it on the CPU also keeps precision).
+// Depth is standard (near 0, far 1), the near plane is about 4 units.
+typedef struct MW3NCP_PassView {
+    float view[16], projection[16], viewProjection[16];
+    float cameraOrigin[3]; // world position of the camera
+    int cameraRelative;
+} MW3NCP_PassView;
 
 // Called for every GSC notify the game's script VM sends (VM_Notify), on the game's script thread, with the notify
 // name resolved from the script string table (for example "death", "wave_started", "armory_opened") and the entity
@@ -320,6 +335,22 @@ typedef struct MW3NCP_CoreAPI {
     // applied in that case); GetAiSpawnDisabled reads the current state back for your own status display.
     int (*SetAiSpawnDisabled)(int on);
     int (*GetAiSpawnDisabled)(void);
+
+    // ---- The first-person pass (v7, single player) ----------------------------------------------------------------
+    // Called once per frame inside the game's 3D pass, right after it draws the player's gun and hands and before it
+    // draws the world. The render target is the game's scene target and its depth buffer holds only the gun so far.
+    // Draw with depth test and depth write on (LESSEQUAL) and GetPassView's matrix: you end up behind the gun, and the
+    // world drawn next covers you wherever it is nearer. The game's lighting, fog and post effects are not applied to
+    // what you draw (light it yourself). Restore every state you change, render targets and depth surface included.
+    // Not called while no gun is drawn (no viewmodel list), so keep a fallback (e.g. the scene pass) for that.
+    int (*AddViewmodelPassCallback)(MW3NCP_FrameCallback callback);
+    int (*RemoveViewmodelPassCallback)(MW3NCP_FrameCallback callback);
+    int (*GetPassView)(MW3NCP_PassView* out); // 1 when filled; only inside a viewmodel-pass callback
+    // The gun and hands as an A8R8G8B8 IDirect3DTexture9*: white where they are, black elsewhere, the game's internal
+    // render size (sample it by screen position, it lines up with a scene pass at any render scale). For effects drawn
+    // after the scene (scene pass) that must not cover the gun. NULL until it has been drawn: the first call switches it
+    // on, so call it once in PluginInit too. Adds a reference: Release it before your callback returns.
+    void* (*AcquireViewmodelMask)(void);
 } MW3NCP_CoreAPI;
 
 #ifdef __cplusplus

@@ -159,3 +159,14 @@ already-shipped action; the core mod does the same work it always did, just no l
   isn't available (nothing is applied in that case). `GetAiSpawnDisabled()` reads the current state back.
 
 See `dev_plugins/dev_hotkeys` (F9/F10/F11) and `dev_plugins/ai_suppress` (F4) for the full, working examples.
+
+## The first-person pass (v7, single player)
+
+The game draws the player's gun and hands first, into a freshly cleared depth buffer, and the world after them. The core
+mod has one hook on that draw (shared with ray tracing, on or off) and raises your callback right after the gun:
+
+| Function | Notes |
+|---|---|
+| `AddViewmodelPassCallback(cb)` / `RemoveViewmodelPassCallback(cb)` | Called once per frame at that moment, with the device. The render target is the game's scene target; its depth buffer holds only the gun so far. Draw with depth test and depth write on (LESSEQUAL): you end up behind the gun, and the world drawn next covers you wherever it is nearer. The game's lighting, fog and post effects do not apply to what you draw. Restore every state you change, render targets and the depth surface included. Not called while no gun is drawn, so keep a fallback (for example the scene pass). |
+| `GetPassView(out)` | Only inside that callback. The game's view, projection and view-projection matrices (row-major, `mul(float4(p, 1), m)`), the camera's world position, and `cameraRelative`: the game draws relative to the camera, so when it is 1 subtract `cameraOrigin` from world positions first. Standard depth (near 0, far 1), near plane about 4 units. |
+| `AcquireViewmodelMask()` | The gun and hands as an A8R8G8B8 texture, white where they are, at the game's internal render size; sample it by screen position (it lines up with a scene pass at any render scale). For effects drawn in the scene pass that must not cover the gun: turn it into a stencil or `clip()` against it. NULL until drawn; the first call switches it on, so call it once in `PluginInit`. `Release()` it before the callback returns. |

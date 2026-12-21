@@ -29,6 +29,9 @@ extern "C" void NcpSetPluginUiCaptureX64(int on); // d3d9_hook.cpp
 extern "C" int NcpGetUiMouseX64(int* x, int* y, int* width, int* height, int* left, int* right, int* wheel);
 extern "C" void RequestPluginSceneAccessX64();    // rt_ao_x64.cpp
 extern "C" bool GetDustSceneCameraX64(RtCameraX64* out); // rt_ao_x64.cpp
+extern "C" void NcpEnsureViewmodelHookForPluginsX64(bool mask); // viewmodel_mask_x64.cpp
+extern "C" void* NcpAcquireViewmodelMaskX64();
+extern "C" void* NcpViewmodelPassViewX64();
 extern "C" void* AcquireEngineFloatZTextureX64(); // rt_ao_x64.cpp
 extern "C" bool IsMenuActiveX64_Exported();      // analog_input_hooks_x64.cpp
 extern "C" int NcpBridge_IsGameplayPaused();     // analog_input_hooks_x64.cpp
@@ -87,7 +90,9 @@ Registry<MW3NCP_FrameCallback> g_frameCallbacks;
 Registry<MW3NCP_GscNotifyCallback> g_gscCallbacks;
 Registry<MW3NCP_DeviceResetCallback> g_resetCallbacks;
 Registry<MW3NCP_FrameCallback> g_sceneCallbacks;
+Registry<MW3NCP_FrameCallback> g_viewmodelCallbacks;
 thread_local bool t_inScenePass = false;
+thread_local bool t_inViewmodelPass = false;
 
 struct RunningScope { const void* slot; RunningScope* outer; };
 thread_local RunningScope* t_running = nullptr; // slots this thread is inside, to allow self-removal
@@ -298,12 +303,60 @@ int Core_RequestSceneAccess()
 int Core_AddScenePassCallback(MW3NCP_FrameCallback cb) { return AddSlot(g_sceneCallbacks, cb, ""); }
 int Core_RemoveScenePassCallback(MW3NCP_FrameCallback cb) { return RemoveSlot(g_sceneCallbacks, cb, nullptr); }
 
+// ---- the first-person pass (v7) ----
+
+int Core_GetSceneCamera(MW3NCP_Camera* out);
+
+int Core_AddViewmodelPassCallback(MW3NCP_FrameCallback cb)
+{
+    if (!cb || GetDetectedGameExecutable() != GameExecutable::SP) return 0;
+    NcpEnsureViewmodelHookForPluginsX64(false);
+    return AddSlot(g_viewmodelCallbacks, cb, "");
+}
+int Core_RemoveViewmodelPassCallback(MW3NCP_FrameCallback cb) { return RemoveSlot(g_viewmodelCallbacks, cb, nullptr); }
+
+// The view starts with the engine's GfxViewParms: view (+0x00), projection (+0x40), view-projection (+0x80) matrices.
+bool ReadPassMatrices(const void* view, float* out48)
+{
+    __try {
+        const float* p = static_cast<const float*>(view);
+        for (int i = 0; i < 48; ++i) out48[i] = p[i];
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+int Core_GetPassView(MW3NCP_PassView* out)
+{
+    const void* view = NcpViewmodelPassViewX64();
+    if (!out || !view || !t_inViewmodelPass) return 0;
+    float m[48];
+    if (!ReadPassMatrices(view, m)) return 0;
+    const float* proj = m + 16;
+    for (float f : m) if (!(f == f) || f > 1e9f || f < -1e9f) return 0;
+    if (fabsf(proj[11] - 1.0f) > 1e-3f || fabsf(proj[15]) > 1e-3f || proj[0] <= 0 || proj[5] <= 0) return 0;
+    memcpy(out->view, m, sizeof(out->view));
+    memcpy(out->projection, m + 16, sizeof(out->projection));
+    memcpy(out->viewProjection, m + 32, sizeof(out->viewProjection));
+    out->cameraRelative = fabsf(m[12]) + fabsf(m[13]) + fabsf(m[14]) < 0.01f ? 1 : 0;
+    MW3NCP_Camera cam;
+    if (Core_GetSceneCamera(&cam)) memcpy(out->cameraOrigin, cam.origin, sizeof(out->cameraOrigin));
+    else { if (out->cameraRelative) return 0; out->cameraOrigin[0] = out->cameraOrigin[1] = out->cameraOrigin[2] = 0; }
+    return 1;
+}
+
+void* Core_AcquireViewmodelMask()
+{
+    if (GetDetectedGameExecutable() != GameExecutable::SP) return nullptr;
+    NcpEnsureViewmodelHookForPluginsX64(true);
+    return NcpAcquireViewmodelMaskX64();
+}
+
 int Core_GetSceneCamera(MW3NCP_Camera* out)
 {
     if (!out) return 0;
     RtCameraX64 c = {};
     // The camera captured while the main view drew; inside a scene pass the live engine camera is that view too.
-    if (!GetDustSceneCameraX64(&c) && !(t_inScenePass && RtGetEngineCameraX64(c))) return 0;
+    if (!GetDustSceneCameraX64(&c) && !((t_inScenePass || t_inViewmodelPass) && RtGetEngineCameraX64(c))) return 0;
     for (int i = 0; i < 3; ++i) {
         out->origin[i] = c.origin[i];
         out->right[i] = c.right[i];
@@ -570,6 +623,10 @@ MW3NCP_CoreAPI g_coreApi = {
     &Core_TriggerGpuCapture,
     &Core_SetAiSpawnDisabled,
     &Core_GetAiSpawnDisabled,
+    &Core_AddViewmodelPassCallback,
+    &Core_RemoveViewmodelPassCallback,
+    &Core_GetPassView,
+    &Core_AcquireViewmodelMask,
 };
 
 } // namespace
@@ -653,6 +710,23 @@ extern "C" void NcpPluginRaiseScenePassX64(void* device)
         }
     }
     t_inScenePass = false;
+}
+
+// Raised right after the game draws the first-person gun and hands (viewmodel_mask_x64.cpp).
+extern "C" bool NcpPluginWantsViewmodelPassX64() { return g_viewmodelCallbacks.count != 0; }
+extern "C" void NcpPluginRaiseViewmodelPassX64(void* device, void* /*view*/)
+{
+    if (g_viewmodelCallbacks.count == 0) return;
+    const auto list = g_viewmodelCallbacks.Snapshot();
+    if (!list) return;
+    t_inViewmodelPass = true;
+    for (const auto& s : *list) {
+        if (!Dispatch(*s, [device](MW3NCP_FrameCallback cb) { return CallFrame(cb, device); })) {
+            Core_RemoveViewmodelPassCallback(s->cb);
+            LogFromController("[plugin-api] a viewmodel-pass callback faulted and was removed");
+        }
+    }
+    t_inViewmodelPass = false;
 }
 
 // Raised from Hook_VmNotify (analog_input_hooks_x64.cpp) for every notify whose name resolves.
