@@ -1,0 +1,40 @@
+{
+ "_readme": [
+  "Hand-written words for the README timeline (tools/readme_timeline/build.py). Everything else is read live:",
+  "releases, drafts (archived) and download counts from GitHub, the LTS from release_policy.json, and commit days from git.",
+  "releases: by tag. big: true gives it a slow-motion stop. date: overrides GitHub's publish date (a re-release).",
+  "A release with no entry still appears, using its GitHub title. Breaks of more than away_days days are found by themselves."
+ ],
+ "born": "2026-07-13",
+ "away_days": 7,
+ "broken": {"from": "2026-09-03", "until_release": "v0.0.1-x64"},
+ "moments": [
+  {"date": "2026-07-13", "kind": "good", "word": "Born", "lines": ["One small d3d9.dll that MW3 loads", "by itself. Everything starts here."]},
+  {"date": "2026-09-03", "kind": "broken", "word": "Broken", "lines": ["Activision rebuilds MW3 as a 64-bit", "game. Every hook stops working."]},
+  {"date": "2026-09-12", "kind": "quick", "word": "New name, bigger job", "lines": ["Now Native Community Patches, with the netcode fixes built in"]},
+  {"date": "2026-12-20", "kind": "good", "word": "Here to stay", "lines": ["v0.0.6-x64 becomes the first", "long-term release for 64-bit MW3."]}
+ ],
+ "releases": {
+  "v0.1.0-prealpha": {"text": ["First release: move, look and the core buttons"]},
+  "v0.1.1": {"text": ["Keyboard sprint fixed, and B backs out of menus"]},
+  "v0.1.2": {"text": ["Layouts and settings written up properly"]},
+  "v0.1.3": {"text": ["D-pad menu navigation"]},
+  "v0.2.0": {"text": ["The first alpha: native sprint and three killstreaks"]},
+  "v0.2.1": {"text": ["Hold Breath, and look that ramps up like console"]},
+  "v0.2.2": {"big": true, "word": "Playing it clean", "text": ["Aim assist is removed for good.", "The first long-term release."]},
+  "v0.2.5": {"text": ["Reliable crouch, and the first on-screen notices"]},
+  "v0.3.0": {"big": true, "word": "Feel the hit", "text": ["Vibration built from zero, and", "the first controller icons."]},
+  "v0.3.1": {"text": ["Icons fixed for every language"]},
+  "v0.3.1.h1": {"text": ["Mouse lag fixed, and icons beyond 16:9"]},
+  "v0.3.2": {"text": ["Icons work for everyone at last"]},
+  "v0.3.3": {"text": ["Stutter in long sessions fixed"]},
+  "v0.3.4": {"text": ["DualSense over Bluetooth, and the plugin API"]},
+  "v0.3.5": {"big": true, "date": "2026-08-29", "word": "Last of the 32-bit", "text": ["Render scale and motion blur.", "The 2 to 5 second freeze is gone."]},
+  "v0.0.1-x64": {"big": true, "word": "Rebuilt", "text": ["Every core Survival control works", "again, on the 64-bit game."]},
+  "v0.0.2-x64": {"text": ["A Multiplayer launch crash fixed"]},
+  "v0.0.3-x64": {"big": true, "word": "3.3x the FPS", "text": ["The blur fix, Vulkan and DLSS", "all land in one release."]},
+  "v0.0.4-x64": {"big": true, "word": "Back", "text": ["Launch crashes fixed, and the", "netcode fixes in the zip."]},
+  "v0.0.5-x64": {"big": true, "word": "New look", "text": ["AI textures, curved surfaces and", "the configurator."]},
+  "v0.0.6-x64": {"text": ["Same-day hotfix for the texture cache builder"]}
+ }
+}
