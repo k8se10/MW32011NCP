@@ -1,13 +1,14 @@
-name: README timeline
+name: README live panels
 
 # Redraws the animated timeline at the top of README.md's story section from live data: every release (drafts are
 # archived releases), download counts, the LTS and the days with commits. See tools/readme_timeline/build.py.
+# Also redraws the hero and the numbers at the top. See tools/readme_timeline/panels.py for where each number comes from.
 #
-# The picture is published to its own branch, readme-live, as a single commit that is replaced each time. main is never
+# The pictures are published to their own branch, readme-live, as a single commit that is replaced each time. main is never
 # touched, so there are no bot commits in its history and the README's "Last commit" badge stays honest.
-# README.md shows it from raw.githubusercontent.com/k8se10/MW32011NCP/readme-live/timeline.svg.
+# README.md shows them from raw.githubusercontent.com/k8se10/MW32011NCP/readme-live/.
 #
-# If anything fails (no network, a token that cannot see drafts), nothing is published and the last picture stays up.
+# If anything fails (no network, a token that cannot see drafts), nothing is published and the last pictures stay up.
 on:
   schedule:
     - cron: "41 * * * *"
@@ -51,19 +52,21 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/live"
           python3 tools/readme_timeline/build.py --repo "${{ github.repository }}" --out "$RUNNER_TEMP/live/timeline.svg"
+          python3 tools/readme_timeline/panels.py --repo "${{ github.repository }}" --out "$RUNNER_TEMP/live"
 
       - name: Publish if changed
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          if git fetch --depth=1 origin readme-live && git show FETCH_HEAD:timeline.svg | cmp -s - "$RUNNER_TEMP/live/timeline.svg"; then
-            echo "timeline.svg unchanged"
-            exit 0
-          fi
           cd "$RUNNER_TEMP/live"
           git init -q -b readme-live
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add timeline.svg
-          git commit -q -m "chore: update README timeline"
-          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git" readme-live
+          git add -- *.svg
+          git commit -q -m "chore: update README panels"
+          remote="https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git"
+          if git fetch -q --depth=1 "$remote" readme-live && git diff --quiet FETCH_HEAD HEAD; then
+            echo "panels unchanged"
+            exit 0
+          fi
+          git push --force "$remote" readme-live

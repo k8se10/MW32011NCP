@@ -1,5 +1,5 @@
 <p align="center">
-<img src="assets/readme/hero.svg" width="100%" alt="MW32011NCP: the way to play Modern Warfare 3. Controller support, modern graphics and netcode fixes for the 2011 original on PC. A row of unknown ?? bytes resolves into NATIVE COMMUNITY PATCHES.">
+<img src="https://raw.githubusercontent.com/k8se10/MW32011NCP/readme-live/hero.svg" width="100%" alt="MW32011NCP: the way to play Modern Warfare 3. Controller support, modern graphics and netcode fixes for the 2011 original on PC. A row of unknown ?? bytes resolves into NATIVE COMMUNITY PATCHES. A line of live data shows the latest release, downloads and commits.">
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@
 </p>
 
 <p align="center">
-<img src="assets/readme/numbers.svg" width="100%" alt="19 days to the first x64 release. 3.3x the FPS on our hardest test. 4 netcode holes fixed. More than 85,000 lines of our own code. 680,000 words of engine research. 0 game files changed.">
+<img src="https://raw.githubusercontent.com/k8se10/MW32011NCP/readme-live/numbers.svg" width="100%" alt="NCP in numbers, updated every hour: days to the first x64 release, the FPS on our hardest test, netcode holes fixed, lines of our own code, words of engine research, and GitHub downloads.">
 </p>
 
 <a id="install"></a>
