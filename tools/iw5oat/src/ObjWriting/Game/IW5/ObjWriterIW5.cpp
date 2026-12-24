@@ -8,6 +8,7 @@
 #include "Leaderboard/LeaderboardJsonDumperIW5.h"
 #include "Localize/LocalizeDumperIW5.h"
 #include "Maps/AddonMapEntsDumperIW5.h"
+#include "Maps/GfxWorldDumperIW5.h"
 #include "Menu/MenuDumperIW5.h"
 #include "Menu/MenuListDumperIW5.h"
 #include "ObjWriting.h"
@@ -52,7 +53,7 @@ bool ObjWriter::DumpZone(AssetDumpingContext& context) const
     // REGISTER_DUMPER(AssetDumperVehicleTrack, m_vehicle_track)
     // REGISTER_DUMPER(AssetDumperMapEnts, m_map_ents)
     // REGISTER_DUMPER(AssetDumperFxWorld, m_fx_world)
-    // REGISTER_DUMPER(AssetDumperGfxWorld, m_gfx_world)
+    REGISTER_DUMPER(gfx_world::DumperIW5, m_gfx_world)
     // REGISTER_DUMPER(AssetDumperGfxLightDef, m_gfx_light_def)
     // REGISTER_DUMPER(AssetDumperFont_s, m_font)
     REGISTER_DUMPER(menu::MenuListDumperIW5, m_menu_list)
