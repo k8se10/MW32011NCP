@@ -4,6 +4,8 @@
 #include "Game/IW5/AssetMarkerIW5.h"
 #include "Utils/Logging/Log.h"
 
+#include <type_traits>
+
 using namespace IW5;
 
 namespace
@@ -25,6 +27,24 @@ namespace
                 return AssetCreationResult::NoAction();
 
             auto* original = GlobalAssetPool<typename AssetType::Type>::GetAssetByName(assetName);
+            if constexpr (std::is_same_v<AssetType, AssetAddonMapEnts>)
+            {
+                // An overlay's entities can also be new: a list of its own, with no triggers and no brush models. That is all a level laid over an
+                // existing map needs for its spawn points.
+                if (!original)
+                {
+                    const auto length = static_cast<size_t>(file.m_length);
+                    auto* asset = m_memory.Alloc<AddonMapEnts>();
+                    asset->name = m_memory.Dup(assetName.c_str());
+                    asset->entityString = m_memory.Alloc<char>(length + 1);
+                    file.m_stream->read(asset->entityString, file.m_length);
+                    if (file.m_stream->gcount() != file.m_length)
+                        return AssetCreationResult::Failure();
+                    asset->entityString[length] = '\0';
+                    asset->numEntityChars = static_cast<int>(length + 1);
+                    return AssetCreationResult::Success(context.AddAsset(AssetRegistration<AssetType>(assetName, asset)));
+                }
+            }
             if (!original)
             {
                 con::error("\"{}\": load the zone that holds the original with -l", assetName);
