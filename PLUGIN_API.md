@@ -18,9 +18,9 @@ Third-party plugins are never shipped with the mod, are not vetted, and can read
 
 ### First-party plugins
 
-The loader has a short allowlist of file names that load even with `Enabled=0` (`kTrustedPluginFilenames` in [`loader/src/plugin_host.cpp`](loader/src/plugin_host.cpp)). A listed plugin must also carry a `<dll>.sig` file: a 64-byte ECDSA P-256 signature over the DLL's SHA-256, made with the project's own key (the public half is embedded in the loader, the private half is never in the repo). A wrong name, a swapped DLL or a missing or forged signature means the DLL is treated as third-party and only loads in unsecured mode.
+A plugin signed by this project loads even with `Enabled=0` ([`loader/src/plugin_host.cpp`](loader/src/plugin_host.cpp)). It carries a `<dll>.sig` file: a 64-byte ECDSA P-256 signature over the DLL's SHA-256, made with the project's own key (the public half is embedded in the loader, the private half is never in the repo). A swapped DLL or a missing or forged signature means the DLL is treated as third-party and only loads in unsecured mode.
 
-Today that is one plugin: `plugins\mw32011nsp_security.dll`, the netcode security fixes (built from [`security/tools/ncp_plugin_netcode_fixes/`](security/tools/ncp_plugin_netcode_fixes/)). It is defensive only: bounds checks on real vulnerable code paths and a rate-limiting firewall, never a read of gameplay-entity state. It ships in the release zip from `v0.0.4-x64`. Nothing else is bundled.
+Today that is one plugin: `plugins\mw32011nsp_security.dll`, the netcode security fixes (built from [`security/tools/ncp_plugin_netcode_fixes/`](security/tools/ncp_plugin_netcode_fixes/)). It is defensive only: bounds checks on real vulnerable code paths and a rate-limiting firewall, never a read of gameplay-entity state. It ships in the release zip from `v0.0.4-x64`. Nothing else is bundled. Signed add-ons, released separately, are offered in game by the updater and load the same way.
 
 ## Enabling plugin loading
 

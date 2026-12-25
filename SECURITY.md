@@ -29,7 +29,10 @@ NCP is native code running inside the game process with the game's privileges. I
 Trust controls: first-party plugins must carry a valid ECDSA P-256 signature; anything else loads only with
 `[Plugins] Enabled=1` (shown in game as UNSECURED MODE). The updater checks a download against the size and SHA-256
 digest GitHub publishes, then against a first-party signature of the zip made with a key that is not on GitHub, and
-installs nothing without it. `v0.0.6-x64` and earlier check the digest only.
+installs nothing without it. `v0.0.6-x64` and earlier check the digest only. Signed add-ons (first-party plugins released
+between versions, listed in `addons.json`) go through the same checks, are only downloaded when the player accepts, and
+may only add their own plugin and files in subfolders of `plugins\`. The list itself is not signed: changing it can
+offer an older signed package again, but not an unsigned one.
 
 ## A note on VAC (Valve Anti-Cheat)
 

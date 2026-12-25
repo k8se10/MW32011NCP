@@ -48,10 +48,12 @@ const GreenlitPlugin* FindGreenlit(const char* filename)
 
 } // namespace
 
-// Whitelisting is by NAME and by SIGNATURE: a greenlit plugin must carry <dll>.sig, a 64-byte ECDSA P-256 signature
-// over the SHA-256 of the file, made with the project's first-party key (public half embedded in ncp_signing_pubkey.h,
-// private half never in the repo). A wrong name, a swapped DLL or a missing/forged .sig means "third-party": it then
-// loads only under [Plugins] Enabled=1 (UNSECURED MODE). The file stays write-locked from the check until it is loaded.
+// Trust is by SIGNATURE: a plugin of ours carries <dll>.sig, a 64-byte ECDSA P-256 signature over the SHA-256 of the
+// file, made with the project's first-party key (public half embedded in ncp_signing_pubkey.h, private half never in the
+// repo). A swapped DLL or a missing/forged .sig means "third-party": it then loads only under [Plugins] Enabled=1
+// (UNSECURED MODE). The greenlit list above only gives a shipped plugin its own on/off key; a signed plugin that is not
+// on it is an add-on released separately. Sign nothing that should not run on every player's PC. The file stays
+// write-locked from the check until it is loaded.
 bool VerifyFirstPartySignature(const char* dllPath, HANDLE* outHold)
 {
     *outHold = INVALID_HANDLE_VALUE;
@@ -382,12 +384,12 @@ void LoadPlugins()
         char fullPath[MAX_PATH];
         sprintf_s(fullPath, "%splugins\\%s", GameDir(), fd.cFileName);
         const GreenlitPlugin* greenlit = FindGreenlit(fd.cFileName);
-        bool trusted = greenlit != nullptr;
         HANDLE hold = INVALID_HANDLE_VALUE;
-        if (trusted && !VerifyFirstPartySignature(fullPath, &hold)) {
+        // The signature decides. Without a greenlit name it is a signed add-on of ours (update_checker.cpp fetches those).
+        const bool trusted = VerifyFirstPartySignature(fullPath, &hold);
+        if (greenlit && !trusted) {
             Log("[plugin-loader] \"%s\" has a greenlit name but NO valid first-party signature -- treated as third-party%s", fd.cFileName,
                 enabled ? "" : " and NOT loaded ([Plugins] Enabled=0)");
-            trusted = false;
             greenlit = nullptr;
         }
         // Individual per-plugin toggle (default 1): lets a player turn off just this one greenlit
@@ -396,10 +398,11 @@ void LoadPlugins()
         if (greenlit && GetPrivateProfileIntA("Plugins", greenlit->iniKey, 1, configPath) == 0) {
             Log("[plugin-loader] \"%s\" is greenlit but disabled via [Plugins] %s=0 -- not loaded",
                 fd.cFileName, greenlit->iniKey);
+            CloseHandle(hold);
             continue;
         }
         if (!trusted && !enabled) continue;
-        if (trusted) Log("[plugin-loader] \"%s\" is greenlit and its first-party signature verified -- loading regardless of [Plugins] Enabled (%d)", fd.cFileName, enabled ? 1 : 0);
+        if (trusted) Log("[plugin-loader] \"%s\" %s and its first-party signature verified -- loading regardless of [Plugins] Enabled (%d)", fd.cFileName, greenlit ? "is greenlit" : "is a signed add-on", enabled ? 1 : 0);
         TryLoadOnePlugin(fullPath);
         if (hold != INVALID_HANDLE_VALUE) CloseHandle(hold);
     } while (FindNextFileA(find, &fd));
