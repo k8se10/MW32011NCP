@@ -1233,7 +1233,7 @@ namespace
                     v = (std::floor(v / 8) + .5f) * 8;
                 for (int s = 0; surfs && s < lod.numsurfs; s++)
                 {
-                    const auto* material = m.materialHandles[lod.surfIndex + s];
+                    const Material* material = m.materialHandles[lod.surfIndex + s];
                     if (!material || !surfs[s].verts0 || !surfs[s].triIndices || staged::Look::Nothing(material))
                         continue;
                     auto* own = m_look->Of(material, true, context, true);

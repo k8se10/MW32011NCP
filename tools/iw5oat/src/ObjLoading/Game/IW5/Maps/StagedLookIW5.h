@@ -4,6 +4,7 @@
 #include "Asset/AssetRegistration.h"
 #include "Game/IW5/CommonIW5.h"
 #include "Game/IW5/IW5.h"
+#include "Pool/GlobalAssetPool.h"
 #include "SearchPath/ISearchPath.h"
 #include "Utils/Logging/Log.h"
 #include "Utils/MemoryManager.h"
@@ -35,6 +36,12 @@ namespace staged
         return n;
     }
 
+    // The thing itself: a map only points at what lies in the files the game has always loaded
+    template<typename T> const XAssetInfo<T>* Real(const char* name)
+    {
+        return name ? GlobalAssetPool<T>::GetAssetByName(Plain(name)) : nullptr;
+    }
+
     class Look
     {
     public:
@@ -54,9 +61,12 @@ namespace staged
             if (const auto i = m_materials.find(key); i != m_materials.end())
                 return i->second;
             auto& made = m_materials[key];
+            if (const auto* real = Real<Material>(from->info.name))
+                from = real->Asset();
             if (!from->techniqueSet)
                 return made = nullptr;
             const auto tech = Plain(from->techniqueSet->name);
+            const auto* technique = Real<MaterialTechniqueSet>(from->techniqueSet->name);
             const auto has = [&](const char* s) { return tech.find(s) != std::string::npos; };
             const auto called = [&](const char* s) { return name.find(s) != std::string::npos; };
             const bool water = has("wc_water") || has("wc_ocean") || called("docks_water"), lit = has("c_l_") || has("mc_ambient_t0"), unlit = has("c_unlit_");
@@ -98,7 +108,7 @@ namespace staged
             const bool color = std::ranges::any_of(pictures, [](const auto& t) { return t.nameHash == Hash("colorMap"); });
             if (!color && kind != 2)
                 return made = nullptr;
-            auto* set = Set(from->techniqueSet, tech, kind, mode, normals && kind < 2, specular && kind < 2, world && !prop && lit && kind < 2, color, world, context);
+            auto* set = Set(technique ? technique->Asset() : from->techniqueSet, tech, kind, mode, normals && kind < 2, specular && kind < 2, world && !prop && lit && kind < 2, color, world, context);
             if (!set)
                 return made = nullptr;
 
@@ -144,6 +154,8 @@ namespace staged
         // What the show leaves out: blocks that only throw shadows or hold the editor's paint, and pictures nobody made
         static bool Nothing(const Material* m)
         {
+            if (const auto* real = Real<Material>(m->info.name))
+                m = real->Asset();
             const auto name = Plain(m->info.name), tech = Plain(m->techniqueSet ? m->techniqueSet->name : "");
             if (tech.find("sky") != std::string::npos)
                 return false;
@@ -162,6 +174,10 @@ namespace staged
             if (const auto i = m_models.find(name); i != m_models.end())
                 return i->second;
             auto& made = m_models[name];
+            const auto* real = Real<XModel>(from->name);
+            const auto* home = real ? real->m_zone : &zone;
+            if (real)
+                from = real->Asset();
             const auto count = static_cast<unsigned>(from->numsurfs);
             std::vector<Material*> materials(count);
             bool any = false;
@@ -195,7 +211,7 @@ namespace staged
                 m->boneNames = m_memory.Alloc<ScriptString>(from->numBones);
                 for (int i = 0; i < from->numBones; i++)
                 {
-                    const auto s = m_zone.m_script_strings.AddOrGetScriptString(zone.m_script_strings[from->boneNames[i]]);
+                    const auto s = m_zone.m_script_strings.AddOrGetScriptString(home->m_script_strings[from->boneNames[i]]);
                     registration.AddScriptString(s);
                     m->boneNames[i] = static_cast<ScriptString>(s);
                 }
@@ -312,7 +328,7 @@ namespace staged
                 auto*& t = set->techniques[slot];
                 if (!t)
                     continue;
-                if (slot == 2 || slot == 3 || slot == 4 || slot > 40 || t->passCount != 1) // no shadows of its own, no lamps of the game on top
+                if (slot == 2 || slot == 3 || slot == 4 || slot > 40 || !t->passCount) // no shadows of its own, no lamps of the game on top
                 {
                     t = nullptr;
                     continue;
@@ -323,6 +339,7 @@ namespace staged
                     const bool depth = slot < 2, one = cachedInfo && Plain(t->passArray[0].vertexDecl->name) == "ppcc0t0t0nntt2t1t3";
                     to = m_memory.Alloc<MaterialTechnique>();
                     *to = *t;
+                    to->passCount = 1; // (what multiplies has a second one for the game's haze)
                     to->name = m_memory.Dup(std::format("{}_{}", name, slot).c_str());
                     auto& pass = to->passArray[0];
                     pass.vertexDecl = one ? cachedInfo->Asset() : wholeInfo->Asset();
@@ -371,6 +388,8 @@ namespace staged
                 }
                 t = to;
             }
+            if (!set->techniques[9])
+                con::error("  staged: {} has nothing to draw with", name);
             return made = context.AddAsset(std::move(registration));
         }
 
