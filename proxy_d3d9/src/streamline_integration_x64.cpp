@@ -81,6 +81,8 @@ PFun_slIsFeatureSupported_t* g_slIsFeatureSupported = nullptr; // v0.0.3-x64, re
     // best-effort like g_slIsFeatureLoaded above; RegisterDxvkVulkanDeviceWithStreamline
     // falls back to slGetFeatureRequirements' own eErrorFeatureMissing/similar result
     // if this export is ever absent, so it isn't part of the FATAL check.
+using PFun_slFreeResources_t = sl::Result(sl::Feature, const sl::ViewportHandle&);
+PFun_slFreeResources_t* g_slFreeResources = nullptr; // 2026-12-26, best-effort: see StreamlineFreeDlssX64
 using PFun_slAllocateResources_t = sl::Result(sl::CommandBuffer*, sl::Feature, const sl::ViewportHandle&);
 PFun_slAllocateResources_t* g_slAllocateResources = nullptr; // 2026-09-27, real
     // pre-warm mechanism -- see StreamlineAllocateResourcesX64's own comment
@@ -160,6 +162,8 @@ bool TryLoadStreamlineInterposer()
         GetProcAddress(slModule, "slIsFeatureLoaded")); // best-effort, not FATAL if missing
     g_slAllocateResources = reinterpret_cast<PFun_slAllocateResources_t*>(
         GetProcAddress(slModule, "slAllocateResources")); // best-effort, not FATAL if missing
+    g_slFreeResources = reinterpret_cast<PFun_slFreeResources_t*>(
+        GetProcAddress(slModule, "slFreeResources")); // best-effort, not FATAL if missing
     g_slIsFeatureSupported = reinterpret_cast<PFun_slIsFeatureSupported_t*>(
         GetProcAddress(slModule, "slIsFeatureSupported")); // best-effort, not FATAL if missing
     if (!g_slInit || !g_slShutdown || !g_slGetFeatureRequirements || !g_slSetVulkanInfo
@@ -942,6 +946,21 @@ bool StreamlineAllocateResourcesX64(sl::Feature feature)
     return result == sl::Result::eOk;
 }
 
+// 2026-12-26: forget DLSS's own resources, so that the next evaluate builds them again. For when recorded DLSS work never
+// reached the GPU: Streamline believes it did, and nothing else would ever repeat it. The caller makes sure no DLSS work
+// is still running on the GPU.
+bool StreamlineFreeDlssX64()
+{
+    if (!g_streamlineVulkanInfoSet || !g_slFreeResources) return false;
+    sl::ViewportHandle viewport(static_cast<uint32_t>(0));
+    sl::Result result = g_slFreeResources(sl::kFeatureDLSS, viewport);
+    char buf[160];
+    sprintf_s(buf, "[streamline] slFreeResources(DLSS) result=%d -- recorded work was dropped, DLSS is built anew.",
+        static_cast<int>(result));
+    LogFromController(buf);
+    return result == sl::Result::eOk;
+}
+
 // 2026-09-26: real slEvaluateFeature wrapper -- the actual call that makes
 // DLSS run. Must be called with the SAME FrameToken this frame's own
 // slSetTagForFrame/slSetConstants calls used (frame/viewport must match
@@ -961,6 +980,21 @@ bool StreamlineEvaluateFeatureX64(void* vkCommandBuffer)
 
     sl::Result result = g_slEvaluateFeature(sl::kFeatureDLSS, *g_streamlineCurrentFrameToken,
         inputs, 1, reinterpret_cast<sl::CommandBuffer*>(vkCommandBuffer));
+
+    // 2026-12-26: "out of VRAM" is a WARNING. Streamline evaluates normally first and only then swaps its eOk for
+    // eWarnOutOfVRAM (sl.common commonInterface.cpp, slEvaluateFeatureInternal), so the command buffer holds complete,
+    // valid work. This used to count as a failure and the recording was thrown away -- on the first frames that includes
+    // DLSS's own creation and set-up, which it then believes was done: every later frame ran on half-initialised
+    // resources and smeared an old picture for the rest of the session.
+    if (result == sl::Result::eWarnOutOfVRAM) {
+        static bool s_overBudgetLogged = false;
+        if (!s_overBudgetLogged) {
+            s_overBudgetLogged = true;
+            LogFromController("[streamline] slEvaluateFeature(DLSS): the game is over the graphics card's memory budget. "
+                "The frame is still complete and is used; expect stutter until memory frees up.");
+        }
+        result = sl::Result::eOk;
+    }
 
     static long long s_evaluateTickCount = 0;
     ++s_evaluateTickCount;

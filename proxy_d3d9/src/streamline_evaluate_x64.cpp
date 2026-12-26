@@ -73,6 +73,14 @@ extern uint32_t GetDxvkVkGraphicsQueueFamilyIndexX64(); // streamline_integratio
 extern bool StreamlineDLSSSetOptionsX64(uint32_t outputWidth, uint32_t outputHeight, int modeValue); // streamline_integration_x64.cpp
 extern bool StreamlineAllocateResourcesX64(sl::Feature feature); // streamline_integration_x64.cpp, 2026-09-27
 extern bool StreamlineEvaluateFeatureX64(void* vkCommandBuffer); // streamline_integration_x64.cpp
+extern bool StreamlineFreeDlssX64(); // streamline_integration_x64.cpp, 2026-12-26
+extern long long GetStreamlineFrameSequenceX64(); // streamline_integration_x64.cpp
+
+// 2026-12-26: the frame DLSS last really ran on. Its history is the picture of THAT frame, so a frame that does not follow
+// it directly (a menu, a skipped evaluate) must start without one: streamline_camera_x64.cpp asks here.
+static long long g_dlssLastRunSeqX64 = -1;
+long long GetDlssLastRunSequenceX64() { return g_dlssLastRunSeqX64; }
+static bool g_dlssWorkDroppedX64 = false; // recorded DLSS work never reached the GPU: build DLSS anew before it runs again
 extern bool GetStreamlineInternalRenderResolutionX64(uint32_t& outWidth, uint32_t& outHeight); // streamline_resources_x64.cpp,
     // the real render-scale-produced INPUT resolution DLSS reads from -- see this
     // file's own real-bug comment above EvaluateStreamlineDlssX64 for why this must
@@ -963,6 +971,12 @@ bool EvaluateStreamlineDlssX64()
         // color/depth weren't recorded is skipped silently.
     dxvkLock.Lock();
 
+    if (g_dlssWorkDroppedX64) { // nothing of ours is on the GPU here: every submission is waited for below
+        static int s_rebuilds = 0;
+        g_dlssWorkDroppedX64 = false;
+        if (s_rebuilds < 8) { ++s_rebuilds; StreamlineFreeDlssX64(); }
+    }
+
     g_vkResetCommandBuffer(g_commandBuffer, 0);
 
     VkCommandBufferBeginInfo beginInfo{};
@@ -1008,10 +1022,11 @@ bool EvaluateStreamlineDlssX64()
         char buf[150];
         sprintf_s(buf, "[x64-streamline-evaluate] vkEndCommandBuffer FAILED (VkResult=%d).", static_cast<int>(vr));
         LogFromController(buf);
+        g_dlssWorkDroppedX64 = true;
         return false;
     }
 
-    if (!evaluateOk) return false; // StreamlineEvaluateFeatureX64 already logged the real failure reason;
+    if (!evaluateOk) { g_dlssWorkDroppedX64 = true; return false; } // StreamlineEvaluateFeatureX64 already logged the real failure reason;
         // still submit nothing further this frame -- an empty/incomplete recording isn't worth running.
 
     VkSubmitInfo submitInfo{};
@@ -1027,6 +1042,7 @@ bool EvaluateStreamlineDlssX64()
                 "this session (see g_dlssDeviceLostX64's own comment)" : "");
         LogFromController(buf);
         if (vr == VK_ERROR_DEVICE_LOST) g_dlssDeviceLostX64 = true;
+        g_dlssWorkDroppedX64 = true;
         return false;
     }
 
@@ -1083,6 +1099,7 @@ bool EvaluateStreamlineDlssX64()
     }
     g_vkResetFences(vkDevice, 1, &g_fence);
     LogDlssReadbackIfPendingX64(effectiveMode);
+    g_dlssLastRunSeqX64 = GetStreamlineFrameSequenceX64();
     return true; // genuine, complete, fence-signaled success -- safe to composite this frame.
 }
 

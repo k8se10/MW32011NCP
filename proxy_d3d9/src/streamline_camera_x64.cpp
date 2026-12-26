@@ -48,6 +48,7 @@ extern "C" float GetDvarFloatX64_Exported(const char* name); // analog_input_hoo
     // in that same file's own ADS zoom-slowdown feature).
 extern bool StreamlineSetConstantsX64(const sl::Constants& constants); // streamline_integration_x64.cpp
 extern long long GetStreamlineFrameSequenceX64(); // streamline_integration_x64.cpp, 2026-09-27
+extern long long GetDlssLastRunSequenceX64(); // streamline_evaluate_x64.cpp, 2026-12-26
 extern bool GetStreamlineInternalRenderResolutionX64(uint32_t& outWidth, uint32_t& outHeight); // streamline_resources_x64.cpp
 
 namespace {
@@ -691,6 +692,10 @@ void UpdateStreamlineCameraFromEngineViewX64(void* engineState)
         g_streamlineLastResetTickX64 = g_streamlineCameraTickCountX64;
         g_haveStreamlinePrevFrameX64 = true;
     }
+    // 2026-12-26: DLSS did not run on the frame before this one (menu, skipped evaluate, just built), so its history is some
+    // older picture that these matrices say nothing about. Only the flag: the stabilization window is for camera jumps, and
+    // restarting it here would keep DLSS from ever running.
+    if (GetDlssLastRunSequenceX64() != currentFrameSeq - 1) constants.reset = sl::Boolean::eTrue;
 
     // [Developer] DlssTestNoHistory: throw away DLSS's history every frame, to tell a temporal artifact (history,
     // motion vectors, missing jitter) from one in this frame's own inputs.

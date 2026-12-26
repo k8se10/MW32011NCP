@@ -116,6 +116,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#48](#48-ai-texture-upscaler-shifts-weapon-texture-colors-toward-greydesaturated-plastic-look-a-color-preserving-mode-is-requested) — AI texture upscaler shifts weapon texture colors toward grey/desaturated ("plastic" look); a color-preserving mode is requested — **Open, not yet investigated** ([Git issue #429](https://github.com/k8se10/MW32011NCP/issues/429))
 - [#49](#49-roadmap-idea-fov-slider) — Roadmap idea: FOV slider — **Roadmap Idea, not investigated** ([Git issue #430](https://github.com/k8se10/MW32011NCP/issues/430))
 - [#50](#50-roadmap-idea-swap-the-players-handsarms-viewmodel-with-a-different-model-from-campaign-or-multiplayer) — Roadmap idea: swap the player's hands/arms (viewmodel) with a different model from Campaign or Multiplayer — **Roadmap Idea, not investigated** ([Git issue #431](https://github.com/k8se10/MW32011NCP/issues/431))
+- [#52](#52-dlss-smears-an-old-picture-over-the-game-after-running-out-of-video-memory-2026-12-26) — DLSS smears an old picture over the game after running out of video memory — **Partially Resolved, fix built, not yet confirmed in game**
 ---
 
 ## 1. CRITICAL: MW3 (2011) recompiled to x64 -- mod completely broken, every hardcoded address invalidated
@@ -12774,3 +12775,15 @@ related — but not directly reusable — RE of this engine's model-asset handli
 Access violation at `iw5sp.exe+0x1dffc3` (`mov r8, [r9]`), in the function at `0x1401dff70` that binds a texture to a sampler. `r9`, the image pointer, is `0x42c8000042480000`: the two floats 50.0 and 100.0. So the engine read an image pointer from memory that held other data (a freed, moved or overwritten material or image). It was binding pixel-shader sampler 0 (`ebp` = 0, `ebx` = 0). Return addresses on the stack, not yet mapped: `0x1401de7ff`, `0x1401db91f`, `0x140198e20`, `0x1401db4eb`, `0x1401dbc69`, `0x140184eaf`, `0x14018c511`.
 
 Next steps: map those callers and find which material or constant the pointer came from; check it against materials made at run time (the `vi_emotes` props) and images replaced by the texture upscaler; compare with the map and settings in use when it next happens.
+
+## 52. DLSS smears an old picture over the game after running out of video memory (2026-12-26)
+
+**Status:** Partially Resolved (fix built, not yet confirmed in game)
+
+**Symptom:** with `StreamlineEnabled=1`, the first picture of a level stays on screen and stretches as the camera moves, with false colours, until the game is restarted.
+
+**Root cause (log plus NVIDIA's own source):** the first evaluates of the session returned result 39, `eWarnOutOfVRAM` (10412 MB allocated, budget 10023 MB). Streamline evaluates normally first and only then swaps its `eOk` for that warning (`sl.common/commonInterface.cpp`, `slEvaluateFeatureInternal`). `StreamlineEvaluateFeatureX64` took anything but `eOk` as a failure, and `EvaluateStreamlineDlssX64` then dropped the recorded command buffer. `dlssBeginEvent` creates the DLSS feature on that same command buffer, so its set-up never reached the GPU while Streamline believed it had. The log's readback shows it: average input 0.058/0.107/0.176, output 0.167/0.238/0.339.
+
+**Fix:** the warning counts as success and is logged once. Recorded work that is really dropped (evaluate error, failed end or submit) frees DLSS's resources so the next evaluate builds them again, at most 8 times a session. `Constants::reset` is set whenever DLSS did not run on the frame directly before.
+
+**Still true:** a level that needs more than the card has will stutter. `TextureRenderRes` is the biggest lever.
