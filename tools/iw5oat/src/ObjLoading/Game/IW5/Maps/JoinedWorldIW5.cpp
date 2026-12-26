@@ -2905,6 +2905,7 @@ namespace
         // the ground and the walls that were only a picture, as brushes among the map's own
         std::vector<std::vector<int>> own(m_parts.size());
         std::unordered_set<int> added;
+        int boxEdges = -1; // (one table for all of them)
         for (size_t k = 0; k < m_parts.size(); k++)
         {
             short stone = 0;
@@ -2917,13 +2918,25 @@ namespace
                 for (auto& side : x.axialMaterialNum)
                     for (auto& a : side)
                         a = stone;
+                static constexpr cbrushedge_t TOUCH[24]{2, 4, 3, 5, 5, 3, 4, 2, 5, 1, 4, 0, 0, 4, 1, 5, 0, 2, 1, 3, 3, 1, 2, 0};
+                if (boxEdges < 0)
+                {
+                    boxEdges = static_cast<int>(edges.size());
+                    edges.insert(edges.end(), std::begin(TOUCH), std::end(TOUCH));
+                }
+                for (int d = 0; d < 2; d++)
+                    for (int a = 0; a < 3; a++)
+                    {
+                        x.firstAdjacentSideOffsets[d][a] = static_cast<unsigned char>(a * 8 + d * 4);
+                        x.edgeCount[d][a] = 4;
+                    }
                 own[k].push_back(static_cast<int>(brushes.size()));
                 added.insert(static_cast<int>(brushes.size()));
                 brushes.push_back(x);
                 brushSide.push_back(-1);
-                brushEdge.push_back(-1);
+                brushEdge.push_back(boxEdges);
                 brushBounds.push_back(b);
-                brushContents.push_back(1);
+                brushContents.push_back(0x8000001);
             }
         }
         const std::function<void(std::vector<int>)> grow = [&](std::vector<int> list)
@@ -2958,7 +2971,7 @@ namespace
                 bottom = std::min(bottom, brushBounds[i].midPoint.v[axis] - brushBounds[i].halfSize.v[axis]);
             leafNodes[at].axis = static_cast<unsigned char>(axis);
             leafNodes[at].data.children.dist = (top + bottom) / 2;
-            leafNodes[at].data.children.range = std::max(0.0f, (top - bottom) / 2) + 1;
+            leafNodes[at].data.children.range = (bottom - top) / 2 - 1; // (half the gap between the two, as the engine wants it: less than nothing where they overlap)
             leafNodes[at].data.children.childOffset[0] = static_cast<unsigned short>(leafNodes.size() - at);
             grow(above);
             leafNodes[at].data.children.childOffset[1] = static_cast<unsigned short>(leafNodes.size() - at);
@@ -3096,7 +3109,7 @@ namespace
                     leafNodeList.push_back(-1);
                     std::memset(static_cast<void*>(&leafNodes[top]), 0, sizeof(cLeafBrushNode_s));
                     leafNodes[top].contents = 1 | p.c->info.leafbrushNodes[old.leafBrushNode].contents;
-                    leafNodes[top].data.children.range = 1e6f;
+                    leafNodes[top].data.children.range = -1e6f;
                     leafNodes[top].data.children.childOffset[0] = static_cast<unsigned short>(leafNodes.size() - top);
                     grow(mine);
                     if (leafNodes.size() - top > 65535)
@@ -3525,10 +3538,16 @@ namespace
                 if (x.leafBrushCount < 0)
                     walk(n + 1);
                 const float d = p[x.axis] - x.data.children.dist;
-                if (x.data.children.childOffset[0] && d > -x.data.children.range)
+                const float o = .125f - x.data.children.range; // (as the engine does it)
+                if (d >= o)
                     walk(n + x.data.children.childOffset[0]);
-                if (x.data.children.childOffset[1] && d < x.data.children.range)
+                else if (-o >= d)
                     walk(n + x.data.children.childOffset[1]);
+                else
+                {
+                    walk(n + x.data.children.childOffset[0]);
+                    walk(n + x.data.children.childOffset[1]);
+                }
             };
             if (c.leafs[l].leafBrushNode)
                 walk(c.leafs[l].leafBrushNode);
@@ -3600,39 +3619,82 @@ namespace
                     const float x = f[0] + m_parts[k].move[0], y = f[1] + m_parts[k].move[1], z = f[2] + m_parts[k].move[2];
                     bool ok = false;
                     bool above = false;
+                    {
+                        constexpr float EXT[3]{15, 15, 35};
+                        const float p1[3]{x, y, z + 35 + 25}, p2[3]{x, y, z + 35 - 28}; // the body's middle
+                        float best = 1; // how far it gets
+                        bool shut = false;
+                        const std::function<void(int, const float*, const float*)> fall = [&](const int n, const float* a, const float* b)
+                        {
+                            const auto& node = w->info.leafbrushNodes[n];
+                            if (!(node.contents & 0x2810011))
+                                return;
+                            if (node.leafBrushCount > 0)
+                            {
+                                for (int i = 0; i < node.leafBrushCount; i++)
+                                {
+                                    const int s = node.data.leaf.brushes[i];
+                                    if (!(w->info.brushContents[s] & 0x2810011))
+                                        continue;
+                                    const auto& box = w->info.brushBounds[s];
+                                    if (std::fabs(x - box.midPoint.v[0]) >= box.halfSize.v[0] + EXT[0] || std::fabs(y - box.midPoint.v[1]) >= box.halfSize.v[1] + EXT[1])
+                                        continue;
+                                    float top = box.midPoint.v[2] + box.halfSize.v[2] + EXT[2];
+                                    bool in = true;
+                                    for (int q = 0; in && q < w->info.brushes[s].numsides; q++)
+                                    {
+                                        const auto& o = *w->info.brushes[s].sides[q].plane;
+                                        const float d = o.dist + std::fabs(o.normal[0]) * EXT[0] + std::fabs(o.normal[1]) * EXT[1] + std::fabs(o.normal[2]) * EXT[2] - o.normal[0] * x - o.normal[1] * y;
+                                        if (std::fabs(o.normal[2]) < .001f)
+                                            in = d > 0;
+                                        else if (o.normal[2] > 0)
+                                            top = std::min(top, d / o.normal[2]);
+                                    }
+                                    if (in && top <= p1[2] + .5f && top >= p2[2])
+                                        best = std::min(best, (p1[2] - top) / (p1[2] - p2[2]));
+                                    else if (in && top > p1[2] && box.midPoint.v[2] - box.halfSize.v[2] - EXT[2] < p1[2])
+                                        shut = true; // a wall is where somebody would be
+                                }
+                                return;
+                            }
+                            if (node.leafBrushCount < 0)
+                                fall(n + 1, a, b);
+                            const int axis = node.axis;
+                            const float t1 = a[axis] - node.data.children.dist, t2 = b[axis] - node.data.children.dist, off = EXT[axis] + .125f - node.data.children.range;
+                            if (std::min(t1, t2) >= off)
+                                return fall(n + node.data.children.childOffset[0], a, b);
+                            if (-off >= std::max(t1, t2))
+                                return fall(n + node.data.children.childOffset[1], a, b);
+                            fall(n + node.data.children.childOffset[0], a, b);
+                            fall(n + node.data.children.childOffset[1], a, b);
+                        };
+                        const std::function<void(int)> room = [&](const int n)
+                        {
+                            if (n < 0)
+                            {
+                                const auto& l = w->leafs[-1 - n];
+                                if (l.leafBrushNode && l.brushContents & 0x2810011)
+                                    fall(l.leafBrushNode, p1, p2);
+                                return;
+                            }
+                            const auto& q = *w->nodes[n].plane;
+                            const float hi = q.normal[0] * x + q.normal[1] * y + std::max(q.normal[2] * p1[2], q.normal[2] * p2[2]) - q.dist, lo = q.normal[0] * x + q.normal[1] * y + std::min(q.normal[2] * p1[2], q.normal[2] * p2[2]) - q.dist, off = std::fabs(q.normal[0]) * EXT[0] + std::fabs(q.normal[1]) * EXT[1] + std::fabs(q.normal[2]) * EXT[2] + .125f;
+                            if (hi > -off)
+                                room(w->nodes[n].children[0]);
+                            if (lo < off)
+                                room(w->nodes[n].children[1]);
+                        };
+                        room(0);
+                        ok = best < 1 || shut;
+                        above = best < 1 && p1[2] - best * (p1[2] - p2[2]) - 35 > z + 6;
+                    }
                     for (const float below : {-2.0f, 3.0f, 9.0f, 15.0f, 21.0f, -8.0f, -15.0f, -22.0f})
                     {
+                        if (ok)
+                            break;
                         above = below < -5;
                         const float q[3]{x, y, z - below};
                         const int l = at(*w, q);
-                        const std::function<void(int)> walk = [&](const int n)
-                        {
-                            const auto& node = w->info.leafbrushNodes[n];
-                            for (int i = 0; i < node.leafBrushCount && !ok; i++)
-                            {
-                                const int b = node.data.leaf.brushes[i];
-                                bool in = (w->info.brushContents[b] & 0x10001) != 0;
-                                for (int a = 0; a < 3; a++)
-                                    in = in && std::fabs(q[a] - w->info.brushBounds[b].midPoint.v[a]) <= w->info.brushBounds[b].halfSize.v[a] + .1f;
-                                for (int s = 0; in && s < w->info.brushes[b].numsides; s++)
-                                {
-                                    const auto& o = *w->info.brushes[b].sides[s].plane;
-                                    in = o.normal[0] * q[0] + o.normal[1] * q[1] + o.normal[2] * q[2] <= o.dist + .5f;
-                                }
-                                ok = ok || in;
-                            }
-                            if (node.leafBrushCount > 0 || ok)
-                                return;
-                            if (node.leafBrushCount < 0)
-                                walk(n + 1);
-                            const float d = q[node.axis] - node.data.children.dist;
-                            if (node.data.children.childOffset[0] && d > -node.data.children.range)
-                                walk(n + node.data.children.childOffset[0]);
-                            if (node.data.children.childOffset[1] && d < node.data.children.range)
-                                walk(n + node.data.children.childOffset[1]);
-                        };
-                        if (w->leafs[l].leafBrushNode)
-                            walk(w->leafs[l].leafBrushNode);
                         const std::function<void(int)> down = [&](const int n)
                         {
                             const auto& t = w->aabbTrees[n];
