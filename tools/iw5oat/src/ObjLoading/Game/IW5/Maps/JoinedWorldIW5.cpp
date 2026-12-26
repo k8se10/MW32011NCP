@@ -18,6 +18,7 @@
 #include <map>
 #include <memory>
 #include <random>
+#include <sstream>
 #include <string>
 #include <tuple>
 #include <unordered_map>
@@ -2015,11 +2016,40 @@ namespace
                         con::error("\"{}\": there is no .ents file", assetName);
                         return AssetCreationResult::Failure();
                     }
-                    const auto length = static_cast<size_t>(file.m_length);
-                    asset->entityString = m_joiner->m_memory.template Alloc<char>(length + 1);
-                    file.m_stream->read(asset->entityString, file.m_length);
-                    asset->entityString[length] = '\0';
-                    asset->numEntityChars = static_cast<int>(length + 1);
+                    std::string text(static_cast<size_t>(file.m_length), '\0');
+                    file.m_stream->read(text.data(), file.m_length);
+                    std::erase(text, '\r');
+                    if (text.find("\"worldspawn\"") == std::string::npos) // the first part's own: its first entity
+                    {
+                        const std::string all(original->Asset()->entityString);
+                        const auto from = all.find('{'), to = all.find('}');
+                        if (from == std::string::npos || to == std::string::npos || all.substr(from, to - from).find("\"worldspawn\"") == std::string::npos)
+                        {
+                            con::error("\"{}\": the first part does not begin with a worldspawn", assetName);
+                            return AssetCreationResult::Failure();
+                        }
+                        text = all.substr(from, to - from + 1) + "\n" + text;
+                    }
+                    // G_ParseSpawnVars: { number "value" ... } and nothing else. A key that is a word makes it swallow the next token.
+                    std::istringstream lines(text);
+                    bool open = false;
+                    unsigned count = 0;
+                    for (std::string line; std::getline(lines, line);)
+                    {
+                        const auto quotes = std::ranges::count(line, '"');
+                        const bool fine = line.empty() || (line == "{" && !open) || (line == "}" && open) || (open && quotes == 2 && line.back() == '"' && std::atoi(line.c_str()) != 0);
+                        if (!fine)
+                        {
+                            con::error("\"{}\": the game cannot read this entity line: {}", assetName, line);
+                            return AssetCreationResult::Failure();
+                        }
+                        if (line == "{" || line == "}")
+                            open = line == "{";
+                        count += line == "}";
+                    }
+                    con::info("  entities: {}", count);
+                    asset->entityString = m_joiner->m_memory.Dup(text.c_str());
+                    asset->numEntityChars = static_cast<int>(text.size() + 1);
                 }
             }
             if (!asset)
