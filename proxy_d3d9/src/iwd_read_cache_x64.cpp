@@ -614,11 +614,11 @@ BOOL WINAPI Hook_SetFilePointerEx(HANDLE file, LARGE_INTEGER distance, PLARGE_IN
 // The engine reserves that pool once, in Com_Init, in a function with nothing else in it (re_notes/x64_migration/
 // memory_ceiling_analysis.md, limit 1): VirtualAlloc(0x12C00000, MEM_RESERVE), then the main part's size (0x12A00000)
 // and the small part's place right after it. Those three numbers are changed here, before it runs. Its own checks are
-// signed 32-bit, so 1 GB is well inside what it can count. Only address space grows: pages are still committed as used.
+// signed 32-bit, so 1.5 GB is well inside what it can count. Only address space grows: pages are still committed as used.
 void RaiseZonePoolForModZonesX64()
 {
     if (!g_modConfig.modZones || GetDetectedGameExecutable() != GameExecutable::SP) return;
-    constexpr uint32_t kTotal = 0x12C00000, kMain = 0x12A00000, kSmall = kTotal - kMain, kNewTotal = 0x40000000;
+    constexpr uint32_t kTotal = 0x12C00000, kMain = 0x12A00000, kSmall = kTotal - kMain, kNewTotal = 0x60000000;
     const SigScan::Result r = SigScan::FindPatternInMainModule(
         "40 53 48 83 EC 20 BA 00 00 C0 12 41 B9 04 00 00 00 41 B8 00 20 00 00 33 C9");
     if (!r.found) {
@@ -644,7 +644,7 @@ void RaiseZonePoolForModZonesX64()
     for (const Number& n : numbers) memcpy(code + n.offset, &n.now, 4);
     VirtualProtect(code, 0xA0, old, &old);
     FlushInstructionCache(GetCurrentProcess(), code, 0xA0);
-    LogFromController("[mod-zone] zone pool: 1022 MB instead of 298 (reserved, used only as needed)");
+    LogFromController("[mod-zone] zone pool: 1534 MB instead of 298 (reserved, used only as needed)");
 }
 
 void InstallIwdReadCacheHooksX64()
