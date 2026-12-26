@@ -54,10 +54,10 @@ namespace staged
         }
 
         // The material as the show draws it; nullptr if it stays as it is
-        Material* Of(const Material* from, const bool world, AssetCreationContext& context, const bool prop = false) // prop: a model's, laid out like the map itself
+        Material* Of(const Material* from, const bool world, AssetCreationContext& context, const bool prop = false, const bool loose = false) // prop: a model's, laid out like the map itself
         {
             const auto name = Plain(from->info.name);
-            const auto key = (prop ? "p:" : world ? "w:" : "m:") + name;
+            const auto key = (loose ? "l:" : prop ? "p:" : world ? "w:" : "m:") + name;
             if (const auto i = m_materials.find(key); i != m_materials.end())
                 return i->second;
             auto& made = m_materials[key];
@@ -108,13 +108,13 @@ namespace staged
             const bool color = std::ranges::any_of(pictures, [](const auto& t) { return t.nameHash == Hash("colorMap"); });
             if (!color && kind != 2)
                 return made = nullptr;
-            auto* set = Set(technique ? technique->Asset() : from->techniqueSet, tech, kind, mode, normals && kind < 2, specular && kind < 2, world && !prop && lit && kind < 2, color, world, context);
+            auto* set = Set(technique ? technique->Asset() : from->techniqueSet, tech, kind, mode, normals && kind < 2, specular && kind < 2, world && !prop && lit && kind < 2, color, world, loose, context);
             if (!set)
                 return made = nullptr;
 
             auto* m = m_memory.Alloc<Material>();
             *m = *from;
-            const auto own = std::format("{}/staged_{}{}", world ? "wc" : "mc", prop ? "prop_" : "", name.substr(name.find('/') == std::string::npos ? 0 : name.find('/') + 1));
+            const auto own = std::format("{}/staged_{}{}", world ? "wc" : "mc", loose ? "loose_" : prop ? "prop_" : "", name.substr(name.find('/') == std::string::npos ? 0 : name.find('/') + 1));
             m->info.name = m_memory.Dup(own.c_str());
             m->techniqueSet = set->Asset();
             m->textureCount = static_cast<unsigned char>(pictures.size());
@@ -167,6 +167,15 @@ namespace staged
             return false;
         }
 
+        // what can float away without leaving a hole (show/level.hpp)
+        static bool Loose(const std::string& name)
+        {
+            for (const auto* k : {"telephone", "tree", "potted", "planter", "bench", "chair", "table", "streetlight", "traffic_signal", "sign", "newsstand", "mailbox", "post_box", "umbrella", "hydrant", "flower", "bush", "hedge", "pedestrian", "road_post", "scaffold", "generator"})
+                if (name.find(k) != std::string::npos)
+                    return true;
+            return false;
+        }
+
         // A model whose materials are such ones where they can be
         XModel* Of(const XModel* from, const Zone& zone, AssetCreationContext& context)
         {
@@ -179,10 +188,11 @@ namespace staged
             if (real)
                 from = real->Asset();
             const auto count = static_cast<unsigned>(from->numsurfs);
+            const bool loose = Loose(name) && std::max({from->bounds.halfSize.x, from->bounds.halfSize.y, from->bounds.halfSize.z}) < 276; // seven metres
             std::vector<Material*> materials(count);
             bool any = false;
             for (auto i = 0u; i < count; i++)
-                any = (materials[i] = from->materialHandles[i] ? Of(from->materialHandles[i], false, context) : nullptr) != nullptr || any;
+                any = (materials[i] = from->materialHandles[i] ? Of(from->materialHandles[i], false, context, false, loose) : nullptr) != nullptr || any;
             if (!any)
             {
                 auto* info = context.LoadDependency<AssetXModel>(name);
@@ -285,10 +295,10 @@ namespace staged
             return info;
         }
 
-        XAssetInfo<MaterialTechniqueSet>* Set(const MaterialTechniqueSet* from, const std::string& tech, const int kind, const int mode, const bool normals, const bool specular, const bool baked, const bool color, const bool world, AssetCreationContext& context)
+        XAssetInfo<MaterialTechniqueSet>* Set(const MaterialTechniqueSet* from, const std::string& tech, const int kind, const int mode, const bool normals, const bool specular, const bool baked, const bool color, const bool world, const bool loose, AssetCreationContext& context)
         {
             const auto look = std::format("k{}m{}{}{}{}", mode == 4 ? 0 : kind, mode, normals && mode != 4 ? "n" : "", specular && mode != 4 ? "s" : "", baked && mode != 4 ? "b" : "");
-            const auto name = std::format("{}_ncp_{}{}_{}", tech.substr(0, 2), look, color ? "" : "x", tech);
+            const auto name = std::format("{}_ncp_{}{}{}_{}", tech.substr(0, 2), look, color ? "" : "x", loose ? "l" : "", tech);
             if (const auto i = m_sets.find(name); i != m_sets.end())
                 return i->second;
             auto& made = m_sets[name];
@@ -301,7 +311,7 @@ namespace staged
                         cached = cached || (t->passArray[p].vertexDecl && Plain(t->passArray[p].vertexDecl->name) == "ppcc0t0t0nntt2t1t3");
             auto* wholeInfo = context.LoadDependency<AssetVertexDecl>("ppcc0t0t0nntt2");
             auto* cachedInfo = cached ? context.LoadDependency<AssetVertexDecl>("ppcc0t0t0nntt2t1t3") : nullptr;
-            auto* vs = Program<AssetVertexShader, MaterialVertexShader>(world ? "world.vso" : "model.vso", context);
+            auto* vs = Program<AssetVertexShader, MaterialVertexShader>(world ? "world.vso" : loose ? "loose.vso" : "model.vso", context);
             auto* vsc = cachedInfo ? Program<AssetVertexShader, MaterialVertexShader>("cached.vso", context) : nullptr;
             auto* ps = Program<AssetPixelShader, MaterialPixelShader>(look + ".pso", context);
             auto* pz = Program<AssetPixelShader, MaterialPixelShader>(std::format("z{}.pso", mode == 1 ? 1 : 0), context);

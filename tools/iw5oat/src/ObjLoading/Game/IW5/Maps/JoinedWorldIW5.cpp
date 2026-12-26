@@ -116,6 +116,19 @@ namespace
         float skyScale = 1, top = 3000, props = 1e9f; // props: small things farther from the middle than this are left out
         std::unordered_set<std::string> gone;
         float omit[3]{0, 0, 0}; // x, y, how far round it nothing is kept
+        std::vector<std::array<float, 3>> bare; // x, y, how far round it no trees stand
+
+        [[nodiscard]] bool Bare(const std::string& model, const float* at) const
+        {
+            if (model.find("tree") == std::string::npos && model.find("foliage") == std::string::npos)
+                return false;
+            return std::ranges::any_of(bare,
+                                       [&](const std::array<float, 3>& b)
+                                       {
+                                           return (at[0] - b[0]) * (at[0] - b[0]) + (at[1] - b[1]) * (at[1] - b[1]) < b[2] * b[2];
+                                       });
+        }
+
 
         [[nodiscard]] bool Omits(const Bounds& b) const
         {
@@ -276,6 +289,8 @@ namespace
                 if (p.contains("omit"))
                     for (int k = 0; k < 3; k++)
                         part.omit[k] = p["omit"][k].get<float>();
+                for (const auto& b : p.value("bare", json::array()))
+                    part.bare.push_back({b[0].get<float>(), b[1].get<float>(), b[2].get<float>()});
                 if (p.contains("drop"))
                 {
                     const auto& d = p["drop"];
@@ -1150,7 +1165,7 @@ namespace
                 const auto& box = s.smodelInsts[i].bounds;
                 const float dx = std::max(0.0f, std::fabs(box.midPoint.x - mx) - box.halfSize.x), dy = std::max(0.0f, std::fabs(box.midPoint.y - my) - box.halfSize.y), far = std::sqrt(dx * dx + dy * dy);
                 const float size = std::max({box.halfSize.x, box.halfSize.y, box.halfSize.z});
-                if (p.dropPlaced.contains(static_cast<int>(i)) || p.Omits(box) || Named(Clean(d.model->name), p.dropModels) || (far > p.props && size < (far - p.props) * 0.04f + 40))
+                if (p.dropPlaced.contains(static_cast<int>(i)) || p.Omits(box) || Named(Clean(d.model->name), p.dropModels) || p.Bare(Clean(d.model->name), d.placement.origin) || (far > p.props && size < (far - p.props) * 0.04f + 40))
                 {
                     p.gone.insert(Clean(d.model->name) + std::format("@{:.0f},{:.0f},{:.0f}", d.placement.origin[0], d.placement.origin[1], d.placement.origin[2]));
                     continue;
