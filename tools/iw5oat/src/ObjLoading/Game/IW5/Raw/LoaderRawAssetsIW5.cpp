@@ -496,7 +496,7 @@ namespace
                     file->u.loadSnd = sound->Asset();
                 }
                 // Every loaded sound of the game carries this flag and no streamed one does: it is by this that the engine knows where to look.
-                a.flags = file->type == SAT_LOADED ? a.flags | 0x80 : a.flags & ~0x80;
+                a.flags = (a.flags & ~0x180) | (file->type == SAT_LOADED ? 0x80 : 0x100); // the two bits that say how it is played: both set is neither
                 a.soundFile = file;
                 return AssetCreationResult::Success(context.AddAsset(std::move(registration)));
             }

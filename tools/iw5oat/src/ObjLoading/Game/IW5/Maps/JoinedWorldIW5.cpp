@@ -15,6 +15,7 @@
 #include <cstring>
 #include <format>
 #include <functional>
+#include <set>
 #include <map>
 #include <memory>
 #include <random>
@@ -75,6 +76,18 @@ namespace
         std::vector<std::string> dropMaterials, dropModels;
         std::unordered_set<int> dropPlaced, dropSurfaces, dropCollision, dropBrushes;
         int sun = 0;
+        bool open = false; // one cell from end to end: nothing is hidden because of where somebody stands
+
+        [[nodiscard]] int Cells() const
+        {
+            return open ? 1 : g->dpvsPlanes.cellCount;
+        }
+
+        [[nodiscard]] unsigned Cell(const int c) const
+        {
+            return open ? 0u : static_cast<unsigned>(c);
+        }
+
         bool night = false;
         float light[3]{1, 1, 1}, lamps = 1; // what is left of the baked light, blue, green, red as the engine keeps it
         int sky = -1;
@@ -223,6 +236,7 @@ namespace
                 box("seen", part.seen);
                 box("solid", part.solid);
                 part.sun = p.value("sun", 0);
+                part.open = p.value("open", false);
                 part.skyScale = p.value("sky_scale", 1.0f);
                 part.top = p.value("top", 3000.0f);
                 part.props = p.value("props", 1e9f);
@@ -661,7 +675,7 @@ namespace
             firstProbe.push_back(static_cast<unsigned>(probes.size()));
             firstRef.push_back(static_cast<unsigned>(refs.size()));
             firstCell.push_back(cellCount);
-            cellCount += static_cast<unsigned>(p.g->dpvsPlanes.cellCount);
+            cellCount += static_cast<unsigned>(p.Cells());
             for (int i = 0; i < d.lightmapCount; i++)
             {
                 const auto n = lightmaps.size();
@@ -720,7 +734,10 @@ namespace
                         cellOf[s.sortedSurfIndex[g.aabbTrees[c].aabbTree[0].startSurfIndex + i]] = c;
             for (int i = 0; i < g.skyCount; i++)
                 for (int n = 0; n < g.skies[i].skySurfCount; n++)
-                    sky[g.skies[i].skyStartSurfs[n]] = i;
+                    if (const auto x = s.sortedSurfIndex[g.skies[i].skyStartSurfs[n]]; std::string_view(s.surfaces[x].material->info.name).find("sky") != std::string_view::npos) // (the list says where in the sorted ones)
+                        sky[x] = i;
+                    else
+                        con::error("  {} is in the list of the sky", s.surfaces[x].material->info.name);
             const float mx = (p.solid.x0 + p.solid.x1) / 2, my = (p.solid.y0 + p.solid.y1) / 2;
             for (auto i = 0u; i < s.staticSurfaceCount; i++)
             {
@@ -735,7 +752,7 @@ namespace
                 if (sky[i] >= 0 && p.sky >= 0)
                 {
                     const auto& other = *m_parts[p.sky].g;
-                    material = Ask<AssetMaterial>(other.dpvs.surfaces[other.skies[0].skyStartSurfs[0]].material->info.name, context, m_materials);
+                    material = Ask<AssetMaterial>(other.dpvs.surfaces[other.dpvs.sortedSurfIndex[other.skies[0].skyStartSurfs[0]]].material->info.name, context, m_materials);
                 }
                 if (!material)
                     continue;
@@ -747,13 +764,13 @@ namespace
                 laf.fields.reflectionProbeIndex = static_cast<unsigned char>(laf.fields.reflectionProbeIndex + firstProbe[k]);
                 laf.fields.primaryLightIndex = p.lightOf[laf.fields.primaryLightIndex];
                 const int turn = sky[i] >= 0 ? static_cast<int>(i) + 1000 : 0;
-                Key key{range, f.material->info.sortKey, name, laf.packed, firstCell[k] + static_cast<unsigned>(cellOf[i]), static_cast<int>(std::floor((b.midPoint.x + p.move[0]) / square)) * 100 + static_cast<int>(square / 1024), static_cast<int>(std::floor((b.midPoint.y + p.move[1]) / square)), turn};
+                Key key{range, f.material->info.sortKey, name, laf.packed, firstCell[k] + p.Cell(cellOf[i]), static_cast<int>(std::floor((b.midPoint.x + p.move[0]) / square)) * 100 + static_cast<int>(square / 1024), static_cast<int>(std::floor((b.midPoint.y + p.move[1]) / square)), turn};
                 while (groups.contains(key) && (groups[key].v.size() + f.tris.triCount * 3 > 65000 || groups[key].i.size() / 3 + f.tris.triCount > 65000))
                     std::get<7>(key)++;
                 auto& to = groups[key];
                 to.material = material;
                 to.laf = laf;
-                to.cell = firstCell[k] + static_cast<unsigned>(cellOf[i]);
+                to.cell = firstCell[k] + p.Cell(cellOf[i]);
                 for (unsigned n = 0; n < f.tris.triCount * 3u; n++)
                 {
                     const unsigned v = f.tris.firstVertex + g.draw.indices[f.tris.baseIndex + n];
@@ -917,8 +934,14 @@ namespace
                     const auto& root = p.g->aabbTrees[c].aabbTree[0];
                     for (int i = 0; i < root.smodelIndexCount; i++)
                         if (const auto n = p.newPlaced[root.smodelIndexes[i]]; n >= 0)
-                            cellModels[firstCell[k] + c].push_back(n);
+                            cellModels[firstCell[k] + p.Cell(c)].push_back(n);
                 }
+            if (p.open) // (a model reaches into several cells, and is one here)
+            {
+                auto& all = cellModels[firstCell[k]];
+                std::ranges::sort(all);
+                all.erase(std::unique(all.begin(), all.end()), all.end());
+            }
         }
         if (placed.size() > 65535)
             con::error("  {} models standing about: 65536 at most", placed.size());
@@ -933,7 +956,7 @@ namespace
             const auto cells = static_cast<unsigned>(p.g->dpvsPlanes.cellCount);
             // only those the tree of cells asks for
             std::unordered_set<unsigned> used;
-            for (int i = 0; i < p.g->nodeCount;)
+            for (int i = 0; i < p.g->nodeCount && !p.open;)
             {
                 if (p.g->dpvsPlanes.nodes[i] > cells)
                 {
@@ -969,6 +992,11 @@ namespace
                 grow(*b.below);
                 return;
             }
+            if (m_parts[b.part].open)
+            {
+                nodes.push_back(static_cast<unsigned short>(firstCell[b.part] + 1));
+                return;
+            }
             const auto& g = *m_parts[b.part].g;
             const auto cells = static_cast<unsigned>(g.dpvsPlanes.cellCount);
             for (int i = 0; i < g.nodeCount;)
@@ -996,6 +1024,31 @@ namespace
         for (size_t k = 0; k < m_parts.size(); k++)
         {
             const auto& p = m_parts[k];
+            if (p.open)
+            {
+                GfxCell one;
+                std::memset(static_cast<void*>(&one), 0, sizeof(one));
+                std::set<unsigned char> probesIn, refsIn;
+                bool any = false;
+                for (int c = 0; c < p.g->dpvsPlanes.cellCount; c++)
+                {
+                    const auto& cell = p.g->cells[c];
+                    Grow(one.bounds, Moved(cell.bounds, p.move), any);
+                    for (int i = 0; i < cell.reflectionProbeCount; i++)
+                        probesIn.insert(static_cast<unsigned char>(cell.reflectionProbes[i] + firstProbe[k]));
+                    for (int i = 0; i < cell.reflectionProbeReferenceCount; i++)
+                        refsIn.insert(static_cast<unsigned char>(cell.reflectionProbeReferences[i] + firstRef[k]));
+                }
+                std::vector<unsigned char> list(probesIn.begin(), probesIn.end());
+                one.reflectionProbeCount = static_cast<decltype(one.reflectionProbeCount)>(list.size());
+                one.reflectionProbes = Keep(list);
+                list.assign(refsIn.begin(), refsIn.end());
+                one.reflectionProbeReferenceCount = static_cast<decltype(one.reflectionProbeReferenceCount)>(list.size());
+                one.reflectionProbeReferences = Keep(list);
+                cells.push_back(one);
+                con::info("  open: {} cells of a part are one, {} probes", p.g->dpvsPlanes.cellCount, probesIn.size());
+                continue;
+            }
             for (int c = 0; c < p.g->dpvsPlanes.cellCount; c++)
             {
                 auto cell = p.g->cells[c];
@@ -1214,8 +1267,12 @@ namespace
                 auto sky = p.g->skies[i];
                 std::vector<int> s;
                 for (int n = 0; n < sky.skySurfCount; n++)
-                    if (const auto x = p.newSurface[sky.skyStartSurfs[n]]; x >= 0)
-                        s.push_back(x);
+                    if (const auto x = p.newSurface[p.g->dpvs.sortedSurfIndex[sky.skyStartSurfs[n]]]; x >= 0)
+                    {
+                        const auto at = std::ranges::find(sorted.begin(), sorted.begin() + stationary, static_cast<unsigned short>(x)) - sorted.begin();
+                        if (std::ranges::find(s, static_cast<int>(at)) == s.end())
+                            s.push_back(static_cast<int>(at));
+                    }
                 if (s.empty())
                     continue;
                 sky.skySurfCount = static_cast<int>(s.size());
@@ -1242,6 +1299,12 @@ namespace
                     to.material = m_materials[n];
                     to.memory += p.g->materialMemory[i].memory;
                 }
+        }
+        {
+            std::string said;
+            for (const auto& a : skies)
+                said += std::format(" {}x {}", a.skySurfCount, surfaces[sorted[a.skyStartSurfs[0]]].material->info.name);
+            con::info("  skies:{}", said);
         }
         std::vector<MaterialMemory> memories;
         for (const auto& [n, x] : memory)
@@ -1363,7 +1426,7 @@ namespace
                 const float at[3]{r(p.solid.x0, p.solid.x1), r(p.solid.y0, p.solid.y1), r(-300, 1500)}, to[3]{at[0] + p.move[0], at[1] + p.move[1], at[2] + p.move[2]};
                 const int a = find(*p.g, at), b = find(*w, to);
                 tried++;
-                same += b == (a < 0 ? a : a + static_cast<int>(firstCell[k]));
+                same += b == (p.open ? static_cast<int>(firstCell[k]) : a < 0 ? a : a + static_cast<int>(firstCell[k]));
                 if (a >= 0)
                 {
                     some++;
