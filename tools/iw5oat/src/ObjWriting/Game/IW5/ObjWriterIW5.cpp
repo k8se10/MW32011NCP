@@ -18,6 +18,7 @@
 #include "StringTable/StringTableDumperIW5.h"
 #include "Weapon/AttachmentJsonDumperIW5.h"
 #include "Weapon/WeaponDumperIW5.h"
+#include "XAnim/XAnimDumperIW5.h"
 
 using namespace IW5;
 
@@ -34,7 +35,7 @@ bool ObjWriter::DumpZone(AssetDumpingContext& context) const
 
     // REGISTER_DUMPER(AssetDumperPhysPreset, m_phys_preset)
     // REGISTER_DUMPER(AssetDumperPhysCollmap, m_phys_collmap)
-    // REGISTER_DUMPER(AssetDumperXAnimParts, m_xanim_parts)
+    REGISTER_DUMPER(xanim::DumperIW5, m_xanim_parts)
     // REGISTER_DUMPER(AssetDumperXModelSurfs, m_xmodel_surfs)
     REGISTER_DUMPER(xmodel::DumperIW5, m_xmodel)
     REGISTER_DUMPER(material::JsonDumperIW5, m_material)

@@ -1,6 +1,7 @@
 #include "ObjLoaderIW5.h"
 
 #include "Mw2/LoaderMw2IW5.h"
+#include "Raw/LoaderRawAssetsIW5.h"
 
 #include "Asset/GlobalAssetPoolsLoader.h"
 #include "Game/IW5/AssetMarkerIW5.h"
@@ -125,6 +126,7 @@ namespace
     {
         auto& memory = zone.Memory();
 
+        IW5::raw::ConfigureRawAssetLoaders(collection, memory, searchPath, zone);
         // collection.AddAssetCreator(std::make_unique<AssetLoaderPhysPreset>(memory));
         // collection.AddAssetCreator(std::make_unique<AssetLoaderPhysCollMap>(memory));
         // collection.AddAssetCreator(std::make_unique<AssetLoaderXAnim>(memory));

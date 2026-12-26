@@ -746,13 +746,18 @@ namespace
                     std::min(static_cast<size_t>(std::numeric_limits<decltype(XSurface::vertCount)>::max()),
                              static_cast<size_t>(std::numeric_limits<std::remove_extent_t<decltype(XSurfaceVertexInfo::vertCount)>>::max()));
 
-                if (vertexOffset + xmodelToCommonVertexIndexLookup.size() > maxVerticesForAnimated)
+                // The count that is kept as a signed number is a surface's own; its place in the lod is not
+                if (xmodelToCommonVertexIndexLookup.size() > maxVerticesForAnimated
+                    || vertexOffset + xmodelToCommonVertexIndexLookup.size() > std::numeric_limits<decltype(XSurface::vertCount)>::max())
                 {
                     con::error("Lod exceeds limit of {} vertices for animated models", maxVerticesForAnimated);
                     return false;
                 }
             }
 
+#ifdef FEATURE_IW5
+            surface.quantizeScale = 1.0f;
+#endif
             surface.baseVertIndex = static_cast<uint16_t>(vertexOffset);
             surface.vertCount = static_cast<uint16_t>(xmodelToCommonVertexIndexLookup.size());
             surface.verts0 = m_memory.Alloc<GfxPackedVertex>(surface.vertCount);
@@ -762,7 +767,7 @@ namespace
             {
                 const auto commonVertexIndex = xmodelToCommonVertexIndexLookup[vertexIndex];
                 const auto& commonVertex = common.m_vertices[commonVertexIndex];
-                CreateVertex(surface.verts0[vertexIndex], commonVertex, tangentData.m_binormals[commonVertexIndex], tangentData.m_binormals[commonVertexIndex]);
+                CreateVertex(surface.verts0[vertexIndex], commonVertex, tangentData.m_tangents[commonVertexIndex], tangentData.m_binormals[commonVertexIndex]);
             }
 
             if (!common.m_bone_weight_data.weights.empty())
@@ -776,6 +781,8 @@ namespace
                     CreateVertsBlendData(surface, xmodelToCommonVertexIndexLookup, common);
 #if defined(FEATURE_T5) || defined(FEATURE_T6)
                     surface.flags |= XSURFACE_FLAG_SKINNED | XSURFACE_FLAG_DEFORMED;
+#elif defined(FEATURE_IW5)
+                    surface.flags |= 64u; // bends (see LoaderMw2ModelsIW5.cpp)
 #endif
                 }
                 else
@@ -891,11 +898,22 @@ namespace
             modelSurfs->numsurfs = lodInfo.numsurfs;
             modelSurfs->surfs = m_memory.Alloc<XSurface>(modelSurfs->numsurfs);
             memcpy(modelSurfs->surfs, &m_surfaces[lodInfo.surfIndex], sizeof(XSurface) * modelSurfs->numsurfs);
+#ifdef FEATURE_IW5
+            // Where a surface's triangles start in the lod: the game counts on it
+            for (auto i = 0u, first = 0u; i < modelSurfs->numsurfs; first += modelSurfs->surfs[i++].triCount)
+                modelSurfs->surfs[i].baseTriIndex = static_cast<uint16_t>(first);
+#endif
 
             registration.AddDependency(context.AddAsset<AssetXModelSurfs>(modelSurfsName, modelSurfs));
 
             lodInfo.modelSurfs = modelSurfs;
+#ifdef FEATURE_IW5
+            // The game fills these in itself from the surfaces when it loads the model; its own zones leave them empty
+            lodInfo.surfs = nullptr;
+            memset(lodInfo.partBits, 0, sizeof(lodInfo.partBits));
+#else
             lodInfo.surfs = modelSurfs->surfs;
+#endif
 
             lodInfo.lod = static_cast<decltype(XModelLodInfo::lod)>(lodNumber);
 #endif
@@ -910,7 +928,10 @@ namespace
                 return;
 
             const auto* surfs = xmodel.lodInfo[0].modelSurfs->surfs;
+            constexpr auto limit = std::numeric_limits<float>::max();
             vec3_t minCoordinate, maxCoordinate;
+            minCoordinate.x = minCoordinate.y = minCoordinate.z = limit;
+            maxCoordinate.x = maxCoordinate.y = maxCoordinate.z = -limit;
 #else
             if (!xmodel.surfs)
                 return;
@@ -1088,6 +1109,10 @@ namespace
 #endif
 
             xmodel.flags = jXModel.flags;
+#ifdef FEATURE_IW5
+            xmodel.quantization = 1.0f;
+            xmodel.scale = 1.0f;
+#endif
 
 #ifdef FEATURE_T6
             xmodel.lightingOriginOffset.x = jXModel.lightingOriginOffset.x;
