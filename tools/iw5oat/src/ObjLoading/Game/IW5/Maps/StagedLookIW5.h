@@ -128,6 +128,8 @@ namespace staged
             m->constantTable = nullptr;
             m->stateBitsTable = m_memory.Alloc<GfxStateBits>(from->stateBitsCount);
             std::memcpy(static_cast<void*>(m->stateBitsTable), from->stateBitsTable, from->stateBitsCount * sizeof(GfxStateBits));
+            for (unsigned i = 0; i < from->stateBitsCount; i++) // a wall that was only ever seen from its good side has that side behind it, too (stage.hlsl turns it round)
+                m->stateBitsTable[i].loadBits.structured.cullFace = GFXS_CULL_NONE;
             for (int t = 5; t < 41; t++)
                 if (m->stateBitsEntry[t] >= 0)
                 {
@@ -174,6 +176,11 @@ namespace staged
                 if (name.find(k) != std::string::npos)
                     return true;
             return false;
+        }
+
+        static bool Moves(const XModel& m)
+        {
+            return Loose(Plain(m.name)) && std::max({m.bounds.halfSize.x, m.bounds.halfSize.y, m.bounds.halfSize.z}) < 276; // seven metres
         }
 
         // A model whose materials are such ones where they can be
