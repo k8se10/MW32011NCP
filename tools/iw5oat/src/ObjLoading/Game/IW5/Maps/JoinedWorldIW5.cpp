@@ -150,6 +150,7 @@ namespace
             unsigned surface, triangle; // looks like that one of its other sides
         };
         std::vector<Back> backs;
+        std::vector<std::array<std::array<float, 3>, 3>> panes; // the windows, triangle by triangle
         std::vector<float> streetLevel;              // how high the street is, cell by cell (Streets)
         std::vector<std::array<float, 5>> streets;   // more street, where the map has nothing at all to stand on: from x, y to x, y, how high
     };
@@ -770,7 +771,7 @@ namespace
                 middle(q, m);
                 const float far = std::sqrt(m[0] * m[0] + m[1] * m[1]);
                 const bool close = far < 150 && m[2] > -20;
-                float most = close ? 5.5f : std::max(9.0f, .055f * far);
+                float most = close ? 5.5f : std::max(10.2f, .064f * far);
                 int longest = -1;
                 for (int j = 0; j < 3; j++)
                     if (const float d = dist(q[(j + 1) % 3], q[j], close ? 1.0f : 0.0f); d > most)
@@ -1156,7 +1157,23 @@ namespace
                     const auto n = static_cast<size_t>(y + dy) * nx + x + dx;
                     if (roof[n] != NONE && roof[n] > roof[c] - 110)
                         continue;
-                    const float from = roof[n] != NONE ? roof[n] : p.streetLevel.empty() || p.streetLevel[n] == NONE ? zero - 16 : p.streetLevel[n];
+                    const float street = p.streetLevel.empty() || p.streetLevel[n] == NONE ? zero - 16 : p.streetLevel[n];
+                    float from = roof[n] != NONE ? roof[n] : street;
+                    if (from > street + 60) // the lower roof beside it: is there anything under its edge, or does it hang in the air as well?
+                    {
+                        int all = 0, there = 0;
+                        for (int k = std::max(0, static_cast<int>((street + 24 - low) / BAND)); k < std::min(BANDS, static_cast<int>((from - 8 - low) / BAND)); k++)
+                        {
+                            bool any = false;
+                            for (int s = -2; s <= 3 && !any; s++)
+                                if (const int a = x + dx * s, b = y + dy * s; a >= 0 && b >= 0 && a < nx && b < ny)
+                                    any = wall[static_cast<size_t>(b) * nx + a].test(static_cast<size_t>(k));
+                            all++;
+                            there += any;
+                        }
+                        if (there * 100 <= all * 40)
+                            from = street;
+                    }
                     int all = 0, there = 0;
                     for (int k = std::max(0, static_cast<int>((from + 24 - low) / BAND)); k < std::min(BANDS, static_cast<int>((roof[c] - 8 - low) / BAND)); k++)
                     {
@@ -1489,6 +1506,141 @@ namespace
                                          return !p.dropSurfaces.contains(static_cast<int>(i)) && p.seen.Touches(g.dpvs.surfacesBounds[i].bounds) && !p.Omits(g.dpvs.surfacesBounds[i].bounds) && !staged::Look::Nothing(m) && name.find("sky") == std::string_view::npos && name.find("cloud") == std::string_view::npos;
                                      });
             Backs(p, stays);
+            // The windows are glass that breaks: the engine keeps it apart from the map (FxWorld), and there is one such system to a map. Here they are part of what stands.
+            if (const auto* fx = GlobalAssetPool<FxWorld>::GetAssetByName(Clean(g.name)))
+            {
+                const auto& glass = fx->Asset()->glassSys;
+                std::map<std::pair<const Material*, int>, std::pair<std::vector<GfxWorldVertex>, std::vector<unsigned short>>> sheets;
+                size_t geo = 0;
+                unsigned made = 0, odd = 0;
+                float least = 1e9f, most = 0;
+                for (unsigned n = 0; n < glass.initPieceCount; n++)
+                {
+                    const auto& piece = glass.initPieceStates[n];
+                    const auto* corner = &glass.initGeoData[geo];
+                    geo += static_cast<size_t>(piece.vertCount) + piece.fanDataCount;
+                    if (geo > glass.initGeoDataCount || piece.defIndex >= glass.defCount || piece.vertCount < 3)
+                    {
+                        odd++;
+                        continue;
+                    }
+                    const auto& def = glass.defs[piece.defIndex];
+                    double twice = 0; // how big it is in the numbers it is kept in, against how big it says it is
+                    for (int j = 0; j < piece.vertCount; j++)
+                    {
+                        const auto &a = corner[j].vert, &b = corner[(j + 1) % piece.vertCount].vert;
+                        twice += static_cast<double>(a.x) * b.y - static_cast<double>(b.x) * a.y;
+                    }
+                    if (std::fabs(twice) < 1 || !def.material)
+                    {
+                        odd++;
+                        continue;
+                    }
+                    const float unit = static_cast<float>(std::sqrt(std::fabs(piece.areaX2 / twice)));
+                    least = std::min(least, unit);
+                    most = std::max(most, unit);
+                    const float at[3]{piece.frame.origin[0], piece.frame.origin[1], piece.frame.origin[2]};
+                    if (!p.seen.Has(at[0], at[1]) || (std::fabs(at[0] - p.act[0] + p.move[0]) > 9000 || std::fabs(at[1] - p.act[1] + p.move[1]) > 9000))
+                        continue;
+                    const auto* q = piece.frame.quat;
+                    const auto turn = [&](const float x, const float y, const float z, float (&o)[3])
+                    {
+                        const float ux = q[1] * z - q[2] * y + q[3] * x, uy = q[2] * x - q[0] * z + q[3] * y, uz = q[0] * y - q[1] * x + q[3] * z;
+                        o[0] = x + 2 * (q[1] * uz - q[2] * uy);
+                        o[1] = y + 2 * (q[2] * ux - q[0] * uz);
+                        o[2] = z + 2 * (q[0] * uy - q[1] * ux);
+                    };
+                    float normal[3], side[3];
+                    turn(0, 0, 1, normal);
+                    turn(1, 0, 0, side);
+                    auto& sheet = sheets[{def.material, static_cast<int>(std::floor(at[0] / 2048)) * 1000 + static_cast<int>(std::floor(at[1] / 2048))}];
+                    if (sheet.first.size() > 50000)
+                        continue;
+                    const auto first_ = static_cast<unsigned short>(sheet.first.size());
+                    std::vector<std::array<float, 3>> ring;
+                    for (int j = 0; j < piece.vertCount; j++)
+                    {
+                        const float x = static_cast<float>(corner[j].vert.x) * unit, y = static_cast<float>(corner[j].vert.y) * unit;
+                        float o[3];
+                        turn(x, y, 0, o);
+                        GfxWorldVertex v{};
+                        for (int a = 0; a < 3; a++)
+                            v.xyz[a] = o[a] + at[a];
+                        v.binormalSign = 1;
+                        v.color = def.color;
+                        for (int a = 0; a < 2; a++)
+                            v.texCoord[a] = piece.texCoordOrigin[a] + def.texVecs[a][0] * x + def.texVecs[a][1] * y;
+                        v.lmapCoord[0] = .5f;
+                        v.normal = Packed(normal);
+                        v.tangent = Packed(side);
+                        ring.push_back({v.xyz[0], v.xyz[1], v.xyz[2]});
+                        sheet.first.push_back(v);
+                    }
+                    for (int j = 1; j + 1 < piece.vertCount; j++)
+                    {
+                        for (const int i : {0, j, j + 1})
+                            sheet.second.push_back(static_cast<unsigned short>(first_ + i));
+                        p.panes.push_back({ring[0], ring[j], ring[j + 1]});
+                    }
+                    made++;
+                }
+                std::map<std::string, unsigned> of;
+                for (auto& [what, sheet] : sheets)
+                {
+                    auto* material = m_look->Of(what.first, true, context, true);
+                    of[Clean(what.first->info.name) + (material ? "" : " (left out: " + Clean(what.first->techniqueSet ? what.first->techniqueSet->name : "nothing") + ")")] += static_cast<unsigned>(sheet.second.size() / 3);
+                    if (!material || sheet.second.empty())
+                        continue;
+                    GfxWorld little{};
+                    little.draw.vd.vertices = sheet.first.data();
+                    little.draw.indices = sheet.second.data();
+                    GfxSurface s{};
+                    s.material = const_cast<Material*>(what.first);
+                    s.tris.vertexCount = static_cast<unsigned short>(sheet.first.size());
+                    s.tris.triCount = static_cast<unsigned short>(sheet.second.size() / 3);
+                    GfxSurfaceLightingAndFlags laf{};
+                    laf.fields.lightmapIndex = 31;
+                    laf.fields.reflectionProbeIndex = static_cast<unsigned char>(firstProbe[k]);
+                    laf.fields.primaryLightIndex = 0;
+                    Bounds box{};
+                    bool any = false;
+                    for (const auto& v : sheet.first)
+                    {
+                        Bounds one;
+                        for (int a = 0; a < 3; a++)
+                        {
+                            one.midPoint.v[a] = v.xyz[a];
+                            one.halfSize.v[a] = 1;
+                        }
+                        Grow(box, one, any);
+                    }
+                    Key key{1, what.first->info.sortKey, Clean(what.first->info.name), laf.packed, firstCell[k], what.second, static_cast<int>(k), 77};
+                    Pieces(p, little, s, midpoints, [&](const std::vector<std::pair<unsigned long long, GfxWorldVertex>>& pieces)
+                        {
+                            while (groups.contains(key) && (groups[key].v.size() + pieces.size() > 65000 || groups[key].i.size() + pieces.size() > 190000))
+                                std::get<7>(key)++;
+                            auto& to = groups[key];
+                            to.material = material;
+                            to.laf = laf;
+                            to.cell = firstCell[k];
+                            to.staged = true;
+                            for (const auto& [id, x] : pieces)
+                            {
+                                const auto [at, fresh] = to.known.try_emplace(id, static_cast<unsigned short>(to.v.size()));
+                                if (fresh)
+                                    to.v.push_back(x);
+                                to.i.push_back(at->second);
+                            }
+                            Grow(to.bounds, Moved(box, p.move), to.any);
+                            if (to.from.empty())
+                                to.from.emplace_back(static_cast<int>(k), 0);
+                        });
+                }
+                std::string said;
+                for (const auto& [name, n] : of)
+                    said += std::format(" {}x {}", n, name);
+                con::info("  windows: {} of {} panes, {} odd, {} of {} numbers read, unit {:.4f} to {:.4f}:{}", made, glass.initPieceCount, odd, geo, glass.initGeoDataCount, least, most, said);
+            }
             for (size_t n = 0; n < p.backs.size(); n++)
             {
                 const auto& b = p.backs[n];
@@ -2627,6 +2779,11 @@ namespace
             sight.Add(one);
             sight.Add(two);
         }
+        for (const auto& t : p.panes)
+        {
+            const float one[3][3]{{t[0][0], t[0][1], t[0][2]}, {t[1][0], t[1][1], t[1][2]}, {t[2][0], t[2][1], t[2][2]}};
+            sight.Add(one);
+        }
         unsigned props = 0;
         for (auto i = 0u; i < g.dpvs.smodelCount; i++)
         {
@@ -2853,6 +3010,113 @@ namespace
         con::info("  unseen: {} brushes and {} pieces of triangles that held a player where nothing is seen ({} props looked at):{}; what is left of that:{}", gone, bits, props, list(kinds), list(stay));
     }
 
+    // Further out than anybody is meant to get, but there is no wall round a city: the ground one sees there holds somebody up as well, in big pieces, and where
+    // there is none, it goes on as high as beside it.
+    void Outskirts(const Part& p, const double sense, std::vector<Bounds>& boxes)
+    {
+        constexpr float SIZE = 135, NONE = 1e9f; // (the inner square is 80 of them wide)
+        constexpr int MOST = 170;
+        const auto out = [&](const float room)
+        {
+            return static_cast<int>(std::clamp(room, 0.0f, 9500.0f) / SIZE);
+        };
+        const int left = out(p.solid.x0 - p.seen.x0), below = out(p.solid.y0 - p.seen.y0), wide = static_cast<int>(std::lround((p.solid.x1 - p.solid.x0) / SIZE)), deep = static_cast<int>(std::lround((p.solid.y1 - p.solid.y0) / SIZE));
+        const int nx = left + wide + out(p.seen.x1 - p.solid.x1), ny = below + deep + out(p.seen.y1 - p.solid.y1);
+        const float x0 = p.solid.x0 - static_cast<float>(left) * SIZE, y0 = p.solid.y0 - static_cast<float>(below) * SIZE, level = p.act[2] - p.move[2];
+        const Box all{x0, y0, x0 + static_cast<float>(nx) * SIZE, y0 + static_cast<float>(ny) * SIZE};
+        const auto inner = [&](const int x, const int y)
+        {
+            return x >= left && x < left + wide && y >= below && y < below + deep;
+        };
+        std::vector<float> high(static_cast<size_t>(nx) * ny, NONE);
+        const auto& g = *p.g;
+        for (auto i = 0u; i < g.dpvs.litOpaqueSurfsEnd; i++)
+        {
+            const auto& f = g.dpvs.surfaces[i];
+            const std::string_view name(f.material->info.name);
+            if (!all.Touches(g.dpvs.surfacesBounds[i].bounds) || p.dropSurfaces.contains(static_cast<int>(i)) || p.Omits(g.dpvs.surfacesBounds[i].bounds) || name.find("sky") != std::string_view::npos || name.find("cloud") != std::string_view::npos)
+                continue;
+            for (unsigned t = 0; t < f.tris.triCount; t++)
+            {
+                const float* v[3];
+                for (int j = 0; j < 3; j++)
+                    v[j] = g.draw.vd.vertices[f.tris.firstVertex + g.draw.indices[f.tris.baseIndex + t * 3 + j]].xyz;
+                const float a[3]{v[1][0] - v[0][0], v[1][1] - v[0][1], v[1][2] - v[0][2]}, b[3]{v[2][0] - v[0][0], v[2][1] - v[0][1], v[2][2] - v[0][2]};
+                const float d = a[0] * b[1] - a[1] * b[0], n[2]{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2]};
+                if ((sense < 0 ? -d : d) < .55f * std::sqrt(n[0] * n[0] + n[1] * n[1] + d * d) || std::fabs(d) < .01f)
+                    continue;
+                const auto at = [&](const float q, const float zero, const int most)
+                {
+                    return std::clamp(static_cast<int>(std::floor((q - zero) / SIZE)), 0, most - 1);
+                };
+                for (int y = at(std::min({v[0][1], v[1][1], v[2][1]}), y0, ny); y <= at(std::max({v[0][1], v[1][1], v[2][1]}), y0, ny); y++)
+                    for (int x = at(std::min({v[0][0], v[1][0], v[2][0]}), x0, nx); x <= at(std::max({v[0][0], v[1][0], v[2][0]}), x0, nx); x++)
+                        for (int s = 0; s < 5; s++) // its middle, or somewhere in it
+                        {
+                            const float px = x0 + (static_cast<float>(x) + (s ? s & 1 ? .2f : .8f : .5f)) * SIZE - v[0][0], py = y0 + (static_cast<float>(y) + (s ? s & 2 ? .2f : .8f : .5f)) * SIZE - v[0][1];
+                            const float u = (px * b[1] - b[0] * py) / d, w = (a[0] * py - px * a[1]) / d;
+                            if (u < -.001f || w < -.001f || u + w > 1.001f)
+                                continue;
+                            const float z = v[0][2] + u * a[2] + w * b[2];
+                            auto& h = high[static_cast<size_t>(y) * nx + x];
+                            if (std::fabs(z - level) < 420 && (h == NONE || std::fabs(z - level) < std::fabs(h - level)))
+                                h = z;
+                        }
+            }
+        }
+        std::vector<size_t> todo;
+        for (size_t i = 0; i < high.size(); i++)
+            if (high[i] != NONE)
+                todo.push_back(i);
+        for (size_t n = 0; n < todo.size(); n++)
+            for (const auto& [dx, dy] : {std::pair{1, 0}, {-1, 0}, {0, 1}, {0, -1}})
+            {
+                const int x = static_cast<int>(todo[n] % nx) + dx, y = static_cast<int>(todo[n] / nx) + dy;
+                if (x < 0 || y < 0 || x >= nx || y >= ny || high[static_cast<size_t>(y) * nx + x] != NONE)
+                    continue;
+                high[static_cast<size_t>(y) * nx + x] = high[todo[n]];
+                todo.push_back(static_cast<size_t>(y) * nx + x);
+            }
+        std::vector<Bounds> made;
+        for (float off = 3; made.empty() || made.size() > MOST; off *= 1.35f) // as true to it as so many boxes can be
+        {
+            made.clear();
+            std::vector<char> done(high.size());
+            const auto free_ = [&](const int x, const int y, const float z)
+            {
+                const auto i = static_cast<size_t>(y) * nx + x;
+                return x < nx && y < ny && !inner(x, y) && !done[i] && high[i] != NONE && std::fabs(high[i] - z) <= off;
+            };
+            for (int y = 0; y < ny; y++)
+                for (int x = 0; x < nx; x++)
+                {
+                    const float z = high[static_cast<size_t>(y) * nx + x];
+                    if (!free_(x, y, z))
+                        continue;
+                    int w = 1, h = 1;
+                    while (free_(x + w, y, z))
+                        w++;
+                    for (bool more = true; more && y + h < ny; h += more)
+                        for (int i = 0; more && i < w; i++)
+                            more = free_(x + i, y + h, z);
+                    for (int j = 0; j < h; j++)
+                        for (int i = 0; i < w; i++)
+                            done[static_cast<size_t>(y + j) * nx + x + i] = 1;
+                    Bounds b{};
+                    b.halfSize.v[0] = static_cast<float>(w) * SIZE / 2;
+                    b.halfSize.v[1] = static_cast<float>(h) * SIZE / 2;
+                    b.halfSize.v[2] = 40;
+                    b.midPoint.v[0] = x0 + static_cast<float>(x) * SIZE + b.halfSize.v[0] + p.move[0];
+                    b.midPoint.v[1] = y0 + static_cast<float>(y) * SIZE + b.halfSize.v[1] + p.move[1];
+                    b.midPoint.v[2] = z - 40 + p.move[2];
+                    made.push_back(b);
+                }
+            if (off > 2000)
+                break;
+        }
+        boxes.insert(boxes.end(), made.begin(), made.end());
+    }
+
     // Where something is to be seen but nothing is solid: boxes to stand on under the ground one sees, and in the walls one sees (in the part's own place).
     std::vector<Bounds> Ground(Part& p)
     {
@@ -3014,6 +3278,11 @@ namespace
                 use(one, 0.0f);
                 use(two, 0.0f);
             }
+            for (const auto& t : p.panes)
+            {
+                const float one[3][3]{{t[0][0], t[0][1], t[0][2]}, {t[1][0], t[1][1], t[1][2]}, {t[2][0], t[2][1], t[2][2]}};
+                use(one, up(one));
+            }
         };
         both([&](const float (*v)[3], const float n0)
             {
@@ -3172,6 +3441,9 @@ namespace
         };
         join(todo, nx, ny, CELL);
         join(fronts, wx, wy, CELL / FINE);
+        const auto near_ = boxes.size();
+        Outskirts(p, sense, boxes);
+        con::info("  outskirts: {} boxes", boxes.size() - near_);
         con::info("  ground: {} of {} places seen had nothing solid, {} pieces of wall; {} boxes", open, all, bare, boxes.size());
         return boxes;
     }

@@ -69,7 +69,7 @@ namespace staged
             const auto* technique = Real<MaterialTechniqueSet>(from->techniqueSet->name);
             const auto has = [&](const char* s) { return tech.find(s) != std::string::npos; };
             const auto called = [&](const char* s) { return name.find(s) != std::string::npos; };
-            const bool water = has("wc_water") || has("wc_ocean") || called("docks_water"), lit = has("c_l_") || has("mc_ambient_t0"), unlit = has("c_unlit_");
+            const bool water = has("wc_water") || has("wc_ocean") || called("docks_water"), lit = has("c_l_") || tech.starts_with("m_l_") || tech.starts_with("m_ambient") || has("mc_ambient_t0"), unlit = has("c_unlit_") || tech.starts_with("m_unlit");
             if (has("sky") || has("tools") || has("shadowcaster") || has("custom_objective") || (!water && !lit && !unlit))
                 return made = nullptr;
             int kind = water ? 2 : unlit ? 3 : 0;
