@@ -27,6 +27,7 @@
 
 // {
 //   "parts": [ { "world": "maps/mp/mp_a.d3dbsp", "move": [x, y, z] (multiples of 64), "seen": [x0, y0, x1, y1], "solid": [x0, y0, x1, y1],
+//                "night": { "light": 0.15, "tint": [r, g, b], "lamps": 1, "sky": part } (its baked daylight turned down; the sky of another part),
 //                "drop": { "materials": [parts of names], "models": [parts of names], "placed": [numbers of static models], "surfaces": [numbers],
 //                          "collision": [numbers of the collision's static models], "brushes": [numbers] }, "sun": n, "sky_scale": 1 } ],
 //   "entities": file
@@ -74,6 +75,16 @@ namespace
         std::vector<std::string> dropMaterials, dropModels;
         std::unordered_set<int> dropPlaced, dropSurfaces, dropCollision, dropBrushes;
         int sun = 0;
+        bool night = false;
+        float light[3]{1, 1, 1}, lamps = 1; // what is left of the baked light, blue, green, red as the engine keeps it
+        int sky = -1;
+
+        void Dim(unsigned char* bgr) const
+        {
+            for (int k = 0; k < 3; k++)
+                bgr[k] = static_cast<unsigned char>(std::min(255.0f, static_cast<float>(bgr[k]) * light[k] + 0.5f));
+        }
+
         float skyScale = 1, top = 3000, props = 1e9f; // props: small things farther from the middle than this are left out
         std::unordered_set<std::string> gone;
         float omit[3]{0, 0, 0}; // x, y, how far round it nothing is kept
@@ -84,7 +95,7 @@ namespace
             return omit[2] > 0 && x * x + y * y < omit[2] * omit[2];
         }
 
-        std::array<uint8_t, 256> light{};
+        std::array<uint8_t, 256> lightOf{};
         std::vector<int> newSurface, newPlaced;
     };
 
@@ -215,6 +226,16 @@ namespace
                 part.skyScale = p.value("sky_scale", 1.0f);
                 part.top = p.value("top", 3000.0f);
                 part.props = p.value("props", 1e9f);
+                if (p.contains("night"))
+                {
+                    const auto& n = p["night"];
+                    part.night = true;
+                    const float k = n.value("light", 0.15f);
+                    for (int c = 0; c < 3; c++)
+                        part.light[c] = k * (n.contains("tint") ? n["tint"][2 - c].get<float>() : 1.0f);
+                    part.lamps = n.value("lamps", 1.0f);
+                    part.sky = n.value("sky", -1);
+                }
                 if (p.contains("omit"))
                     for (int k = 0; k < 3; k++)
                         part.omit[k] = p["omit"][k].get<float>();
@@ -343,9 +364,12 @@ namespace
                     p.sun = std::max(1, static_cast<int>(std::ranges::max_element(use) - use.begin()));
                 }
                 m_lights.push_back(p.l->primaryLights[p.sun]);
-                p.light.fill(0);
+                if (p.night)
+                    for (int a = 0; a < 3; a++)
+                        m_lights.back().color[a] *= p.light[2 - a];
+                p.lightOf.fill(0);
                 for (auto i = 1u; i <= p.g->lastSunPrimaryLightIndex; i++)
-                    p.light[i] = static_cast<uint8_t>(k + 1);
+                    p.lightOf[i] = static_cast<uint8_t>(k + 1);
             }
             for (auto& p : m_parts)
                 for (auto i = p.g->lastSunPrimaryLightIndex + 1; i < p.g->primaryLightCount; i++)
@@ -354,8 +378,11 @@ namespace
                     if (!p.solid.Has(l.origin[0], l.origin[1]) || m_lights.size() > 250)
                         continue;
                     for (int a = 0; a < 3; a++)
+                    {
                         l.origin[a] += p.move[a];
-                    p.light[i] = static_cast<uint8_t>(m_lights.size());
+                        l.color[a] *= p.lamps;
+                    }
+                    p.lightOf[i] = static_cast<uint8_t>(m_lights.size());
                     m_lights.push_back(l);
                 }
         }
@@ -426,12 +453,17 @@ namespace
                             auto& n = colorOf[e.colorsIndex];
                             if (n < 0)
                             {
-                                const auto [i2, fresh] = known.try_emplace(std::string(reinterpret_cast<const char*>(&g.colors[e.colorsIndex]), sizeof(GfxLightGridColors)), static_cast<unsigned>(colors.size()));
+                                auto color = g.colors[e.colorsIndex];
+                                if (p.night)
+                                    for (auto& rgb : color.rgb)
+                                        for (int c = 0; c < 3; c++)
+                                            rgb[c] = static_cast<unsigned char>(std::min(255.0f, static_cast<float>(rgb[c]) * p.light[2 - c] + 0.5f));
+                                const auto [i2, fresh] = known.try_emplace(std::string(reinterpret_cast<const char*>(&color), sizeof(GfxLightGridColors)), static_cast<unsigned>(colors.size()));
                                 if (fresh)
-                                    colors.push_back(g.colors[e.colorsIndex]);
+                                    colors.push_back(color);
                                 n = static_cast<int>(i2->second);
                             }
-                            e.primaryLightIndex = p.light[e.primaryLightIndex];
+                            e.primaryLightIndex = p.lightOf[e.primaryLightIndex];
                             // the number does not fit yet: kept beside
                         }
                         auto& wideNumbers = m_wide[{y + dy, x + dx}];
@@ -600,14 +632,25 @@ namespace
         std::vector<GfxReflectionProbeReferenceOrigin> refAt;
         std::vector<GfxReflectionProbeReference> refs;
         std::vector<unsigned> firstLightmap, firstProbe, firstRef, firstCell;
-        unsigned cellCount = 0;
-        const auto own = [&](const GfxImage* image, const std::string& name) -> GfxImage*
+        unsigned cellCount = 0, dimmed = 0;
+        const auto own = [&](const GfxImage* image, const std::string& name, const Part* dim = nullptr) -> GfxImage*
         {
             if (!image)
                 return nullptr;
             auto* i = m_memory.Alloc<GfxImage>();
             *i = *image;
             i->name = m_memory.Dup(name.c_str());
+            if (dim && dim->night && image->texture.loadDef && image->texture.loadDef->format == 21) // A8R8G8B8
+            {
+                const auto size = offsetof(GfxImageLoadDef, data) + static_cast<size_t>(image->texture.loadDef->resourceSize);
+                auto* load = static_cast<GfxImageLoadDef*>(m_memory.AllocRaw(size));
+                std::memcpy(static_cast<void*>(load), image->texture.loadDef, size);
+                auto* data = reinterpret_cast<unsigned char*>(load->data);
+                for (int b = 0; b + 3 < load->resourceSize; b += 4)
+                    dim->Dim(data + b);
+                i->texture.loadDef = load;
+                dimmed++;
+            }
             context.AddAsset<AssetImage>(name, i);
             return i;
         };
@@ -622,11 +665,11 @@ namespace
             for (int i = 0; i < d.lightmapCount; i++)
             {
                 const auto n = lightmaps.size();
-                lightmaps.push_back({own(d.lightmaps[i].primary, std::format("*lightmap{}_primary", n)), own(d.lightmaps[i].secondary, std::format("*lightmap{}_secondary", n))});
+                lightmaps.push_back({own(d.lightmaps[i].primary, std::format("*lightmap{}_primary", n)), own(d.lightmaps[i].secondary, std::format("*lightmap{}_secondary", n), &p)});
             }
             for (auto i = 0u; i < d.reflectionProbeCount; i++)
             {
-                probes.push_back(own(d.reflectionProbes[i], std::format("*reflection_probe{}", probes.size())));
+                probes.push_back(own(d.reflectionProbes[i], std::format("*reflection_probe{}", probes.size()), &p));
                 auto o = d.reflectionProbeOrigins[i];
                 for (int k = 0; k < 3; k++)
                     o.origin[k] += p.move[k];
@@ -689,6 +732,11 @@ namespace
                 if (sky[i] < 0 && (!p.seen.Touches(b) || p.Omits(b) || Named(name, p.dropMaterials)))
                     continue;
                 auto* material = Ask<AssetMaterial>(f.material->info.name, context, m_materials);
+                if (sky[i] >= 0 && p.sky >= 0)
+                {
+                    const auto& other = *m_parts[p.sky].g;
+                    material = Ask<AssetMaterial>(other.dpvs.surfaces[other.skies[0].skyStartSurfs[0]].material->info.name, context, m_materials);
+                }
                 if (!material)
                     continue;
                 const float far = std::max(std::fabs(b.midPoint.x - mx), std::fabs(b.midPoint.y - my)), square = far < 3500 ? 1024.0f : far < 7000 ? 2048.0f : far < 14000 ? 8192.0f : 32768.0f;
@@ -697,7 +745,7 @@ namespace
                 if (laf.fields.lightmapIndex != 31)
                     laf.fields.lightmapIndex = static_cast<unsigned char>(laf.fields.lightmapIndex + firstLightmap[k]);
                 laf.fields.reflectionProbeIndex = static_cast<unsigned char>(laf.fields.reflectionProbeIndex + firstProbe[k]);
-                laf.fields.primaryLightIndex = p.light[laf.fields.primaryLightIndex];
+                laf.fields.primaryLightIndex = p.lightOf[laf.fields.primaryLightIndex];
                 const int turn = sky[i] >= 0 ? static_cast<int>(i) + 1000 : 0;
                 Key key{range, f.material->info.sortKey, name, laf.packed, firstCell[k] + static_cast<unsigned>(cellOf[i]), static_cast<int>(std::floor((b.midPoint.x + p.move[0]) / square)) * 100 + static_cast<int>(square / 1024), static_cast<int>(std::floor((b.midPoint.y + p.move[1]) / square)), turn};
                 while (groups.contains(key) && (groups[key].v.size() + f.tris.triCount * 3 > 65000 || groups[key].i.size() / 3 + f.tris.triCount > 65000))
@@ -803,7 +851,7 @@ namespace
             {
                 auto f = first.dpvs.surfaces[start + i];
                 f.material = Ask<AssetMaterial>(f.material->info.name, context, m_materials);
-                f.laf.fields.primaryLightIndex = m_parts[0].light[f.laf.fields.primaryLightIndex];
+                f.laf.fields.primaryLightIndex = m_parts[0].lightOf[f.laf.fields.primaryLightIndex];
                 std::unordered_map<unsigned, unsigned short> known;
                 std::vector<GfxWorldVertex> v;
                 std::vector<unsigned short> list;
@@ -852,7 +900,9 @@ namespace
                 for (int a = 0; a < 3; a++)
                     d.placement.origin[a] += p.move[a];
                 d.reflectionProbeIndex = static_cast<unsigned char>(d.reflectionProbeIndex + firstProbe[k]);
-                d.primaryLightIndex = p.light[d.primaryLightIndex];
+                d.primaryLightIndex = p.lightOf[d.primaryLightIndex];
+                if (p.night)
+                    p.Dim(reinterpret_cast<unsigned char*>(&d.groundLighting));
                 auto inst = s.smodelInsts[i];
                 inst.bounds = Moved(inst.bounds, p.move);
                 for (int a = 0; a < 3; a++)
@@ -1111,7 +1161,7 @@ namespace
             for (auto i = 1u; i < p.g->primaryLightCount; i++)
             {
                 const bool sun = i <= p.g->lastSunPrimaryLightIndex;
-                if (!p.light[i] || (sun && static_cast<int>(i) != p.sun))
+                if (!p.lightOf[i] || (sun && static_cast<int>(i) != p.sun))
                     continue;
                 const auto& o = p.g->shadowGeom[i];
                 std::vector<unsigned short> s, m;
@@ -1125,7 +1175,7 @@ namespace
                         m.push_back(static_cast<unsigned short>(x));
                 // The engine makes this list anew when it loads the map: every surface whose box is within the lamp's reach goes in, however many there are.
                 // Joined surfaces have bigger boxes than what they were made of, so there has to be room for all that can come (its test is stricter still).
-                if (const auto n = p.light[i]; !sun)
+                if (const auto n = p.lightOf[i]; !sun)
                 {
                     const auto& lamp = m_lights[n];
                     size_t room = 0;
@@ -1145,12 +1195,12 @@ namespace
                     grown += room > s.size() ? room - s.size() : 0;
                     s.resize(std::max(room, s.size()), 0);
                 }
-                auto& to = shadows[p.light[i]];
+                auto& to = shadows[p.lightOf[i]];
                 to.surfaceCount = static_cast<unsigned short>(s.size());
                 to.smodelCount = static_cast<unsigned short>(m.size());
                 to.sortedSurfIndex = Keep(s);
                 to.smodelIndex = Keep(m);
-                regions[p.light[i]] = p.g->lightRegion[i]; // (measured from the lamp)
+                regions[p.lightOf[i]] = p.g->lightRegion[i]; // (measured from the lamp)
             }
 
         con::info("  lamps: room for {} more surfaces in their reach", grown);
@@ -1170,6 +1220,8 @@ namespace
                     continue;
                 sky.skySurfCount = static_cast<int>(s.size());
                 sky.skyStartSurfs = Keep(s);
+                if (p.sky >= 0)
+                    sky.skyImage = m_parts[p.sky].g->skies[0].skyImage;
                 if (sky.skyImage)
                     sky.skyImage = context.LoadDependency<AssetImage>(Clean(sky.skyImage->name))->Asset();
                 skies.push_back(sky);
@@ -1281,6 +1333,8 @@ namespace
         s.smodelDrawInsts = Keep(placed);
         s.surfaceMaterials = Later<GfxDrawSurf>(surfaces.size());
         s.surfaceCastsSunShadow = Later<raw_uint128>(s.surfaceVisDataCount);
+        if (dimmed)
+            con::info("  night: {} baked pictures turned down", dimmed);
         con::info("  seen: {} surfaces of {} joined into {}, {} of {} models standing about, {} vertices, {} triangles, {} cells, {} trees, {} lights, {} materials", keptSurfaces, allSurfaces, surfaces.size(), placed.size(), allPlaced, vertices.size(), indices.size() / 3, cellCount, treeTotal, m_lights.size(), m_materials.size());
 
         // a place must find the same cell as in the map it came from

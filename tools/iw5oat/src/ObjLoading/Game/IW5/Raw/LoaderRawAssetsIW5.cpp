@@ -1,6 +1,7 @@
 #include "LoaderRawAssetsIW5.h"
 
 #include "Asset/AssetRegistration.h"
+#include "Game/IW5/CommonIW5.h"
 #include "Game/IW5/IW5.h"
 #include "Pool/GlobalAssetPool.h"
 #include "Utils/Logging/Log.h"
@@ -10,6 +11,7 @@
 #include <algorithm>
 #include <cstring>
 #include <format>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -20,6 +22,8 @@
 //                      (zero ended name, f32 time), then the seven arrays. Indices are u8 below 256 frames, else u16. Delta parts are not supported.
 //   fx/<name>.json     what the effect dumper writes (ObjWriting/Game/IW5/Fx)
 //   sound/<name>.json  { "like": an alias in a loaded zone, "wav": file | "stream": [dir, name], overrides }
+//   techset/<name>.json { "like": a technique set in a loaded zone, "vs": file.vso, "ps": file.pso (compiled, vs_3_0 and ps_3_0),
+//                      "vertexTextures": { name of the material's texture: sampler } }: every technique of the one it is like, with these shaders
 //   images/<name>.dds  DXT1, DXT5 or A8R8G8B8 with its mip levels; the pixels travel in the zone
 
 using namespace IW5;
@@ -491,6 +495,8 @@ namespace
                     registration.AddDependency(sound);
                     file->u.loadSnd = sound->Asset();
                 }
+                // Every loaded sound of the game carries this flag and no streamed one does: it is by this that the engine knows where to look.
+                a.flags = file->type == SAT_LOADED ? a.flags | 0x80 : a.flags & ~0x80;
                 a.soundFile = file;
                 return AssetCreationResult::Success(context.AddAsset(std::move(registration)));
             }
@@ -541,6 +547,105 @@ namespace
             s->sound.data = m_memory.Alloc<char>(dataSize);
             std::memcpy(s->sound.data, data, dataSize);
             return context.AddAsset<AssetLoadedSound>(name, s);
+        }
+    };
+
+    // A material's own shaders. What the engine hands to a shader is described by the technique set: that is taken over from one it has.
+    class TechsetLoader final : public AssetCreator<AssetTechniqueSet>, Base
+    {
+    public:
+        using Base::Base;
+
+        AssetCreationResult CreateAsset(const std::string& assetName, AssetCreationContext& context) override
+        {
+            const auto file = m_search_path.Open(std::format("techset/{}.json", assetName));
+            if (!file.IsOpen())
+                return AssetCreationResult::NoAction();
+            const auto j = json::parse(*file.m_stream);
+            const auto like = j.at("like").get<std::string>();
+            const auto* original = GlobalAssetPool<MaterialTechniqueSet>::GetAssetByName(like);
+            if (!original)
+            {
+                con::error("Technique set \"{}\": load a zone that holds {} with -l", assetName, like);
+                return AssetCreationResult::Failure();
+            }
+            auto* set = m_memory.Alloc<MaterialTechniqueSet>();
+            AssetRegistration<AssetTechniqueSet> registration(assetName, set);
+            *set = *original->Asset();
+            set->name = m_memory.Dup(assetName.c_str());
+            set->remappedTechniqueSet = nullptr;
+
+            const auto code = [&](const std::string& path, unsigned*& program, uint16_t& size) -> bool
+            {
+                std::vector<char> d;
+                if (!ReadAll(m_search_path, path, d) || d.empty() || d.size() % 4 || d.size() / 4 > 0xFFFF)
+                {
+                    con::error("Technique set \"{}\": {} cannot be used", assetName, path);
+                    return false;
+                }
+                program = m_memory.Alloc<unsigned>(d.size() / 4);
+                std::memcpy(program, d.data(), d.size());
+                size = static_cast<uint16_t>(d.size() / 4);
+                return true;
+            };
+            auto* vs = m_memory.Alloc<MaterialVertexShader>();
+            auto* ps = m_memory.Alloc<MaterialPixelShader>();
+            const auto vsName = assetName + ".vs", psName = assetName + ".ps";
+            vs->name = m_memory.Dup(vsName.c_str());
+            ps->name = m_memory.Dup(psName.c_str());
+            if (!code(j.at("vs").get<std::string>(), vs->prog.loadDef.program, vs->prog.loadDef.programSize) || !code(j.at("ps").get<std::string>(), ps->prog.loadDef.program, ps->prog.loadDef.programSize))
+                return AssetCreationResult::Failure();
+            registration.AddDependency(context.AddAsset<AssetVertexShader>(vsName, vs));
+            registration.AddDependency(context.AddAsset<AssetPixelShader>(psName, ps));
+
+            const auto textures = j.value("vertexTextures", std::map<std::string, int>{});
+            std::map<const MaterialTechnique*, MaterialTechnique*> made;
+            for (auto*& slot : set->techniques)
+            {
+                if (!slot)
+                    continue;
+                if (slot->passCount != 1 || slot->flags & 0x200) // (the picture of the triangles)
+                {
+                    slot = nullptr;
+                    continue;
+                }
+                auto& to = made[slot];
+                if (!to)
+                {
+                    to = m_memory.Alloc<MaterialTechnique>();
+                    *to = *slot;
+                    to->name = m_memory.Dup(assetName.c_str());
+                    auto& pass = to->passArray[0];
+                    const int before = pass.perPrimArgCount + pass.perObjArgCount;
+                    std::vector<MaterialShaderArgument> args(pass.args, pass.args + before + pass.stableArgCount);
+                    for (const auto& [name, sampler] : textures)
+                    {
+                        MaterialShaderArgument a{};
+                        a.type = MTL_ARG_MATERIAL_VERTEX_SAMPLER;
+                        a.dest = static_cast<unsigned short>(sampler);
+                        a.u.nameHash = Common::R_HashString(name.c_str(), 0);
+                        args.push_back(a);
+                    }
+                    std::stable_sort(args.begin() + before, args.end(), [](const MaterialShaderArgument& a, const MaterialShaderArgument& b) { return a.type < b.type; });
+                    pass.stableArgCount = static_cast<unsigned char>(args.size() - before);
+                    pass.args = m_memory.Alloc<MaterialShaderArgument>(args.size());
+                    std::memcpy(pass.args, args.data(), args.size() * sizeof(MaterialShaderArgument));
+                    for (int i = 0; i < static_cast<int>(args.size()); i++)
+                        if (args[i].type == MTL_ARG_LITERAL_VERTEX_CONST || args[i].type == MTL_ARG_LITERAL_PIXEL_CONST)
+                        {
+                            auto* v = m_memory.Alloc<float[4]>();
+                            std::memcpy(static_cast<void*>(v), args[i].u.literalConst, 16);
+                            pass.args[i].u.literalConst = v;
+                        }
+                    pass.vertexDecl = Dep<AssetVertexDecl>(CleanName(pass.vertexDecl->name), context, registration);
+                    pass.vertexShader = vs;
+                    pass.pixelShader = ps;
+                    if (!pass.vertexDecl)
+                        return AssetCreationResult::Failure();
+                }
+                slot = to;
+            }
+            return AssetCreationResult::Success(context.AddAsset(std::move(registration)));
         }
     };
 
@@ -606,6 +711,7 @@ namespace IW5::raw
         collection.AddAssetCreator(std::make_unique<XAnimLoader>(memory, searchPath, zone));
         collection.AddAssetCreator(std::make_unique<FxLoader>(memory, searchPath, zone));
         collection.AddAssetCreator(std::make_unique<SoundLoader>(memory, searchPath, zone));
+        collection.AddAssetCreator(std::make_unique<TechsetLoader>(memory, searchPath, zone));
         collection.AddAssetCreator(std::make_unique<ImageLoader>(memory, searchPath, zone));
     }
 } // namespace IW5::raw
