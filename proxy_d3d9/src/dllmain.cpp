@@ -142,6 +142,7 @@ void InstallProjectionMatrixDiagHookX64(); // defined in analog_input_hooks_x64.
 extern "C" void HookD3D9CreateDevice(void* realD3D9); // defined in d3d9_hook.cpp
 #if defined(_M_X64) || defined(_WIN64)
 void InstallWaitCoalescingHooksX64(); // defined in wait_coalescing_x64.cpp, 2026-09-16
+void RaiseZonePoolForModZonesX64(); // defined in iwd_read_cache_x64.cpp, 2026-12-26
 void InstallIwdReadCacheHooksX64(); // defined in iwd_read_cache_x64.cpp, 2026-09-16
 bool ExtractEmbeddedDxvkX64(char* outPath, size_t outPathSize); // dxvk_streamline_extract_x64.cpp,
     // 2026-09-24 -- declared here, at true file scope, NOT inside the anonymous
@@ -1153,6 +1154,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved)
             InstallWaitCoalescingHooksX64(); // 2026-09-16, see wait_coalescing_x64.cpp
                 // -- signatures only ever verified against iw5sp.exe's own binary,
                 // same SP-only gating as every other x64 hook here.
+            RaiseZonePoolForModZonesX64(); // 2026-12-26, see iwd_read_cache_x64.cpp -- before Com_Init reserves the pool
             InstallIwdReadCacheHooksX64(); // 2026-09-16, see iwd_read_cache_x64.cpp --
                 // same signature-verified-against-iw5sp.exe-only gating.
             InstallFindOrLoadAssetImageDiagHookX64(); // 2026-09-28, groundwork for the

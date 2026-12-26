@@ -15,6 +15,7 @@
 #include "Menu/LoaderMenuListIW5.h"
 #include "ObjLoading.h"
 #include "Maps/LoaderMapEntsIW5.h"
+#include "Game/IW5/Maps/JoinedWorldIW5.h"
 #include "RawFile/LoaderRawFileIW5.h"
 #include "Script/LoaderScriptFileIW5.h"
 #include "StringTable/LoaderStringTableIW5.h"
@@ -127,6 +128,7 @@ namespace
         auto& memory = zone.Memory();
 
         IW5::raw::ConfigureRawAssetLoaders(collection, memory, searchPath, zone);
+        IW5::joined_world::ConfigureJoinedWorldLoaders(collection, memory, searchPath, zone);
         // collection.AddAssetCreator(std::make_unique<AssetLoaderPhysPreset>(memory));
         // collection.AddAssetCreator(std::make_unique<AssetLoaderPhysCollMap>(memory));
         // collection.AddAssetCreator(std::make_unique<AssetLoaderXAnim>(memory));

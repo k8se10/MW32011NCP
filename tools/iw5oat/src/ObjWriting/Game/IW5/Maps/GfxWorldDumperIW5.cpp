@@ -1,6 +1,7 @@
 #include "GfxWorldDumperIW5.h"
 
 #include "Game/IW5/GameAssetPoolIW5.h"
+#include "Pool/GlobalAssetPool.h"
 
 #include <cstdint>
 #include <string>
@@ -74,6 +75,74 @@ namespace
         std::unordered_map<const Material*, uint32_t> m_index;
         std::vector<const Material*> m_list;
     };
+
+    // <name>.ncpb: what a tool needs to decide which props, marks and invisible blocks can go. u32 length + bytes for text.
+    //   models: str, bounds f32[6]; placements: u32 model, placement f32[13], bounds f32[6]; materials: str, u32 sort key;
+    //   surfaces: u32 material, u32 triangles, bounds f32[6]; clip materials: str; brushes: s16 clip material[6], u32 contents, bounds f32[6]; u32 0
+    void DumpBlocks(AssetDumpingContext& context, const std::string& name, const GfxWorld& w)
+    {
+        const auto file = context.OpenAssetFile(name + ".ncpb");
+        if (!file)
+            return;
+        Out out(*file);
+        const auto text = [&](const char* s)
+        {
+            const std::string t(s ? (s[0] == ',' ? s + 1 : s) : "");
+            out.Put(static_cast<uint32_t>(t.size()));
+            out.Raw(t.data(), t.size());
+            return t;
+        };
+        std::unordered_map<const void*, uint32_t> numbers;
+        std::vector<const XModel*> models;
+        for (auto i = 0u; i < w.dpvs.smodelCount; i++)
+            if (numbers.try_emplace(w.dpvs.smodelDrawInsts[i].model, static_cast<uint32_t>(models.size())).second)
+                models.push_back(w.dpvs.smodelDrawInsts[i].model);
+        out.Put(static_cast<uint32_t>(models.size()));
+        for (const auto* m : models)
+        {
+            const auto n = text(m->name);
+            const auto* real = GlobalAssetPool<XModel>::GetAssetByName(n); // the map may only point at it
+            out.Put(real ? real->Asset()->bounds : m->bounds);
+        }
+        out.Put(static_cast<uint32_t>(w.dpvs.smodelCount));
+        for (auto i = 0u; i < w.dpvs.smodelCount; i++)
+        {
+            out.Put(numbers[w.dpvs.smodelDrawInsts[i].model]);
+            out.Put(w.dpvs.smodelDrawInsts[i].placement);
+            out.Put(w.dpvs.smodelInsts[i].bounds);
+        }
+        numbers.clear();
+        std::vector<const Material*> materials;
+        for (auto i = 0u; i < w.surfaceCount; i++)
+            if (numbers.try_emplace(w.dpvs.surfaces[i].material, static_cast<uint32_t>(materials.size())).second)
+                materials.push_back(w.dpvs.surfaces[i].material);
+        out.Put(static_cast<uint32_t>(materials.size()));
+        for (const auto* m : materials)
+        {
+            text(m->info.name);
+            out.Put(static_cast<uint32_t>(m->info.sortKey));
+        }
+        out.Put(static_cast<uint32_t>(w.surfaceCount));
+        for (auto i = 0u; i < w.surfaceCount; i++)
+        {
+            out.Put(numbers[w.dpvs.surfaces[i].material]);
+            out.Put(static_cast<uint32_t>(w.dpvs.surfaces[i].tris.triCount));
+            out.Put(w.dpvs.surfacesBounds[i].bounds);
+        }
+        const auto* clip = GlobalAssetPool<clipMap_t>::GetAssetByName(name);
+        const auto* info = clip ? &clip->Asset()->info : nullptr;
+        out.Put(info ? static_cast<uint32_t>(info->numMaterials) : 0u);
+        for (auto i = 0u; info && i < info->numMaterials; i++)
+            text(info->materials[i].name);
+        out.Put(info ? static_cast<uint32_t>(info->numBrushes) : 0u);
+        for (auto i = 0u; info && i < info->numBrushes; i++)
+        {
+            out.Raw(info->brushes[i].axialMaterialNum, 12);
+            out.Put(info->brushContents[i]);
+            out.Put(info->brushBounds[i]);
+        }
+        out.Put(0u);
+    }
 } // namespace
 
 namespace gfx_world
@@ -86,6 +155,7 @@ namespace gfx_world
     void DumperIW5::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetGfxWorld::Type>& asset)
     {
         const auto* w = asset.Asset();
+        DumpBlocks(context, asset.m_name, *w);
         const auto file = context.OpenAssetFile(asset.m_name + ".ncpw");
         if (!file)
             return;

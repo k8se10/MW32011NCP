@@ -1,0 +1,2054 @@
+#include "JoinedWorldIW5.h"
+
+#include "Asset/AssetRegistration.h"
+#include "Asset/GlobalAssetPoolsLoader.h"
+#include "Game/IW5/AssetMarkerIW5.h"
+#include "Game/IW5/IW5.h"
+#include "Pool/GlobalAssetPool.h"
+#include "Utils/Logging/Log.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <format>
+#include <functional>
+#include <map>
+#include <memory>
+#include <random>
+#include <string>
+#include <tuple>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+// {
+//   "parts": [ { "world": "maps/mp/mp_a.d3dbsp", "move": [x, y, z] (multiples of 64), "seen": [x0, y0, x1, y1], "solid": [x0, y0, x1, y1],
+//                "drop": { "materials": [parts of names], "models": [parts of names], "placed": [numbers of static models], "surfaces": [numbers],
+//                          "collision": [numbers of the collision's static models], "brushes": [numbers] }, "sun": n, "sky_scale": 1 } ],
+//   "entities": file
+// }
+// Boxes are in the part's own coordinates; moved, the "seen" boxes must not overlap. The first part gives what a map has only one of, its brush models
+// among it, and is best not moved. Every part keeps a sun of its own: a stage of the map, which is how the game itself has several suns.
+// Things a map can do without are left out: breakable glass and loose props.
+
+using namespace IW5;
+using json = nlohmann::json;
+
+namespace
+{
+    std::string Clean(const char* name)
+    {
+        std::string n(name ? name : "");
+        if (!n.empty() && n[0] == ',')
+            n.erase(0, 1);
+        return n;
+    }
+
+    struct Box
+    {
+        float x0 = -1e9f, y0 = -1e9f, x1 = 1e9f, y1 = 1e9f;
+
+        [[nodiscard]] bool Touches(const Bounds& b) const
+        {
+            return b.midPoint.x + b.halfSize.x >= x0 && b.midPoint.x - b.halfSize.x <= x1 && b.midPoint.y + b.halfSize.y >= y0 && b.midPoint.y - b.halfSize.y <= y1;
+        }
+
+        [[nodiscard]] bool Has(const float x, const float y) const
+        {
+            return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+        }
+    };
+
+    struct Part
+    {
+        const GfxWorld* g = nullptr;
+        const clipMap_t* c = nullptr;
+        const ComWorld* l = nullptr;
+        Zone* zone = nullptr;
+        float move[3]{};
+        Box seen, solid;
+        std::vector<std::string> dropMaterials, dropModels;
+        std::unordered_set<int> dropPlaced, dropSurfaces, dropCollision, dropBrushes;
+        int sun = 0;
+        float skyScale = 1, top = 3000, props = 1e9f; // props: small things farther from the middle than this are left out
+        std::unordered_set<std::string> gone;
+        float omit[3]{0, 0, 0}; // x, y, how far round it nothing is kept
+
+        [[nodiscard]] bool Omits(const Bounds& b) const
+        {
+            const float x = b.midPoint.x - omit[0], y = b.midPoint.y - omit[1];
+            return omit[2] > 0 && x * x + y * y < omit[2] * omit[2];
+        }
+
+        std::array<uint8_t, 256> light{};
+        std::vector<int> newSurface, newPlaced;
+    };
+
+    void Grow(Bounds& b, const Bounds& o, bool& any)
+    {
+        for (int k = 0; k < 3; k++)
+        {
+            const float lo = any ? std::min(b.midPoint.v[k] - b.halfSize.v[k], o.midPoint.v[k] - o.halfSize.v[k]) : o.midPoint.v[k] - o.halfSize.v[k];
+            const float hi = any ? std::max(b.midPoint.v[k] + b.halfSize.v[k], o.midPoint.v[k] + o.halfSize.v[k]) : o.midPoint.v[k] + o.halfSize.v[k];
+            b.midPoint.v[k] = (lo + hi) / 2;
+            b.halfSize.v[k] = (hi - lo) / 2;
+        }
+        any = true;
+    }
+
+    Bounds Moved(Bounds b, const float (&m)[3])
+    {
+        for (int k = 0; k < 3; k++)
+            b.midPoint.v[k] += m[k];
+        return b;
+    }
+
+    bool Named(const std::string& name, const std::vector<std::string>& words)
+    {
+        return std::ranges::any_of(words,
+                                   [&](const std::string& w)
+                                   {
+                                       return name.find(w) != std::string::npos;
+                                   });
+    }
+
+    // Tells which part a place is in by planes between their boxes. Leaves are parts.
+    struct Between
+    {
+        int part = -1, axis = 0;
+        float dist = 0;
+        std::unique_ptr<Between> above, below;
+    };
+
+    std::unique_ptr<Between> Separate(const std::vector<Part>& parts, std::vector<int> which)
+    {
+        auto n = std::make_unique<Between>();
+        if (which.size() == 1)
+        {
+            n->part = which[0];
+            return n;
+        }
+        const auto lo = [&](const int p, const int axis)
+        {
+            return axis ? parts[p].seen.y0 + parts[p].move[1] : parts[p].seen.x0 + parts[p].move[0];
+        };
+        const auto hi = [&](const int p, const int axis)
+        {
+            return axis ? parts[p].seen.y1 + parts[p].move[1] : parts[p].seen.x1 + parts[p].move[0];
+        };
+        for (int axis = 0; axis < 2; axis++)
+        {
+            std::ranges::sort(which,
+                              [&](const int a, const int b)
+                              {
+                                  return lo(a, axis) < lo(b, axis);
+                              });
+            float top = hi(which[0], axis);
+            for (size_t i = 1; i < which.size(); i++)
+            {
+                if (lo(which[i], axis) >= top)
+                {
+                    n->axis = axis;
+                    n->dist = (lo(which[i], axis) + top) / 2;
+                    n->below = Separate(parts, {which.begin(), which.begin() + static_cast<long long>(i)});
+                    n->above = Separate(parts, {which.begin() + static_cast<long long>(i), which.end()});
+                    return n->below && n->above ? std::move(n) : nullptr;
+                }
+                top = std::max(top, hi(which[i], axis));
+            }
+        }
+        return nullptr;
+    }
+
+    class Joiner
+    {
+    public:
+        Joiner(MemoryManager& memory, ISearchPath& searchPath, Zone& zone)
+            : m_memory(memory),
+              m_search_path(searchPath),
+              m_zone(zone)
+        {
+        }
+
+        // The recipe of a map, or nothing if it is not one of ours
+        bool Open(const std::string& name)
+        {
+            if (m_name == name)
+                return !m_parts.empty();
+            const auto file = m_search_path.Open(name + ".join.json");
+            if (!file.IsOpen())
+                return false;
+            m_name = name;
+            m_parts.clear();
+            const auto j = json::parse(*file.m_stream);
+            for (const auto& p : j.at("parts"))
+            {
+                Part part;
+                const auto world = p.at("world").get<std::string>();
+                const auto* g = GlobalAssetPool<GfxWorld>::GetAssetByName(world);
+                const auto* c = GlobalAssetPool<clipMap_t>::GetAssetByName(world);
+                const auto* l = GlobalAssetPool<ComWorld>::GetAssetByName(world);
+                if (!g || !c || !l)
+                {
+                    con::error("\"{}\": load the zone that holds {} with -l", name, world);
+                    m_parts.clear();
+                    return false;
+                }
+                part.g = g->Asset();
+                part.c = c->Asset();
+                part.l = l->Asset();
+                part.zone = g->m_zone;
+                for (int k = 0; k < 3; k++)
+                    part.move[k] = p.at("move")[k].get<float>();
+                const auto box = [&](const char* key, Box& b)
+                {
+                    if (p.contains(key))
+                        b = Box{p[key][0].get<float>(), p[key][1].get<float>(), p[key][2].get<float>(), p[key][3].get<float>()};
+                };
+                box("seen", part.seen);
+                box("solid", part.solid);
+                part.sun = p.value("sun", 0);
+                part.skyScale = p.value("sky_scale", 1.0f);
+                part.top = p.value("top", 3000.0f);
+                part.props = p.value("props", 1e9f);
+                if (p.contains("omit"))
+                    for (int k = 0; k < 3; k++)
+                        part.omit[k] = p["omit"][k].get<float>();
+                if (p.contains("drop"))
+                {
+                    const auto& d = p["drop"];
+                    part.dropMaterials = d.value("materials", std::vector<std::string>{});
+                    part.dropModels = d.value("models", std::vector<std::string>{});
+                    const auto numbers = [&](const char* key, std::unordered_set<int>& s)
+                    {
+                        for (const auto v : d.value(key, std::vector<int>{}))
+                            s.insert(v);
+                    };
+                    numbers("placed", part.dropPlaced);
+                    numbers("surfaces", part.dropSurfaces);
+                    numbers("collision", part.dropCollision);
+                    numbers("brushes", part.dropBrushes);
+                }
+                m_parts.push_back(std::move(part));
+            }
+            std::vector<int> all(m_parts.size());
+            for (size_t i = 0; i < all.size(); i++)
+                all[i] = static_cast<int>(i);
+            m_between = Separate(m_parts, all);
+            if (!m_between)
+            {
+                con::error("\"{}\": the parts overlap", name);
+                m_parts.clear();
+                return false;
+            }
+            Lights();
+            return true;
+        }
+
+        ComWorld* Com()
+        {
+            auto* w = m_memory.Alloc<ComWorld>();
+            *w = *m_parts[0].l;
+            w->name = m_memory.Dup(m_name.c_str());
+            w->primaryLightCount = static_cast<unsigned>(m_lights.size());
+            w->primaryLights = Keep(m_lights);
+            return w;
+        }
+
+        GfxWorld* Gfx(AssetCreationContext& context);
+        clipMap_t* Clip(AssetCreationContext& context);
+
+        FxWorld* Fx()
+        {
+            auto* w = m_memory.Alloc<FxWorld>();
+            std::memset(w, 0, sizeof(*w));
+            w->name = m_memory.Dup(m_name.c_str());
+            return w;
+        }
+
+        GlassWorld* Glass()
+        {
+            auto* w = m_memory.Alloc<GlassWorld>();
+            w->name = m_memory.Dup(m_name.c_str());
+            w->g_glassData = m_memory.Alloc<G_GlassData>();
+            std::memset(w->g_glassData, 0, sizeof(G_GlassData));
+            if (const auto* o = GlobalAssetPool<GlassWorld>::GetAssetByName(m_parts[0].g->name); o && o->Asset()->g_glassData)
+            {
+                w->g_glassData->damageToWeaken = o->Asset()->g_glassData->damageToWeaken;
+                w->g_glassData->damageToDestroy = o->Asset()->g_glassData->damageToDestroy;
+            }
+            return w;
+        }
+
+        [[nodiscard]] const std::vector<Part>& Parts() const
+        {
+            return m_parts;
+        }
+
+        MemoryManager& m_memory;
+        ISearchPath& m_search_path;
+        Zone& m_zone;
+
+    private:
+        template<typename T> T* Keep(const std::vector<T>& v) const
+        {
+            if (v.empty())
+                return nullptr;
+            auto* p = m_memory.Alloc<T>(v.size());
+            std::memcpy(static_cast<void*>(p), v.data(), sizeof(T) * v.size());
+            return p;
+        }
+
+        // What only exists while the game runs: the zone just says how much of it there is
+        template<typename T> T* Later(const size_t count) const
+        {
+            if (!count)
+                return nullptr;
+            auto* p = m_memory.Alloc<T>(count);
+            std::memset(static_cast<void*>(p), 0, sizeof(T) * count);
+            return p;
+        }
+
+        template<typename Asset> typename Asset::Type* Ask(const char* name, AssetCreationContext& context, std::unordered_map<std::string, typename Asset::Type*>& known)
+        {
+            const auto n = Clean(name);
+            if (n.empty())
+                return nullptr;
+            if (const auto i = known.find(n); i != known.end())
+                return i->second;
+            auto* info = context.LoadDependency<Asset>(n);
+            if (!info)
+                con::error("\"{}\": nothing called {}", m_name, n);
+            return known[n] = info ? info->Asset() : nullptr;
+        }
+
+        void Lights()
+        {
+            m_lights.assign(1, m_parts[0].l->primaryLights[0]);
+            const auto count = static_cast<unsigned>(m_parts.size());
+            for (auto k = 0u; k < count; k++) // the suns come first
+            {
+                auto& p = m_parts[k];
+                if (!p.sun)
+                {
+                    std::array<float, 256> use{};
+                    for (auto i = 0u; i < p.g->dpvs.staticSurfaceCount; i++)
+                        if (const auto n = p.g->dpvs.surfaces[i].laf.fields.primaryLightIndex; n && n <= p.g->lastSunPrimaryLightIndex)
+                            if (const auto& b = p.g->dpvs.surfacesBounds[i].bounds; p.solid.Touches(b))
+                                use[n] += std::min(1e5f, b.halfSize.x + b.halfSize.y + b.halfSize.z);
+                    p.sun = std::max(1, static_cast<int>(std::ranges::max_element(use) - use.begin()));
+                }
+                m_lights.push_back(p.l->primaryLights[p.sun]);
+                p.light.fill(0);
+                for (auto i = 1u; i <= p.g->lastSunPrimaryLightIndex; i++)
+                    p.light[i] = static_cast<uint8_t>(k + 1);
+            }
+            for (auto& p : m_parts)
+                for (auto i = p.g->lastSunPrimaryLightIndex + 1; i < p.g->primaryLightCount; i++)
+                {
+                    auto l = p.l->primaryLights[i];
+                    if (!p.solid.Has(l.origin[0], l.origin[1]) || m_lights.size() > 250)
+                        continue;
+                    for (int a = 0; a < 3; a++)
+                        l.origin[a] += p.move[a];
+                    p.light[i] = static_cast<uint8_t>(m_lights.size());
+                    m_lights.push_back(l);
+                }
+        }
+
+        void Grid(GfxLightGrid& out);
+
+        std::map<std::pair<unsigned, unsigned>, std::vector<unsigned>> m_wide;
+        std::string m_name;
+        std::vector<Part> m_parts;
+        std::vector<ComPrimaryLight> m_lights;
+        std::vector<std::vector<unsigned>> m_planeOf;
+        std::unique_ptr<Between> m_between;
+        std::unordered_map<std::string, Material*> m_materials;
+        std::unordered_map<std::string, XModel*> m_models;
+    };
+
+    // ---------------------------------------------------------------- the light people and things stand in
+    void Joiner::Grid(GfxLightGrid& out)
+    {
+        struct Column
+        {
+            unsigned z = 0;
+            std::vector<GfxLightGridEntry> e;
+        };
+
+        std::map<unsigned, std::map<unsigned, Column>> rows; // y, x
+        std::vector<GfxLightGridColors> colors;
+        std::unordered_map<std::string, unsigned> known;
+        unsigned outside = 0;
+        for (size_t k = 0; k < m_parts.size(); k++)
+        {
+            const auto& p = m_parts[k];
+            const auto& g = p.g->lightGrid;
+            std::vector<int> colorOf(g.colorCount, -1);
+            const int dx = static_cast<int>(p.move[0]) / 32, dy = static_cast<int>(p.move[1]) / 32, dz = static_cast<int>(p.move[2]) / 64;
+            for (auto r = 0u; r <= static_cast<unsigned>(g.maxs[g.rowAxis] - g.mins[g.rowAxis]); r++)
+            {
+                if (g.rowDataStart[r] == 0xFFFF)
+                    continue;
+                const auto* d = g.rawRowData + 4u * g.rowDataStart[r];
+                uint16_t h[4];
+                uint32_t entry;
+                std::memcpy(h, d, 8);
+                std::memcpy(&entry, d + 8, 4);
+                const auto* q = d + 12;
+                const bool wide = h[3] > 255;
+                for (unsigned c = 0; c < h[1];)
+                {
+                    const unsigned columns = q[0], deep = q[1];
+                    const unsigned base = !deep ? 0 : wide ? q[2] | q[3] << 8 : q[2];
+                    if (base + deep > h[3])
+                        outside++;
+                    for (unsigned i = 0; i < columns; i++, c++, entry += deep)
+                    {
+                        const unsigned row = g.mins[g.rowAxis] + r, col = h[0] + c, x = g.rowAxis ? col : row, y = g.rowAxis ? row : col;
+                        if (!deep || !p.solid.Has(static_cast<float>(x) * 32 - 131072, static_cast<float>(y) * 32 - 131072))
+                            continue;
+                        // nobody stands higher than this
+                        const auto top = static_cast<unsigned>((131072 + p.top) / 64);
+                        const unsigned high = std::min(deep, top > h[2] + base ? top - h[2] - base : 0u);
+                        if (!high)
+                            continue;
+                        auto& to = rows[y + dy][x + dx];
+                        to.z = h[2] + base + dz;
+                        to.e.assign(g.entries + entry, g.entries + entry + high);
+                        for (auto& e : to.e)
+                        {
+                            auto& n = colorOf[e.colorsIndex];
+                            if (n < 0)
+                            {
+                                const auto [i2, fresh] = known.try_emplace(std::string(reinterpret_cast<const char*>(&g.colors[e.colorsIndex]), sizeof(GfxLightGridColors)), static_cast<unsigned>(colors.size()));
+                                if (fresh)
+                                    colors.push_back(g.colors[e.colorsIndex]);
+                                n = static_cast<int>(i2->second);
+                            }
+                            e.primaryLightIndex = p.light[e.primaryLightIndex];
+                            // the number does not fit yet: kept beside
+                        }
+                        auto& wideNumbers = m_wide[{y + dy, x + dx}];
+                        wideNumbers.clear();
+                        for (unsigned z = 0; z < high; z++)
+                            wideNumbers.push_back(static_cast<unsigned>(colorOf[to.e[z].colorsIndex]));
+                    }
+                    q += deep ? (wide ? 4 : 3) : 2;
+                }
+            }
+        }
+        // 65536 different ones at most: those that look alike become their average. Alike is judged by eight groups of the 56 directions.
+        std::vector<unsigned> into(colors.size());
+        std::vector<GfxLightGridColors> fewer;
+        unsigned step = 1;
+        double off = 0;
+        for (;; step++)
+        {
+            std::unordered_map<std::string, unsigned> seen;
+            std::vector<std::array<unsigned, 169>> sum;
+            for (size_t i = 0; i < colors.size(); i++)
+            {
+                std::string key;
+                if (step == 1)
+                    key.assign(reinterpret_cast<const char*>(&colors[i]), sizeof(GfxLightGridColors));
+                else
+                    for (int group = 0; group < 8; group++)
+                        for (int channel = 0; channel < 3; channel++)
+                        {
+                            unsigned t = 0;
+                            for (int d = 0; d < 7; d++)
+                                t += colors[i].rgb[group * 7 + d][channel];
+                            key.push_back(static_cast<char>(std::sqrt(static_cast<float>(t) / 7) * 16 / static_cast<float>(step))); // the eye tells dark ones apart better
+                        }
+                const auto [at, fresh] = seen.try_emplace(std::move(key), static_cast<unsigned>(sum.size()));
+                if (fresh)
+                    sum.emplace_back();
+                auto& s = sum[at->second];
+                for (int b = 0; b < 168; b++)
+                    s[b] += reinterpret_cast<const uint8_t*>(&colors[i])[b];
+                s[168]++;
+                into[i] = at->second;
+            }
+            if (sum.size() > 65535)
+                continue;
+            fewer.resize(sum.size());
+            for (size_t i = 0; i < sum.size(); i++)
+                for (int b = 0; b < 168; b++)
+                    reinterpret_cast<uint8_t*>(&fewer[i])[b] = static_cast<uint8_t>((sum[i][b] + sum[i][168] / 2) / sum[i][168]);
+            for (size_t i = 0; i < colors.size(); i++)
+                for (int b = 0; b < 168; b++)
+                    off += std::abs(static_cast<int>(reinterpret_cast<const uint8_t*>(&fewer[into[i]])[b]) - static_cast<int>(reinterpret_cast<const uint8_t*>(&colors[i])[b]));
+            off /= static_cast<double>(std::max<size_t>(1, colors.size())) * 168;
+            break;
+        }
+
+        out = m_parts[0].g->lightGrid;
+        out.hasLightRegions = true;
+        out.lastSunPrimaryLightIndex = static_cast<unsigned>(m_parts.size());
+        out.rowAxis = 1;
+        out.colAxis = 0;
+        unsigned lo[3]{~0u, ~0u, ~0u}, hi[3]{};
+        for (const auto& [y, row] : rows)
+            for (const auto& [x, c] : row)
+            {
+                const unsigned a[3]{x, y, c.z}, b[3]{x, y, c.z + static_cast<unsigned>(c.e.size()) - 1};
+                for (int i = 0; i < 3; i++)
+                {
+                    lo[i] = std::min(lo[i], a[i]);
+                    hi[i] = std::max(hi[i], b[i]);
+                }
+            }
+        for (int i = 0; i < 3; i++)
+        {
+            out.mins[i] = static_cast<unsigned short>(lo[i]);
+            out.maxs[i] = static_cast<unsigned short>(hi[i]);
+        }
+        std::vector<unsigned short> starts(hi[1] - lo[1] + 1, 0xFFFF);
+        std::vector<unsigned char> raw;
+        std::vector<GfxLightGridEntry> entries;
+        for (const auto& [y, row] : rows)
+        {
+            unsigned z0 = ~0u, z1 = 0;
+            for (const auto& [x, c] : row)
+            {
+                z0 = std::min(z0, c.z);
+                z1 = std::max(z1, c.z + static_cast<unsigned>(c.e.size()));
+            }
+            starts[y - lo[1]] = static_cast<unsigned short>(raw.size() / 4);
+            const unsigned x0 = row.begin()->first, x1 = row.rbegin()->first;
+            const uint16_t h[4]{static_cast<uint16_t>(x0), static_cast<uint16_t>(x1 - x0 + 1), static_cast<uint16_t>(z0), static_cast<uint16_t>(z1 - z0)};
+            const auto first = static_cast<uint32_t>(entries.size());
+            raw.insert(raw.end(), reinterpret_cast<const uint8_t*>(h), reinterpret_cast<const uint8_t*>(h) + 8);
+            raw.insert(raw.end(), reinterpret_cast<const uint8_t*>(&first), reinterpret_cast<const uint8_t*>(&first) + 4);
+            const auto run = [&](unsigned columns, const unsigned deep, const unsigned base)
+            {
+                while (columns)
+                {
+                    const unsigned n = std::min(columns, 255u);
+                    raw.push_back(static_cast<uint8_t>(n));
+                    raw.push_back(static_cast<uint8_t>(deep));
+                    if (deep)
+                    {
+                        raw.push_back(static_cast<uint8_t>(base));
+                        if (h[3] > 255)
+                            raw.push_back(static_cast<uint8_t>(base >> 8));
+                    }
+                    columns -= n;
+                }
+            };
+            unsigned next = x0, columns = 0, deep = 0, base = 0;
+            for (const auto& [x, c] : row)
+            {
+                const auto d = static_cast<unsigned>(c.e.size()), b = c.z - z0;
+                if (x != next || (columns && (d != deep || b != base)))
+                {
+                    run(columns, deep, base);
+                    columns = 0;
+                }
+                if (x != next)
+                    run(x - next, 0, 0);
+                deep = d;
+                base = b;
+                columns++;
+                next = x + 1;
+                const auto& numbers = m_wide[{y, x}];
+                for (unsigned z = 0; z < d; z++)
+                {
+                    auto e = c.e[z];
+                    e.colorsIndex = static_cast<unsigned short>(into[numbers[z]]);
+                    entries.push_back(e);
+                }
+            }
+            run(columns, deep, base);
+            while (raw.size() % 4)
+                raw.push_back(0);
+        }
+        out.rowDataStart = Keep(starts);
+        out.rawRowDataSize = static_cast<unsigned>(raw.size());
+        out.rawRowData = Keep(raw);
+        out.entryCount = static_cast<unsigned>(entries.size());
+        out.entries = Keep(entries);
+        out.colorCount = static_cast<unsigned>(fewer.size());
+        out.colors = Keep(fewer);
+        con::info("  light grid: {} rows, {} entries, {} colours of {} (step {}, off by {:.2f} of 255), {} bytes of rows{}", rows.size(), entries.size(), fewer.size(), colors.size(), step, off, raw.size(), outside ? std::format(", {} RUNS OUTSIDE THEIR ROW", outside) : "");
+        if (raw.size() > 0xFFFE * 4)
+            con::error("  light grid: too many rows");
+        m_wide.clear();
+    }
+
+    // ---------------------------------------------------------------- what is seen
+    GfxWorld* Joiner::Gfx(AssetCreationContext& context)
+    {
+        auto* w = m_memory.Alloc<GfxWorld>();
+        const auto& first = *m_parts[0].g;
+        *w = first;
+        w->name = m_memory.Dup(m_name.c_str());
+        w->baseName = first.baseName;
+        w->lastSunPrimaryLightIndex = static_cast<unsigned>(m_parts.size());
+        w->primaryLightCount = static_cast<unsigned>(m_lights.size());
+
+        // pictures: every map calls its own by the same names
+        std::vector<GfxLightmapArray> lightmaps;
+        std::vector<GfxImage*> probes;
+        std::vector<GfxReflectionProbe> probeAt;
+        std::vector<GfxReflectionProbeReferenceOrigin> refAt;
+        std::vector<GfxReflectionProbeReference> refs;
+        std::vector<unsigned> firstLightmap, firstProbe, firstRef, firstCell;
+        unsigned cellCount = 0;
+        const auto own = [&](const GfxImage* image, const std::string& name) -> GfxImage*
+        {
+            if (!image)
+                return nullptr;
+            auto* i = m_memory.Alloc<GfxImage>();
+            *i = *image;
+            i->name = m_memory.Dup(name.c_str());
+            context.AddAsset<AssetImage>(name, i);
+            return i;
+        };
+        for (const auto& p : m_parts)
+        {
+            const auto& d = p.g->draw;
+            firstLightmap.push_back(static_cast<unsigned>(lightmaps.size()));
+            firstProbe.push_back(static_cast<unsigned>(probes.size()));
+            firstRef.push_back(static_cast<unsigned>(refs.size()));
+            firstCell.push_back(cellCount);
+            cellCount += static_cast<unsigned>(p.g->dpvsPlanes.cellCount);
+            for (int i = 0; i < d.lightmapCount; i++)
+            {
+                const auto n = lightmaps.size();
+                lightmaps.push_back({own(d.lightmaps[i].primary, std::format("*lightmap{}_primary", n)), own(d.lightmaps[i].secondary, std::format("*lightmap{}_secondary", n))});
+            }
+            for (auto i = 0u; i < d.reflectionProbeCount; i++)
+            {
+                probes.push_back(own(d.reflectionProbes[i], std::format("*reflection_probe{}", probes.size())));
+                auto o = d.reflectionProbeOrigins[i];
+                for (int k = 0; k < 3; k++)
+                    o.origin[k] += p.move[k];
+                probeAt.push_back(o);
+            }
+            for (auto i = 0u; i < d.reflectionProbeReferenceCount; i++)
+            {
+                auto o = d.reflectionProbeReferenceOrigins[i];
+                for (int k = 0; k < 3; k++)
+                    o.origin[k] += p.move[k];
+                refAt.push_back(o);
+                refs.push_back({static_cast<unsigned char>(d.reflectionProbeReferences[i].index + firstProbe.back())});
+            }
+        }
+        if (probes.size() > 255 || lightmaps.size() > 30 || refs.size() > 255)
+            con::error("  {} reflection probes, {} lightmaps, {} probe references: too many", probes.size(), lightmaps.size(), refs.size());
+        w->outdoorImage = own(first.outdoorImage, "$outdoor");
+
+        // surfaces that lie together, look the same and are lit the same become one
+        struct Group
+        {
+            Material* material = nullptr;
+            GfxSurfaceLightingAndFlags laf{};
+            std::vector<GfxWorldVertex> v;
+            std::vector<unsigned short> i;
+            std::unordered_map<unsigned, unsigned short> known;
+            Bounds bounds{};
+            bool any = false;
+            unsigned cell = 0;
+            std::vector<std::pair<int, int>> from;
+        };
+
+        using Key = std::tuple<int, int, std::string, unsigned, unsigned, int, int, int>; // range, sort key, material, light, cell, square x, y, turn
+        std::map<Key, Group> groups;
+        unsigned keptSurfaces = 0, allSurfaces = 0;
+        std::vector<std::vector<int>> skyOf(m_parts.size());
+        for (size_t k = 0; k < m_parts.size(); k++)
+        {
+            auto& p = m_parts[k];
+            const auto& g = *p.g;
+            const auto& s = g.dpvs;
+            allSurfaces += s.staticSurfaceCount;
+            p.newSurface.assign(g.surfaceCount, -1);
+            std::vector<int> cellOf(g.surfaceCount, -1), sky(g.surfaceCount, -1);
+            for (int c = 0; c < g.dpvsPlanes.cellCount; c++)
+                if (g.aabbTreeCounts[c])
+                    for (int i = 0; i < g.aabbTrees[c].aabbTree[0].surfaceCount; i++)
+                        cellOf[s.sortedSurfIndex[g.aabbTrees[c].aabbTree[0].startSurfIndex + i]] = c;
+            for (int i = 0; i < g.skyCount; i++)
+                for (int n = 0; n < g.skies[i].skySurfCount; n++)
+                    sky[g.skies[i].skyStartSurfs[n]] = i;
+            const float mx = (p.solid.x0 + p.solid.x1) / 2, my = (p.solid.y0 + p.solid.y1) / 2;
+            for (auto i = 0u; i < s.staticSurfaceCount; i++)
+            {
+                const auto& f = s.surfaces[i];
+                const auto& b = s.surfacesBounds[i].bounds;
+                if (cellOf[i] < 0 || p.dropSurfaces.contains(static_cast<int>(i)))
+                    continue;
+                const auto name = Clean(f.material->info.name);
+                if (sky[i] < 0 && (!p.seen.Touches(b) || p.Omits(b) || Named(name, p.dropMaterials)))
+                    continue;
+                auto* material = Ask<AssetMaterial>(f.material->info.name, context, m_materials);
+                if (!material)
+                    continue;
+                const float far = std::max(std::fabs(b.midPoint.x - mx), std::fabs(b.midPoint.y - my)), square = far < 3500 ? 1024.0f : far < 7000 ? 2048.0f : far < 14000 ? 8192.0f : 32768.0f;
+                const int range = i < s.litOpaqueSurfsEnd ? 0 : i < s.litTransSurfsEnd ? 1 : i < s.shadowCasterSurfsEnd ? 2 : 3;
+                auto laf = f.laf;
+                if (laf.fields.lightmapIndex != 31)
+                    laf.fields.lightmapIndex = static_cast<unsigned char>(laf.fields.lightmapIndex + firstLightmap[k]);
+                laf.fields.reflectionProbeIndex = static_cast<unsigned char>(laf.fields.reflectionProbeIndex + firstProbe[k]);
+                laf.fields.primaryLightIndex = p.light[laf.fields.primaryLightIndex];
+                const int turn = sky[i] >= 0 ? static_cast<int>(i) + 1000 : 0;
+                Key key{range, f.material->info.sortKey, name, laf.packed, firstCell[k] + static_cast<unsigned>(cellOf[i]), static_cast<int>(std::floor((b.midPoint.x + p.move[0]) / square)) * 100 + static_cast<int>(square / 1024), static_cast<int>(std::floor((b.midPoint.y + p.move[1]) / square)), turn};
+                while (groups.contains(key) && (groups[key].v.size() + f.tris.triCount * 3 > 65000 || groups[key].i.size() / 3 + f.tris.triCount > 65000))
+                    std::get<7>(key)++;
+                auto& to = groups[key];
+                to.material = material;
+                to.laf = laf;
+                to.cell = firstCell[k] + static_cast<unsigned>(cellOf[i]);
+                for (unsigned n = 0; n < f.tris.triCount * 3u; n++)
+                {
+                    const unsigned v = f.tris.firstVertex + g.draw.indices[f.tris.baseIndex + n];
+                    const auto [at, fresh] = to.known.try_emplace(v, static_cast<unsigned short>(to.v.size()));
+                    if (fresh)
+                    {
+                        auto x = g.draw.vd.vertices[v];
+                        if (sky[i] >= 0)
+                        {
+                            x.xyz[0] = mx + (x.xyz[0] - mx) * p.skyScale;
+                            x.xyz[1] = my + (x.xyz[1] - my) * p.skyScale;
+                        }
+                        for (int a = 0; a < 3; a++)
+                            x.xyz[a] += p.move[a];
+                        to.v.push_back(x);
+                    }
+                    to.i.push_back(at->second);
+                }
+                auto moved = b;
+                if (sky[i] >= 0)
+                {
+                    moved.midPoint.x = mx + (moved.midPoint.x - mx) * p.skyScale;
+                    moved.midPoint.y = my + (moved.midPoint.y - my) * p.skyScale;
+                    moved.halfSize.x *= p.skyScale;
+                    moved.halfSize.y *= p.skyScale;
+                }
+                Grow(to.bounds, Moved(moved, p.move), to.any);
+                to.from.emplace_back(static_cast<int>(k), static_cast<int>(i));
+                keptSurfaces++;
+            }
+        }
+
+        {
+            std::vector<unsigned> each(m_parts.size());
+            for (const auto& [key, a] : groups)
+                each[a.from[0].first]++;
+            std::string said;
+            for (size_t k = 0; k < each.size(); k++)
+                said += std::format(" {}", each[k]);
+            con::info("  surfaces from each part:{}", said);
+        }
+        std::vector<GfxSurface> surfaces;
+        std::vector<GfxSurfaceBounds> surfaceBounds;
+        std::vector<GfxWorldVertex> vertices;
+        std::vector<unsigned short> indices;
+        std::vector<std::vector<int>> cellSurfaces(cellCount), cellModels(cellCount);
+        // Neighbours in the list share a window of up to 65535 vertices, as they do in the game's own maps: that is what lets it draw them in one go
+        size_t window = ~size_t{0}, windowSurface = 0;
+        const auto put = [&](GfxSurface f, const std::vector<GfxWorldVertex>& v, const std::vector<unsigned short>& i)
+        {
+            if (window == ~size_t{0} || vertices.size() - window + v.size() > 65535)
+            {
+                window = vertices.size();
+                windowSurface = surfaces.size();
+            }
+            const auto shift = static_cast<unsigned>(vertices.size() - window);
+            f.tris.firstVertex = static_cast<unsigned>(window);
+            f.tris.triCount = static_cast<unsigned short>(i.size() / 3);
+            f.tris.baseIndex = static_cast<unsigned>(indices.size());
+            vertices.insert(vertices.end(), v.begin(), v.end());
+            for (const auto x : i)
+                indices.push_back(static_cast<unsigned short>(x + shift));
+            surfaces.push_back(f);
+            for (auto s = windowSurface; s < surfaces.size(); s++)
+                surfaces[s].tris.vertexCount = static_cast<unsigned short>(vertices.size() - window);
+        };
+        unsigned ends[4]{};
+        for (auto& [key, a] : groups)
+        {
+            const auto n = static_cast<int>(surfaces.size());
+            GfxSurface f{};
+            f.material = a.material;
+            f.laf = a.laf;
+            put(f, a.v, a.i);
+            surfaceBounds.push_back({a.bounds});
+            cellSurfaces[a.cell].push_back(n);
+            for (const auto& [part, old] : a.from)
+                m_parts[part].newSurface[old] = n;
+            for (int r = std::get<0>(key); r < 4; r++)
+                ends[r] = static_cast<unsigned>(surfaces.size());
+        }
+        const auto stationary = static_cast<unsigned>(surfaces.size());
+        window = ~size_t{0};
+
+        // the first part's brush models keep their numbers
+        std::vector<GfxBrushModel> models(first.models, first.models + first.modelCount);
+        for (int m = 1; m < first.modelCount; m++)
+        {
+            auto& model = models[m];
+            if (!model.surfaceCount)
+                continue;
+            const auto start = model.startSurfIndex;
+            model.startSurfIndex = static_cast<unsigned short>(surfaces.size());
+            for (int i = 0; i < model.surfaceCount; i++)
+            {
+                auto f = first.dpvs.surfaces[start + i];
+                f.material = Ask<AssetMaterial>(f.material->info.name, context, m_materials);
+                f.laf.fields.primaryLightIndex = m_parts[0].light[f.laf.fields.primaryLightIndex];
+                std::unordered_map<unsigned, unsigned short> known;
+                std::vector<GfxWorldVertex> v;
+                std::vector<unsigned short> list;
+                for (int n = 0; n < f.tris.triCount * 3; n++)
+                {
+                    const unsigned x = first.draw.indices[f.tris.baseIndex + n];
+                    const auto [found, fresh] = known.try_emplace(x, static_cast<unsigned short>(v.size()));
+                    if (fresh)
+                        v.push_back(first.draw.vd.vertices[f.tris.firstVertex + x]);
+                    list.push_back(found->second);
+                }
+                put(f, v, list);
+                surfaceBounds.push_back(first.dpvs.surfacesBounds[start + i]);
+            }
+        }
+        if (surfaces.size() > 32767)
+            con::error("  {} surfaces: the engine tells 32768 apart", surfaces.size());
+
+        // things standing about
+        std::vector<GfxStaticModelInst> insts;
+        std::vector<GfxStaticModelDrawInst> placed;
+        unsigned allPlaced = 0;
+        for (size_t k = 0; k < m_parts.size(); k++)
+        {
+            auto& p = m_parts[k];
+            const auto& s = p.g->dpvs;
+            allPlaced += s.smodelCount;
+            p.newPlaced.assign(s.smodelCount, -1);
+            const float mx = (p.solid.x0 + p.solid.x1) / 2, my = (p.solid.y0 + p.solid.y1) / 2;
+            for (auto i = 0u; i < s.smodelCount; i++)
+            {
+                auto d = s.smodelDrawInsts[i];
+                if (!d.model || !p.seen.Touches(s.smodelInsts[i].bounds))
+                    continue;
+                const auto& box = s.smodelInsts[i].bounds;
+                const float dx = std::max(0.0f, std::fabs(box.midPoint.x - mx) - box.halfSize.x), dy = std::max(0.0f, std::fabs(box.midPoint.y - my) - box.halfSize.y), far = std::sqrt(dx * dx + dy * dy);
+                const float size = std::max({box.halfSize.x, box.halfSize.y, box.halfSize.z});
+                if (p.dropPlaced.contains(static_cast<int>(i)) || p.Omits(box) || Named(Clean(d.model->name), p.dropModels) || (far > p.props && size < (far - p.props) * 0.04f + 40))
+                {
+                    p.gone.insert(Clean(d.model->name) + std::format("@{:.0f},{:.0f},{:.0f}", d.placement.origin[0], d.placement.origin[1], d.placement.origin[2]));
+                    continue;
+                }
+                d.model = Ask<AssetXModel>(d.model->name, context, m_models);
+                if (!d.model)
+                    continue;
+                for (int a = 0; a < 3; a++)
+                    d.placement.origin[a] += p.move[a];
+                d.reflectionProbeIndex = static_cast<unsigned char>(d.reflectionProbeIndex + firstProbe[k]);
+                d.primaryLightIndex = p.light[d.primaryLightIndex];
+                auto inst = s.smodelInsts[i];
+                inst.bounds = Moved(inst.bounds, p.move);
+                for (int a = 0; a < 3; a++)
+                    inst.lightingOrigin[a] += p.move[a];
+                p.newPlaced[i] = static_cast<int>(placed.size());
+                placed.push_back(d);
+                insts.push_back(inst);
+            }
+            for (int c = 0; c < p.g->dpvsPlanes.cellCount; c++)
+                if (p.g->aabbTreeCounts[c])
+                {
+                    const auto& root = p.g->aabbTrees[c].aabbTree[0];
+                    for (int i = 0; i < root.smodelIndexCount; i++)
+                        if (const auto n = p.newPlaced[root.smodelIndexes[i]]; n >= 0)
+                            cellModels[firstCell[k] + c].push_back(n);
+                }
+        }
+        if (placed.size() > 65535)
+            con::error("  {} models standing about: 65536 at most", placed.size());
+
+        // which part a place is in, then that part's own tree of cells
+        std::vector<cplane_s> planes;
+        std::vector<unsigned short> nodes;
+        std::vector<unsigned> firstPlane;
+        for (const auto& p : m_parts)
+        {
+            firstPlane.push_back(static_cast<unsigned>(planes.size()));
+            const auto cells = static_cast<unsigned>(p.g->dpvsPlanes.cellCount);
+            // only those the tree of cells asks for
+            std::unordered_set<unsigned> used;
+            for (int i = 0; i < p.g->nodeCount;)
+            {
+                if (p.g->dpvsPlanes.nodes[i] > cells)
+                {
+                    used.insert(p.g->dpvsPlanes.nodes[i] - cells - 1);
+                    i += 2;
+                }
+                else
+                    i++;
+            }
+            m_planeOf.emplace_back(p.g->planeCount, 0u);
+            for (const auto n : used)
+            {
+                auto q = p.g->dpvsPlanes.planes[n];
+                q.dist += q.normal[0] * p.move[0] + q.normal[1] * p.move[1] + q.normal[2] * p.move[2];
+                m_planeOf.back()[n] = static_cast<unsigned>(planes.size());
+                planes.push_back(q);
+            }
+        }
+        const std::function<void(const Between&)> grow = [&](const Between& b)
+        {
+            if (b.part < 0)
+            {
+                cplane_s q{};
+                q.normal[b.axis] = 1;
+                q.dist = b.dist;
+                q.type = static_cast<unsigned char>(b.axis);
+                const auto at = nodes.size();
+                nodes.push_back(static_cast<unsigned short>(planes.size() + cellCount + 1));
+                nodes.push_back(0);
+                planes.push_back(q);
+                grow(*b.above);
+                nodes[at + 1] = static_cast<unsigned short>(nodes.size() - at);
+                grow(*b.below);
+                return;
+            }
+            const auto& g = *m_parts[b.part].g;
+            const auto cells = static_cast<unsigned>(g.dpvsPlanes.cellCount);
+            for (int i = 0; i < g.nodeCount;)
+            {
+                const unsigned v = g.dpvsPlanes.nodes[i];
+                if (v > cells)
+                {
+                    nodes.push_back(static_cast<unsigned short>(m_planeOf[b.part][v - cells - 1] + cellCount + 1));
+                    nodes.push_back(g.dpvsPlanes.nodes[i + 1]);
+                    i += 2;
+                }
+                else
+                {
+                    nodes.push_back(static_cast<unsigned short>(v ? v + firstCell[b.part] : 0));
+                    i++;
+                }
+            }
+        };
+        grow(*m_between);
+        if (planes.size() + cellCount + 1 > 65535 || nodes.size() > 65535)
+            con::error("  {} planes, {} nodes: too many", planes.size(), nodes.size());
+
+        // cells
+        std::vector<GfxCell> cells;
+        for (size_t k = 0; k < m_parts.size(); k++)
+        {
+            const auto& p = m_parts[k];
+            for (int c = 0; c < p.g->dpvsPlanes.cellCount; c++)
+            {
+                auto cell = p.g->cells[c];
+                cell.bounds = Moved(cell.bounds, p.move);
+                std::vector<GfxPortal> portals(cell.portals, cell.portals + cell.portalCount);
+                for (auto& q : portals)
+                {
+                    std::memset(static_cast<void*>(&q.writable), 0, sizeof(q.writable));
+                    q.plane.coeffs[3] -= q.plane.coeffs[0] * p.move[0] + q.plane.coeffs[1] * p.move[1] + q.plane.coeffs[2] * p.move[2];
+                    std::vector<vec3_t> v(q.vertices, q.vertices + q.vertexCount);
+                    for (auto& x : v)
+                        for (int a = 0; a < 3; a++)
+                            x.v[a] += p.move[a];
+                    q.vertices = Keep(v);
+                    q.cellIndex = static_cast<unsigned short>(q.cellIndex + firstCell[k]);
+                }
+                cell.portals = Keep(portals);
+                std::vector<unsigned char> list(cell.reflectionProbes, cell.reflectionProbes + cell.reflectionProbeCount);
+                for (auto& v : list)
+                    v = static_cast<unsigned char>(v + firstProbe[k]);
+                cell.reflectionProbes = Keep(list);
+                list.assign(cell.reflectionProbeReferences, cell.reflectionProbeReferences + cell.reflectionProbeReferenceCount);
+                for (auto& v : list)
+                    v = static_cast<unsigned char>(v + firstRef[k]);
+                cell.reflectionProbeReferences = Keep(list);
+                cells.push_back(cell);
+            }
+        }
+
+        // in every cell, a tree over what is in it
+        std::vector<unsigned short> sorted;
+        std::vector<int> treeCounts;
+        std::vector<GfxCellTree128> trees(cellCount);
+        size_t treeTotal = 0;
+        for (auto c = 0u; c < cellCount; c++)
+        {
+            struct Node
+            {
+                std::vector<int> s, m;
+                int child = 0, children = 0;
+            };
+            std::vector<Node> n(1);
+            n[0].s = cellSurfaces[c];
+            n[0].m = cellModels[c];
+            for (size_t i = 0; i < n.size(); i++)
+            {
+                if (n[i].s.size() <= 12 && n[i].m.size() <= 24)
+                    continue;
+                // halves of halves along the longer side
+                std::vector<Node> parts(1);
+                parts[0].s = n[i].s;
+                parts[0].m = n[i].m;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    std::vector<Node> next;
+                    for (auto& q : parts)
+                    {
+                        std::vector<std::pair<float, int>> along[2];
+                        const auto mid = [&](const int item)
+                        {
+                            return item >= 0 ? surfaceBounds[item].bounds.midPoint : insts[-1 - item].bounds.midPoint;
+                        };
+                        std::vector<int> all(q.s);
+                        for (const auto m : q.m)
+                            all.push_back(-1 - m);
+                        if (all.size() < 8)
+                        {
+                            next.push_back(std::move(q));
+                            continue;
+                        }
+                        float lo[2]{1e9f, 1e9f}, hi[2]{-1e9f, -1e9f};
+                        for (const auto item : all)
+                            for (int a = 0; a < 2; a++)
+                            {
+                                lo[a] = std::min(lo[a], mid(item).v[a]);
+                                hi[a] = std::max(hi[a], mid(item).v[a]);
+                            }
+                        const int axis = hi[1] - lo[1] > hi[0] - lo[0];
+                        std::ranges::stable_sort(all,
+                                                 [&](const int a, const int b)
+                                                 {
+                                                     return mid(a).v[axis] < mid(b).v[axis];
+                                                 });
+                        Node half[2];
+                        for (size_t x = 0; x < all.size(); x++)
+                        {
+                            auto& h = half[x >= all.size() / 2];
+                            if (all[x] >= 0)
+                                h.s.push_back(all[x]);
+                            else
+                                h.m.push_back(-1 - all[x]);
+                        }
+                        next.push_back(std::move(half[0]));
+                        next.push_back(std::move(half[1]));
+                    }
+                    parts = std::move(next);
+                }
+                if (parts.size() < 2)
+                    continue;
+                n[i].child = static_cast<int>(n.size());
+                n[i].children = static_cast<int>(parts.size());
+                for (auto& q : parts)
+                    n.push_back(std::move(q));
+            }
+            std::vector<GfxAabbTree> t(n.size());
+            std::vector<unsigned short> modelList;
+            std::vector<size_t> modelStart(n.size());
+            const std::function<void(size_t)> order = [&](const size_t i)
+            {
+                std::memset(static_cast<void*>(&t[i]), 0, sizeof(GfxAabbTree));
+                t[i].startSurfIndex = static_cast<unsigned short>(sorted.size());
+                modelStart[i] = modelList.size();
+                bool any = false;
+                if (n[i].children)
+                {
+                    t[i].childCount = static_cast<unsigned short>(n[i].children);
+                    t[i].childrenOffset = static_cast<int>((n[i].child - i) * sizeof(GfxAabbTree));
+                    for (int q = 0; q < n[i].children; q++)
+                    {
+                        order(n[i].child + q);
+                        Grow(t[i].bounds, t[n[i].child + q].bounds, any);
+                    }
+                }
+                else
+                {
+                    std::ranges::sort(n[i].s);
+                    for (const auto s : n[i].s)
+                    {
+                        sorted.push_back(static_cast<unsigned short>(s));
+                        Grow(t[i].bounds, surfaceBounds[s].bounds, any);
+                    }
+                    for (const auto m : n[i].m)
+                    {
+                        modelList.push_back(static_cast<unsigned short>(m));
+                        Grow(t[i].bounds, insts[m].bounds, any);
+                    }
+                }
+                if (!any)
+                    t[i].bounds = cells[c].bounds;
+                t[i].surfaceCount = t[i].surfaceCountNoDecal = static_cast<unsigned short>(sorted.size() - t[i].startSurfIndex);
+                t[i].startSurfIndexNoDecal = static_cast<unsigned short>(t[i].startSurfIndex + stationary);
+                t[i].smodelIndexCount = static_cast<unsigned short>(modelList.size() - modelStart[i]);
+            };
+            order(0);
+            auto* list = Keep(modelList);
+            for (size_t i = 0; i < t.size(); i++)
+                t[i].smodelIndexes = t[i].smodelIndexCount ? list + modelStart[i] : nullptr;
+            treeCounts.push_back(static_cast<int>(t.size()));
+            treeTotal += t.size();
+            trees[c].aabbTree = Keep(t);
+        }
+        if (sorted.size() != stationary)
+            con::error("  the trees hold {} of {} surfaces", sorted.size(), stationary);
+        sorted.insert(sorted.end(), sorted.begin(), sorted.begin() + stationary);
+
+        // shadows and the reach of lamps
+        std::vector<GfxShadowGeometry> shadows(m_lights.size());
+        std::vector<GfxLightRegion> regions(m_lights.size());
+        std::memset(static_cast<void*>(shadows.data()), 0, shadows.size() * sizeof(GfxShadowGeometry));
+        std::memset(static_cast<void*>(regions.data()), 0, regions.size() * sizeof(GfxLightRegion));
+        for (const auto& p : m_parts)
+            for (auto i = 1u; i < p.g->primaryLightCount; i++)
+            {
+                const bool sun = i <= p.g->lastSunPrimaryLightIndex;
+                if (!p.light[i] || (sun && static_cast<int>(i) != p.sun))
+                    continue;
+                const auto& o = p.g->shadowGeom[i];
+                std::vector<unsigned short> s, m;
+                for (int n = 0; n < o.surfaceCount; n++)
+                    if (const auto x = p.newSurface[o.sortedSurfIndex[n]]; x >= 0)
+                        s.push_back(static_cast<unsigned short>(x));
+                std::ranges::sort(s);
+                s.erase(std::ranges::unique(s).begin(), s.end());
+                for (int n = 0; n < o.smodelCount; n++)
+                    if (const auto x = p.newPlaced[o.smodelIndex[n]]; x >= 0)
+                        m.push_back(static_cast<unsigned short>(x));
+                auto& to = shadows[p.light[i]];
+                to.surfaceCount = static_cast<unsigned short>(s.size());
+                to.smodelCount = static_cast<unsigned short>(m.size());
+                to.sortedSurfIndex = Keep(s);
+                to.smodelIndex = Keep(m);
+                regions[p.light[i]] = p.g->lightRegion[i]; // (measured from the lamp)
+            }
+
+        std::vector<GfxSky> skies;
+        std::vector<GfxHeroOnlyLight> heroes;
+        std::map<std::string, MaterialMemory> memory;
+        for (const auto& p : m_parts)
+        {
+            for (int i = 0; i < p.g->skyCount; i++)
+            {
+                auto sky = p.g->skies[i];
+                std::vector<int> s;
+                for (int n = 0; n < sky.skySurfCount; n++)
+                    if (const auto x = p.newSurface[sky.skyStartSurfs[n]]; x >= 0)
+                        s.push_back(x);
+                if (s.empty())
+                    continue;
+                sky.skySurfCount = static_cast<int>(s.size());
+                sky.skyStartSurfs = Keep(s);
+                if (sky.skyImage)
+                    sky.skyImage = context.LoadDependency<AssetImage>(Clean(sky.skyImage->name))->Asset();
+                skies.push_back(sky);
+            }
+            for (auto i = 0u; i < p.g->heroOnlyLightCount; i++)
+            {
+                auto h = p.g->heroOnlyLights[i];
+                if (!p.solid.Has(h.origin[0], h.origin[1]))
+                    continue;
+                for (int a = 0; a < 3; a++)
+                    h.origin[a] += p.move[a];
+                heroes.push_back(h);
+            }
+            for (int i = 0; i < p.g->materialMemoryCount; i++)
+                if (const auto n = Clean(p.g->materialMemory[i].material->info.name); m_materials.contains(n) && m_materials[n])
+                {
+                    auto& to = memory[n];
+                    to.material = m_materials[n];
+                    to.memory += p.g->materialMemory[i].memory;
+                }
+        }
+        std::vector<MaterialMemory> memories;
+        for (const auto& [n, x] : memory)
+            memories.push_back(x);
+        if (w->sun.spriteMaterial)
+            w->sun.spriteMaterial = Ask<AssetMaterial>(w->sun.spriteMaterial->info.name, context, m_materials);
+        if (w->sun.flareMaterial)
+            w->sun.flareMaterial = Ask<AssetMaterial>(w->sun.flareMaterial->info.name, context, m_materials);
+
+        // and all of it into the map
+        w->planeCount = static_cast<int>(planes.size());
+        w->nodeCount = static_cast<int>(nodes.size());
+        w->surfaceCount = static_cast<unsigned>(surfaces.size());
+        w->skyCount = static_cast<int>(skies.size());
+        w->skies = Keep(skies);
+        w->dpvsPlanes.cellCount = static_cast<int>(cellCount);
+        w->dpvsPlanes.planes = Keep(planes);
+        w->dpvsPlanes.nodes = Keep(nodes);
+        w->dpvsPlanes.sceneEntCellBits = Later<raw_uint>(cellCount * 0x200);
+        w->aabbTreeCounts = Keep(treeCounts);
+        w->aabbTrees = Keep(trees);
+        w->cells = Keep(cells);
+        auto& d = w->draw;
+        d.reflectionProbeCount = static_cast<unsigned>(probes.size());
+        d.reflectionProbes = Keep(probes);
+        d.reflectionProbeOrigins = Keep(probeAt);
+        d.reflectionProbeTextures = Later<GfxTexture>(probes.size());
+        d.reflectionProbeReferenceCount = static_cast<unsigned>(refs.size());
+        d.reflectionProbeReferenceOrigins = Keep(refAt);
+        d.reflectionProbeReferences = Keep(refs);
+        d.lightmapCount = static_cast<int>(lightmaps.size());
+        d.lightmaps = Keep(lightmaps);
+        d.lightmapPrimaryTextures = Later<GfxTexture>(lightmaps.size());
+        d.lightmapSecondaryTextures = Later<GfxTexture>(lightmaps.size());
+        d.vertexCount = static_cast<unsigned>(vertices.size());
+        d.vd.vertices = Keep(vertices);
+        d.vd.worldVb = nullptr;
+        d.vld.layerVb = nullptr;
+        d.indexCount = static_cast<unsigned>(indices.size());
+        d.indices = Keep(indices);
+        Grid(w->lightGrid);
+        bool any = false;
+        for (const auto& b : surfaceBounds)
+            Grow(w->bounds, b.bounds, any);
+        models[0].bounds = models[0].writable.bounds = w->bounds;
+        models[0].radius = std::sqrt(w->bounds.halfSize.x * w->bounds.halfSize.x + w->bounds.halfSize.y * w->bounds.halfSize.y + w->bounds.halfSize.z * w->bounds.halfSize.z);
+        models[0].startSurfIndex = 0;
+        models[0].surfaceCount = models[0].surfaceCountNoDecal = static_cast<unsigned short>(stationary);
+        w->modelCount = static_cast<int>(models.size());
+        w->models = Keep(models);
+        w->materialMemoryCount = static_cast<int>(memories.size());
+        w->materialMemory = Keep(memories);
+        const auto lamps = m_lights.size() - m_parts.size() - 1;
+        w->cellCasterBits = Later<raw_uint>(cellCount * ((cellCount + 31) / 32));
+        w->cellHasSunLitSurfsBits = Later<raw_uint>((cellCount + 31) / 32);
+        w->sceneDynModel = nullptr;
+        w->sceneDynBrush = nullptr;
+        w->primaryLightEntityShadowVis = Later<raw_uint>(lamps * 0x2000);
+        w->primaryLightDynEntShadowVis[0] = w->primaryLightDynEntShadowVis[1] = nullptr;
+        w->nonSunPrimaryLightForModelDynEnt = nullptr;
+        w->shadowGeom = Keep(shadows);
+        w->lightRegion = Keep(regions);
+        std::memset(static_cast<void*>(&w->dpvsDyn), 0, sizeof(w->dpvsDyn));
+        w->heroOnlyLightCount = static_cast<unsigned>(heroes.size());
+        w->heroOnlyLights = Keep(heroes);
+        auto& s = w->dpvs;
+        const auto words = [](const size_t n)
+        {
+            return static_cast<unsigned>((n + 127) / 128 * 4);
+        };
+        s.smodelCount = static_cast<unsigned>(placed.size());
+        s.staticSurfaceCount = s.staticSurfaceCountNoDecal = stationary;
+        s.litOpaqueSurfsBegin = 0;
+        s.litOpaqueSurfsEnd = s.litTransSurfsBegin = ends[0];
+        s.litTransSurfsEnd = s.shadowCasterSurfsBegin = std::max(ends[0], ends[1]);
+        s.shadowCasterSurfsEnd = s.emissiveSurfsBegin = std::max(s.litTransSurfsEnd, ends[2]);
+        s.emissiveSurfsEnd = std::max(s.shadowCasterSurfsEnd, ends[3]);
+        s.smodelVisDataCount = words(placed.size());
+        s.surfaceVisDataCount = words(stationary);
+        for (int i = 0; i < 3; i++)
+        {
+            s.smodelVisData[i] = Later<raw_byte>(placed.size());
+            s.surfaceVisData[i] = Later<raw_byte>(stationary);
+        }
+        s.sortedSurfIndex = Keep(sorted);
+        s.smodelInsts = Keep(insts);
+        s.surfaces = Keep(surfaces);
+        s.surfacesBounds = Keep(surfaceBounds);
+        s.smodelDrawInsts = Keep(placed);
+        s.surfaceMaterials = Later<GfxDrawSurf>(surfaces.size());
+        s.surfaceCastsSunShadow = Later<raw_uint128>(s.surfaceVisDataCount);
+        con::info("  seen: {} surfaces of {} joined into {}, {} of {} models standing about, {} vertices, {} triangles, {} cells, {} trees, {} lights, {} materials", keptSurfaces, allSurfaces, surfaces.size(), placed.size(), allPlaced, vertices.size(), indices.size() / 3, cellCount, treeTotal, m_lights.size(), m_materials.size());
+
+        // a place must find the same cell as in the map it came from
+        unsigned same = 0, tried = 0;
+        const auto find = [](const GfxWorld& g, const float* at)
+        {
+            const auto n = static_cast<unsigned>(g.dpvsPlanes.cellCount);
+            const auto* q = g.dpvsPlanes.nodes;
+            while (*q > n)
+            {
+                const auto& f = g.dpvsPlanes.planes[*q - n - 1];
+                q += f.normal[0] * at[0] + f.normal[1] * at[1] + f.normal[2] * at[2] - f.dist > 0 ? 2 : q[1];
+            }
+            return static_cast<int>(*q) - 1;
+        };
+        std::mt19937 dice(1);
+        unsigned inside = 0, some = 0;
+        for (size_t k = 0; k < m_parts.size(); k++)
+            for (int i = 0; i < 20000; i++)
+            {
+                const auto& p = m_parts[k];
+                const auto r = [&](const float a, const float b)
+                {
+                    return a + (b - a) * static_cast<float>(dice() % 100000) / 100000.0f;
+                };
+                const float at[3]{r(p.solid.x0, p.solid.x1), r(p.solid.y0, p.solid.y1), r(-300, 1500)}, to[3]{at[0] + p.move[0], at[1] + p.move[1], at[2] + p.move[2]};
+                const int a = find(*p.g, at), b = find(*w, to);
+                tried++;
+                same += b == (a < 0 ? a : a + static_cast<int>(firstCell[k]));
+                if (a >= 0)
+                {
+                    some++;
+                    const auto& c = p.g->cells[a].bounds;
+                    inside += std::fabs(at[0] - c.midPoint.x) <= c.halfSize.x + 1 && std::fabs(at[1] - c.midPoint.y) <= c.halfSize.y + 1 && std::fabs(at[2] - c.midPoint.z) <= c.halfSize.z + 1;
+                }
+            }
+        (same == tried ? con::info("  cells: {} of {} places find theirs ({} of {} really inside it)", same, tried, inside, some) : con::error("  cells: only {} of {} places find theirs", same, tried));
+        return w;
+    }
+
+    // ---------------------------------------------------------------- what is solid
+    clipMap_t* Joiner::Clip(AssetCreationContext& context)
+    {
+        auto* w = m_memory.Alloc<clipMap_t>();
+        const auto& first = *m_parts[0].c;
+        *w = first;
+        w->name = m_memory.Dup(m_name.c_str());
+
+        std::vector<cplane_s> planes;
+        std::map<std::array<uint32_t, 5>, unsigned> planeKnown;
+        const auto plane = [&](cplane_s q, const float* move)
+        {
+            if (move)
+                q.dist += q.normal[0] * move[0] + q.normal[1] * move[1] + q.normal[2] * move[2];
+            std::array<uint32_t, 5> key{};
+            std::memcpy(key.data(), &q, 17);
+            const auto [at, fresh] = planeKnown.try_emplace(key, static_cast<unsigned>(planes.size()));
+            if (fresh)
+                planes.push_back(q);
+            return at->second;
+        };
+        std::vector<ClipMaterial> materials;
+        std::map<std::tuple<std::string, int, int>, unsigned> materialKnown;
+        std::vector<std::vector<unsigned>> materialOf;
+        for (const auto& p : m_parts)
+        {
+            auto& of = materialOf.emplace_back();
+            for (auto i = 0u; i < p.c->info.numMaterials; i++)
+            {
+                const auto& m = p.c->info.materials[i];
+                const auto [at, fresh] = materialKnown.try_emplace({m.name, m.surfaceFlags, m.contents}, static_cast<unsigned>(materials.size()));
+                if (fresh)
+                {
+                    materials.push_back(m);
+                    materials.back().name = m_memory.Dup(m.name);
+                }
+                of.push_back(at->second);
+            }
+        }
+
+        // pointers into lists that still grow are kept as numbers till the end
+        std::vector<cbrushside_t> sides;
+        std::vector<unsigned> sidePlane;
+        std::vector<cbrushedge_t> edges;
+        std::vector<cbrush_t> brushes;
+        std::vector<int> brushSide, brushEdge;
+        std::vector<Bounds> brushBounds;
+        std::vector<int> brushContents;
+        std::vector<cLeafBrushNode_s> leafNodes(1);
+        std::vector<int> leafNodeList(1, -1);
+        std::vector<unsigned short> leafBrushes;
+        std::vector<cNode_t> nodes;
+        std::vector<unsigned> nodePlane;
+        std::vector<cLeaf_t> leafs;
+        std::vector<CollisionAabbTree> trees;
+        std::vector<CollisionPartition> partitions;
+        std::vector<int> partitionBorder;
+        std::vector<CollisionBorder> borders;
+        std::vector<unsigned short> triangles;
+        std::vector<unsigned char> walkable;
+        std::vector<vec3_t> verts;
+        std::memset(static_cast<void*>(leafNodes.data()), 0, sizeof(cLeafBrushNode_s));
+        std::memset(static_cast<void*>(&leafNodes[0]), 0, sizeof(cLeafBrushNode_s));
+
+        // a brush of no substance far below, for lists that would otherwise be empty
+        {
+            cbrush_t b{};
+            brushes.push_back(b);
+            brushSide.push_back(-1);
+            brushEdge.push_back(-1);
+            Bounds far{};
+            far.midPoint.v[2] = -100000;
+            far.halfSize.v[0] = far.halfSize.v[1] = far.halfSize.v[2] = 1;
+            brushBounds.push_back(far);
+            brushContents.push_back(0);
+        }
+
+        std::vector<std::vector<int>> brushOf(m_parts.size());
+        for (size_t k = 0; k < m_parts.size(); k++)
+            brushOf[k].assign(m_parts[k].c->info.numBrushes, -1);
+
+        const auto brush = [&](const size_t k, const int old, const bool moved) -> int
+        {
+            auto& p = m_parts[k];
+            if (p.dropBrushes.contains(old) || (moved && !p.solid.Touches(p.c->info.brushBounds[old])))
+                return 0;
+            auto& of = brushOf[k][old];
+            if (of >= 0)
+                return of;
+            const auto& f = p.c->info;
+            cbrush_t b = f.brushes[old];
+            of = static_cast<int>(brushes.size());
+            b.glassPieceIndex = 0;
+            brushSide.push_back(b.numsides ? static_cast<int>(sides.size()) : -1);
+            unsigned e = 0;
+            for (int s = 0; s < b.numsides; s++)
+            {
+                auto x = b.sides[s];
+                e = std::max<unsigned>(e, x.firstAdjacentSideOffset + x.edgeCount);
+                sidePlane.push_back(plane(*x.plane, moved ? p.move : nullptr));
+                x.plane = nullptr;
+                x.materialNum = static_cast<unsigned short>(materialOf[k][x.materialNum]);
+                sides.push_back(x);
+            }
+            for (int d = 0; d < 2; d++)
+                for (int a = 0; a < 3; a++)
+                {
+                    e = std::max<unsigned>(e, b.firstAdjacentSideOffsets[d][a] + b.edgeCount[d][a]);
+                    if (b.axialMaterialNum[d][a] >= 0)
+                        b.axialMaterialNum[d][a] = static_cast<short>(materialOf[k][b.axialMaterialNum[d][a]]);
+                }
+            brushEdge.push_back(e ? static_cast<int>(edges.size()) : -1);
+            if (e)
+                edges.insert(edges.end(), b.baseAdjacentSide, b.baseAdjacentSide + e);
+            b.sides = nullptr;
+            b.baseAdjacentSide = nullptr;
+            brushes.push_back(b);
+            brushBounds.push_back(moved ? Moved(f.brushBounds[old], p.move) : f.brushBounds[old]);
+            brushContents.push_back(f.brushContents[old]);
+            return of;
+        };
+
+        unsigned holes = 0;
+        // a leaf's own little tree of brushes, copied whole
+        const auto leafTree = [&](const size_t k, const int root, const bool moved) -> int
+        {
+            if (!root)
+                return 0;
+            const auto& f = m_parts[k].c->info;
+            int last = root;
+            unsigned visited = 0;
+            const std::function<void(int)> walk = [&](const int n)
+            {
+                visited++;
+                last = std::max(last, n);
+                const auto& x = f.leafbrushNodes[n];
+                if (x.leafBrushCount > 0)
+                    return;
+                if (x.leafBrushCount < 0)
+                    walk(n + 1);
+                for (const auto o : x.data.children.childOffset)
+                    if (o)
+                        walk(n + o);
+            };
+            walk(root);
+            if (visited != static_cast<unsigned>(last - root + 1))
+                holes++;
+            const auto to = static_cast<int>(leafNodes.size());
+            for (int n = root; n <= last; n++)
+            {
+                auto x = f.leafbrushNodes[n];
+                int list = -1;
+                if (x.leafBrushCount > 0)
+                {
+                    const auto* b = x.data.leaf.brushes;
+                    list = static_cast<int>(leafBrushes.size());
+                    int count = 0;
+                    for (int i = 0; i < x.leafBrushCount; i++)
+                        if (const auto id = brush(k, b[i], moved))
+                        {
+                            leafBrushes.push_back(static_cast<unsigned short>(id));
+                            count++;
+                        }
+                    if (!count)
+                    {
+                        leafBrushes.push_back(0);
+                        count = 1;
+                        x.contents = 0;
+                    }
+                    x.leafBrushCount = static_cast<short>(count);
+                    std::memset(static_cast<void*>(&x.data), 0, sizeof(x.data));
+                }
+                else if (moved)
+                    x.data.children.dist += m_parts[k].move[x.axis];
+                leafNodes.push_back(x);
+                leafNodeList.push_back(list);
+            }
+            return to;
+        };
+
+        // triangles: a leaf asks for trees, those for partitions, those for triangles, those for corners
+        std::vector<std::vector<int>> partitionOf(m_parts.size());
+        std::vector<std::pair<int, unsigned>> partitionFrom; // part, old number
+        for (size_t k = 0; k < m_parts.size(); k++)
+            partitionOf[k].assign(m_parts[k].c->partitionCount, -1);
+        struct Wanted
+        {
+            size_t k, to;
+            int from;
+        };
+        std::vector<Wanted> wanted; // trees whose children still have to be copied
+        const auto tree = [&](const size_t k, const int old)
+        {
+            auto t = m_parts[k].c->aabbTrees[old];
+            for (int a = 0; a < 3; a++)
+                t.midPoint[a] += m_parts[k].move[a];
+            t.materialIndex = static_cast<unsigned short>(materialOf[k][t.materialIndex]);
+            if (t.childCount)
+                wanted.push_back({k, trees.size(), old});
+            else
+            {
+                auto& n = partitionOf[k][t.u.partitionIndex];
+                if (n < 0)
+                {
+                    n = static_cast<int>(partitionFrom.size());
+                    partitionFrom.emplace_back(static_cast<int>(k), static_cast<unsigned>(t.u.partitionIndex));
+                }
+                t.u.partitionIndex = n;
+            }
+            trees.push_back(t);
+        };
+
+        const auto leaf = [&](const size_t k, const cLeaf_t& old, const bool moved)
+        {
+            auto x = old;
+            const auto& p = m_parts[k];
+            if (moved)
+                x.bounds = Moved(x.bounds, p.move);
+            x.leafBrushNode = leafTree(k, old.leafBrushNode, moved);
+            x.firstCollAabbIndex = static_cast<unsigned short>(trees.size());
+            for (int i = 0; i < old.collAabbCount; i++)
+                tree(k, old.firstCollAabbIndex + i);
+            return x;
+        };
+
+        leafs.push_back(first.leafs[0]); // nothing at all
+        const std::function<int(size_t, int)> copy = [&](const size_t k, const int child) -> int
+        {
+            const auto& p = m_parts[k];
+            if (child < 0)
+            {
+                const auto& old = p.c->leafs[-1 - child];
+                if (child == -1 || !p.solid.Touches(old.bounds) || (!old.leafBrushNode && !old.collAabbCount))
+                    return -1;
+                leafs.push_back(leaf(k, old, true));
+                return -static_cast<int>(leafs.size());
+            }
+            const auto at = nodes.size();
+            nodes.emplace_back();
+            nodePlane.push_back(0);
+            const int a = copy(k, p.c->nodes[child].children[0]), b = copy(k, p.c->nodes[child].children[1]);
+            if (a == b && nodes.size() == at + 1)
+            {
+                nodes.pop_back();
+                nodePlane.pop_back();
+                return a;
+            }
+            nodes[at].children[0] = static_cast<short>(a);
+            nodes[at].children[1] = static_cast<short>(b);
+            nodePlane[at] = plane(*p.c->nodes[child].plane, p.move);
+            return static_cast<int>(at);
+        };
+        const std::function<int(const Between&)> split = [&](const Between& b) -> int
+        {
+            if (b.part >= 0)
+                return copy(b.part, 0);
+            const auto at = nodes.size();
+            nodes.emplace_back();
+            cplane_s q{};
+            q.normal[b.axis] = 1;
+            q.dist = b.dist;
+            q.type = static_cast<unsigned char>(b.axis);
+            nodePlane.push_back(plane(q, nullptr));
+            const int above = split(*b.above), below = split(*b.below);
+            nodes[at].children[0] = static_cast<short>(above);
+            nodes[at].children[1] = static_cast<short>(below);
+            return static_cast<int>(at);
+        };
+        split(*m_between);
+
+        // the first part's brush models, as they were
+        std::vector<cmodel_t> models(first.cmodels, first.cmodels + first.numSubModels);
+        for (size_t m = 1; m < models.size(); m++)
+            models[m].leaf = leaf(0, first.cmodels[m].leaf, false);
+        const auto roots = trees.size();
+        for (size_t n = 0; n < wanted.size(); n++)
+        {
+            const auto q = wanted[n];
+            const auto& old = m_parts[q.k].c->aabbTrees[q.from];
+            const auto child = static_cast<int>(trees.size());
+            for (int i = 0; i < old.childCount; i++)
+                tree(q.k, old.u.firstChildIndex + i);
+            trees[q.to].u.firstChildIndex = child;
+        }
+
+        // corners in their old order, so that what one partition uses stays close together
+        std::vector<std::vector<int>> vertOf(m_parts.size());
+        for (size_t k = 0; k < m_parts.size(); k++)
+            vertOf[k].assign(m_parts[k].c->vertCount, -1);
+        const auto corner = [&](const int k, const CollisionPartition& q, const int n)
+        {
+            return m_parts[k].c->triIndices[q.firstTri * 3 + n] + q.firstVertSegment * 1024u;
+        };
+        unsigned lost = 0;
+        for (const auto& [k, old] : partitionFrom)
+            for (int n = 0; n < m_parts[k].c->partitions[old].triCount * 3; n++)
+            {
+                const auto v = corner(k, m_parts[k].c->partitions[old], n);
+                if (v < vertOf[k].size())
+                    vertOf[k][v] = 0;
+                else
+                    lost++;
+            }
+        for (size_t k = 0; k < m_parts.size(); k++)
+            for (size_t v = 0; v < vertOf[k].size(); v++)
+                if (!vertOf[k][v])
+                {
+                    vertOf[k][v] = static_cast<int>(verts.size());
+                    auto x = m_parts[k].c->verts[v];
+                    for (int a = 0; a < 3; a++)
+                        x.v[a] += m_parts[k].move[a];
+                    verts.push_back(x);
+                }
+        unsigned tooFar = 0;
+        for (const auto& [k, old] : partitionFrom)
+        {
+            const auto& p = m_parts[k];
+            auto q = p.c->partitions[old];
+            int low = 1 << 30, high = 0;
+            for (int n = 0; n < q.triCount * 3; n++)
+            {
+                const auto v = vertOf[k][corner(k, q, n)];
+                low = std::min(low, v);
+                high = std::max(high, v);
+            }
+            const int segment = high < 65536 ? 0 : low / 1024;
+            if (segment > 255 || high - segment * 1024 > 65535)
+                tooFar++;
+            const auto start = triangles.size() / 3;
+            for (int n = 0; n < q.triCount * 3; n++)
+            {
+                const auto bit = static_cast<unsigned>(q.firstTri * 3 + n), to = static_cast<unsigned>(triangles.size());
+                if (to / 8 >= walkable.size())
+                    walkable.resize(to / 8 + 1);
+                if (p.c->triEdgeIsWalkable[bit / 8] >> (bit % 8) & 1)
+                    walkable[to / 8] |= static_cast<unsigned char>(1 << (to % 8));
+                triangles.push_back(static_cast<unsigned short>(vertOf[k][corner(k, q, n)] - segment * 1024));
+            }
+            partitionBorder.push_back(q.borderCount ? static_cast<int>(borders.size()) : -1);
+            for (int n = 0; n < q.borderCount; n++)
+            {
+                auto b = q.borders[n];
+                b.distEq[2] += b.distEq[0] * p.move[0] + b.distEq[1] * p.move[1];
+                b.start += b.distEq[1] * p.move[0] - b.distEq[0] * p.move[1];
+                b.zBase += p.move[2];
+                borders.push_back(b);
+            }
+            q.firstVertSegment = static_cast<unsigned char>(segment);
+            q.firstTri = static_cast<int>(start);
+            q.borders = nullptr;
+            partitions.push_back(q);
+        }
+
+        // things standing about that are solid, in a tree of boxes
+        std::vector<cStaticModel_s> placed;
+        for (const auto& p : m_parts)
+            for (auto i = 0u; i < p.c->numStaticModels; i++)
+            {
+                auto s = p.c->staticModelList[i];
+                if (!s.xmodel || !p.solid.Touches(s.absBounds) || p.gone.contains(Clean(s.xmodel->name) + std::format("@{:.0f},{:.0f},{:.0f}", s.origin[0], s.origin[1], s.origin[2])) || p.dropCollision.contains(static_cast<int>(i)) || Named(Clean(s.xmodel->name), p.dropModels))
+                    continue;
+                s.xmodel = Ask<AssetXModel>(s.xmodel->name, context, m_models);
+                if (!s.xmodel)
+                    continue;
+                for (int a = 0; a < 3; a++)
+                    s.origin[a] += p.move[a];
+                s.absBounds = Moved(s.absBounds, p.move);
+                placed.push_back(s);
+            }
+        std::vector<SModelAabbNode> modelNodes;
+        {
+            struct Span
+            {
+                size_t a, b;
+            };
+            std::vector<Span> spans{{0, placed.size()}};
+            modelNodes.emplace_back();
+            for (size_t n = 0; n < spans.size(); n++)
+            {
+                const auto [a, b] = spans[n];
+                Bounds box{};
+                bool any = false;
+                for (auto i = a; i < b; i++)
+                    Grow(box, placed[i].absBounds, any);
+                modelNodes[n].bounds = box;
+                if (b - a <= 8)
+                {
+                    modelNodes[n].firstChild = static_cast<unsigned short>(a);
+                    modelNodes[n].childCount = static_cast<unsigned short>(b - a);
+                    continue;
+                }
+                std::vector<Span> cut{{a, b}};
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    std::vector<Span> next;
+                    for (const auto& c : cut)
+                    {
+                        if (c.b - c.a < 4)
+                        {
+                            next.push_back(c);
+                            continue;
+                        }
+                        Bounds x{};
+                        bool some = false;
+                        for (auto i = c.a; i < c.b; i++)
+                            Grow(x, placed[i].absBounds, some);
+                        const int axis = x.halfSize.y > x.halfSize.x;
+                        std::stable_sort(placed.begin() + static_cast<long long>(c.a),
+                                         placed.begin() + static_cast<long long>(c.b),
+                                         [&](const cStaticModel_s& l, const cStaticModel_s& r)
+                                         {
+                                             return l.absBounds.midPoint.v[axis] < r.absBounds.midPoint.v[axis];
+                                         });
+                        next.push_back({c.a, (c.a + c.b) / 2});
+                        next.push_back({(c.a + c.b) / 2, c.b});
+                    }
+                    cut = std::move(next);
+                }
+                modelNodes[n].firstChild = static_cast<unsigned short>(placed.size() + spans.size());
+                modelNodes[n].childCount = static_cast<unsigned short>(cut.size());
+                for (const auto& c : cut)
+                {
+                    spans.push_back(c);
+                    modelNodes.emplace_back();
+                }
+            }
+        }
+
+        // every part is a stage, with its own sun
+        std::vector<Stage> stages;
+        std::vector<TriggerModel> triggers;
+        std::vector<TriggerHull> hulls;
+        for (size_t k = 0; k < m_parts.size(); k++)
+        {
+            const auto& p = m_parts[k];
+            Stage s{};
+            s.name = m_memory.Dup(std::format("stage {}", k).c_str());
+            s.sunPrimaryLightIndex = static_cast<unsigned char>(k + 1);
+            s.triggerIndex = 1024; // everywhere else
+            if (k)
+            {
+                s.origin[0] = (p.seen.x0 + p.seen.x1) / 2 + p.move[0];
+                s.origin[1] = (p.seen.y0 + p.seen.y1) / 2 + p.move[1];
+                s.triggerIndex = static_cast<unsigned short>(triggers.size());
+                triggers.push_back({0x28004000, 1, static_cast<unsigned short>(hulls.size())});
+                TriggerHull h{};
+                h.bounds.halfSize.v[0] = (p.seen.x1 - p.seen.x0) / 2;
+                h.bounds.halfSize.v[1] = (p.seen.y1 - p.seen.y0) / 2;
+                h.bounds.halfSize.v[2] = 30000;
+                h.contents = 0x28004000;
+                hulls.push_back(h);
+            }
+            stages.push_back(s);
+        }
+
+        // numbers become pointers
+        auto& f = w->info;
+        auto* planeList = Keep(planes);
+        for (size_t i = 0; i < sides.size(); i++)
+            sides[i].plane = planeList + sidePlane[i];
+        auto* sideList = Keep(sides);
+        auto* edgeList = Keep(edges);
+        for (size_t i = 0; i < brushes.size(); i++)
+        {
+            brushes[i].sides = brushSide[i] < 0 ? nullptr : sideList + brushSide[i];
+            brushes[i].baseAdjacentSide = brushEdge[i] < 0 ? nullptr : edgeList + brushEdge[i];
+        }
+        auto* leafBrushList = Keep(leafBrushes);
+        for (size_t i = 0; i < leafNodes.size(); i++)
+            if (leafNodeList[i] >= 0)
+                leafNodes[i].data.leaf.brushes = leafBrushList + leafNodeList[i];
+        for (size_t i = 0; i < nodes.size(); i++)
+            nodes[i].plane = planeList + nodePlane[i];
+        auto* borderList = Keep(borders);
+        for (size_t i = 0; i < partitions.size(); i++)
+            partitions[i].borders = partitionBorder[i] < 0 ? nullptr : borderList + partitionBorder[i];
+        walkable.resize((triangles.size() + 31) / 32 * 4);
+
+        f.planeCount = static_cast<int>(planes.size());
+        f.planes = planeList;
+        f.numMaterials = static_cast<unsigned>(materials.size());
+        f.materials = Keep(materials);
+        f.numBrushSides = static_cast<unsigned>(sides.size());
+        f.brushsides = sideList;
+        f.numBrushEdges = static_cast<unsigned>(edges.size());
+        f.brushEdges = edgeList;
+        f.leafbrushNodesCount = static_cast<unsigned>(leafNodes.size());
+        f.leafbrushNodes = Keep(leafNodes);
+        f.numLeafBrushes = static_cast<unsigned>(leafBrushes.size());
+        f.leafbrushes = leafBrushList;
+        f.numBrushes = static_cast<unsigned short>(brushes.size());
+        f.brushes = reinterpret_cast<cbrush_array_t*>(Keep(brushes));
+        f.brushBounds = reinterpret_cast<BoundsArray*>(Keep(brushBounds));
+        f.brushContents = Keep(brushContents);
+        auto* second = m_memory.Alloc<ClipInfo>();
+        *second = f;
+        w->pInfo = second;
+        w->numStaticModels = static_cast<unsigned>(placed.size());
+        w->staticModelList = Keep(placed);
+        w->smodelNodeCount = static_cast<unsigned short>(modelNodes.size());
+        w->smodelNodes = Keep(modelNodes);
+        w->numNodes = static_cast<unsigned>(nodes.size());
+        w->nodes = Keep(nodes);
+        w->numLeafs = static_cast<unsigned>(leafs.size());
+        w->leafs = Keep(leafs);
+        w->vertCount = static_cast<unsigned>(verts.size());
+        w->verts = Keep(verts);
+        w->triCount = static_cast<int>(triangles.size() / 3);
+        w->triIndices = Keep(triangles);
+        w->triEdgeIsWalkable = Keep(walkable);
+        w->borderCount = static_cast<int>(borders.size());
+        w->borders = borderList;
+        w->partitionCount = static_cast<int>(partitions.size());
+        w->partitions = Keep(partitions);
+        w->aabbTreeCount = static_cast<int>(trees.size());
+        w->aabbTrees = Keep(trees);
+        bool any = false;
+        models[0].bounds = {};
+        for (const auto& l : leafs)
+            if (l.leafBrushNode || l.collAabbCount)
+                Grow(models[0].bounds, l.bounds, any);
+        const auto& hb = models[0].bounds.halfSize;
+        models[0].radius = std::sqrt(hb.x * hb.x + hb.y * hb.y + hb.z * hb.z);
+        for (size_t m = 0; m < models.size(); m++)
+            models[m].info = first.cmodels[m].info ? second : nullptr;
+        w->numSubModels = static_cast<unsigned>(models.size());
+        w->cmodels = Keep(models);
+        w->mapEnts = context.LoadDependency<AssetMapEnts>(m_name)->Asset();
+        w->stages = Keep(stages);
+        w->stageCount = static_cast<unsigned char>(stages.size());
+        std::memset(static_cast<void*>(&w->stageTrigger), 0, sizeof(w->stageTrigger));
+        w->stageTrigger.count = static_cast<unsigned>(triggers.size());
+        w->stageTrigger.models = Keep(triggers);
+        w->stageTrigger.hullCount = static_cast<unsigned>(hulls.size());
+        w->stageTrigger.hulls = Keep(hulls);
+        for (int i = 0; i < 2; i++)
+        {
+            w->dynEntCount[i] = 0;
+            w->dynEntDefList[i] = nullptr;
+            w->dynEntPoseList[i] = nullptr;
+            w->dynEntClientList[i] = nullptr;
+            w->dynEntCollList[i] = nullptr;
+        }
+        con::info("  solid: {} brushes, {} sides, {} planes, {} materials, {} nodes, {} leaves, {} triangles, {} corners, {} trees ({} roots), {} models standing about, {} stages", brushes.size(), sides.size(), planes.size(), materials.size(), nodes.size(), leafs.size(), triangles.size() / 3, verts.size(), trees.size(), roots, placed.size(), stages.size());
+        if (brushes.size() > 65535 || nodes.size() > 32767 || leafs.size() > 32768 || roots > 65535 || materials.size() > 32767 || placed.size() + modelNodes.size() > 65535 || tooFar || lost || holes)
+            con::error("  collision does not fit: {} partitions reach too far, {} corners lost, {} broken trees", tooFar, lost, holes);
+
+        // everything solid at a place must be what was solid there before
+        const auto at = [](const clipMap_t& c, const float* p)
+        {
+            int n = c.numNodes ? 0 : -1;
+            while (n >= 0)
+            {
+                const auto& q = *c.nodes[n].plane;
+                n = c.nodes[n].children[q.normal[0] * p[0] + q.normal[1] * p[1] + q.normal[2] * p[2] - q.dist >= 0 ? 0 : 1];
+            }
+            return -1 - n;
+        };
+        const auto look = [](const clipMap_t& c, const int l, const float* p, const std::unordered_set<int>* without)
+        {
+            std::array<int64_t, 4> r{}; // brushes round the place, their contents, triangles near it, sum of their corners
+            const std::function<void(int)> walk = [&](const int n)
+            {
+                const auto& x = c.info.leafbrushNodes[n];
+                if (x.leafBrushCount > 0)
+                {
+                    for (int i = 0; i < x.leafBrushCount; i++)
+                    {
+                        const int b = x.data.leaf.brushes[i];
+                        const auto& o = c.info.brushBounds[b];
+                        if (without && without->contains(b))
+                            continue;
+                        bool in = true;
+                        for (int a = 0; a < 3; a++)
+                            in &= std::fabs(p[a] - o.midPoint.v[a]) <= o.halfSize.v[a];
+                        for (int s = 0; in && s < c.info.brushes[b].numsides; s++)
+                        {
+                            const auto& q = *c.info.brushes[b].sides[s].plane;
+                            in = q.normal[0] * p[0] + q.normal[1] * p[1] + q.normal[2] * p[2] <= q.dist;
+                        }
+                        if (in)
+                        {
+                            r[0]++;
+                            r[1] += c.info.brushContents[b];
+                        }
+                    }
+                    return;
+                }
+                if (x.leafBrushCount < 0)
+                    walk(n + 1);
+                const float d = p[x.axis] - x.data.children.dist;
+                if (x.data.children.childOffset[0] && d > -x.data.children.range)
+                    walk(n + x.data.children.childOffset[0]);
+                if (x.data.children.childOffset[1] && d < x.data.children.range)
+                    walk(n + x.data.children.childOffset[1]);
+            };
+            if (c.leafs[l].leafBrushNode)
+                walk(c.leafs[l].leafBrushNode);
+            const std::function<void(int)> down = [&](const int n)
+            {
+                const auto& t = c.aabbTrees[n];
+                for (int i = 0; i < t.childCount; i++)
+                    down(t.u.firstChildIndex + i);
+                if (!t.childCount)
+                {
+                    const auto& q = c.partitions[t.u.partitionIndex];
+                    for (int i = 0; i < q.triCount; i++)
+                    {
+                        float lo[3]{1e9f, 1e9f, 1e9f}, hi[3]{-1e9f, -1e9f, -1e9f};
+                        double sum = 0;
+                        for (int j = 0; j < 3; j++)
+                        {
+                            const auto& v = c.verts[c.triIndices[(q.firstTri + i) * 3 + j] + q.firstVertSegment * 1024u];
+                            for (int a = 0; a < 3; a++)
+                            {
+                                const float d = v.v[a] - p[a];
+                                lo[a] = std::min(lo[a], d);
+                                hi[a] = std::max(hi[a], d);
+                                sum += (j + 1) * (a + 1) * static_cast<double>(d);
+                            }
+                        }
+                        if (lo[0] > 400 || lo[1] > 400 || lo[2] > 4000 || hi[0] < -400 || hi[1] < -400 || hi[2] < -4000)
+                            continue;
+                        r[2]++;
+                        r[3] += std::llround(sum * 16);
+                    }
+                }
+            };
+            for (int i = 0; i < c.leafs[l].collAabbCount; i++)
+                down(c.leafs[l].firstCollAabbIndex + i);
+            return r;
+        };
+        std::mt19937 dice(2);
+        unsigned tried = 0, same = 0, solid = 0, ground = 0;
+        for (size_t k = 0; k < m_parts.size(); k++)
+            for (int i = 0; i < 6000; i++)
+            {
+                const auto& p = m_parts[k];
+                const auto r = [&](const float a, const float b)
+                {
+                    return std::round(a + (b - a) * static_cast<float>(dice() % 100000) / 100000.0f) + 0.5f;
+                };
+                const float from[3]{r(p.solid.x0, p.solid.x1), r(p.solid.y0, p.solid.y1), r(-300, 900)}, to[3]{from[0] + p.move[0], from[1] + p.move[1], from[2] + p.move[2]};
+                const auto a = look(*p.c, at(*p.c, from), from, &p.dropBrushes), b = look(*w, at(*w, to), to, nullptr);
+                tried++;
+                same += a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && std::llabs(a[3] - b[3]) <= a[2] * 8 + 2; // (the maps are far apart: a 128th of a unit is what is left of the last digit)
+                solid += a[0] > 0;
+                ground += a[2] > 0;
+            }
+        (same == tried ? con::info("  collision: {} of {} places are as they were ({} inside something, {} near triangles)", same, tried, solid, ground) : con::error("  collision: only {} of {} places are as they were ({} inside something, {} near triangles)", same, tried, solid, ground));
+
+        // is a border's line where its triangles' edges are?
+        unsigned on = 0, along = 0, all = 0;
+        for (const auto& q : partitions)
+            for (int n = 0; n < q.borderCount; n += 3)
+            {
+                const auto& b = q.borders[n];
+                bool line = false, begin = false;
+                for (int i = 0; i < q.triCount * 3; i++)
+                {
+                    const auto& v = w->verts[w->triIndices[q.firstTri * 3 + i] + q.firstVertSegment * 1024u];
+                    if (std::fabs(b.distEq[0] * v.x + b.distEq[1] * v.y - b.distEq[2]) > 0.6f)
+                        continue;
+                    line = true;
+                    const float t = b.distEq[1] * v.x - b.distEq[0] * v.y;
+                    begin |= std::fabs(t - b.start) < 1.5f || std::fabs(t - b.start - b.length) < 1.5f;
+                }
+                all++;
+                on += line;
+                along += begin;
+            }
+        con::info("  borders: {} of {} lie on an edge, {} begin or end at a corner", on, all, along);
+        return w;
+    }
+
+    // ---------------------------------------------------------------- the assets
+    template<typename AssetType> class JoinedLoader final : public AssetCreator<AssetType>
+    {
+    public:
+        explicit JoinedLoader(std::shared_ptr<Joiner> joiner)
+            : m_joiner(std::move(joiner))
+        {
+        }
+
+        AssetCreationResult CreateAsset(const std::string& assetName, AssetCreationContext& context) override
+        {
+            if (!m_joiner->m_search_path.Open(assetName + ".join.json").IsOpen())
+                return AssetCreationResult::NoAction();
+            if (!m_joiner->Open(assetName))
+                return AssetCreationResult::Failure();
+            typename AssetType::Type* asset = nullptr;
+            const auto& first = m_joiner->Parts()[0];
+            if constexpr (std::is_same_v<AssetType, AssetGfxWorld>)
+                asset = m_joiner->Gfx(context);
+            else if constexpr (std::is_same_v<AssetType, AssetClipMap>)
+                asset = m_joiner->Clip(context);
+            else if constexpr (std::is_same_v<AssetType, AssetComWorld>)
+                asset = m_joiner->Com();
+            else if constexpr (std::is_same_v<AssetType, AssetFxWorld>)
+                asset = m_joiner->Fx();
+            else if constexpr (std::is_same_v<AssetType, AssetGlassWorld>)
+                asset = m_joiner->Glass();
+            else
+            {
+                // from the first part, under the new name
+                const auto* original = GlobalAssetPool<typename AssetType::Type>::GetAssetByName(first.g->name);
+                if (!original)
+                    return AssetCreationResult::Failure();
+                asset = m_joiner->m_memory.template Alloc<typename AssetType::Type>();
+                *asset = *original->Asset();
+                asset->name = m_joiner->m_memory.Dup(assetName.c_str());
+                if constexpr (std::is_same_v<AssetType, AssetMapEnts>)
+                {
+                    const auto file = m_joiner->m_search_path.Open(assetName + ".ents");
+                    if (!file.IsOpen())
+                    {
+                        con::error("\"{}\": there is no .ents file", assetName);
+                        return AssetCreationResult::Failure();
+                    }
+                    const auto length = static_cast<size_t>(file.m_length);
+                    asset->entityString = m_joiner->m_memory.template Alloc<char>(length + 1);
+                    file.m_stream->read(asset->entityString, file.m_length);
+                    asset->entityString[length] = '\0';
+                    asset->numEntityChars = static_cast<int>(length + 1);
+                }
+            }
+            if (!asset)
+                return AssetCreationResult::Failure();
+            AssetRegistration<AssetType> registration(assetName, asset);
+            GlobalAssetPoolsRegistrationPreparation preparation(registration, m_joiner->m_zone, *first.zone, context);
+            AssetMarker<AssetType> marker(preparation);
+            marker.Mark(asset);
+            auto* added = context.AddAsset(std::move(registration));
+            added->m_zone = first.zone;
+            return AssetCreationResult::Success(added);
+        }
+
+    private:
+        std::shared_ptr<Joiner> m_joiner;
+    };
+} // namespace
+
+namespace IW5::joined_world
+{
+    void ConfigureJoinedWorldLoaders(AssetCreatorCollection& collection, MemoryManager& memory, ISearchPath& searchPath, Zone& zone)
+    {
+        const auto joiner = std::make_shared<Joiner>(memory, searchPath, zone);
+        collection.AddAssetCreator(std::make_unique<JoinedLoader<AssetGfxWorld>>(joiner));
+        collection.AddAssetCreator(std::make_unique<JoinedLoader<AssetClipMap>>(joiner));
+        collection.AddAssetCreator(std::make_unique<JoinedLoader<AssetComWorld>>(joiner));
+        collection.AddAssetCreator(std::make_unique<JoinedLoader<AssetFxWorld>>(joiner));
+        collection.AddAssetCreator(std::make_unique<JoinedLoader<AssetGlassWorld>>(joiner));
+        collection.AddAssetCreator(std::make_unique<JoinedLoader<AssetPathData>>(joiner));
+        collection.AddAssetCreator(std::make_unique<JoinedLoader<AssetMapEnts>>(joiner));
+    }
+} // namespace IW5::joined_world
