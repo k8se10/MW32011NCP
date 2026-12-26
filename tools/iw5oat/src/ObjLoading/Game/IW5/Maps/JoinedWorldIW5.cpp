@@ -1102,6 +1102,7 @@ namespace
         sorted.insert(sorted.end(), sorted.begin(), sorted.begin() + stationary);
 
         // shadows and the reach of lamps
+        size_t grown = 0;
         std::vector<GfxShadowGeometry> shadows(m_lights.size());
         std::vector<GfxLightRegion> regions(m_lights.size());
         std::memset(static_cast<void*>(shadows.data()), 0, shadows.size() * sizeof(GfxShadowGeometry));
@@ -1122,6 +1123,28 @@ namespace
                 for (int n = 0; n < o.smodelCount; n++)
                     if (const auto x = p.newPlaced[o.smodelIndex[n]]; x >= 0)
                         m.push_back(static_cast<unsigned short>(x));
+                // The engine makes this list anew when it loads the map: every surface whose box is within the lamp's reach goes in, however many there are.
+                // Joined surfaces have bigger boxes than what they were made of, so there has to be room for all that can come (its test is stricter still).
+                if (const auto n = p.light[i]; !sun)
+                {
+                    const auto& lamp = m_lights[n];
+                    size_t room = 0;
+                    for (auto x = 0u; x < stationary; x++)
+                    {
+                        const auto& b = surfaceBounds[x].bounds;
+                        float far = 0;
+                        for (int a = 0; a < 3; a++)
+                        {
+                            const float d = std::max(0.0f, std::fabs(b.midPoint.v[a] - lamp.origin[a]) - b.halfSize.v[a] - 4);
+                            far += d * d;
+                        }
+                        room += far <= (lamp.radius + 4) * (lamp.radius + 4) || surfaces[x].laf.fields.primaryLightIndex == n;
+                    }
+                    if (room > 65535)
+                        con::error("  lamp {} reaches {} surfaces", n, room);
+                    grown += room > s.size() ? room - s.size() : 0;
+                    s.resize(std::max(room, s.size()), 0);
+                }
                 auto& to = shadows[p.light[i]];
                 to.surfaceCount = static_cast<unsigned short>(s.size());
                 to.smodelCount = static_cast<unsigned short>(m.size());
@@ -1130,6 +1153,7 @@ namespace
                 regions[p.light[i]] = p.g->lightRegion[i]; // (measured from the lamp)
             }
 
+        con::info("  lamps: room for {} more surfaces in their reach", grown);
         std::vector<GfxSky> skies;
         std::vector<GfxHeroOnlyLight> heroes;
         std::map<std::string, MaterialMemory> memory;
