@@ -1989,6 +1989,7 @@ namespace
                 return AssetCreationResult::Failure();
             typename AssetType::Type* asset = nullptr;
             const auto& first = m_joiner->Parts()[0];
+            Zone* from = first.zone; // names inside an asset are numbers in the list of the zone it was read from
             if constexpr (std::is_same_v<AssetType, AssetGfxWorld>)
                 asset = m_joiner->Gfx(context);
             else if constexpr (std::is_same_v<AssetType, AssetClipMap>)
@@ -2007,6 +2008,7 @@ namespace
                     return AssetCreationResult::Failure();
                 asset = m_joiner->m_memory.template Alloc<typename AssetType::Type>();
                 *asset = *original->Asset();
+                from = original->m_zone;
                 asset->name = m_joiner->m_memory.Dup(assetName.c_str());
                 if constexpr (std::is_same_v<AssetType, AssetMapEnts>)
                 {
@@ -2055,11 +2057,11 @@ namespace
             if (!asset)
                 return AssetCreationResult::Failure();
             AssetRegistration<AssetType> registration(assetName, asset);
-            GlobalAssetPoolsRegistrationPreparation preparation(registration, m_joiner->m_zone, *first.zone, context);
+            GlobalAssetPoolsRegistrationPreparation preparation(registration, m_joiner->m_zone, *from, context);
             AssetMarker<AssetType> marker(preparation);
             marker.Mark(asset);
             auto* added = context.AddAsset(std::move(registration));
-            added->m_zone = first.zone;
+            added->m_zone = from;
             return AssetCreationResult::Success(added);
         }
 
