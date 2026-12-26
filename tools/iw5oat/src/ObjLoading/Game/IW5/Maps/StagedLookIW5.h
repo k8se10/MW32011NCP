@@ -73,13 +73,13 @@ namespace staged
             if (has("sky") || has("tools") || has("shadowcaster") || has("custom_objective") || (!water && !lit && !unlit))
                 return made = nullptr;
             int kind = water ? 2 : unlit ? 3 : 0;
-            const int mode = water ? 0 : has("_t0") ? 1 : has("multiply") ? 4 : has("_b0") || has("blend") || has("screen") ? 2 : has("add") || has("_a0") ? 3 : 0;
+            const int mode = water ? 0 : has("_t0") ? 1 : has("multiply") ? 4 : has("screen") ? 3 : has("_b0") || has("blend") ? 2 : has("add") || has("_a0") ? 3 : 0; // (screen: light laid over light, it has no use for how solid it is)
             if (!kind && world && !prop)
             {
                 bool window = false;
                 for (const auto* s : {"window", "vista_0", "vista_complex", "vista_bldg_", "far_buildings", "side_glass", "facade_building", "bg_bldg", "storefront"})
                     window = window || called(s);
-                for (const auto* s : {"frame", "railing", "trim", "shade"})
+                for (const auto* s : {"frame", "railing", "trim", "shade", "ribbed"})
                     window = window && !called(s);
                 kind = window ? 1 : 0;
             }

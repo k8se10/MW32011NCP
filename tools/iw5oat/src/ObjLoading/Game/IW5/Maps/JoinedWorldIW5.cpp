@@ -81,6 +81,9 @@ namespace
         std::unordered_set<int> dropPlaced, dropSurfaces, dropCollision, dropBrushes;
         float act[3]{0, 0, 0}, way = 1, fold = 0;
         bool stays = false; // it never leaves, so it is not there once more
+        static constexpr float DRY = 1e9f;
+        float sea = DRY;     // "sea": how high the water stands wherever there is no ground (its game keeps it apart from the map: a script brings it)
+        std::string seaLook; // "sea_look": the material whose water it is
 
         // metres from the act, the show's way round
         void Show(const float (&w)[3], float (&p)[3]) const
@@ -286,6 +289,8 @@ namespace
                 part.way = p.value("way", 1.0f);
                 part.fold = p.value("fold", 0.0f);
                 part.stays = p.value("stays", false);
+                part.sea = p.value("sea", part.sea);
+                part.seaLook = p.value("sea_look", std::string());
                 if (p.contains("act"))
                     for (int k = 0; k < 3; k++)
                         part.act[k] = p["act"][k].get<float>();
@@ -874,6 +879,8 @@ namespace
     // stops, also behind the walls of its houses, which are hollow. Nothing is put where there is any kind of ground, water or stairs already.
     int Streets(Part& p, const std::function<bool(unsigned)>& kept) // returns the surface whose look the new ones have, or -1
     {
+        if (p.sea != Part::DRY)
+            return -1;
         constexpr float CELL = 32;
         const auto& g = *p.g;
         const float zero = p.act[2] - p.move[2], ax = p.act[0] - p.move[0], ay = p.act[1] - p.move[1];
@@ -1146,11 +1153,54 @@ namespace
         };
         std::map<int, std::vector<Edge>> open;
         unsigned edges = 0;
+        // Where the map is played its makers left nothing out: what looks open there is meant to be (a station's hall, an arcade). That is all that lies between the
+        // places people come into the game at, and a little round it.
+        std::vector<std::pair<float, float>> places, hull;
+        const auto* listed = p.c ? p.c->mapEnts : nullptr;
+        if (listed && !listed->entityString)
+            if (const auto* real = GlobalAssetPool<MapEnts>::GetAssetByName(Clean(listed->name)))
+                listed = real->Asset();
+        if (listed && listed->entityString)
+        {
+            const std::string_view all(listed->entityString);
+            for (size_t from = all.find('{'); from != std::string_view::npos; from = all.find('{', from + 1))
+            {
+                const auto one = all.substr(from, all.find('}', from) - from);
+                const auto kind = one.find("1668 \"mp_"), at = one.find("1669 \""); // (classname and origin: the game keeps the names of keys as numbers)
+                float x, y;
+                if (kind != std::string_view::npos && at != std::string_view::npos && std::sscanf(std::string(one.substr(at + 6, 60)).c_str(), "%f %f", &x, &y) == 2)
+                    places.emplace_back(x, y);
+            }
+        }
+        std::ranges::sort(places);
+        for (int side = 0; side < 2 && places.size() > 8; side++, std::ranges::reverse(places))
+        {
+            const auto start = hull.size();
+            for (const auto& q : places)
+            {
+                while (hull.size() >= start + 2 && (hull.back().first - hull[hull.size() - 2].first) * (q.second - hull[hull.size() - 2].second) - (hull.back().second - hull[hull.size() - 2].second) * (q.first - hull[hull.size() - 2].first) <= 0)
+                    hull.pop_back();
+                hull.push_back(q);
+            }
+            hull.pop_back();
+        }
+        const auto played = [&](const float px, const float py)
+        {
+            for (size_t i = 0; i < hull.size(); i++)
+            {
+                const auto &a = hull[i], &b = hull[(i + 1) % hull.size()];
+                const float ex = b.first - a.first, ey = b.second - a.second;
+                if (ex * (py - a.second) - ey * (px - a.first) < -350 * std::sqrt(ex * ex + ey * ey))
+                    return false;
+            }
+            return hull.size() > 2;
+        };
+        con::info("  played: {} places, {} corners round them", places.size(), hull.size());
         for (int y = 1; y + 1 < ny; y++)
             for (int x = 1; x + 1 < nx; x++)
             {
                 const auto c = static_cast<size_t>(y) * nx + x;
-                if (roof[c] == NONE || look[house[c]].area < 2000)
+                if (roof[c] == NONE || look[house[c]].area < 2000 || played(p.solid.x0 + (static_cast<float>(x) + .5f) * CELL, p.solid.y0 + (static_cast<float>(y) + .5f) * CELL))
                     continue;
                 for (const auto& [dx, dy] : {std::pair{1, 0}, {-1, 0}, {0, 1}, {0, -1}})
                 {
@@ -1506,6 +1556,147 @@ namespace
                                          return !p.dropSurfaces.contains(static_cast<int>(i)) && p.seen.Touches(g.dpvs.surfacesBounds[i].bounds) && !p.Omits(g.dpvs.surfacesBounds[i].bounds) && !staged::Look::Nothing(m) && name.find("sky") == std::string_view::npos && name.find("cloud") == std::string_view::npos;
                                      });
             Backs(p, stays);
+            const auto lay = [&](const Material* from, const int where, std::vector<GfxWorldVertex>& corners, std::vector<unsigned short>& order) // something of our own that belongs to the picture of the map
+            {
+                auto* material = m_look->Of(from, true, context, true);
+                if (material && !order.empty())
+                {
+                    GfxWorld little{};
+                    little.draw.vd.vertices = corners.data();
+                    little.draw.indices = order.data();
+                    GfxSurface s{};
+                    s.material = const_cast<Material*>(from);
+                    s.tris.vertexCount = static_cast<unsigned short>(corners.size());
+                    s.tris.triCount = static_cast<unsigned short>(order.size() / 3);
+                    GfxSurfaceLightingAndFlags laf{};
+                    laf.fields.lightmapIndex = 31;
+                    laf.fields.reflectionProbeIndex = static_cast<unsigned char>(firstProbe[k]);
+                    laf.fields.primaryLightIndex = 0;
+                    Bounds box{};
+                    bool any = false;
+                    for (const auto& v : corners)
+                    {
+                        Bounds one;
+                        for (int a = 0; a < 3; a++)
+                        {
+                            one.midPoint.v[a] = v.xyz[a];
+                            one.halfSize.v[a] = 1;
+                        }
+                        Grow(box, one, any);
+                    }
+                    Key key{1, from->info.sortKey, Clean(from->info.name), laf.packed, firstCell[k], where, static_cast<int>(k), 77};
+                    Pieces(p, little, s, midpoints, [&](const std::vector<std::pair<unsigned long long, GfxWorldVertex>>& pieces)
+                        {
+                            while (groups.contains(key) && (groups[key].v.size() + pieces.size() > 65000 || groups[key].i.size() + pieces.size() > 190000))
+                                std::get<7>(key)++;
+                            auto& to = groups[key];
+                            to.material = material;
+                            to.laf = laf;
+                            to.cell = firstCell[k];
+                            to.staged = true;
+                            for (const auto& [id, x] : pieces)
+                            {
+                                const auto [at, fresh] = to.known.try_emplace(id, static_cast<unsigned short>(to.v.size()));
+                                if (fresh)
+                                    to.v.push_back(x);
+                                to.i.push_back(at->second);
+                            }
+                            Grow(to.bounds, Moved(box, p.move), to.any);
+                            if (to.from.empty())
+                                to.from.emplace_back(static_cast<int>(k), 0);
+                        });
+                }
+                return material;
+            };
+            if (p.sea != Part::DRY)
+                if (const auto* water = GlobalAssetPool<Material>::GetAssetByName(p.seaLook))
+                {
+                    // big squares far off, small ones near, and none where the ground covers it
+                    const float ax = p.act[0] - p.move[0], ay = p.act[1] - p.move[1];
+                    constexpr float FINE = 512, WIDE = 8192;
+                    constexpr int NEAR_ = 48;
+                    std::vector<char> covered(static_cast<size_t>(NEAR_) * NEAR_ * 9);
+                    const float x0 = ax - FINE * NEAR_ / 2, y0 = ay - FINE * NEAR_ / 2;
+                    for (auto i = 0u; i < g.dpvs.litOpaqueSurfsEnd; i++)
+                    {
+                        if (!stays(i))
+                            continue;
+                        const auto& f = g.dpvs.surfaces[i];
+                        for (unsigned t = 0; t < f.tris.triCount; t++)
+                        {
+                            const float* v[3];
+                            for (int j = 0; j < 3; j++)
+                                v[j] = g.draw.vd.vertices[f.tris.firstVertex + g.draw.indices[f.tris.baseIndex + t * 3 + j]].xyz;
+                            const float a[2]{v[1][0] - v[0][0], v[1][1] - v[0][1]}, b[2]{v[2][0] - v[0][0], v[2][1] - v[0][1]}, d = a[0] * b[1] - a[1] * b[0];
+                            if (std::fabs(d) < 1)
+                                continue;
+                            const auto at = [&](const float q, const float zero) { return std::clamp(static_cast<int>(std::floor((q - zero) / (FINE / 3))), 0, NEAR_ * 3 - 1); };
+                            for (int y = at(std::min({v[0][1], v[1][1], v[2][1]}), y0); y <= at(std::max({v[0][1], v[1][1], v[2][1]}), y0); y++)
+                                for (int x = at(std::min({v[0][0], v[1][0], v[2][0]}), x0); x <= at(std::max({v[0][0], v[1][0], v[2][0]}), x0); x++)
+                                {
+                                    const float px = x0 + (static_cast<float>(x) + .5f) * FINE / 3 - v[0][0], py = y0 + (static_cast<float>(y) + .5f) * FINE / 3 - v[0][1], u = (px * b[1] - b[0] * py) / d, w = (a[0] * py - px * a[1]) / d;
+                                    if (u >= -.01f && w >= -.01f && u + w <= 1.01f && v[0][2] + u * (v[1][2] - v[0][2]) + w * (v[2][2] - v[0][2]) > p.sea + 6)
+                                        covered[static_cast<size_t>(y) * NEAR_ * 3 + x] = 1;
+                                }
+                        }
+                    }
+                    std::vector<GfxWorldVertex> corners;
+                    std::vector<unsigned short> order;
+                    unsigned squares = 0;
+                    int where = 900000;
+                    const auto square = [&](const float x, const float y, const float size)
+                    {
+                        const auto first_ = static_cast<unsigned short>(corners.size());
+                        for (int j = 0; j < 4; j++)
+                        {
+                            GfxWorldVertex v{};
+                            v.xyz[0] = x + (j & 1 ? size : 0);
+                            v.xyz[1] = y + (j & 2 ? size : 0);
+                            v.xyz[2] = p.sea;
+                            v.binormalSign = 1;
+                            v.color.packed = 0xFFFFFFFF;
+                            for (int a = 0; a < 2; a++)
+                                v.texCoord[a] = v.xyz[a] / 512;
+                            v.lmapCoord[0] = .5f;
+                            constexpr float up[3]{0, 0, 1}, along[3]{1, 0, 0};
+                            v.normal = Packed(up);
+                            v.tangent = Packed(along);
+                            corners.push_back(v);
+                        }
+                        for (const int j : {0, 2, 1, 1, 2, 3})
+                            order.push_back(static_cast<unsigned short>(first_ + j));
+                        squares++;
+                    };
+                    const auto done = [&]
+                    {
+                        if (!order.empty())
+                            lay(water->Asset(), where++, corners, order);
+                        corners.clear();
+                        order.clear();
+                    };
+                    for (int y = 0; y < NEAR_; y++)
+                    {
+                        for (int x = 0; x < NEAR_; x++)
+                        {
+                            bool all_ = true;
+                            for (int k = 0; k < 9; k++)
+                                all_ = all_ && covered[static_cast<size_t>(y * 3 + k / 3) * NEAR_ * 3 + x * 3 + k % 3];
+                            if (!all_)
+                                square(x0 + static_cast<float>(x) * FINE, y0 + static_cast<float>(y) * FINE, FINE);
+                        }
+                        if (y % 8 == 7)
+                            done();
+                    }
+                    constexpr int IN = static_cast<int>(NEAR_ * FINE / WIDE); // (whole: 3)
+                    for (int y = -7; y < 7 + IN; y++)
+                        for (int x = -7; x < 7 + IN; x++)
+                            if (x < 0 || y < 0 || x >= IN || y >= IN)
+                                square(x0 + static_cast<float>(x) * WIDE, y0 + static_cast<float>(y) * WIDE, WIDE);
+                    done();
+                    con::info("  sea: {} squares at {}", squares, p.sea);
+                }
+                else
+                    con::error("  there is no water called {}", p.seaLook);
             // The windows are glass that breaks: the engine keeps it apart from the map (FxWorld), and there is one such system to a map. Here they are part of what stands.
             if (const auto* fx = GlobalAssetPool<FxWorld>::GetAssetByName(Clean(g.name)))
             {
@@ -1514,6 +1705,57 @@ namespace
                 size_t geo = 0;
                 unsigned made = 0, odd = 0;
                 float least = 1e9f, most = 0;
+                { // (which way a pane lies: tried against the blocks of the same map that know which pane they are)
+                    std::map<int, const Bounds*> block;
+                    const auto& c = *p.c;
+                    for (unsigned i = 0; i < c.info.numBrushes; i++)
+                        if (c.info.brushes[i].glassPieceIndex)
+                            block[c.info.brushes[i].glassPieceIndex] = &c.info.brushBounds[i];
+                    std::string said;
+                    for (int shift = 0; shift < 2; shift++)
+                        for (int way = 0; way < 12; way++)
+                        {
+                            double off = 0;
+                            int many = 0;
+                            size_t at_ = 0;
+                            for (unsigned n = 0; n < glass.initPieceCount; n++)
+                            {
+                                const auto& piece = glass.initPieceStates[n];
+                                const auto* corner = &glass.initGeoData[at_];
+                                at_ += static_cast<size_t>(piece.vertCount) + piece.fanDataCount;
+                                const auto b = block.find(static_cast<int>(n) + shift);
+                                if (b == block.end())
+                                    continue;
+                                float lo[3]{1e9f, 1e9f, 1e9f}, hi[3]{-1e9f, -1e9f, -1e9f};
+                                const auto* q0 = piece.frame.quat;
+                                const float s = way >= 6 ? -1.0f : 1.0f, q[4]{q0[0] * s, q0[1] * s, q0[2] * s, q0[3]};
+                                for (int j = 0; j < piece.vertCount; j++)
+                                {
+                                    const float x = static_cast<float>(corner[j].vert.x) / 32, y = static_cast<float>(corner[j].vert.y) / 32;
+                                    const float l[6][3]{{x, y, 0}, {x, 0, y}, {0, x, y}, {y, x, 0}, {y, 0, x}, {0, y, x}};
+                                    const auto* v = l[way % 6];
+                                    const float ux = q[1] * v[2] - q[2] * v[1] + q[3] * v[0], uy = q[2] * v[0] - q[0] * v[2] + q[3] * v[1], uz = q[0] * v[1] - q[1] * v[0] + q[3] * v[2];
+                                    const float o[3]{v[0] + 2 * (q[1] * uz - q[2] * uy), v[1] + 2 * (q[2] * ux - q[0] * uz), v[2] + 2 * (q[0] * uy - q[1] * ux)};
+                                    for (int a = 0; a < 3; a++)
+                                    {
+                                        lo[a] = std::min(lo[a], o[a] + piece.frame.origin[a]);
+                                        hi[a] = std::max(hi[a], o[a] + piece.frame.origin[a]);
+                                    }
+                                }
+                                for (int a = 0; a < 3; a++)
+                                    off += std::fabs(lo[a] - b->second->midPoint.v[a] + b->second->halfSize.v[a]) + std::fabs(hi[a] - b->second->midPoint.v[a] - b->second->halfSize.v[a]);
+                                many++;
+                            }
+                            said += std::format(" {}/{}:{:.1f}({})", shift, way, many ? off / many : -1.0, many);
+                        }
+                    con::info("  panes against their blocks ({} of them), units off:{}", block.size(), said);
+                    for (unsigned n = 0; n < std::min(3u, glass.initPieceCount); n++)
+                    {
+                        const auto& piece = glass.initPieceStates[n];
+                        const auto& d = glass.defs[piece.defIndex];
+                        con::info("  pane {}: quat {:.3f} {:.3f} {:.3f} {:.3f} at {:.0f} {:.0f} {:.0f} radius {:.0f} corners {} {} | {} {} | {} {} tex {:.4f} {:.4f} {:.4f} {:.4f} from {:.3f} {:.3f} color {:08x} thick {:.2f}", n, piece.frame.quat[0], piece.frame.quat[1], piece.frame.quat[2], piece.frame.quat[3], piece.frame.origin[0], piece.frame.origin[1], piece.frame.origin[2], piece.radius, glass.initGeoData[0].vert.x, glass.initGeoData[0].vert.y, glass.initGeoData[1].vert.x, glass.initGeoData[1].vert.y, glass.initGeoData[2].vert.x, glass.initGeoData[2].vert.y, d.texVecs[0][0], d.texVecs[0][1], d.texVecs[1][0], d.texVecs[1][1], piece.texCoordOrigin[0], piece.texCoordOrigin[1], static_cast<unsigned>(d.color.packed), d.halfThickness);
+                    }
+                }
                 for (unsigned n = 0; n < glass.initPieceCount; n++)
                 {
                     const auto& piece = glass.initPieceStates[n];
@@ -1568,6 +1810,7 @@ namespace
                             v.xyz[a] = o[a] + at[a];
                         v.binormalSign = 1;
                         v.color = def.color;
+                        v.color.array[3] = 70; // (under the lights of a show glass is seen through all the more)
                         for (int a = 0; a < 2; a++)
                             v.texCoord[a] = piece.texCoordOrigin[a] + def.texVecs[a][0] * x + def.texVecs[a][1] * y;
                         v.lmapCoord[0] = .5f;
@@ -1587,54 +1830,8 @@ namespace
                 std::map<std::string, unsigned> of;
                 for (auto& [what, sheet] : sheets)
                 {
-                    auto* material = m_look->Of(what.first, true, context, true);
+                    auto* material = lay(what.first, what.second, sheet.first, sheet.second);
                     of[Clean(what.first->info.name) + (material ? "" : " (left out: " + Clean(what.first->techniqueSet ? what.first->techniqueSet->name : "nothing") + ")")] += static_cast<unsigned>(sheet.second.size() / 3);
-                    if (!material || sheet.second.empty())
-                        continue;
-                    GfxWorld little{};
-                    little.draw.vd.vertices = sheet.first.data();
-                    little.draw.indices = sheet.second.data();
-                    GfxSurface s{};
-                    s.material = const_cast<Material*>(what.first);
-                    s.tris.vertexCount = static_cast<unsigned short>(sheet.first.size());
-                    s.tris.triCount = static_cast<unsigned short>(sheet.second.size() / 3);
-                    GfxSurfaceLightingAndFlags laf{};
-                    laf.fields.lightmapIndex = 31;
-                    laf.fields.reflectionProbeIndex = static_cast<unsigned char>(firstProbe[k]);
-                    laf.fields.primaryLightIndex = 0;
-                    Bounds box{};
-                    bool any = false;
-                    for (const auto& v : sheet.first)
-                    {
-                        Bounds one;
-                        for (int a = 0; a < 3; a++)
-                        {
-                            one.midPoint.v[a] = v.xyz[a];
-                            one.halfSize.v[a] = 1;
-                        }
-                        Grow(box, one, any);
-                    }
-                    Key key{1, what.first->info.sortKey, Clean(what.first->info.name), laf.packed, firstCell[k], what.second, static_cast<int>(k), 77};
-                    Pieces(p, little, s, midpoints, [&](const std::vector<std::pair<unsigned long long, GfxWorldVertex>>& pieces)
-                        {
-                            while (groups.contains(key) && (groups[key].v.size() + pieces.size() > 65000 || groups[key].i.size() + pieces.size() > 190000))
-                                std::get<7>(key)++;
-                            auto& to = groups[key];
-                            to.material = material;
-                            to.laf = laf;
-                            to.cell = firstCell[k];
-                            to.staged = true;
-                            for (const auto& [id, x] : pieces)
-                            {
-                                const auto [at, fresh] = to.known.try_emplace(id, static_cast<unsigned short>(to.v.size()));
-                                if (fresh)
-                                    to.v.push_back(x);
-                                to.i.push_back(at->second);
-                            }
-                            Grow(to.bounds, Moved(box, p.move), to.any);
-                            if (to.from.empty())
-                                to.from.emplace_back(static_cast<int>(k), 0);
-                        });
                 }
                 std::string said;
                 for (const auto& [name, n] : of)
@@ -3064,6 +3261,9 @@ namespace
                         }
             }
         }
+        for (auto& h : high)
+            if (h == NONE && p.sea != Part::DRY)
+                h = p.sea;
         std::vector<size_t> todo;
         for (size_t i = 0; i < high.size(); i++)
             if (high[i] != NONE)
@@ -3316,6 +3516,10 @@ namespace
             for (int y = static_cast<int>(std::lround((r[1] - p.solid.y0) / CELL)); y < static_cast<int>(std::lround((r[3] - p.solid.y0) / CELL)); y++)
                 for (int x = static_cast<int>(std::lround((r[0] - p.solid.x0) / CELL)); x < static_cast<int>(std::lround((r[2] - p.solid.x0) / CELL)); x++)
                     floors[cell(x, y)].push_back(r[4]);
+
+        for (size_t at = 0; at < floors.size() && p.sea != Part::DRY; at++) // and the water: one wades in it
+            if (floors[at].empty())
+                floors[at].push_back(p.sea);
 
         // a seam between two floors, too narrow to be anything but a trap, is floor as well
         unsigned seams = 0;
