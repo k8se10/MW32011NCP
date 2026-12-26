@@ -23,7 +23,7 @@
 //   fx/<name>.json     what the effect dumper writes (ObjWriting/Game/IW5/Fx)
 //   sound/<name>.json  { "like": an alias in a loaded zone, "wav": file | "stream": [dir, name], overrides }
 //   techset/<name>.json { "like": a technique set in a loaded zone, "vs": file.vso, "ps": file.pso (compiled, vs_3_0 and ps_3_0),
-//                      "vertexTextures": { name of the material's texture: sampler } }: every technique of the one it is like, with these shaders
+//                      "vertexTextures": { name of the material's texture: sampler }, "own": true, "zps": file.pso }: every technique of the one it is like, with these shaders
 //   images/<name>.dds  DXT1, DXT5 or A8R8G8B8 with its mip levels; the pixels travel in the zone
 
 using namespace IW5;
@@ -597,6 +597,17 @@ namespace
                 return AssetCreationResult::Failure();
             registration.AddDependency(context.AddAsset<AssetVertexShader>(vsName, vs));
             registration.AddDependency(context.AddAsset<AssetPixelShader>(psName, ps));
+            const bool own = j.value("own", false); // lit by itself alone: no shadows, no lamps of the game on top, and "zps" for the engine's picture of how far things are
+            MaterialPixelShader* zps = nullptr;
+            if (own)
+            {
+                zps = m_memory.Alloc<MaterialPixelShader>();
+                const auto zName = assetName + ".z";
+                zps->name = m_memory.Dup(zName.c_str());
+                if (!code(j.at("zps").get<std::string>(), zps->prog.loadDef.program, zps->prog.loadDef.programSize))
+                    return AssetCreationResult::Failure();
+                registration.AddDependency(context.AddAsset<AssetPixelShader>(zName, zps));
+            }
 
             const auto textures = j.value("vertexTextures", std::map<std::string, int>{});
             std::map<const MaterialTechnique*, MaterialTechnique*> made;
@@ -604,6 +615,12 @@ namespace
             {
                 if (!slot)
                     continue;
+                const auto number = &slot - set->techniques;
+                if (own && ((number > 1 && number < 5) || number > 40))
+                {
+                    slot = nullptr;
+                    continue;
+                }
                 if (slot->passCount != 1 || slot->flags & 0x200) // (the picture of the triangles)
                 {
                     slot = nullptr;
@@ -639,7 +656,9 @@ namespace
                         }
                     pass.vertexDecl = Dep<AssetVertexDecl>(CleanName(pass.vertexDecl->name), context, registration);
                     pass.vertexShader = vs;
-                    pass.pixelShader = ps;
+                    pass.pixelShader = own && number < 2 ? zps : ps;
+                    if (own) // (the shader reads the whole corner even where the original only wants its place)
+                        pass.vertexDecl = Dep<AssetVertexDecl>("ppcc0t0t0nntt2", context, registration);
                     if (!pass.vertexDecl)
                         return AssetCreationResult::Failure();
                 }

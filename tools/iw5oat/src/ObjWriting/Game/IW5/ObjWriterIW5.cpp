@@ -16,6 +16,7 @@
 #include "Script/ScriptDumperIW5.h"
 #include "Sound/LoadedSoundDumperIW5.h"
 #include "StringTable/StringTableDumperIW5.h"
+#include "Techset/TechsetDumperIW5.h"
 #include "Weapon/AttachmentJsonDumperIW5.h"
 #include "Weapon/WeaponDumperIW5.h"
 #include "XAnim/XAnimDumperIW5.h"
@@ -42,7 +43,7 @@ bool ObjWriter::DumpZone(AssetDumpingContext& context) const
     // REGISTER_DUMPER(AssetDumperMaterialPixelShader, m_material_pixel_shader)
     // REGISTER_DUMPER(AssetDumperMaterialVertexShader, m_material_vertex_shader)
     // REGISTER_DUMPER(AssetDumperMaterialVertexDeclaration, m_material_vertex_decl)
-    // REGISTER_DUMPER(AssetDumperMaterialTechniqueSet, m_technique_set)
+    REGISTER_DUMPER(techset::DumperIW5, m_technique_set)
     REGISTER_DUMPER(image::DumperIW5, m_image)
     // REGISTER_DUMPER(AssetDumpersnd_alias_list_t, m_sound)
     // REGISTER_DUMPER(AssetDumperSndCurve, m_sound_curve)

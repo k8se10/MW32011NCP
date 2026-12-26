@@ -1,6 +1,7 @@
 #include "JoinedWorldIW5.h"
 
 #include "Asset/AssetRegistration.h"
+#include "StagedLookIW5.h"
 #include "Asset/GlobalAssetPoolsLoader.h"
 #include "Game/IW5/AssetMarkerIW5.h"
 #include "Game/IW5/IW5.h"
@@ -14,6 +15,7 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <bitset>
 #include <functional>
 #include <set>
 #include <map>
@@ -31,7 +33,8 @@
 //                "night": { "light": 0.15, "tint": [r, g, b], "lamps": 1, "sky": part } (its baked daylight turned down; the sky of another part),
 //                "drop": { "materials": [parts of names], "models": [parts of names], "placed": [numbers of static models], "surfaces": [numbers],
 //                          "collision": [numbers of the collision's static models], "brushes": [numbers] }, "sun": n, "sky_scale": 1 } ],
-//   "entities": file
+//   "entities": file, "staged": folder of shaders (StagedLookIW5.h); every part then has "act": [x, y, z] (in the joined map), "way": 1 or -1 (which way round
+//   it lies), and "fold": how round it can roll itself up, in metres
 // }
 // Boxes are in the part's own coordinates; moved, the "seen" boxes must not overlap. The first part gives what a map has only one of, its brush models
 // among it, and is best not moved. Every part keeps a sun of its own: a stage of the map, which is how the game itself has several suns.
@@ -75,6 +78,18 @@ namespace
         Box seen, solid;
         std::vector<std::string> dropMaterials, dropModels;
         std::unordered_set<int> dropPlaced, dropSurfaces, dropCollision, dropBrushes;
+        float act[3]{0, 0, 0}, way = 1, fold = 0;
+        bool stays = false; // it never leaves, so it is not there once more
+
+        // metres from the act, the show's way round
+        void Show(const float (&w)[3], float (&p)[3]) const
+        {
+            constexpr float METRE = 39.3700787f;
+            p[0] = (w[0] - act[0]) * way / METRE;
+            p[1] = (w[1] - act[1]) * way / METRE;
+            p[2] = (w[2] - act[2]) / METRE;
+        }
+
         int sun = 0;
         bool open = false; // one cell from end to end: nothing is hidden because of where somebody stands
 
@@ -209,6 +224,8 @@ namespace
             m_name = name;
             m_parts.clear();
             const auto j = json::parse(*file.m_stream);
+            if (j.contains("staged"))
+                m_look = std::make_unique<staged::Look>(m_memory, m_search_path, m_zone, j["staged"].get<std::string>());
             for (const auto& p : j.at("parts"))
             {
                 Part part;
@@ -237,6 +254,12 @@ namespace
                 box("solid", part.solid);
                 part.sun = p.value("sun", 0);
                 part.open = p.value("open", false);
+                part.way = p.value("way", 1.0f);
+                part.fold = p.value("fold", 0.0f);
+                part.stays = p.value("stays", false);
+                if (p.contains("act"))
+                    for (int k = 0; k < 3; k++)
+                        part.act[k] = p["act"][k].get<float>();
                 part.skyScale = p.value("sky_scale", 1.0f);
                 part.top = p.value("top", 3000.0f);
                 part.props = p.value("props", 1e9f);
@@ -411,6 +434,8 @@ namespace
         std::unique_ptr<Between> m_between;
         std::unordered_map<std::string, Material*> m_materials;
         std::unordered_map<std::string, XModel*> m_models;
+        std::unique_ptr<staged::Look> m_look;
+        std::vector<Bounds> m_ghosts;
     };
 
     // ---------------------------------------------------------------- the light people and things stand in
@@ -628,6 +653,190 @@ namespace
         m_wide.clear();
     }
 
+    // ---------------------------------------------------------------- walls in pieces
+    float Unpacked(const PackedUnitVec& v, const int a)
+    {
+        return (static_cast<float>(static_cast<unsigned char>(v.array[a])) / 127.0f - 1) * (static_cast<float>(static_cast<unsigned char>(v.array[3])) / 255.0f + 0.752941191f);
+    }
+
+    PackedUnitVec Packed(const float (&v)[3])
+    {
+        const float l = std::max(1e-6f, std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]));
+        PackedUnitVec o{};
+        for (int a = 0; a < 3; a++)
+            o.array[a] = static_cast<char>(static_cast<unsigned char>(std::clamp((v[a] / l + 1) * 127 + 0.5f, 0.0f, 255.0f)));
+        o.array[3] = 63; // (makes the length what it is)
+        return o;
+    }
+
+    float Half(const unsigned short v) // a number of 16 bits
+    {
+        const float s = v & 0x8000 ? -1.0f : 1.0f, m = static_cast<float>(v & 0x3FF) / 1024;
+        const int e = v >> 10 & 31;
+        return s * (e ? std::ldexp(1 + m, e - 15) : std::ldexp(m, -14));
+    }
+
+    // A surface cut up the way the show does it (NCPLiveEvents show/level.hpp): walls into pieces of 4.5 metres, ground of 6, big faces whole, and long faces get
+    // points along their way, for a street that sways and folds. Every corner learns where the middle of its piece is.
+    template<typename Use> void Pieces(const Part& p, const GfxWorld& g, const GfxSurface& f, unsigned& midpoints, const Use& use)
+    {
+        std::vector<GfxWorldVertex> v;
+        std::vector<unsigned> id;
+        std::vector<std::array<float, 3>> at;
+        std::unordered_map<unsigned, int> known;
+        std::map<std::pair<int, int>, int> between;
+        const auto place = [&](const GfxWorldVertex& x)
+        {
+            float q[3];
+            p.Show(x.xyz, q);
+            at.push_back({q[0], q[1], q[2]});
+            v.push_back(x);
+            return static_cast<int>(v.size()) - 1;
+        };
+        std::vector<std::pair<unsigned long long, GfxWorldVertex>> out;
+        for (unsigned t = 0; t < f.tris.triCount; t++)
+        {
+            int c[3];
+            for (int j = 0; j < 3; j++)
+            {
+                const unsigned n = f.tris.firstVertex + g.draw.indices[f.tris.baseIndex + t * 3 + j];
+                const auto [i, fresh] = known.try_emplace(n, 0);
+                if (fresh)
+                {
+                    auto x = g.draw.vd.vertices[n];
+                    for (int a = 0; a < 3; a++)
+                        x.xyz[a] += p.move[a];
+                    i->second = place(x);
+                    id.push_back(n);
+                }
+                c[j] = i->second;
+            }
+            const auto dist = [&](const int a, const int b, const float x = 1)
+            {
+                const float d[3]{(at[a][0] - at[b][0]) * x, at[a][1] - at[b][1], at[a][2] - at[b][2]};
+                return std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+            };
+            float e1[3], e2[3];
+            for (int a = 0; a < 3; a++)
+            {
+                e1[a] = at[c[1]][a] - at[c[0]][a];
+                e2[a] = at[c[2]][a] - at[c[0]][a];
+            }
+            const float n[3]{e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]};
+            const bool lies = std::fabs(n[2]) > std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) * .7f;
+            const float big = std::max({dist(c[0], c[1]), dist(c[1], c[2]), dist(c[2], c[0])});
+            const int whole = big > 24 ? 3 : big > 9 ? 2 : lies ? 1 : 0;
+            const auto middle = [&](const int (&q)[3], float (&m)[3])
+            {
+                for (int a = 0; a < 3; a++)
+                    m[a] = (at[q[0]][a] + at[q[1]][a] + at[q[2]][a]) / 3;
+            };
+            float all[3];
+            middle(c, all);
+            const std::function<void(const int (&)[3], int)> cut = [&](const int (&q)[3], const int deep)
+            {
+                float m[3];
+                middle(q, m);
+                const float far = std::sqrt(m[0] * m[0] + m[1] * m[1]);
+                const bool close = far < 150 && m[2] > -20;
+                float most = close ? 5.5f : std::max(9.0f, .055f * far);
+                int longest = -1;
+                for (int j = 0; j < 3; j++)
+                    if (const float d = dist(q[(j + 1) % 3], q[j], close ? 1.0f : 0.0f); d > most)
+                    {
+                        most = d;
+                        longest = j;
+                    }
+                if (longest < 0 || deep > 11)
+                {
+                    static constexpr float SIZE[4]{4.5f, 6, 16, 48};
+                    const int kind = close ? (lies ? 1 : 0) : whole;
+                    const float s = SIZE[kind];
+                    float mid[3];
+                    unsigned long long key = static_cast<unsigned long long>(kind) << 30;
+                    for (int a = 0; a < 3; a++)
+                    {
+                        const auto cell = static_cast<int>(std::floor((close ? m[a] : all[a]) / s));
+                        mid[a] = (static_cast<float>(cell) + .5f) * s;
+                        key |= static_cast<unsigned long long>(cell & 0x3FF) << (20 - a * 10);
+                    }
+                    for (const int i : q)
+                    {
+                        auto x = v[i];
+                        const float here[3]{at[i][0], at[i][1], at[i][2]};
+                        x.binormalSign = staged::Look::Corner(x.binormalSign, here, mid, kind);
+                        out.emplace_back(key << 32 | id[i], x);
+                    }
+                    return;
+                }
+                const int a = q[longest], b = q[(longest + 1) % 3], z = q[(longest + 2) % 3];
+                const auto [i, fresh] = between.try_emplace(std::minmax(a, b), 0);
+                if (fresh)
+                {
+                    auto x = v[a];
+                    const auto y = v[b];
+                    float nn[3], tt[3];
+                    for (int k = 0; k < 3; k++)
+                    {
+                        x.xyz[k] = (x.xyz[k] + y.xyz[k]) / 2;
+                        nn[k] = Unpacked(v[a].normal, k) + Unpacked(y.normal, k);
+                        tt[k] = Unpacked(v[a].tangent, k) + Unpacked(y.tangent, k);
+                    }
+                    x.normal = Packed(nn);
+                    x.tangent = Packed(tt);
+                    for (int k = 0; k < 2; k++)
+                    {
+                        x.texCoord[k] = (x.texCoord[k] + y.texCoord[k]) / 2;
+                        x.lmapCoord[k] = (x.lmapCoord[k] + y.lmapCoord[k]) / 2;
+                    }
+                    for (int k = 0; k < 4; k++)
+                        x.color.array[k] = static_cast<unsigned char>((x.color.array[k] + y.color.array[k] + 1) / 2);
+                    i->second = place(x);
+                    id.push_back(midpoints++);
+                }
+                const int one[3]{a, i->second, z}, two[3]{i->second, b, z};
+                cut(one, deep + 1);
+                cut(two, deep + 1);
+            };
+            cut(c, 0);
+            if (out.size() > 60000)
+            {
+                use(out);
+                out.clear();
+            }
+        }
+        if (!out.empty())
+            use(out);
+    }
+
+    // How far something may get from its place while the show moves it: what the engine leaves out it must not leave out too early
+    Bounds Reach(const Part& p, const Bounds& b)
+    {
+        constexpr float METRE = 39.3700787f;
+        auto o = b;
+        for (int a = 0; a < 3; a++)
+            o.halfSize.v[a] += 160;
+        const float x = b.midPoint.x - p.act[0], y = b.midPoint.y - p.act[1];
+        if (p.fold > 0 && std::sqrt(x * x + y * y) < 330 * METRE)
+        {
+            const float r = p.fold * METRE;
+            bool any = true;
+            for (int i = 0; i <= 8; i++)
+                for (int j = 0; j < 2; j++)
+                {
+                    const float yy = y + b.halfSize.y * (static_cast<float>(i) / 4 - 1), zz = (b.midPoint.z - p.act[2] + b.halfSize.z * static_cast<float>(j * 2 - 1)) * (j ? .4f : 1.0f), c = std::clamp(yy / r, -3.0f, 3.0f);
+                    Bounds q{};
+                    q.midPoint.x = b.midPoint.x;
+                    q.halfSize.x = b.halfSize.x;
+                    q.midPoint.y = p.act[1] + (r - zz) * std::sin(c);
+                    q.midPoint.z = p.act[2] + r - (r - zz) * std::cos(c);
+                    q.halfSize.y = q.halfSize.z = 10 * METRE;
+                    Grow(o, q, any);
+                }
+        }
+        return o;
+    }
+
     // ---------------------------------------------------------------- what is seen
     GfxWorld* Joiner::Gfx(AssetCreationContext& context)
     {
@@ -654,7 +863,7 @@ namespace
             auto* i = m_memory.Alloc<GfxImage>();
             *i = *image;
             i->name = m_memory.Dup(name.c_str());
-            if (dim && dim->night && image->texture.loadDef && image->texture.loadDef->format == 21) // A8R8G8B8
+            if (dim && dim->night && !m_look && image->texture.loadDef && image->texture.loadDef->format == 21) // A8R8G8B8
             {
                 const auto size = offsetof(GfxImageLoadDef, data) + static_cast<size_t>(image->texture.loadDef->resourceSize);
                 auto* load = static_cast<GfxImageLoadDef*>(m_memory.AllocRaw(size));
@@ -709,8 +918,9 @@ namespace
             GfxSurfaceLightingAndFlags laf{};
             std::vector<GfxWorldVertex> v;
             std::vector<unsigned short> i;
-            std::unordered_map<unsigned, unsigned short> known;
+            std::unordered_map<unsigned long long, unsigned short> known;
             Bounds bounds{};
+            bool staged = false;
             bool any = false;
             unsigned cell = 0;
             std::vector<std::pair<int, int>> from;
@@ -718,6 +928,7 @@ namespace
 
         using Key = std::tuple<int, int, std::string, unsigned, unsigned, int, int, int>; // range, sort key, material, light, cell, square x, y, turn
         std::map<Key, Group> groups;
+        unsigned midpoints = 0x80000000u;
         unsigned keptSurfaces = 0, allSurfaces = 0;
         std::vector<std::vector<int>> skyOf(m_parts.size());
         for (size_t k = 0; k < m_parts.size(); k++)
@@ -748,7 +959,12 @@ namespace
                 const auto name = Clean(f.material->info.name);
                 if (sky[i] < 0 && (!p.seen.Touches(b) || p.Omits(b) || Named(name, p.dropMaterials)))
                     continue;
-                auto* material = Ask<AssetMaterial>(f.material->info.name, context, m_materials);
+                if (m_look && sky[i] < 0 && staged::Look::Nothing(f.material))
+                    continue;
+                auto* material = m_look && sky[i] < 0 ? m_look->Of(f.material, true, context) : nullptr;
+                const bool staged = material != nullptr;
+                if (!staged)
+                    material = Ask<AssetMaterial>(f.material->info.name, context, m_materials);
                 if (sky[i] >= 0 && p.sky >= 0)
                 {
                     const auto& other = *m_parts[p.sky].g;
@@ -756,7 +972,7 @@ namespace
                 }
                 if (!material)
                     continue;
-                const float far = std::max(std::fabs(b.midPoint.x - mx), std::fabs(b.midPoint.y - my)), square = far < 3500 ? 1024.0f : far < 7000 ? 2048.0f : far < 14000 ? 8192.0f : 32768.0f;
+                const float far = std::max(std::fabs(b.midPoint.x - mx), std::fabs(b.midPoint.y - my)), square = m_look ? (far < 5000 ? 2048.0f : far < 14000 ? 8192.0f : 32768.0f) : far < 3500 ? 1024.0f : far < 7000 ? 2048.0f : far < 14000 ? 8192.0f : 32768.0f;
                 const int range = i < s.litOpaqueSurfsEnd ? 0 : i < s.litTransSurfsEnd ? 1 : i < s.shadowCasterSurfsEnd ? 2 : 3;
                 auto laf = f.laf;
                 if (laf.fields.lightmapIndex != 31)
@@ -765,6 +981,31 @@ namespace
                 laf.fields.primaryLightIndex = p.lightOf[laf.fields.primaryLightIndex];
                 const int turn = sky[i] >= 0 ? static_cast<int>(i) + 1000 : 0;
                 Key key{range, f.material->info.sortKey, name, laf.packed, firstCell[k] + p.Cell(cellOf[i]), static_cast<int>(std::floor((b.midPoint.x + p.move[0]) / square)) * 100 + static_cast<int>(square / 1024), static_cast<int>(std::floor((b.midPoint.y + p.move[1]) / square)), turn};
+                if (staged)
+                {
+                    Pieces(p, g, f, midpoints, [&](const std::vector<std::pair<unsigned long long, GfxWorldVertex>>& corners)
+                        {
+                            while (groups.contains(key) && (groups[key].v.size() + corners.size() > 65000 || groups[key].i.size() + corners.size() > 190000))
+                                std::get<7>(key)++;
+                            auto& to = groups[key];
+                            to.material = material;
+                            to.laf = laf;
+                            to.cell = firstCell[k] + p.Cell(cellOf[i]);
+                            to.staged = true;
+                            for (const auto& [id, x] : corners)
+                            {
+                                const auto [at, fresh] = to.known.try_emplace(id, static_cast<unsigned short>(to.v.size()));
+                                if (fresh)
+                                    to.v.push_back(x);
+                                to.i.push_back(at->second);
+                            }
+                            Grow(to.bounds, Moved(b, p.move), to.any);
+                            if (to.from.empty() || to.from.back() != std::pair(static_cast<int>(k), static_cast<int>(i)))
+                                to.from.emplace_back(static_cast<int>(k), static_cast<int>(i));
+                        });
+                    keptSurfaces++;
+                    continue;
+                }
                 while (groups.contains(key) && (groups[key].v.size() + f.tris.triCount * 3 > 65000 || groups[key].i.size() / 3 + f.tris.triCount > 65000))
                     std::get<7>(key)++;
                 auto& to = groups[key];
@@ -814,6 +1055,7 @@ namespace
         }
         std::vector<GfxSurface> surfaces;
         std::vector<GfxSurfaceBounds> surfaceBounds;
+        std::vector<int> stagedPart;
         std::vector<GfxWorldVertex> vertices;
         std::vector<unsigned short> indices;
         std::vector<std::vector<int>> cellSurfaces(cellCount), cellModels(cellCount);
@@ -845,7 +1087,10 @@ namespace
             f.material = a.material;
             f.laf = a.laf;
             put(f, a.v, a.i);
+            if (a.staged)
+                a.bounds = Reach(m_parts[a.from[0].first], a.bounds);
             surfaceBounds.push_back({a.bounds});
+            stagedPart.push_back(a.staged ? a.from[0].first : -1);
             cellSurfaces[a.cell].push_back(n);
             for (const auto& [part, old] : a.from)
                 m_parts[part].newSurface[old] = n;
@@ -884,12 +1129,11 @@ namespace
                 surfaceBounds.push_back(first.dpvs.surfacesBounds[start + i]);
             }
         }
-        if (surfaces.size() > 32767)
-            con::error("  {} surfaces: the engine tells 32768 apart", surfaces.size());
 
         // things standing about
         std::vector<GfxStaticModelInst> insts;
         std::vector<GfxStaticModelDrawInst> placed;
+        std::vector<std::string> plainName;
         unsigned allPlaced = 0;
         for (size_t k = 0; k < m_parts.size(); k++)
         {
@@ -911,7 +1155,8 @@ namespace
                     p.gone.insert(Clean(d.model->name) + std::format("@{:.0f},{:.0f},{:.0f}", d.placement.origin[0], d.placement.origin[1], d.placement.origin[2]));
                     continue;
                 }
-                d.model = Ask<AssetXModel>(d.model->name, context, m_models);
+                const auto plain = Clean(d.model->name);
+                d.model = m_look ? m_look->Of(d.model, *p.zone, context) : Ask<AssetXModel>(d.model->name, context, m_models);
                 if (!d.model)
                     continue;
                 for (int a = 0; a < 3; a++)
@@ -927,6 +1172,7 @@ namespace
                 p.newPlaced[i] = static_cast<int>(placed.size());
                 placed.push_back(d);
                 insts.push_back(inst);
+                plainName.push_back(plain);
             }
             for (int c = 0; c < p.g->dpvsPlanes.cellCount; c++)
                 if (p.g->aabbTreeCounts[c])
@@ -943,6 +1189,121 @@ namespace
                 all.erase(std::unique(all.begin(), all.end()), all.end());
             }
         }
+        // every part once more, as something that can be put down anywhere: the city that is leaving stands where the next one is while it comes apart
+        std::vector<GfxBrushModel> ghosts;
+        const auto p_stays = [&](const int k) { return m_parts[k].stays; };
+        for (int k = 0; m_look && k < static_cast<int>(m_parts.size()); k++)
+        {
+            GfxBrushModel ghost;
+            std::memset(static_cast<void*>(&ghost), 0, sizeof(ghost));
+            ghost.startSurfIndex = static_cast<unsigned short>(surfaces.size());
+            bool any = false;
+            for (unsigned n = 0; n < stationary; n++)
+            {
+                const auto& b = surfaceBounds[n].bounds;
+                const float x = std::max(0.0f, std::fabs(b.midPoint.x - m_parts[k].act[0]) - b.halfSize.x), y = std::max(0.0f, std::fabs(b.midPoint.y - m_parts[k].act[1]) - b.halfSize.y);
+                if (stagedPart[n] != k || p_stays(k) || x * x + y * y > 14000.0f * 14000.0f)
+                    continue;
+                surfaces.push_back(surfaces[n]);
+                surfaceBounds.push_back(surfaceBounds[n]);
+                Grow(ghost.bounds, b, any);
+            }
+            // and its larger props, which are the map's own while the city leaves: each turns over as one piece
+            std::map<std::string, Group> props;
+            for (size_t n = 0; n < placed.size() && !m_parts[k].stays; n++)
+            {
+                const auto& d = placed[n];
+                const auto& b = insts[n].bounds;
+                const float x = b.midPoint.x - m_parts[k].act[0], y = b.midPoint.y - m_parts[k].act[1], size = std::max({b.halfSize.x, b.halfSize.y, b.halfSize.z}), far = std::sqrt(x * x + y * y);
+                if (far > 14000 || size < std::max(90.0f, far * .03f))
+                    continue;
+                const auto* model = GlobalAssetPool<XModel>::GetAssetByName(plainName[n]);
+                const auto simple = model ? std::min<int>(2, std::max<int>(0, model->Asset()->numLods - 1)) : 0; // (it flies by)
+                if (!model || !model->Asset()->lodInfo[simple].modelSurfs || !model->Asset()->materialHandles)
+                    continue;
+                const auto& m = *model->Asset();
+                const auto& lod = m.lodInfo[simple];
+                const auto* surfs = lod.modelSurfs->surfs;
+                if (!surfs)
+                    if (const auto* real = GlobalAssetPool<XModelSurfs>::GetAssetByName(Clean(lod.modelSurfs->name)))
+                        surfs = real->Asset()->surfs;
+                float middle[3]{b.midPoint.x, b.midPoint.y, b.midPoint.z}, mid[3];
+                m_parts[k].Show(middle, mid);
+                for (auto& v : mid)
+                    v = (std::floor(v / 8) + .5f) * 8;
+                for (int s = 0; surfs && s < lod.numsurfs; s++)
+                {
+                    const auto* material = m.materialHandles[lod.surfIndex + s];
+                    if (!material || !surfs[s].verts0 || !surfs[s].triIndices || staged::Look::Nothing(material))
+                        continue;
+                    auto* own = m_look->Of(material, true, context, true);
+                    if (!own)
+                        continue;
+                    auto key = Clean(material->info.name);
+                    while (props.contains(key) && (props[key].v.size() + surfs[s].vertCount > 65000 || props[key].i.size() / 3 + surfs[s].triCount > 65000))
+                        key += "+";
+                    auto& to = props[key];
+                    to.material = own;
+                    to.laf.fields.lightmapIndex = 31;
+                    to.laf.fields.reflectionProbeIndex = d.reflectionProbeIndex;
+                    to.laf.fields.primaryLightIndex = 0;
+                    const auto first_ = to.v.size();
+                    for (int v = 0; v < surfs[s].vertCount; v++)
+                    {
+                        const auto& q = surfs[s].verts0[v];
+                        GfxWorldVertex o{};
+                        float nn[3]{}, tt[3]{}, at[3];
+                        for (int a = 0; a < 3; a++)
+                        {
+                            o.xyz[a] = d.placement.origin[a];
+                            for (int c = 0; c < 3; c++)
+                            {
+                                o.xyz[a] += d.placement.axis[c][a] * q.xyz.v[c] * d.placement.scale;
+                                nn[a] += d.placement.axis[c][a] * Unpacked(q.normal, c);
+                                tt[a] += d.placement.axis[c][a] * Unpacked(q.tangent, c);
+                            }
+                        }
+                        m_parts[k].Show(o.xyz, at);
+                        o.binormalSign = staged::Look::Corner(q.binormalSign, at, mid, 4);
+                        o.color = q.color;
+                        o.texCoord[0] = Half(static_cast<unsigned short>(q.texCoord.packed >> 16));
+                        o.texCoord[1] = Half(static_cast<unsigned short>(q.texCoord.packed));
+                        o.lmapCoord[0] = .5f;
+                        o.normal = Packed(nn);
+                        o.tangent = Packed(tt);
+                        to.v.push_back(o);
+                    }
+                    for (int t = 0; t < surfs[s].triCount * 3; t++)
+                        to.i.push_back(static_cast<unsigned short>(first_ + reinterpret_cast<const unsigned short*>(surfs[s].triIndices)[t]));
+                    Grow(to.bounds, b, to.any);
+                }
+            }
+            window = ~size_t{0};
+            size_t corners = 0;
+            for (const auto& [key, a] : props)
+            {
+                GfxSurface f{};
+                f.material = a.material;
+                f.laf = a.laf;
+                put(f, a.v, a.i);
+                surfaceBounds.push_back({a.bounds});
+                Grow(ghost.bounds, a.bounds, any);
+                corners += a.v.size();
+            }
+            con::info("  its props: {} surfaces, {} corners", props.size(), corners);
+            ghost.surfaceCount = ghost.surfaceCountNoDecal = static_cast<unsigned short>(surfaces.size() - ghost.startSurfIndex);
+            ghost.writable.bounds = ghost.bounds;
+            ghost.radius = std::sqrt(ghost.bounds.halfSize.x * ghost.bounds.halfSize.x + ghost.bounds.halfSize.y * ghost.bounds.halfSize.y + ghost.bounds.halfSize.z * ghost.bounds.halfSize.z);
+            m_ghosts.push_back(ghost.bounds);
+            ghosts.push_back(ghost);
+            con::info("  part {} once more: {} surfaces", k, ghost.surfaceCount);
+        }
+        if (m_look)
+            con::info("  staged: {} materials", m_look->Count());
+        if (vertices.size() > 4300000)
+            con::error("  {} corners: with the models' own that is more than a file's part for them can tell apart (256 MB)", vertices.size());
+        if (surfaces.size() > 32767)
+            con::error("  {} surfaces: the engine tells 32768 apart", surfaces.size());
         if (placed.size() > 65535)
             con::error("  {} models standing about: 65536 at most", placed.size());
 
@@ -1353,6 +1714,13 @@ namespace
         models[0].radius = std::sqrt(w->bounds.halfSize.x * w->bounds.halfSize.x + w->bounds.halfSize.y * w->bounds.halfSize.y + w->bounds.halfSize.z * w->bounds.halfSize.z);
         models[0].startSurfIndex = 0;
         models[0].surfaceCount = models[0].surfaceCountNoDecal = static_cast<unsigned short>(stationary);
+        for (size_t k = 0; k < m_parts.size(); k++) // (the ground of each part is only solid: Clip)
+        {
+            GfxBrushModel none;
+            std::memset(static_cast<void*>(&none), 0, sizeof(none));
+            models.push_back(none);
+        }
+        models.insert(models.end(), ghosts.begin(), ghosts.end());
         w->modelCount = static_cast<int>(models.size());
         w->models = Keep(models);
         w->materialMemoryCount = static_cast<int>(memories.size());
@@ -1439,6 +1807,233 @@ namespace
     }
 
     // ---------------------------------------------------------------- what is solid
+    // Where something is to be seen but nothing is solid: boxes to stand on under the ground one sees, and in the walls one sees (in the part's own place).
+    std::vector<Bounds> Ground(const Part& p)
+    {
+        constexpr float CELL = 32, LOW = -420, HIGH = 700, BAND = 16;
+        constexpr int BANDS = static_cast<int>((HIGH - LOW) / BAND);
+        const int nx = static_cast<int>((p.solid.x1 - p.solid.x0) / CELL), ny = static_cast<int>((p.solid.y1 - p.solid.y0) / CELL);
+        struct Span
+        {
+            float lo, hi;
+        };
+        std::vector<std::vector<Span>> solid(static_cast<size_t>(nx) * ny);
+        std::vector<std::vector<float>> floors(solid.size());
+        std::vector<std::bitset<BANDS>> walls(solid.size());
+        const auto cell = [&](const int x, const int y)
+        {
+            return static_cast<size_t>(y) * nx + x;
+        };
+        const auto span = [&](const float a, const float b, const float zero, const int n, int& from, int& to)
+        {
+            from = std::max(0, static_cast<int>(std::floor((a - zero) / CELL)));
+            to = std::min(n - 1, static_cast<int>(std::floor((b - zero) / CELL)));
+        };
+        // every cell whose middle a triangle covers
+        const auto flat = [&](const float (*v)[3], const auto& use)
+        {
+            const float d = (v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) - (v[2][0] - v[0][0]) * (v[1][1] - v[0][1]);
+            if (std::fabs(d) < 0.01f)
+                return;
+            int x0, x1, y0, y1;
+            span(std::min({v[0][0], v[1][0], v[2][0]}), std::max({v[0][0], v[1][0], v[2][0]}), p.solid.x0, nx, x0, x1);
+            span(std::min({v[0][1], v[1][1], v[2][1]}), std::max({v[0][1], v[1][1], v[2][1]}), p.solid.y0, ny, y0, y1);
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    const float px = p.solid.x0 + (static_cast<float>(x) + 0.5f) * CELL, py = p.solid.y0 + (static_cast<float>(y) + 0.5f) * CELL;
+                    const float a = ((px - v[0][0]) * (v[2][1] - v[0][1]) - (v[2][0] - v[0][0]) * (py - v[0][1])) / d, b = ((v[1][0] - v[0][0]) * (py - v[0][1]) - (px - v[0][0]) * (v[1][1] - v[0][1])) / d;
+                    if (a >= -0.001f && b >= -0.001f && a + b <= 1.001f)
+                        use(cell(x, y), v[0][2] + a * (v[1][2] - v[0][2]) + b * (v[2][2] - v[0][2]));
+                }
+        };
+        const auto up = [](const float (*v)[3])
+        {
+            const float a[3]{v[1][0] - v[0][0], v[1][1] - v[0][1], v[1][2] - v[0][2]}, b[3]{v[2][0] - v[0][0], v[2][1] - v[0][1], v[2][2] - v[0][2]};
+            const float n[3]{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}, l = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+            return l > 0.01f ? n[2] / l : 0.0f;
+        };
+
+        // what is solid: triangles, and brushes that hold a player
+        const auto& c = *p.c;
+        for (int i = 0; i < c.partitionCount; i++)
+            for (int t = 0; t < c.partitions[i].triCount; t++)
+            {
+                float v[3][3];
+                for (int j = 0; j < 3; j++)
+                    for (int a = 0; a < 3; a++)
+                        v[j][a] = c.verts[c.triIndices[(c.partitions[i].firstTri + t) * 3 + j] + c.partitions[i].firstVertSegment * 1024u].v[a];
+                if (std::fabs(up(v)) > 0.4f)
+                    flat(v, [&](const size_t n, const float z) { solid[n].push_back({z - 20, z}); });
+            }
+        for (unsigned i = 0; i < c.info.numBrushes; i++)
+        {
+            const auto& b = c.info.brushBounds[i];
+            if (!(c.info.brushContents[i] & 0x10001) || p.dropBrushes.contains(static_cast<int>(i)) || !p.solid.Touches(b))
+                continue;
+            int x0, x1, y0, y1;
+            span(b.midPoint.v[0] - b.halfSize.v[0], b.midPoint.v[0] + b.halfSize.v[0], p.solid.x0, nx, x0, x1);
+            span(b.midPoint.v[1] - b.halfSize.v[1], b.midPoint.v[1] + b.halfSize.v[1], p.solid.y0, ny, y0, y1);
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    float at[2]{p.solid.x0 + (static_cast<float>(x) + 0.5f) * CELL, p.solid.y0 + (static_cast<float>(y) + 0.5f) * CELL}, lo = b.midPoint.v[2] - b.halfSize.v[2], hi = b.midPoint.v[2] + b.halfSize.v[2];
+                    for (int a = 0; a < 2; a++) // thin ones count for the cell they are in
+                        at[a] = std::clamp(at[a], b.midPoint.v[a] - b.halfSize.v[a], b.midPoint.v[a] + b.halfSize.v[a]);
+                    bool in = true;
+                    for (int s = 0; in && s < c.info.brushes[i].numsides; s++)
+                    {
+                        const auto& q = *c.info.brushes[i].sides[s].plane;
+                        const float d = q.dist - q.normal[0] * at[0] - q.normal[1] * at[1];
+                        if (std::fabs(q.normal[2]) < 0.001f)
+                            in = d >= -CELL / 2;
+                        else if (q.normal[2] > 0)
+                            hi = std::min(hi, d / q.normal[2]);
+                        else
+                            lo = std::max(lo, d / q.normal[2]);
+                    }
+                    if (in && hi > lo)
+                        solid[cell(x, y)].push_back({lo, hi});
+                }
+        }
+
+        // what is seen
+        const auto& g = *p.g;
+        double sense = 0;
+        const auto seen = [&](const auto& use)
+        {
+            for (auto i = 0u; i < g.dpvs.litOpaqueSurfsEnd; i++)
+            {
+                const auto& f = g.dpvs.surfaces[i];
+                const std::string_view name(f.material->info.name);
+                if (!p.solid.Touches(g.dpvs.surfacesBounds[i].bounds) || p.dropSurfaces.contains(static_cast<int>(i)) || p.Omits(g.dpvs.surfacesBounds[i].bounds) || name.find("sky") != std::string_view::npos || name.find("cloud") != std::string_view::npos)
+                    continue;
+                for (unsigned t = 0; t < f.tris.triCount; t++)
+                {
+                    float v[3][3];
+                    for (int j = 0; j < 3; j++)
+                        for (int a = 0; a < 3; a++)
+                            v[j][a] = g.draw.vd.vertices[f.tris.firstVertex + g.draw.indices[f.tris.baseIndex + t * 3 + j]].xyz[a];
+                    use(v, up(v));
+                }
+            }
+        };
+        seen([&](const float (*v)[3], const float n) // which way round their corners go: most of what lies flat near the ground is ground
+            {
+                if (std::fabs(n) > 0.9f && std::fabs(v[0][2]) < 60)
+                    sense += (n > 0 ? 1 : -1) * std::fabs((v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) - (v[2][0] - v[0][0]) * (v[1][1] - v[0][1]));
+            });
+        seen([&](const float (*v)[3], const float n0)
+            {
+                const float n = sense < 0 ? -n0 : n0;
+                if (n > 0.55f)
+                    flat(v,
+                         [&](const size_t at, const float z)
+                         {
+                             if (z > LOW && z < HIGH)
+                                 floors[at].push_back(z);
+                         });
+                else if (std::fabs(n) < 0.35f)
+                {
+                    const float reach = std::max({std::hypot(v[1][0] - v[0][0], v[1][1] - v[0][1], v[1][2] - v[0][2]), std::hypot(v[2][0] - v[0][0], v[2][1] - v[0][1], v[2][2] - v[0][2]), 1.0f});
+                    const int m = std::min(400, static_cast<int>(reach / 12) + 1);
+                    for (int a = 0; a <= m; a++)
+                        for (int b = 0; a + b <= m; b++)
+                        {
+                            const float s = static_cast<float>(a) / static_cast<float>(m), r = static_cast<float>(b) / static_cast<float>(m);
+                            float q[3];
+                            for (int k = 0; k < 3; k++)
+                                q[k] = v[0][k] + s * (v[1][k] - v[0][k]) + r * (v[2][k] - v[0][k]);
+                            const int x = static_cast<int>(std::floor((q[0] - p.solid.x0) / CELL)), y = static_cast<int>(std::floor((q[1] - p.solid.y0) / CELL)), z = static_cast<int>(std::floor((q[2] - LOW) / BAND));
+                            if (x >= 0 && y >= 0 && x < nx && y < ny && z >= 0 && z < BANDS)
+                                walls[cell(x, y)].set(z);
+                        }
+                }
+            });
+
+        // cells of one height become one box as far as they go
+        std::map<std::pair<int, int>, std::vector<char>> todo; // bottom and top in units of 4
+        const auto mark = [&](const size_t at, const float lo, const float hi)
+        {
+            auto& m = todo[{static_cast<int>(std::lround(lo / 4)), static_cast<int>(std::lround(hi / 4))}];
+            m.resize(solid.size());
+            m[at] = 1;
+        };
+        unsigned open = 0, bare = 0, all = 0;
+        const auto within = [&](const size_t at, const float lo, const float hi)
+        {
+            return std::ranges::any_of(solid[at], [&](const Span& s) { return s.lo <= hi && s.hi >= lo; });
+        };
+        for (size_t at = 0; at < solid.size(); at++)
+        {
+            auto& f = floors[at];
+            std::ranges::sort(f);
+            f.erase(std::unique(f.begin(), f.end(), [](const float a, const float b) { return b - a < 10; }), f.end());
+            for (const float z : f)
+            {
+                all++;
+                if (std::ranges::any_of(solid[at], [&](const Span& s) { return s.hi > z - 26 && s.lo < z + 4; }))
+                    continue;
+                open++;
+                mark(at, z - 24, z);
+            }
+        }
+        for (int y = 1; y + 1 < ny; y++)
+            for (int x = 1; x + 1 < nx; x++)
+            {
+                const auto at = cell(x, y);
+                if (walls[at].none())
+                    continue;
+                float foot = 1e9f; // the lowest ground beside it
+                for (int j = -1; j <= 1; j++)
+                    for (int i = -1; i <= 1; i++)
+                        for (const float z : floors[cell(x + i, y + j)])
+                            if (std::fabs(z) < std::fabs(foot))
+                                foot = z;
+                if (foot > HIGH - 160)
+                    continue;
+                int high = 0;
+                for (const float up_ : {28.0f, 44.0f, 60.0f})
+                    high += walls[at].test(std::clamp(static_cast<int>((foot + up_ - LOW) / BAND), 0, BANDS - 1));
+                if (high < 2)
+                    continue;
+                bool held = false;
+                for (const auto n : {at, cell(x - 1, y), cell(x + 1, y), cell(x, y - 1), cell(x, y + 1)})
+                    held = held || within(n, foot + 40, foot + 56);
+                if (held)
+                    continue;
+                bare++;
+                mark(at, foot - 8, foot + 168);
+            }
+        std::vector<Bounds> boxes;
+        for (auto& [z, m] : todo)
+            for (int y = 0; y < ny; y++)
+                for (int x = 0; x < nx; x++)
+                {
+                    if (!m[cell(x, y)])
+                        continue;
+                    int w = 1, h = 1;
+                    while (x + w < nx && m[cell(x + w, y)])
+                        w++;
+                    for (bool more = true; more && y + h < ny; h += more)
+                        for (int i = 0; more && i < w; i++)
+                            more = m[cell(x + i, y + h)] != 0;
+                    for (int j = 0; j < h; j++)
+                        for (int i = 0; i < w; i++)
+                            m[cell(x + i, y + j)] = 0;
+                    Bounds b;
+                    const float lo[3]{p.solid.x0 + static_cast<float>(x) * CELL, p.solid.y0 + static_cast<float>(y) * CELL, static_cast<float>(z.first) * 4}, hi[3]{lo[0] + static_cast<float>(w) * CELL, lo[1] + static_cast<float>(h) * CELL, static_cast<float>(z.second) * 4};
+                    for (int a = 0; a < 3; a++)
+                    {
+                        b.midPoint.v[a] = (lo[a] + hi[a]) / 2 + p.move[a];
+                        b.halfSize.v[a] = (hi[a] - lo[a]) / 2;
+                    }
+                    boxes.push_back(b);
+                }
+        con::info("  ground: {} of {} places seen had nothing solid, {} pieces of wall; {} boxes", open, all, bare, boxes.size());
+        return boxes;
+    }
+
     clipMap_t* Joiner::Clip(AssetCreationContext& context)
     {
         auto* w = m_memory.Alloc<clipMap_t>();
@@ -1712,6 +2307,92 @@ namespace
         std::vector<cmodel_t> models(first.cmodels, first.cmodels + first.numSubModels);
         for (size_t m = 1; m < models.size(); m++)
             models[m].leaf = leaf(0, first.cmodels[m].leaf, false);
+
+        // and one for each part: the ground and the walls that were only a picture there
+        const auto ofFirst = models.size();
+        for (size_t k = 0; k < m_parts.size(); k++)
+        {
+            const auto boxes = Ground(m_parts[k]);
+            short stone = 0;
+            for (size_t i = 0; i < materials.size() && !stone; i++)
+                if (materials[i].contents & 1 && std::string_view(materials[i].name).find("concrete") != std::string_view::npos)
+                    stone = static_cast<short>(i);
+            cmodel_t model{};
+            bool any = false;
+            std::vector<int> mine;
+            for (const auto& b : boxes)
+            {
+                cbrush_t x{};
+                for (auto& side : x.axialMaterialNum)
+                    for (auto& a : side)
+                        a = stone;
+                mine.push_back(static_cast<int>(brushes.size()));
+                brushes.push_back(x);
+                brushSide.push_back(-1);
+                brushEdge.push_back(-1);
+                brushBounds.push_back(b);
+                brushContents.push_back(1);
+                Grow(model.bounds, b, any);
+            }
+            const std::function<void(std::vector<int>)> grow = [&](std::vector<int> list)
+            {
+                const auto at = leafNodes.size();
+                leafNodes.emplace_back();
+                leafNodeList.push_back(-1);
+                std::memset(static_cast<void*>(&leafNodes[at]), 0, sizeof(cLeafBrushNode_s));
+                leafNodes[at].contents = 1;
+                int axis = 0;
+                float lo[2]{1e9f, 1e9f}, hi[2]{-1e9f, -1e9f};
+                for (const auto i : list)
+                    for (int a = 0; a < 2; a++)
+                    {
+                        lo[a] = std::min(lo[a], brushBounds[i].midPoint.v[a]);
+                        hi[a] = std::max(hi[a], brushBounds[i].midPoint.v[a]);
+                    }
+                axis = hi[1] - lo[1] > hi[0] - lo[0];
+                if (list.size() <= 6 || hi[axis] - lo[axis] < 1)
+                {
+                    leafNodeList[at] = static_cast<int>(leafBrushes.size());
+                    for (const auto i : list)
+                        leafBrushes.push_back(static_cast<unsigned short>(i));
+                    leafNodes[at].leafBrushCount = static_cast<short>(list.size());
+                    return;
+                }
+                std::ranges::sort(list, [&](const int a, const int b) { return brushBounds[a].midPoint.v[axis] < brushBounds[b].midPoint.v[axis]; });
+                const std::vector<int> below(list.begin(), list.begin() + static_cast<long long>(list.size() / 2)), above(list.begin() + static_cast<long long>(list.size() / 2), list.end());
+                float top = -1e9f, bottom = 1e9f; // how far the lower half reaches up, and the upper one down
+                for (const auto i : below)
+                    top = std::max(top, brushBounds[i].midPoint.v[axis] + brushBounds[i].halfSize.v[axis]);
+                for (const auto i : above)
+                    bottom = std::min(bottom, brushBounds[i].midPoint.v[axis] - brushBounds[i].halfSize.v[axis]);
+                leafNodes[at].axis = static_cast<unsigned char>(axis);
+                leafNodes[at].data.children.dist = (top + bottom) / 2;
+                leafNodes[at].data.children.range = std::max(0.0f, (top - bottom) / 2) + 1;
+                leafNodes[at].data.children.childOffset[0] = static_cast<unsigned short>(leafNodes.size() - at);
+                grow(above);
+                leafNodes[at].data.children.childOffset[1] = static_cast<unsigned short>(leafNodes.size() - at);
+                grow(below);
+            };
+            model.leaf.bounds = model.bounds;
+            model.leaf.brushContents = any ? 1 : 0;
+            if (any)
+            {
+                model.leaf.leafBrushNode = static_cast<int>(leafNodes.size());
+                grow(mine);
+            }
+            float far = 0;
+            for (int a = 0; a < 3; a++)
+                far += std::pow(std::fabs(model.bounds.midPoint.v[a]) + model.bounds.halfSize.v[a], 2.0f);
+            model.radius = std::sqrt(far);
+            models.push_back(model);
+        }
+        for (const auto& b : m_ghosts)
+        {
+            cmodel_t model{};
+            model.bounds = model.leaf.bounds = b;
+            model.radius = std::sqrt(b.halfSize.x * b.halfSize.x + b.halfSize.y * b.halfSize.y + b.halfSize.z * b.halfSize.z);
+            models.push_back(model);
+        }
         const auto roots = trees.size();
         for (size_t n = 0; n < wanted.size(); n++)
         {
@@ -1799,7 +2480,7 @@ namespace
                 auto s = p.c->staticModelList[i];
                 if (!s.xmodel || !p.solid.Touches(s.absBounds) || p.gone.contains(Clean(s.xmodel->name) + std::format("@{:.0f},{:.0f},{:.0f}", s.origin[0], s.origin[1], s.origin[2])) || p.dropCollision.contains(static_cast<int>(i)) || Named(Clean(s.xmodel->name), p.dropModels))
                     continue;
-                s.xmodel = Ask<AssetXModel>(s.xmodel->name, context, m_models);
+                s.xmodel = m_look ? m_look->Of(s.xmodel, *p.zone, context) : Ask<AssetXModel>(s.xmodel->name, context, m_models);
                 if (!s.xmodel)
                     continue;
                 for (int a = 0; a < 3; a++)
@@ -1962,7 +2643,7 @@ namespace
         const auto& hb = models[0].bounds.halfSize;
         models[0].radius = std::sqrt(hb.x * hb.x + hb.y * hb.y + hb.z * hb.z);
         for (size_t m = 0; m < models.size(); m++)
-            models[m].info = first.cmodels[m].info ? second : nullptr;
+            models[m].info = m >= ofFirst || first.cmodels[m].info ? second : nullptr;
         w->numSubModels = static_cast<unsigned>(models.size());
         w->cmodels = Keep(models);
         w->mapEnts = context.LoadDependency<AssetMapEnts>(m_name)->Asset();
@@ -2162,6 +2843,15 @@ namespace
                     std::string text(static_cast<size_t>(file.m_length), '\0');
                     file.m_stream->read(text.data(), file.m_length);
                     std::erase(text, '\r');
+                    for (size_t k = 0; k < m_joiner->Parts().size(); k++) // "*ground2": what is solid under the third part
+                    {
+                        const auto word = std::format("\"*ground{}\"", k);
+                        if (const auto at = text.find(word); at != std::string::npos)
+                            text.replace(at, word.size(), std::format("\"*{}\"", first.c->numSubModels + k));
+                        const auto other = std::format("\"*ghost{}\"", k); // the part once more, to be seen only
+                        if (const auto at = text.find(other); at != std::string::npos)
+                            text.replace(at, other.size(), std::format("\"*{}\"", first.c->numSubModels + m_joiner->Parts().size() + k));
+                    }
                     if (text.find("\"worldspawn\"") == std::string::npos) // the first part's own: its first entity
                     {
                         const std::string all(original->Asset()->entityString);

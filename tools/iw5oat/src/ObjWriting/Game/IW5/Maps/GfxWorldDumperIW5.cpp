@@ -21,6 +21,7 @@ using namespace IW5;
 //   u32 models: str name, u8 surfaces: { u32 material, u16 vertices, u16 tris, vertices * 32 bytes (GfxPackedVertex), tris * 3 u16 }
 //   u32 placements: u32 model, f32 origin[3], f32 axis[9], f32 scale, u32 ground light, f32 cull distance
 //   u32 primary lights: u8 type, f32 colour[3], dir[3], origin[3], radius, cosOuter, cosInner
+//   u32 surfaces of what moves (brush models), as above; u32 brush models: u32 first surface (counted through both lists), u32 surfaces
 
 namespace
 {
@@ -161,7 +162,7 @@ namespace gfx_world
             return;
 
         Materials materials;
-        for (auto i = 0u; i < w->dpvs.staticSurfaceCount; i++)
+        for (auto i = 0u; i < w->surfaceCount; i++)
             materials.Index(w->dpvs.surfaces[i].material);
 
         std::unordered_map<const XModel*, uint32_t> modelIndex;
@@ -317,6 +318,24 @@ namespace gfx_world
             o.Put(l.radius);
             o.Put(l.cosHalfFovOuter);
             o.Put(l.cosHalfFovInner);
+        }
+
+        o.Put(static_cast<uint32_t>(w->surfaceCount - w->dpvs.staticSurfaceCount));
+        for (auto i = w->dpvs.staticSurfaceCount; i < static_cast<unsigned>(w->surfaceCount); i++)
+        {
+            const auto& s = w->dpvs.surfaces[i];
+            o.Put<uint32_t>(materials.Index(s.material));
+            o.Put<uint32_t>(s.tris.firstVertex);
+            o.Put<uint32_t>(s.tris.baseIndex);
+            o.Put<uint16_t>(s.tris.vertexCount);
+            o.Put<uint16_t>(s.tris.triCount);
+            o.Put(s.laf.packed);
+        }
+        o.Put(static_cast<uint32_t>(w->modelCount));
+        for (auto i = 0; i < w->modelCount; i++)
+        {
+            o.Put<uint32_t>(w->models[i].startSurfIndex);
+            o.Put<uint32_t>(w->models[i].surfaceCount);
         }
     }
 } // namespace gfx_world
