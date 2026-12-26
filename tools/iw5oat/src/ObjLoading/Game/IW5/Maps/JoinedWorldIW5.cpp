@@ -256,6 +256,7 @@ namespace
             m_parts.clear();
             const auto j = json::parse(*file.m_stream);
             m_solid_file = j.value("solid_file", std::string());
+            m_pads = j.value("pads", std::vector<float>());
             if (j.contains("staged"))
                 m_look = std::make_unique<staged::Look>(m_memory, m_search_path, m_zone, j["staged"].get<std::string>());
             for (const auto& p : j.at("parts"))
@@ -384,6 +385,11 @@ namespace
         }
 
         MemoryManager& m_memory;
+        size_t Pads() const
+        {
+            return m_pads.size();
+        }
+
         ISearchPath& m_search_path;
         Zone& m_zone;
 
@@ -473,6 +479,7 @@ namespace
         std::unordered_map<std::string, XModel*> m_models;
         std::unique_ptr<staged::Look> m_look;
         std::vector<Bounds> m_ghosts;
+        std::vector<float> m_pads; // "pads": how far from the middle to the rim, one for each round slab that is nothing but solid; a script moves them about ("*pad0")
     };
 
     // ---------------------------------------------------------------- the light people and things stand in
@@ -2683,6 +2690,17 @@ namespace
             models.push_back(none);
         }
         models.insert(models.end(), ghosts.begin(), ghosts.end());
+        for (const auto r : m_pads) // (nothing to see)
+        {
+            GfxBrushModel none;
+            std::memset(static_cast<void*>(&none), 0, sizeof(none));
+            none.bounds.halfSize.v[0] = none.bounds.halfSize.v[1] = r;
+            none.bounds.halfSize.v[2] = 8;
+            none.bounds.midPoint.v[2] = -8;
+            none.writable.bounds = none.bounds;
+            none.radius = r * 1.5f;
+            models.push_back(none);
+        }
         w->modelCount = static_cast<int>(models.size());
         w->models = Keep(models);
         w->materialMemoryCount = static_cast<int>(memories.size());
@@ -3815,6 +3833,28 @@ namespace
                 brushContents.push_back(0x8000001);
             }
         }
+        // round slabs, their top at nought: three boxes across one another each
+        std::vector<std::vector<int>> padOf;
+        for (const auto r : m_pads)
+        {
+            auto& list = padOf.emplace_back();
+            const auto like = added.empty() ? 0 : *added.begin();
+            for (const auto& [x, y] : {std::pair{.92f, .38f}, std::pair{.38f, .92f}, std::pair{.71f, .71f}})
+            {
+                Bounds b{};
+                b.midPoint.v[2] = -8;
+                b.halfSize.v[0] = r * x;
+                b.halfSize.v[1] = r * y;
+                b.halfSize.v[2] = 8;
+                list.push_back(static_cast<int>(brushes.size()));
+                const auto same = brushes[like];
+                brushes.push_back(same);
+                brushSide.push_back(-1);
+                brushEdge.push_back(brushEdge[like]);
+                brushBounds.push_back(b);
+                brushContents.push_back(0x8000001);
+            }
+        }
         const std::function<void(std::vector<int>)> grow = [&](std::vector<int> list)
         {
             const auto at = leafNodes.size();
@@ -4095,6 +4135,16 @@ namespace
             cmodel_t model{};
             model.bounds = model.leaf.bounds = b;
             model.radius = std::sqrt(b.halfSize.x * b.halfSize.x + b.halfSize.y * b.halfSize.y + b.halfSize.z * b.halfSize.z);
+            models.push_back(model);
+        }
+        for (const auto& list : padOf)
+        {
+            static const cLeaf_t EMPTY{};
+            cmodel_t model{};
+            model.leaf = leaf(0, EMPTY, false, list);
+            model.leaf.brushContents = 0x8000001;
+            model.bounds = model.leaf.bounds;
+            model.radius = model.bounds.halfSize.x * 1.5f;
             models.push_back(model);
         }
         const auto roots = trees.size();
@@ -4724,6 +4774,12 @@ namespace
                         const auto other = std::format("\"*ghost{}\"", k); // the part once more, to be seen only
                         if (const auto at = text.find(other); at != std::string::npos)
                             text.replace(at, other.size(), std::format("\"*{}\"", first.c->numSubModels + m_joiner->Parts().size() + k));
+                    }
+                    for (size_t k = 0; k < m_joiner->Pads(); k++) // (as many as one likes of each)
+                    {
+                        const auto word = std::format("\"*pad{}\"", k), is = std::format("\"*{}\"", first.c->numSubModels + m_joiner->Parts().size() * 2 + k);
+                        for (auto at = text.find(word); at != std::string::npos; at = text.find(word, at + is.size()))
+                            text.replace(at, word.size(), is);
                     }
                     if (text.find("\"worldspawn\"") == std::string::npos) // the first part's own: its first entity
                     {
