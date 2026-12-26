@@ -1164,8 +1164,8 @@ namespace
                     continue;
                 const auto& box = s.smodelInsts[i].bounds;
                 const float dx = std::max(0.0f, std::fabs(box.midPoint.x - mx) - box.halfSize.x), dy = std::max(0.0f, std::fabs(box.midPoint.y - my) - box.halfSize.y), far = std::sqrt(dx * dx + dy * dy);
-                const float size = std::max({box.halfSize.x, box.halfSize.y, box.halfSize.z});
-                if (p.dropPlaced.contains(static_cast<int>(i)) || p.Omits(box) || Named(Clean(d.model->name), p.dropModels) || p.Bare(Clean(d.model->name), d.placement.origin) || (far > p.props && size < (far - p.props) * 0.04f + 40))
+                const float wide = 2 * std::sqrt(box.halfSize.x * box.halfSize.x + box.halfSize.y * box.halfSize.y + box.halfSize.z * box.halfSize.z);
+                if (p.dropPlaced.contains(static_cast<int>(i)) || p.Omits(box) || Named(Clean(d.model->name), p.dropModels) || p.Bare(Clean(d.model->name), d.placement.origin) || (p.props < 1e8f && ((far > p.props && wide < 236) || wide < far * 0.012f))) // six metres; and nothing too small to be made out from the middle
                 {
                     p.gone.insert(Clean(d.model->name) + std::format("@{:.0f},{:.0f},{:.0f}", d.placement.origin[0], d.placement.origin[1], d.placement.origin[2]));
                     continue;
