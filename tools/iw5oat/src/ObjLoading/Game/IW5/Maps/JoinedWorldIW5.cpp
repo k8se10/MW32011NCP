@@ -144,6 +144,13 @@ namespace
         std::unordered_set<int> firmPartitions;       // triangles made for bullets alone that are what one sees: they hold a player, too
         std::unordered_map<int, int> rootFirm;        // trees a leaf asks for: 1 they hold a player now, -1 they hold nobody any more
         std::vector<std::array<float, 3>> floorSeen; // places of ground one sees, in its own place
+        struct Back // a side a building never got
+        {
+            float a[2], b[2], from, to;
+            unsigned surface, triangle; // looks like that one of its other sides
+        };
+        std::vector<Back> backs;
+        std::vector<float> streetLevel;              // how high the street is, cell by cell (Streets)
         std::vector<std::array<float, 5>> streets;   // more street, where the map has nothing at all to stand on: from x, y to x, y, how high
     };
 
@@ -846,13 +853,14 @@ namespace
             const float r = p.fold * METRE;
             bool any = true;
             for (int i = 0; i <= 8; i++)
-                for (int j = 0; j < 2; j++)
+                for (int j = 0; j < 12; j++) // round whoever looks: they may stand anywhere up to 75 metres to either side
                 {
-                    const float yy = y + b.halfSize.y * (static_cast<float>(i) / 4 - 1), zz = (b.midPoint.z - p.act[2] + b.halfSize.z * static_cast<float>(j * 2 - 1)) * (j ? .4f : 1.0f), c = std::clamp(yy / r, -3.0f, 3.0f);
+                    const float middle = (static_cast<float>(j / 2) - 2.5f) * 30 * METRE;
+                    const float yy = y - middle + b.halfSize.y * (static_cast<float>(i) / 4 - 1), zz = (b.midPoint.z - p.act[2] + b.halfSize.z * static_cast<float>(j % 2 * 2 - 1)) * (j % 2 ? .4f : 1.0f), c = std::clamp(yy / r, -3.0f, 3.0f);
                     Bounds q{};
                     q.midPoint.x = b.midPoint.x;
                     q.halfSize.x = b.halfSize.x;
-                    q.midPoint.y = p.act[1] + (r - zz) * std::sin(c);
+                    q.midPoint.y = p.act[1] + middle + (r - zz) * std::sin(c);
                     q.midPoint.z = p.act[2] + r - (r - zz) * std::cos(c);
                     q.halfSize.y = q.halfSize.z = 10 * METRE;
                     Grow(o, q, any);
@@ -945,6 +953,10 @@ namespace
                 todo.push_back(c);
             }
         }
+        p.streetLevel = high;
+        for (size_t i = 0; i < size; i++)
+            if (fresh[i] != NONE)
+                p.streetLevel[i] = fresh[i];
         for (int y = 0; y < ny; y++)
             for (int x = 0; x < nx; x++)
             {
@@ -967,6 +979,289 @@ namespace
             p.streets.clear();
         con::info("  streets: {} square metres more in {} pieces, like {}", static_cast<int>(static_cast<float>(many) * CELL * CELL / 1550), p.streets.size(), best == looks.end() ? "nothing" : best->first);
         return best == looks.end() ? -1 : static_cast<int>(best->second.second.second);
+    }
+
+    // The makers of a map build only the sides of a house that can be seen from where people play. Here one gets everywhere, so a house whose roof ends in the air is
+    // closed: a wall from there down to the street, like the biggest piece of its other sides.
+    void Backs(Part& p, const std::function<bool(unsigned)>& kept)
+    {
+        constexpr float CELL = 32, NONE = 1e9f, BAND = 16;
+        constexpr int BANDS = 160;
+        const auto& g = *p.g;
+        const float zero = p.act[2] - p.move[2], low = zero - 160;
+        const int nx = static_cast<int>((p.solid.x1 - p.solid.x0) / CELL), ny = static_cast<int>((p.solid.y1 - p.solid.y0) / CELL);
+        const size_t size = static_cast<size_t>(nx) * ny;
+        std::vector<float> roof(size, NONE);
+        std::vector<std::bitset<BANDS>> wall(size);
+        struct Best
+        {
+            float area = 0;
+            unsigned surface = 0, triangle = 0;
+        };
+        std::vector<Best> face(size);
+        const auto add = [&](const float (*v)[3], const float lies, const int surface, const unsigned triangle)
+        {
+            const float lo[2]{std::min({v[0][0], v[1][0], v[2][0]}), std::min({v[0][1], v[1][1], v[2][1]})}, hi[2]{std::max({v[0][0], v[1][0], v[2][0]}), std::max({v[0][1], v[1][1], v[2][1]})};
+            if (hi[0] < p.solid.x0 || lo[0] > p.solid.x1 || hi[1] < p.solid.y0 || lo[1] > p.solid.y1)
+                return;
+            const float d = (v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) - (v[2][0] - v[0][0]) * (v[1][1] - v[0][1]);
+            if (std::fabs(lies) > .55f && std::fabs(d) > .01f)
+            {
+                const int x0 = std::max(0, static_cast<int>((lo[0] - p.solid.x0) / CELL)), x1 = std::min(nx - 1, static_cast<int>((hi[0] - p.solid.x0) / CELL)), y0 = std::max(0, static_cast<int>((lo[1] - p.solid.y0) / CELL)), y1 = std::min(ny - 1, static_cast<int>((hi[1] - p.solid.y0) / CELL));
+                for (int y = y0; y <= y1; y++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        const float px = p.solid.x0 + (static_cast<float>(x) + .5f) * CELL - v[0][0], py = p.solid.y0 + (static_cast<float>(y) + .5f) * CELL - v[0][1];
+                        const float a = (px * (v[2][1] - v[0][1]) - (v[2][0] - v[0][0]) * py) / d, b = ((v[1][0] - v[0][0]) * py - px * (v[1][1] - v[0][1])) / d;
+                        if (a < -.02f || b < -.02f || a + b > 1.02f)
+                            continue;
+                        const float z = v[0][2] + a * (v[1][2] - v[0][2]) + b * (v[2][2] - v[0][2]);
+                        const auto at = static_cast<size_t>(y) * nx + x;
+                        const float street = p.streetLevel.empty() || p.streetLevel[at] == NONE ? zero : p.streetLevel[at];
+                        if (z > street + 120 && z < low + BANDS * BAND && (roof[at] == NONE || z > roof[at]))
+                            roof[at] = z;
+                    }
+                return;
+            }
+            if (std::fabs(lies) > .45f)
+                return;
+            const float e1[3]{v[1][0] - v[0][0], v[1][1] - v[0][1], v[1][2] - v[0][2]}, e2[3]{v[2][0] - v[0][0], v[2][1] - v[0][1], v[2][2] - v[0][2]};
+            const float n[3]{e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]}, area = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) / 2;
+            const int m = std::min(700, static_cast<int>(std::max(std::sqrt(e1[0] * e1[0] + e1[1] * e1[1] + e1[2] * e1[2]), std::sqrt(e2[0] * e2[0] + e2[1] * e2[1] + e2[2] * e2[2])) / 12) + 1);
+            for (int a = 0; a <= m; a++)
+                for (int b = 0; a + b <= m; b++)
+                {
+                    float q[3];
+                    for (int k = 0; k < 3; k++)
+                        q[k] = v[0][k] + static_cast<float>(a) / static_cast<float>(m) * e1[k] + static_cast<float>(b) / static_cast<float>(m) * e2[k];
+                    const int x = static_cast<int>(std::floor((q[0] - p.solid.x0) / CELL)), y = static_cast<int>(std::floor((q[1] - p.solid.y0) / CELL)), z = static_cast<int>(std::floor((q[2] - low) / BAND));
+                    if (x < 0 || y < 0 || x >= nx || y >= ny)
+                        continue;
+                    const auto at = static_cast<size_t>(y) * nx + x;
+                    if (z >= 0 && z < BANDS)
+                        wall[at].set(z);
+                    if (surface >= 0 && area > face[at].area)
+                        face[at] = {area, static_cast<unsigned>(surface), triangle};
+                }
+        };
+        for (auto i = 0u; i < g.dpvs.litOpaqueSurfsEnd; i++)
+        {
+            if (!kept(i) || !p.solid.Touches(g.dpvs.surfacesBounds[i].bounds))
+                continue;
+            const auto& f = g.dpvs.surfaces[i];
+            const auto name = Clean(f.material->info.name);
+            bool plain = f.laf.fields.lightmapIndex != 31; // a house's wall, not a pipe or a sign
+            for (const auto* no : {"metal", "trim", "decal", "stain", "sign", "poster", "glass", "door", "foliage", "wood_", "grass", "_dec", "cable", "pipe", "awning", "fence", "graffiti"})
+                plain = plain && name.find(no) == std::string::npos;
+            for (unsigned t = 0; t < f.tris.triCount; t++)
+            {
+                float v[3][3], lies = 0;
+                for (int j = 0; j < 3; j++)
+                {
+                    const auto& q = g.draw.vd.vertices[f.tris.firstVertex + g.draw.indices[f.tris.baseIndex + t * 3 + j]];
+                    lies += Unpacked(q.normal, 2) / 3;
+                    for (int a = 0; a < 3; a++)
+                        v[j][a] = q.xyz[a];
+                }
+                add(v, lies, plain ? static_cast<int>(i) : -1, t);
+            }
+        }
+        for (auto i = 0u; i < g.dpvs.smodelCount; i++) // big things standing about can be houses, too
+        {
+            const auto& d = g.dpvs.smodelDrawInsts[i];
+            const auto& b = g.dpvs.smodelInsts[i].bounds;
+            if (!d.model || !p.solid.Touches(b) || std::max(b.halfSize.x, b.halfSize.y) < 100 || b.halfSize.z < 60 || p.dropPlaced.contains(static_cast<int>(i)) || p.Omits(b) || Named(Clean(d.model->name), p.dropModels))
+                continue;
+            const auto name = Clean(d.model->name);
+            if (name.find("tree") != std::string::npos || name.find("foliage") != std::string::npos || name.find("palm") != std::string::npos)
+                continue;
+            const auto* model = GlobalAssetPool<XModel>::GetAssetByName(name);
+            if (!model || !model->Asset()->lodInfo[0].modelSurfs)
+                continue;
+            const auto& lod = model->Asset()->lodInfo[0];
+            const auto* surfs = lod.modelSurfs->surfs;
+            if (!surfs)
+                if (const auto* real = GlobalAssetPool<XModelSurfs>::GetAssetByName(Clean(lod.modelSurfs->name)))
+                    surfs = real->Asset()->surfs;
+            for (int s = 0; surfs && s < lod.numsurfs; s++)
+                for (int t = 0; surfs[s].verts0 && surfs[s].triIndices && t < surfs[s].triCount; t++)
+                {
+                    float v[3][3];
+                    for (int j = 0; j < 3; j++)
+                    {
+                        const auto& q = surfs[s].verts0[reinterpret_cast<const unsigned short*>(surfs[s].triIndices)[t * 3 + j]];
+                        for (int a = 0; a < 3; a++)
+                        {
+                            v[j][a] = d.placement.origin[a];
+                            for (int k = 0; k < 3; k++)
+                                v[j][a] += d.placement.axis[k][a] * q.xyz.v[k] * d.placement.scale;
+                        }
+                    }
+                    const float e1[3]{v[1][0] - v[0][0], v[1][1] - v[0][1], v[1][2] - v[0][2]}, e2[3]{v[2][0] - v[0][0], v[2][1] - v[0][1], v[2][2] - v[0][2]};
+                    const float n[3]{e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]}, l = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+                    if (l > .01f)
+                        add(v, n[2] / l, -1, 0);
+                }
+        }
+
+        // houses: roofs that hang together
+        std::vector<int> house(size, -1);
+        std::vector<Best> look;
+        for (size_t i = 0; i < size; i++)
+        {
+            if (roof[i] == NONE || house[i] >= 0)
+                continue;
+            const int h = static_cast<int>(look.size());
+            look.emplace_back();
+            std::vector<size_t> todo{i};
+            house[i] = h;
+            for (size_t n = 0; n < todo.size(); n++)
+            {
+                const int x = static_cast<int>(todo[n] % nx), y = static_cast<int>(todo[n] / nx);
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        const int a = x + dx, b = y + dy;
+                        if (a < 0 || b < 0 || a >= nx || b >= ny)
+                            continue;
+                        const auto c = static_cast<size_t>(b) * nx + a;
+                        if (face[c].area > look[h].area)
+                            look[h] = face[c];
+                        if (!dx == !dy || roof[c] == NONE || house[c] >= 0 || std::fabs(roof[c] - roof[todo[n]]) > 260)
+                            continue;
+                        house[c] = h;
+                        todo.push_back(c);
+                    }
+            }
+            if (todo.size() < 12) // a ledge, not a house
+                look[h].area = 0;
+        }
+        // where such a roof ends and there is no wall under its edge
+        struct Edge
+        {
+            std::pair<int, int> a, b;
+            float from, to;
+            bool used = false;
+        };
+        std::map<int, std::vector<Edge>> open;
+        unsigned edges = 0;
+        for (int y = 1; y + 1 < ny; y++)
+            for (int x = 1; x + 1 < nx; x++)
+            {
+                const auto c = static_cast<size_t>(y) * nx + x;
+                if (roof[c] == NONE || look[house[c]].area < 2000)
+                    continue;
+                for (const auto& [dx, dy] : {std::pair{1, 0}, {-1, 0}, {0, 1}, {0, -1}})
+                {
+                    const auto n = static_cast<size_t>(y + dy) * nx + x + dx;
+                    if (roof[n] != NONE && roof[n] > roof[c] - 110)
+                        continue;
+                    const float from = roof[n] != NONE ? roof[n] : p.streetLevel.empty() || p.streetLevel[n] == NONE ? zero - 16 : p.streetLevel[n];
+                    int all = 0, there = 0;
+                    for (int k = std::max(0, static_cast<int>((from + 24 - low) / BAND)); k < std::min(BANDS, static_cast<int>((roof[c] - 8 - low) / BAND)); k++)
+                    {
+                        bool any = false;
+                        for (int s = -2; s <= 2 && !any; s++) // (a cornice stands out, a wall stands back)
+                            if (const int a = x + dx * s, b = y + dy * s; a >= 0 && b >= 0 && a < nx && b < ny)
+                                any = wall[static_cast<size_t>(b) * nx + a].test(static_cast<size_t>(k));
+                        all++;
+                        there += any;
+                    }
+                    if (all < 5 || there * 100 > all * 40)
+                        continue;
+                    edges++;
+                    const int cx = x + (dx > 0), cy = y + (dy > 0);
+                    open[house[c]].push_back(dx ? Edge{{cx, y}, {cx, y + 1}, from, roof[c]} : Edge{{x, cy}, {x + 1, cy}, from, roof[c]});
+                }
+            }
+        for (auto& [h, list] : open)
+        {
+            std::multimap<std::pair<int, int>, size_t> at;
+            for (size_t i = 0; i < list.size(); i++)
+            {
+                at.emplace(list[i].a, i);
+                at.emplace(list[i].b, i);
+            }
+            const auto next = [&](const std::pair<int, int> from) -> int
+            {
+                const auto [b, e] = at.equal_range(from);
+                for (auto i = b; i != e; ++i)
+                    if (!list[i->second].used)
+                        return static_cast<int>(i->second);
+                return -1;
+            };
+            for (size_t i = 0; i < list.size(); i++)
+            {
+                if (list[i].used)
+                    continue;
+                list[i].used = true;
+                std::vector<std::pair<int, int>> line{list[i].a, list[i].b};
+                std::vector<size_t> of{i};
+                for (int k; (k = next(line.back())) >= 0;)
+                {
+                    list[k].used = true;
+                    of.push_back(static_cast<size_t>(k));
+                    line.push_back(list[k].a == line.back() ? list[k].b : list[k].a);
+                }
+                for (int k; (k = next(line.front())) >= 0;)
+                {
+                    list[k].used = true;
+                    of.insert(of.begin(), static_cast<size_t>(k));
+                    line.insert(line.begin(), list[k].a == line.front() ? list[k].b : list[k].a);
+                }
+                // steps of a cell become straight walls
+                std::vector<size_t> keep{0, line.size() - 1};
+                const std::function<void(size_t, size_t)> bend = [&](const size_t a, const size_t b)
+                {
+                    float most = 1.45f;
+                    size_t where = 0;
+                    const float ax = static_cast<float>(line[a].first), ay = static_cast<float>(line[a].second), ex = static_cast<float>(line[b].first) - ax, ey = static_cast<float>(line[b].second) - ay, l = std::sqrt(ex * ex + ey * ey);
+                    for (size_t k = a + 1; k < b; k++)
+                    {
+                        const float qx = static_cast<float>(line[k].first) - ax, qy = static_cast<float>(line[k].second) - ay, d = l > .1f ? std::fabs(qx * ey - qy * ex) / l : std::sqrt(qx * qx + qy * qy);
+                        if (d > most)
+                        {
+                            most = d;
+                            where = k;
+                        }
+                    }
+                    if (!where)
+                        return;
+                    keep.push_back(where);
+                    bend(a, where);
+                    bend(where, b);
+                };
+                bend(0, line.size() - 1);
+                std::ranges::sort(keep);
+                for (size_t k = 0; k + 1 < keep.size(); k++)
+                {
+                    Part::Back b{};
+                    b.a[0] = p.solid.x0 + static_cast<float>(line[keep[k]].first) * CELL;
+                    b.a[1] = p.solid.y0 + static_cast<float>(line[keep[k]].second) * CELL;
+                    b.b[0] = p.solid.x0 + static_cast<float>(line[keep[k + 1]].first) * CELL;
+                    b.b[1] = p.solid.y0 + static_cast<float>(line[keep[k + 1]].second) * CELL;
+                    std::vector<float> tops;
+                    b.from = 1e9f;
+                    for (size_t e = keep[k]; e < keep[k + 1]; e++)
+                    {
+                        tops.push_back(list[of[e]].to);
+                        b.from = std::min(b.from, list[of[e]].from);
+                    }
+                    if (tops.empty() || std::hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]) < 60)
+                        continue;
+                    std::ranges::nth_element(tops, tops.begin() + static_cast<long long>(tops.size() / 2));
+                    b.to = tops[tops.size() / 2];
+                    b.from -= 6;
+                    b.surface = look[h].surface;
+                    b.triangle = look[h].triangle;
+                    p.backs.push_back(b);
+                }
+            }
+        }
+        double area = 0;
+        for (const auto& b : p.backs)
+            area += std::hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]) * (b.to - b.from) / 1550;
+        con::info("  backs: {} houses with a side missing, {} walls of {} square metres ({} open cells)", open.size(), p.backs.size(), static_cast<int>(area), edges);
     }
 
     // ---------------------------------------------------------------- what is seen
@@ -1180,6 +1475,12 @@ namespace
         {
             auto& p = m_parts[k];
             const auto& g = *p.g;
+            const std::function<bool(unsigned)> stays = [&](const unsigned i)
+            {
+                const auto* m = g.dpvs.surfaces[i].material;
+                const std::string_view name(m->info.name);
+                return !p.dropSurfaces.contains(static_cast<int>(i)) && p.seen.Touches(g.dpvs.surfacesBounds[i].bounds) && !p.Omits(g.dpvs.surfacesBounds[i].bounds) && !staged::Look::Nothing(m) && name.find("sky") == std::string_view::npos && name.find("cloud") == std::string_view::npos;
+            };
             const int like = Streets(p,
                                      [&](const unsigned i)
                                      {
@@ -1187,6 +1488,89 @@ namespace
                                          const std::string_view name(m->info.name);
                                          return !p.dropSurfaces.contains(static_cast<int>(i)) && p.seen.Touches(g.dpvs.surfacesBounds[i].bounds) && !p.Omits(g.dpvs.surfacesBounds[i].bounds) && !staged::Look::Nothing(m) && name.find("sky") == std::string_view::npos && name.find("cloud") == std::string_view::npos;
                                      });
+            Backs(p, stays);
+            for (size_t n = 0; n < p.backs.size(); n++)
+            {
+                const auto& b = p.backs[n];
+                const auto& f = g.dpvs.surfaces[b.surface];
+                auto* material = m_look->Of(f.material, true, context);
+                if (!material)
+                    continue;
+                const GfxWorldVertex* v[3];
+                for (int j = 0; j < 3; j++)
+                    v[j] = &g.draw.vd.vertices[f.tris.firstVertex + g.draw.indices[f.tris.baseIndex + b.triangle * 3 + j]];
+                // its picture, as it lies on that other side: along the wall, and up
+                const float nx = Unpacked(v[0]->normal, 0), ny = Unpacked(v[0]->normal, 1), nl = std::max(.01f, std::hypot(nx, ny)), ax = -ny / nl, ay = nx / nl;
+                float s[3], z[3];
+                for (int j = 0; j < 3; j++)
+                {
+                    s[j] = (v[j]->xyz[0] - v[0]->xyz[0]) * ax + (v[j]->xyz[1] - v[0]->xyz[1]) * ay;
+                    z[j] = v[j]->xyz[2] - v[0]->xyz[2];
+                }
+                const float d = s[1] * z[2] - s[2] * z[1];
+                if (std::fabs(d) < 1)
+                    continue;
+                const float along = std::hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]), wx = (b.b[0] - b.a[0]) / along, wy = (b.b[1] - b.a[1]) / along;
+                const float out[3]{wy, -wx, 0}, side[3]{wx, wy, 0};
+                std::vector<GfxWorldVertex> corners;
+                for (int j = 0; j < 4; j++)
+                {
+                    auto o = *v[0];
+                    const float at = j == 1 || j == 2 ? along : 0, high = j > 1 ? b.to : b.from;
+                    o.xyz[0] = b.a[0] + wx * at;
+                    o.xyz[1] = b.a[1] + wy * at;
+                    o.xyz[2] = high;
+                    const float ps = at, pz = high - v[0]->xyz[2], a = (ps * z[2] - s[2] * pz) / d, c = (s[1] * pz - ps * z[1]) / d;
+                    for (int i = 0; i < 2; i++)
+                    {
+                        o.texCoord[i] = v[0]->texCoord[i] + a * (v[1]->texCoord[i] - v[0]->texCoord[i]) + c * (v[2]->texCoord[i] - v[0]->texCoord[i]);
+                        o.lmapCoord[i] = (v[0]->lmapCoord[i] + v[1]->lmapCoord[i] + v[2]->lmapCoord[i]) / 3;
+                    }
+                    o.normal = Packed(out);
+                    o.tangent = Packed(side);
+                    corners.push_back(o);
+                }
+                std::vector<unsigned short> list{0, 1, 2, 0, 2, 3};
+                GfxWorld little{};
+                little.draw.vd.vertices = corners.data();
+                little.draw.indices = list.data();
+                auto s_ = f;
+                s_.tris.firstVertex = 0;
+                s_.tris.baseIndex = 0;
+                s_.tris.vertexCount = 4;
+                s_.tris.triCount = 2;
+                auto laf = f.laf;
+                laf.fields.lightmapIndex = static_cast<unsigned char>(laf.fields.lightmapIndex + firstLightmap[k]);
+                laf.fields.reflectionProbeIndex = static_cast<unsigned char>(laf.fields.reflectionProbeIndex + firstProbe[k]);
+                laf.fields.primaryLightIndex = p.lightOf[laf.fields.primaryLightIndex];
+                Bounds box;
+                for (int a = 0; a < 2; a++)
+                {
+                    box.midPoint.v[a] = (b.a[a] + b.b[a]) / 2;
+                    box.halfSize.v[a] = std::fabs(b.a[a] - b.b[a]) / 2 + 1;
+                }
+                box.midPoint.v[2] = (b.from + b.to) / 2;
+                box.halfSize.v[2] = (b.to - b.from) / 2;
+                Key key{0, f.material->info.sortKey, Clean(f.material->info.name), laf.packed, firstCell[k], 9500 + static_cast<int>(n), static_cast<int>(k), 0};
+                Pieces(p, little, s_, midpoints, [&](const std::vector<std::pair<unsigned long long, GfxWorldVertex>>& pieces)
+                    {
+                        auto& to = groups[key];
+                        to.material = material;
+                        to.laf = laf;
+                        to.cell = firstCell[k];
+                        to.staged = true;
+                        for (const auto& [id, x] : pieces)
+                        {
+                            const auto [at, fresh] = to.known.try_emplace(id, static_cast<unsigned short>(to.v.size()));
+                            if (fresh)
+                                to.v.push_back(x);
+                            to.i.push_back(at->second);
+                        }
+                        Grow(to.bounds, Moved(box, p.move), to.any);
+                        if (to.from.empty())
+                            to.from.emplace_back(static_cast<int>(k), static_cast<int>(b.surface));
+                    });
+            }
             if (like < 0 || p.streets.empty())
                 continue;
             const auto from = static_cast<unsigned>(like) >> 12, triangle = static_cast<unsigned>(like) & 4095;
@@ -2237,6 +2621,12 @@ namespace
             sight.Add(a);
             sight.Add(b);
         }
+        for (const auto& b : p.backs)
+        {
+            const float one[3][3]{{b.a[0], b.a[1], b.from}, {b.b[0], b.b[1], b.from}, {b.b[0], b.b[1], b.to}}, two[3][3]{{b.a[0], b.a[1], b.from}, {b.b[0], b.b[1], b.to}, {b.a[0], b.a[1], b.to}};
+            sight.Add(one);
+            sight.Add(two);
+        }
         unsigned props = 0;
         for (auto i = 0u; i < g.dpvs.smodelCount; i++)
         {
@@ -2615,7 +3005,17 @@ namespace
                 if (std::fabs(n) > 0.9f && std::fabs(v[0][2]) < 60)
                     sense += (n > 0 ? 1 : -1) * std::fabs((v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) - (v[2][0] - v[0][0]) * (v[1][1] - v[0][1]));
             });
-        seen([&](const float (*v)[3], const float n0)
+        const auto both = [&](const auto& use)
+        {
+            seen(use);
+            for (const auto& b : p.backs)
+            {
+                const float one[3][3]{{b.a[0], b.a[1], b.from}, {b.b[0], b.b[1], b.from}, {b.b[0], b.b[1], b.to}}, two[3][3]{{b.a[0], b.a[1], b.from}, {b.b[0], b.b[1], b.to}, {b.a[0], b.a[1], b.to}};
+                use(one, 0.0f);
+                use(two, 0.0f);
+            }
+        };
+        both([&](const float (*v)[3], const float n0)
             {
                 const float n = sense < 0 ? -n0 : n0;
                 if (n > 0.55f)
