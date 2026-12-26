@@ -1633,17 +1633,17 @@ void __fastcall Hook_VmNotify(unsigned int notifyListOwnerId, unsigned int strin
     // notify names (pain/hit-reaction/death-adjacent) many times in one frame --
     // exactly the shape that turns "cheap per call" into "real per-frame stall."
     // Not confirmed as THIS bug's actual cause (still under investigation), but a
-    // real, unconditional inefficiency worth closing regardless: interned stringIds
-    // are stable for the life of a session (SL_GetString's own real refcounted
-    // string-pool table, per this project's own GSC-VM mapping work), so once a
-    // given stringValue has been resolved once, every later fire of that same ID
-    // can skip straight to the cached category/text instead of re-walking memory
-    // and re-running every strcmp.
+    // real, unconditional inefficiency worth closing regardless: the classification
+    // is cached per stringId. CORRECTED 2026-12-26: the ids are NOT stable for a
+    // session. The string pool is refcounted, so a name a script builds at run time
+    // is freed after the notify and its id is given to the next one. The text is
+    // therefore read every time (a few guarded reads) and the cached category only
+    // used while the text is still the same.
     enum class GscNotifyCategoryX64 : uint8_t {
         Unclassified = 0, Other, WaveEnded, WaveStarted, ArmoryOpen, ArmoryOpened,
         ArmoryClosed, SurvivalPlayerReady, SurvivalAllReady,
     };
-    struct GscNotifyCacheEntryX64 { unsigned int stringValue; GscNotifyCategoryX64 category; char text[64]; };
+    struct GscNotifyCacheEntryX64 { unsigned int stringValue; GscNotifyCategoryX64 category; char text[192]; };
     constexpr int kGscNotifyCacheSizeX64 = 64;
     static GscNotifyCacheEntryX64 s_gscNotifyCacheX64[kGscNotifyCacheSizeX64] = {};
     static int s_gscNotifyCacheCountX64 = 0;
@@ -1651,19 +1651,18 @@ void __fastcall Hook_VmNotify(unsigned int notifyListOwnerId, unsigned int strin
     // so two concurrent notifies would corrupt the engine itself before reaching this cache.
 
     GscNotifyCacheEntryX64* cached = nullptr;
-    for (int i = 0; i < s_gscNotifyCacheCountX64; ++i) {
+    // (the count keeps running for the wrap below: only this many slots exist)
+    const int usedSlots = s_gscNotifyCacheCountX64 < kGscNotifyCacheSizeX64 ? s_gscNotifyCacheCountX64 : kGscNotifyCacheSizeX64;
+    for (int i = 0; i < usedSlots; ++i) {
         if (s_gscNotifyCacheX64[i].stringValue == stringValue) { cached = &s_gscNotifyCacheX64[i]; break; }
     }
 
-    bool resolved;
-    char resolvedStr[64];
+    char resolvedStr[192];
+    const bool resolved = TryResolveGscInternedString(stringValue, resolvedStr, sizeof(resolvedStr));
     GscNotifyCategoryX64 category;
-    if (cached) {
-        resolved = cached->category != GscNotifyCategoryX64::Unclassified;
+    if (cached && resolved && strcmp(cached->text, resolvedStr) == 0) {
         category = cached->category;
-        if (resolved) strncpy_s(resolvedStr, cached->text, _TRUNCATE);
     } else {
-        resolved = TryResolveGscInternedString(stringValue, resolvedStr, sizeof(resolvedStr));
         category = GscNotifyCategoryX64::Other;
         if (resolved) {
             if (strcmp(resolvedStr, "wave_ended") == 0) category = GscNotifyCategoryX64::WaveEnded;
@@ -1678,11 +1677,11 @@ void __fastcall Hook_VmNotify(unsigned int notifyListOwnerId, unsigned int strin
         // never pays the resolve+classify cost again this session. Fixed-size, wraps
         // (overwrites oldest) once full -- real GSC notify vocabularies run to a few
         // dozen distinct names at most, well within 64 slots for any real session.
-        GscNotifyCacheEntryX64& slot = s_gscNotifyCacheX64[s_gscNotifyCacheCountX64 % kGscNotifyCacheSizeX64];
+        GscNotifyCacheEntryX64& slot = cached ? *cached : s_gscNotifyCacheX64[s_gscNotifyCacheCountX64 % kGscNotifyCacheSizeX64];
         slot.stringValue = stringValue;
         slot.category = resolved ? category : GscNotifyCategoryX64::Unclassified;
         if (resolved) strncpy_s(slot.text, resolvedStr, _TRUNCATE); else slot.text[0] = '\0';
-        ++s_gscNotifyCacheCountX64;
+        if (!cached) s_gscNotifyCacheCountX64 = s_gscNotifyCacheCountX64 + 1 < kGscNotifyCacheSizeX64 * 2 ? s_gscNotifyCacheCountX64 + 1 : kGscNotifyCacheSizeX64;
     }
 
     // Plugin API v2: hand resolved notifies to any registered plugin callback (core_plugin_api_x64.cpp).
@@ -1694,11 +1693,11 @@ void __fastcall Hook_VmNotify(unsigned int notifyListOwnerId, unsigned int strin
     {
         // Worst case: 41 (literal) + 20 (%lld) + 12 (literal) + 10 (%u) + 10 (literal) +
         // 10 (%u) + 8 (' str="') + 63 (resolved string cap) + 1 ('"') + 10 (' caller=0x') +
-        // 16 (%llX) + 1 (NUL) = 202 -- buf[256] leaves a wide, deliberate margin
+        // 16 (%llX) + 1 (NUL) = 330 with the 191-character cap -- buf[512] leaves a wide, deliberate margin
         // (this project's own standing "compute the real worst case, don't eyeball
         // it" lesson, per the critical LoadModConfig overflow this same session
         // already hit once).
-        char buf[256];
+        char buf[512];
         if (resolved) {
             // Pre-ready scans (prompt should be visible): wave_ended, armory_open, then +5/+12/+20 s.
             // survival_player_ready fires AFTER the player readies (prompt already gone), so its scan
