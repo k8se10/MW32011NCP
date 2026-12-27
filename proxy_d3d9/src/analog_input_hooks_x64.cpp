@@ -8844,30 +8844,52 @@ void DrawMainScreenHintX64(unsigned __int64 dcHandle, void* fontArg, float y, un
     g_realDrawTextX64(dcHandle, line, 0x7FFFFFFF, fontArg, -width * 0.5f, y - 24.5f, horz, vert, scale, colour, style);
 }
 
-// Which screens show the select button and which do not, for checking every menu: one line whenever another row has had the
-// focus for half a second. Development builds only.
+// Which screens show the select button and which do not, for checking every menu: whenever the menu or the row with the
+// focus changes, one line about the one that was left. Development builds only.
 void LogSelectSlotX64()
 {
-    if (kIsReleaseBuild || !EngineGlyphs_ActiveX64()) return;
+    if (kIsReleaseBuild) return;
     static DWORD s_looked = 0, s_since = 0;
-    static char s_item[128] = "", s_said[128] = "";
+    static char s_menu[96] = "", s_row[160] = "";
+    static int s_frames = 0, s_padFrames = 0;
     const DWORD now = GetTickCount();
-    if (now - s_looked < 50) return;
+    if (now - s_looked < 15) return;
     s_looked = now;
-    char item[128] = {};
-    if (!TryGetRealFocusedItemNameX64(item, sizeof(item))) return;
-    if (strcmp(item, s_item) != 0) {
-        strcpy_s(s_item, item);
-        s_since = now;
-        return;
+    char menu[96] = {}, row[160] = "none";
+    if (IsMenuActiveX64_Exported()) {
+        if (!GetTopmostMenuNameX64(menu, sizeof(menu))) strcpy_s(menu, "(no name)");
+        __try {
+            const uintptr_t at = reinterpret_cast<uintptr_t>(GetTopmostActiveMenuX64());
+            const int count = at ? *reinterpret_cast<int*>(at + kMenuItemCountOffsetX64) : 0;
+            const uintptr_t items = at ? *reinterpret_cast<uintptr_t*>(at + kMenuItemArrayOffsetX64) : 0;
+            int focused = 0;
+            for (int i = 0; i < count && i < 1000 && LooksSaneX64(items); ++i) {
+                const uintptr_t item = *reinterpret_cast<uintptr_t*>(items + static_cast<uintptr_t>(i) * 8);
+                if (!LooksSaneX64(item) || (*reinterpret_cast<uint32_t*>(item + kItemFocusFlagsOffsetX64) & 0x2) == 0) continue;
+                const uintptr_t name = *reinterpret_cast<uintptr_t*>(item + kItemNameOffsetX64);
+                if (++focused == 1) sprintf_s(row, "%d %.90s%s", i, LooksSaneX64(name) ? reinterpret_cast<const char*>(name) : "(no name)",
+                                              (*reinterpret_cast<uint32_t*>(item + kItemFocusFlagsOffsetX64) & 0x4) ? "" : " (not visible)");
+            }
+            if (focused > 1) strcat_s(row, " and others");
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            strcpy_s(row, "(could not be read)");
+        }
     }
-    if (now - s_since < 500 || strcmp(item, s_said) == 0) return;
-    strcpy_s(s_said, item);
-    char menu[96] = {}, line[300];
-    GetTopmostMenuNameX64(menu, sizeof(menu));
-    sprintf_s(line, "[engine-glyphs] menu \"%.90s\", row \"%.120s\": select button %s", menu, item,
-              EngineGlyphs_SelectDrawnRecentlyX64() ? "shown" : "NOT shown");
-    LogFromController(line);
+    ++s_frames;
+    if (EngineGlyphs_ActiveX64()) ++s_padFrames;
+    if (strcmp(menu, s_menu) == 0 && strcmp(row, s_row) == 0) return;
+    long asked = 0, drawn = 0;
+    EngineGlyphs_TakeSelectCountsX64(&asked, &drawn);
+    if (s_menu[0]) {
+        char line[420];
+        sprintf_s(line, "[engine-glyphs] menu \"%.90s\", row %.150s: %lu ms, select button asked for %ld times, drawn %ld, controller in use %d of %d",
+                  s_menu, s_row, now - s_since, asked, drawn, s_padFrames, s_frames);
+        LogFromController(line);
+    }
+    strcpy_s(s_menu, menu);
+    strcpy_s(s_row, row);
+    s_since = now;
+    s_frames = s_padFrames = 0;
 }
 
 void Hook_DrawTextX64(
@@ -8886,6 +8908,7 @@ void Hook_DrawTextX64(
     // overlay work below applies; only what other features learn from seeing a prompt is kept.
     if (text && LooksSaneX64(reinterpret_cast<uintptr_t>(text)) && EngineGlyphs_HasIconX64(text)) {
         EngineGlyphs_NoteTextX64(text);
+        LogSelectSlotX64();
         if (IsMenuActiveX64_Exported() && IsPopupWithoutBackX64()) {
             // The corner buttons of the screen under it are not to be used now. The popup says "Back" in their place, and
             // at the screen's own spot for it: drawn along with the popup's select button, so on top.

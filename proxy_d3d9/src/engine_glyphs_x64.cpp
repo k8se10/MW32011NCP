@@ -50,6 +50,7 @@ TextWidthFn g_realTextWidth = nullptr;
 uintptr_t g_controlsPageReturn = 0;
 bool g_installed = false;
 volatile LONG g_selectDrawnMs = 0;
+volatile LONG g_selectAsked = 0, g_selectDrawn = 0; // how often, for the log of development builds
 volatile LONG g_readyUpMs = 0;
 
 // ---- the icons -----------------------------------------------------------------------------------------------------
@@ -341,6 +342,7 @@ const char* Hook_Localize(const char* reference)
     char* out = s_text[s_turn % 16];
 
     if (strcmp(reference, "PLATFORM_NAVBAR_BUTTON_FOCUSED_SELECTBUTTON") == 0) {
+        InterlockedIncrement(&g_selectAsked);
         if (!TryGetMenuGlyphAssetNameForKeyName("ENTER", asset, sizeof(asset)) || !EngineGlyphs_WriteIconX64(asset, icon, sizeof(icon))) return text;
         strcpy_s(out, sizeof(s_text[0]), icon);
         ++s_turn;
@@ -474,9 +476,16 @@ bool EngineGlyphs_WriteIconX64(const char* assetName, char* out, int outSize)
 void EngineGlyphs_NoteTextX64(const char* text)
 {
     if (EngineGlyphs_IsSelectSlotX64(text)) {
+        InterlockedIncrement(&g_selectDrawn);
         const DWORD now = GetTickCount();
         InterlockedExchange(&g_selectDrawnMs, static_cast<LONG>(now ? now : 1)); // 0 is "never"
     }
+}
+
+void EngineGlyphs_TakeSelectCountsX64(long* asked, long* drawn)
+{
+    *asked = InterlockedExchange(&g_selectAsked, 0);
+    *drawn = InterlockedExchange(&g_selectDrawn, 0);
 }
 
 bool EngineGlyphs_SelectDrawnRecentlyX64()

@@ -21,6 +21,9 @@ bool EngineGlyphs_WriteIconX64(const char* assetName, char* out, int outSize);
 void EngineGlyphs_NoteTextX64(const char* text);
 bool EngineGlyphs_SelectDrawnRecentlyX64();
 
+// How often the select button was asked for and drawn since the last call. For the log of development builds.
+void EngineGlyphs_TakeSelectCountsX64(long* asked, long* drawn);
+
 // True for the text of the select button beside the focused row: an icon and nothing else.
 bool EngineGlyphs_IsSelectSlotX64(const char* text);
 
