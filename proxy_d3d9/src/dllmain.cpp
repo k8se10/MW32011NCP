@@ -1369,6 +1369,11 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved)
         if (lpReserved) {
             Log("[detach-diag] process terminating -- skipping cleanup, flushing log");
             if (g_log) fflush(g_log);
+            // After this returns, the C runtime would destroy this DLL's static objects. The texture upscaler's library
+            // (ncnn) closes its Vulkan device there, long after the driver's own threads are gone, and crashed inside the
+            // driver on every quit (dump of 2026-12-27: vkDestroyDevice from the exit table). The game has already shut
+            // itself down and saved by now, so end here.
+            TerminateProcess(GetCurrentProcess(), 0);
             break;
         }
 #if !defined(_M_X64) && !defined(_WIN64)
