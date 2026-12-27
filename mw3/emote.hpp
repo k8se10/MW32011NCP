@@ -6,6 +6,7 @@
 #include "audio.hpp"
 #include "beam.hpp"
 #include "coop_link.hpp"
+#include "engine_sound.hpp"
 #include "game.hpp"
 #include "loop_fix.hpp"
 #include "prop_engine.hpp"
@@ -49,7 +50,9 @@ inline void Post(Cmd kind, const media::Emote& e = {})
 }
 
 inline std::mutex g_audioLock;
-inline audio::Player g_audio;
+inline audio::Player g_audio;      // the emotes' own player, where the game's sound engine is not to be had
+inline esound::Music g_engineMusic; // through the game's own sound engine: main thread only
+inline std::atomic<bool> g_inEngine{false};
 inline std::atomic<float> g_musicFade{1.0f}; // distance part of the volume
 inline std::atomic<double> g_lastTick{-100.0};  // real time of the last client frame
 inline std::atomic<bool> g_wantSlow{false};
@@ -250,17 +253,21 @@ inline bool CanEmote()
 inline std::atomic<bool> g_eventLevel{false};
 inline float MusicVolume() { return g_eventLevel ? 0.0f : kMusicGain * Get(Volume) / 100.0f * g_musicFade; }
 inline LoadedPtr g_playing; // whose music it is
+inline double g_musicAt = 0;  // when it began, on the clock of g_now
 inline void StartMusic(const LoadedPtr& l, double at = 0)
 {
     g_playing = l;
     g_musicFade = g_current ? 1.0f : 0.0f; // somebody else's fades in
+    g_musicAt = g_now - at;
+    g_inEngine = esound::Look();
     std::lock_guard<std::mutex> a(g_audioLock);
-    if (Get(MusicOn)) g_audio.Play(l->music, MusicVolume(), at);
-    else g_audio.Stop();
+    if (g_inEngine || !Get(MusicOn)) g_audio.Stop(); // in the engine it begins with PlaceMusic, which knows where it comes from
+    else g_audio.Play(l->music, MusicVolume(), at);
 }
 inline void StopMusic()
 {
     g_playing.reset();
+    g_engineMusic.Stop();
     std::lock_guard<std::mutex> a(g_audioLock);
     g_audio.Stop();
 }
@@ -941,8 +948,31 @@ inline float PartyMix(const Listener& ear, bool mapReady, float dt, audio::Place
     return loudest;
 }
 
+// In the engine the music comes from the nearest dancer, and the engine does the rest: distance, direction, walls, echo, the player's volume settings.
+inline void PlaceInEngine()
+{
+    if (!g_playing || !Get(MusicOn) || g_eventLevel) { g_engineMusic.Stop(); return; }
+    unsigned who = esound::kNobody; V3 where{}; bool heard = g_current != nullptr || !Get(Spatial);
+    if (!g_current) {
+        const V3 ear = Ears().at; float nearest = 1e9f, now = 1e9f; unsigned best = esound::kNobody; V3 there{}, here{};
+        for (auto d = g_dancers.begin(); d != g_dancers.end();) {
+            const game::u8* ent = g_holdEnt[d->first]; const int state = g_hold[d->first];
+            if (d->first >= 2 && (state == kNotHeld || state == kLeft || (state == kHeld && (At<int>(ent, game::kEntUses) != g_holdUses[d->first] || At<int>(ent, game::kEntHealth) <= 0)))) { d = g_dancers.erase(d); continue; }
+            const float far_ = vip::len(d->second.at - ear); if (far_ < nearest) { nearest = far_; best = d->first; there = d->second.at; } if (d->first == g_engineMusic.Entity()) { now = far_; here = d->second.at; } ++d;
+        }
+        if (best == esound::kNobody) { g_engineMusic.Stop(); return; }
+        if (!heard) { const bool stay = now < nearest * 1.5f + 80; who = stay ? g_engineMusic.Entity() : best; where = stay ? here : there; } // from one to the next only when that one is clearly nearer
+    }
+    const float volume = std::min(1.0f, kMusicGain * Get(Volume) / 100.0f);
+    if (!g_engineMusic.On() || g_engineMusic.Lost() || g_engineMusic.Entity() != who) {
+        static double last = -1; if (g_engineMusic.On() && g_engineMusic.Lost() && g_now - last < 1.0) return; last = g_now; // (taken by something louder: not again at once)
+        if (!g_engineMusic.Play(g_playing->music, volume, std::max(0.0, g_now - g_musicAt), who, where)) { g_inEngine = false; esound::g_ready = 0; g_api->Log("[vi_emotes] the game's sound engine did not take the music: playing it ourselves"); StartMusic(g_playing, g_now - g_musicAt); }
+    } else g_engineMusic.Volume(volume);
+}
+
 inline void PlaceMusic(float dt)
 {
+    if (g_inEngine) { PlaceInEngine(); return; }
     static audio::Placement p; // kept while nobody is near, so the sound fades out where it was
     const Listener ear = Ears();
     const bool mapReady = Get(Spatial) && g_core->GetMapState() == 2;
