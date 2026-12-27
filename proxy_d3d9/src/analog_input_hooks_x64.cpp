@@ -11010,6 +11010,7 @@ void InstallCrossExePerformanceHooksX64()
             ? SigScan::FindPattern(kMasterSequencerReactivationSignature, fn.address, kMasterSequencerSearchWindow)
             : SigScan::Result{};
         if (!r.found) {
+            if (g_modConfig.skipRedundantMasterSequencerReactivationX64) // (off by default: nothing is missing then)
             LogFromController("[x64-seq-reactivation-skip] FATAL: FUN_14018a240 call-site signature did not "
                 "resolve -- SkipRedundantMasterSequencerReactivationX64 will have no effect this session "
                 "even if enabled");
