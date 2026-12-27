@@ -122,3 +122,14 @@ already native-verified in `tools/iw5oat/src/Common/Game/IW5/IW5_Assets.h`.
   smallfont global and a fixed string. That proves in-engine text with zero
   new structs. Then a cloned `"white"` material drawn through
   `UI_DrawHandlePic` with a solid-color texture. Then the inline `^\x01` icon.
+
+## 6. Built (2026-12-27): `proxy_d3d9/src/engine_glyphs_x64.cpp`
+
+- **Where prompts get their key names:** `FUN_1402a3680(client, command, out, outSize, onlyOne)`. Four callers: the general one (`1402adb00`), two thin wrappers (`1402b0050`, `1402b0070`) and the controls options page (call at `1402a7cfd`, which has to keep real key names).
+- **Icon size:** `((byte - 16) * pixelHeight + 16) / 32`, for width (`p[1]`) and height (`p[2]`) alike, so the height byte is confirmed. The icon is centred on the letters and drawn in the text's current colour: write `^7` first.
+- **Name length byte** must not be 9, 10 or 13: line breakers read it as a tab or a new line.
+- **`R_TextWidth`** (`FUN_1401b80f0`) taught about icons by a hook; checked against the engine's own line breaker, equal to the unit.
+- **Text units:** width in menu units = `R_TextWidth * scale * 48 / pixelHeight` (`FUN_1401b7c90`).
+- **Cloned material** (section 4): image flags at +0x0B with 0x10 cleared, size at +0x14/+0x16, level count at +0x1A, name at +0x20; `samplerState` 0x72 for smooth scaling without repeat.
+- **`PLATFORM_NAVBAR_BUTTON_FOCUSED_SELECTBUTTON`** is the console select button beside the focused row. PC ships it as a blank; the menus still place it.
+- **Main screen:** the PC menu keeps an empty 18-unit strip between the cards and the description, where the consoles show "Select / Set as Default". Both strings still ship.

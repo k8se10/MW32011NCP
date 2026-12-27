@@ -40,6 +40,7 @@
 #include "../third_party/minhook/include/MinHook.h"
 #include "mod_config.h"
 #include "overlay_hud.h"
+#include "engine_glyphs_x64.h"
 extern "C" void LogMaterialPoolSummaryOnMapChangeX64(); // analog_input_hooks_x64.cpp (x64 only)
 #include "controller_input.h"
 #include "vanilla_settings_table.h"
@@ -1762,6 +1763,18 @@ bool GetOrLoadGlyphIconTexture(void* device, const char* assetName, void*& outTe
     outWidth = w;
     outHeight = h;
     return true;
+}
+
+// The plain pixels of one embedded icon, for the engine-drawn icons (engine_glyphs_x64.cpp), which blend by plain alpha
+// and so cannot use the premultiplied textures above. The caller delete[]s them.
+extern "C" bool DecodeGlyphIconPixelsX64(const char* assetName, DWORD** outPixels, UINT* outWidth, UINT* outHeight)
+{
+    if (!g_selfModule || !assetName) return false;
+    HRSRC res = FindResourceA(g_selfModule, assetName, RT_RCDATA);
+    HGLOBAL loaded = res ? LoadResource(g_selfModule, res) : nullptr;
+    void* data = loaded ? LockResource(loaded) : nullptr;
+    if (!data) return false;
+    return DecodePngFromMemory(data, SizeofResource(g_selfModule, res), *outPixels, *outWidth, *outHeight);
 }
 
 namespace {
@@ -7975,6 +7988,9 @@ void DrawRtDebugOverlay(void* device)
 
 void ReleaseAllCachedTextures()
 {
+#if defined(_M_X64) || defined(_WIN64)
+    EngineGlyphs_ReleaseTexturesX64();
+#endif
     auto releaseIfSet = [](void*& tex) {
         if (!tex) return;
         void** vtbl = *reinterpret_cast<void***>(tex);

@@ -88,6 +88,7 @@
 #include "image_pool_logic.h"
 #include "vram_diag.h" // TryGetRealVramInfo -- real DXGI VRAM budget/usage query,
     // reused by IsMemorySafeToContinueX64 below (2026-09-29).
+#include "engine_glyphs_x64.h"
 #include "overlay_hud.h" // CustomOptionsMenu_TickInput/_ResetOnMenuClose -- see
                           // PollCustomOptionsMenuX64's own comment below
 #include "rumble.h" // Rumble_Install()/Rumble_Tick() -- 2026-09-12 x64 port, see
@@ -4836,8 +4837,109 @@ void SendSyntheticF1X64()
 }
 }  // namespace
 
+// The main screen's focused card: its number (game_select_button_N) and where it is, in the menus' own units.
+bool GetFocusedMainCardX64(int* card, float* top, float* height)
+{
+    void* menuVoid = GetTopmostActiveMenuX64();
+    if (!menuVoid) return false;
+    const uintptr_t menu = reinterpret_cast<uintptr_t>(menuVoid);
+    __try {
+        const int count = *reinterpret_cast<int*>(menu + kMenuItemCountOffsetX64);
+        const uintptr_t items = *reinterpret_cast<uintptr_t*>(menu + kMenuItemArrayOffsetX64);
+        if (count <= 0 || count > 500 || !LooksSaneX64(items)) return false;
+        for (int i = 0; i < count; ++i) {
+            const uintptr_t item = *reinterpret_cast<uintptr_t*>(items + static_cast<uintptr_t>(i) * 8);
+            if (!LooksSaneX64(item)) continue;
+            if ((*reinterpret_cast<uint32_t*>(item + kItemFocusFlagsOffsetX64) & 0x6) != 0x6) continue;
+            const uintptr_t nameAt = *reinterpret_cast<uintptr_t*>(item + kItemNameOffsetX64);
+            if (!LooksSaneX64(nameAt)) continue;
+            const char* name = reinterpret_cast<const char*>(nameAt);
+            if (strncmp(name, "game_select_button_", 19) != 0 || name[19] < '1' || name[19] > '9' || name[20] != '\0') continue;
+            // windowDef: the rectangle as written at +0x8, as worked out at +0x1C (x, y, w, h).
+            const float* rect = reinterpret_cast<const float*>(item + 0x8);
+            if (!(rect[3] > 1.0f)) rect = reinterpret_cast<const float*>(item + 0x1C);
+            if (!(rect[3] > 1.0f)) return false;
+            *card = name[19] - '0';
+            *top = rect[1];
+            *height = rect[3];
+            return true;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    return false;
+}
+
+extern "C" bool IsMainScreenTopmostX64()
+{
+    char name[32] = {};
+    return GetTopmostMenuNameX64(name, sizeof(name)) && strcmp(name, "main_selection") == 0;
+}
+
+// "Set as Default" on the main screen: the game opens straight into that menu when it starts. Kept in mw3ncp_state.ini.
+// Special Ops and Campaign only; Multiplayer is a separate program (see DrawMainScreenHintX64).
+static void DefaultMenuFileX64(char (&path)[MAX_PATH])
+{
+    GetModuleFileNameA(nullptr, path, MAX_PATH);
+    if (char* slash = strrchr(path, '\\')) slash[1] = '\0';
+    strcat_s(path, "mw3ncp_state.ini");
+}
+
+// Y on the main screen. False if there was nothing for it to do there.
+bool ToggleDefaultMenuX64()
+{
+    int card = 0;
+    float top = 0.0f, height = 0.0f;
+    if (GetDetectedGameExecutable() != GameExecutable::SP || !IsMainScreenTopmostX64() || !GetFocusedMainCardX64(&card, &top, &height)) return false;
+    if (card > 2) return true;
+    char path[MAX_PATH] = {};
+    DefaultMenuFileX64(path);
+    const bool clear = GetPrivateProfileIntA("State", "DefaultMenu", 0, path) == static_cast<UINT>(card);
+    char value[4] = {};
+    sprintf_s(value, "%d", clear ? 0 : card);
+    WritePrivateProfileStringA("State", "DefaultMenu", value, path);
+    ShowOverlayMessage(clear ? "The game starts on this screen again" : card == 1 ? "The game now starts in Special Ops" : "The game now starts in Campaign", 3000);
+    return true;
+}
+
+// Once per launch, when the main screen first appears: moves to the default card and chooses it. Any button pressed
+// before that calls it off.
+static void OpenDefaultMenuX64()
+{
+    static int s_target = -1;
+    static bool s_done = false;
+    static DWORD s_firstSeen = 0, s_lastStep = 0;
+    if (s_done || GetDetectedGameExecutable() != GameExecutable::SP) return;
+    if (s_target < 0) {
+        char path[MAX_PATH] = {};
+        DefaultMenuFileX64(path);
+        s_target = static_cast<int>(GetPrivateProfileIntA("State", "DefaultMenu", 0, path));
+        if (s_target < 1 || s_target > 2) { s_done = true; return; }
+    }
+    unsigned short buttons = 0;
+    unsigned char leftTrigger = 0, rightTrigger = 0;
+    const DWORD now = GetTickCount();
+    if (s_firstSeen != 0 && ((Controller_GetRawButtonsAndTriggers(buttons, leftTrigger, rightTrigger) && buttons != 0) || now - s_firstSeen > 10000)) {
+        s_done = true;
+        return;
+    }
+    int card = 0;
+    float top = 0.0f, height = 0.0f;
+    if (!IsMainScreenTopmostX64() || !GetFocusedMainCardX64(&card, &top, &height)) return;
+    if (s_firstSeen == 0) s_firstSeen = now;
+    if (now - s_firstSeen < 400 || now - s_lastStep < 150) return;
+    s_lastStep = now;
+    const int key = card == s_target ? kKeyEnterX64 : kKeyRightNavX64;
+    if (card == s_target) {
+        s_done = true;
+        LogFromController("[x64-defaultmenu] opening the menu set as default");
+    }
+    ForwardKeyToMenuX64(key, 1);
+    ForwardKeyToMenuX64(key, 0);
+}
+
 extern "C" void InjectControllerMenuNavX64()
 {
+    OpenDefaultMenuX64();
     // 2026-09-27, MP port: g_menuActiveGateFlag is only ever resolved via
     // kPauseToggleSignature (SP-only -- confirmed no MP twin exists at all,
     // "MP has no SP-style pause", mp_twins_2026-09-27.txt), so it's always
@@ -4921,7 +5023,7 @@ extern "C" void InjectControllerMenuNavX64()
         // Friends (Y), Game Summary (X), Leaderboards (Back) -- rising edge only,
         // matching x86's own InjectControllerMenuNav exactly.
         bool yHeld = IsPhysicalHeld_Exported(PhysicalInput::Y, buttons, leftTrigger, rightTrigger);
-        if (yHeld && !g_menuNavYHeldX64) SendSyntheticFX64();
+        if (yHeld && !g_menuNavYHeldX64 && !ToggleDefaultMenuX64()) SendSyntheticFX64();
         g_menuNavYHeldX64 = yHeld;
 
         bool xHeld = IsPhysicalHeld_Exported(PhysicalInput::X, buttons, leftTrigger, rightTrigger);
@@ -8669,6 +8771,30 @@ void ConvertRealScreenPosToDesignSpaceX64(float realX, float realY, float& outDe
 extern "C" bool GetPausedBackHintX64(float* x, float* y, char* prefix, size_t prefixSize, char* suffix, size_t suffixSize,
                                     char* asset, size_t assetSize);
 
+// ---- The line under the main screen's cards ---------------------------------------------------------------------------
+// As on the consoles: "(A) Select   (Y) Set as Default", centred in the strip the PC version leaves empty between the
+// cards and the description. Drawn by the engine, straight after the description's first line and in its font, size and
+// colour, so it follows wherever that goes. Multiplayer cannot be the default: it is a separate program (iw5mp.exe), so
+// starting there would close this one, and coming back from it would send the player straight in again. Its card, and
+// any other, only says Select, which is then centred by itself.
+constexpr int kDefaultMenuCardsX64 = 2; // game_select_button_1 Special Ops, _2 Campaign; _3 is Multiplayer
+
+void DrawMainScreenHintX64(unsigned __int64 dcHandle, void* fontArg, float y, unsigned horz, unsigned vert, float scale,
+                           const void* colour, unsigned style)
+{
+    if (!EngineGlyphs_ActiveX64() || !IsMainScreenTopmostX64()) return;
+    float top = 0.0f, height = 0.0f;
+    int card = 0;
+    if (!GetFocusedMainCardX64(&card, &top, &height)) return;
+    // The description starts 32 below the cards; its lines are 18 apart. Only its first line counts.
+    if ((horz & 0xFF) != 2 || (vert & 0xFF) != 1 || y < top + height + 28.0f || y > top + height + 50.0f) return;
+    char line[160] = {};
+    if (!EngineGlyphs_MainScreenHintX64(card >= 1 && card <= kDefaultMenuCardsX64, line, sizeof(line))) return;
+    const float width = EngineGlyphs_TextUnitsX64(line, fontArg, scale);
+    if (width <= 0.0f) return;
+    g_realDrawTextX64(dcHandle, line, 0x7FFFFFFF, fontArg, -width * 0.5f, y - 24.5f, horz, vert, scale, colour, style);
+}
+
 void Hook_DrawTextX64(
     unsigned __int64 dcHandle, const char* text, int maxChars, void* fontArg,
     float x, float y, unsigned color1, unsigned color2, float scale,
@@ -8680,6 +8806,22 @@ void Hook_DrawTextX64(
         sprintf_s(buf, "[x64-drawtext] Text-draw hook fired (count=%lld)", g_drawTextFireCount);
         LogFromController(buf);
     }
+
+    // Text that already carries its button icon (engine_glyphs_x64.cpp): the engine lays it out and draws it. None of the
+    // overlay work below applies; only what other features learn from seeing a prompt is kept.
+    if (text && LooksSaneX64(reinterpret_cast<uintptr_t>(text)) && EngineGlyphs_HasIconX64(text)) {
+        EngineGlyphs_NoteTextX64(text);
+        if (!IsMenuActiveX64_Exported() && g_getLocalizedStringX64) {
+            const char* mantle = g_getLocalizedStringX64("PLATFORM_MANTLE");
+            if (mantle && LooksSaneX64(reinterpret_cast<uintptr_t>(mantle)) &&
+                TextMatchesTemplateStructurallyX64(text, mantle, "&&1")) g_mantleHintLastSeenMsX64 = GetTickCount();
+            const DWORD readyUp = EngineGlyphs_ReadyUpAskedMsX64();
+            if (readyUp != 0 && GetTickCount() - readyUp < 100) g_readyUpHintLastSeenMsX64 = GetTickCount();
+        }
+        g_realDrawTextX64(dcHandle, text, maxChars, fontArg, x, y, color1, color2, scale, colorVecPtr, extra);
+        return;
+    }
+    DrawMainScreenHintX64(dcHandle, fontArg, y, color1, color2, scale, colorVecPtr, extra);
 
     // Real glyph-icon substitution -- see this section's own header comment (part
     // (c), 2026-09-13) for the full design/scope. Gated exactly like x86's own
@@ -9905,6 +10047,7 @@ extern "C" bool GetPausedBackHintX64(float* x, float* y, char* prefix, size_t pr
                                     char* asset, size_t assetSize)
 {
     if (!ShouldDrawGlyphOverlay_Exported()) return false;
+    if (EngineGlyphs_ActiveX64()) return false; // the pause menu's own "Back" carries the icon now
     if (!IsMenuActiveX64_Exported()) return false;
     int clc = -1;
     if (!TryGetClcStateX64(&clc) || clc == 0) return false;
@@ -12364,6 +12507,9 @@ void InstallAnalogInputHooksX64()
             LogFromController(buf);
         }
     }
+    // Button icons as part of the game's own text. After the lookup above: a hooked function no longer matches its
+    // signature, and calls through g_getLocalizedStringX64 are meant to see what the game sees.
+    EngineGlyphs_InstallX64();
     // Real draw-position transform (2026-09-13, glyph-icon positioning-bug fix) --
     // two more direct-call resolves, both feeding ComputeRealDrawPositionX64 (see
     // that function's own header comment / kApplyDrawAlignSignature's header

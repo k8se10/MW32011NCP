@@ -24,6 +24,7 @@
 #include "../third_party/minhook/include/MinHook.h"
 #include "controller_input.h"
 #include "mod_config.h"
+#include "engine_glyphs_x64.h"
 #include "overlay_hud.h"
 #include "rumble.h"
 #include "options_render_suppress.h"
@@ -5270,6 +5271,9 @@ bool HasManualGlyphPositionForGroup(const char* groupName, int depth)
 bool IsGlyphDisabledGroup(const char* groupName)
 {
     if (!groupName || groupName[0] == '\0') return false;
+    // The main screen's big cards carry no button on the consoles: what the buttons do is written in a line below them
+    // (DrawMainScreenHintX64).
+    if (_stricmp(groupName, "game_select_button") == 0) return true;
     return _strnicmp(groupName, "cardIcon", 8) == 0 || _strnicmp(groupName, "cardTitle", 9) == 0;
 }
 
@@ -7555,7 +7559,7 @@ extern "C" void __cdecl ResetMenuListItemOrdinalForFrame()
         // leaving this shipped draw active too meant the ORIGINAL, un-dragged
         // position kept redrawing every frame alongside the one actually being
         // dragged, once they were far enough apart to stop sharing a slot.
-        if (havePos && !SwallowMouseClicksActive() && !IsGlyphDisabledGroup(realGroup)) {
+        if (havePos && !EngineGlyphs_SelectDrawnRecentlyX64() && !SwallowMouseClicksActive() && !IsGlyphDisabledGroup(realGroup)) {
             char aAsset[32] = {};
             if (TryGetMenuGlyphAssetNameForKeyName("ENTER", aAsset, sizeof(aAsset))) {
                 RequestMenuHintOverlay(autoX, autoY, "", "", aAsset);
@@ -7637,7 +7641,7 @@ extern "C" void __cdecl ResetMenuListItemOrdinalForFrame()
         // leaving this shipped draw active too meant the ORIGINAL, un-dragged
         // position kept redrawing every frame alongside the one actually being
         // dragged, once they were far enough apart to stop sharing a slot.
-        if (havePos && !SwallowMouseClicksActive() && !IsGlyphDisabledGroup(realGroup)) {
+        if (havePos && !EngineGlyphs_SelectDrawnRecentlyX64() && !SwallowMouseClicksActive() && !IsGlyphDisabledGroup(realGroup)) {
             char aAsset[32] = {};
             if (TryGetMenuGlyphAssetNameForKeyName("ENTER", aAsset, sizeof(aAsset))) {
                 RequestMenuHintOverlay(manualX, manualY, "", "", aAsset);
@@ -10495,6 +10499,55 @@ const char* ResolveMenuGlyphAssetNameForKeyName(const char* rawKeyName)
 // GlyphAssetName/PhysicalInputForAction/LogicalAction, though declared with internal
 // linkage inside that namespace, are still visible by plain name from here since
 // they're in the same translation unit.
+// The icon for a bound command, through the current button layout and icon style ("+activate" -> "xbox360_x"). Used by
+// the engine-drawn prompts (engine_glyphs_x64.cpp). False for a command no controller button does: the prompt keeps its
+// key name then, rather than showing a button that does nothing.
+extern "C" bool TryGetGlyphAssetNameForCommandX64(const char* command, char* outAssetName, size_t outSize)
+{
+    static const struct { const char* command; LogicalAction action; } kActions[] = {
+        { "+attack", LogicalAction::Fire }, { "+speed_throw", LogicalAction::Ads }, { "+toggleads_throw", LogicalAction::Ads },
+        { "+speed", LogicalAction::Ads }, { "+frag", LogicalAction::Lethal }, { "+smoke", LogicalAction::Tactical },
+        { "+activate", LogicalAction::ReloadUse }, { "+usereload", LogicalAction::ReloadUse }, { "+reload", LogicalAction::ReloadUse },
+        { "weapnext", LogicalAction::WeaponSwitch }, { "skip", LogicalAction::WeaponSwitch },
+        { "+gostand", LogicalAction::Jump }, { "+moveup", LogicalAction::Jump },
+        { "+stance", LogicalAction::CrouchProne }, { "togglecrouch", LogicalAction::CrouchProne }, { "toggleprone", LogicalAction::CrouchProne },
+        { "+movedown", LogicalAction::CrouchProne }, { "+prone", LogicalAction::CrouchProne },
+        { "+sprint", LogicalAction::Sprint }, { "+breath_sprint", LogicalAction::Sprint }, { "+holdbreath", LogicalAction::Sprint },
+        { "+melee_breath", LogicalAction::Sprint }, { "+melee", LogicalAction::Melee }, { "+melee_zoom", LogicalAction::Melee },
+        { "+scores", LogicalAction::Scoreboard }, { "togglemenu", LogicalAction::Pause },
+    };
+    static const struct { const char* command; const char* asset; } kDpad[] = {
+        { "+actionslot 1", "dpad_up" }, { "+actionslot 2", "dpad_right" }, { "+actionslot 3", "dpad_down" }, { "+actionslot 4", "dpad_left" },
+    };
+    if (!command || !outAssetName || outSize == 0) return false;
+    const char* asset = "";
+    for (const auto& a : kActions) {
+        if (_stricmp(command, a.command) != 0) continue;
+        const PhysicalInput input = PhysicalInputForAction(a.action);
+        asset = GlyphAssetName(input, g_modConfig.glyphStyle);
+        // No Xbox 360 art for the stick clicks: the later Xbox ones say the same (L / R in a stick).
+        if (asset[0] == '\0') asset = GlyphAssetName(input, GlyphStyle::XboxModern);
+        break;
+    }
+    for (const auto& d : kDpad) {
+        if (_stricmp(command, d.command) == 0) asset = d.asset;
+    }
+    if (asset[0] == '\0') {
+        static const struct { const char* command; const char* left; const char* right; bool sideways; } kMoves[] = {
+            { "+forward", "stick_ls_up", "stick_rs_up", false }, { "+back", "stick_ls_down", "stick_rs_down", false },
+            { "+moveleft", "stick_ls_left", "stick_rs_left", true }, { "+moveright", "stick_ls_right", "stick_rs_right", true },
+        };
+        bool moveX = false, moveY = false, lookX = false, lookY = false;
+        GetStickLayoutAxisSources(g_modConfig.stickLayout, moveX, moveY, lookX, lookY);
+        for (const auto& m : kMoves) {
+            if (_stricmp(command, m.command) == 0) asset = (m.sideways ? moveX : moveY) ? m.right : m.left;
+        }
+    }
+    if (asset[0] == '\0') return false;
+    strncpy_s(outAssetName, outSize, asset, _TRUNCATE);
+    return true;
+}
+
 bool TryGetMantleGlyphAssetName(char* outAssetName, size_t outSize)
 {
     const char* assetName = GlyphAssetName(PhysicalInputForAction(LogicalAction::Jump), g_modConfig.glyphStyle);

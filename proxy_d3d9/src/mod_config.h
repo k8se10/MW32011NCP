@@ -320,6 +320,7 @@ struct ModConfig
     // that table's own comment); a controller matching neither (third-party/non-
     // standard pad) leaves glyphStyle at whatever it already was.
     bool glyphStyleAuto = true;
+    bool engineGlyphs = true; // [Bindings] EngineGlyphs: button icons inside the game's own text (engine_glyphs_x64.cpp)
 
     // Aim assist (task #16) permanently removed 2026-07-20 -- see
     // re_notes/known_issues.md issue #15/#16 for why: reading live entity/target data

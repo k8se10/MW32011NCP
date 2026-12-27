@@ -247,6 +247,7 @@ Full control map and stance details: [wiki Controller Setup](https://github.com/
 1. In `[Bindings]`, set `GlyphStyleAuto=1` (default) to pick icons from the connected controller automatically.
 2. Or set `GlyphStyleAuto=0` and choose `GlyphStyle=Xbox360`, `XboxModern` or `PlayStation` yourself.
 3. Save. Auto-detection runs once per session, so restart the game after switching controllers.
+4. From v0.0.7-x64, single player draws the icons inside the game's own text. `EngineGlyphs=0` goes back to the older icons drawn on top.
 
 </details>
 
