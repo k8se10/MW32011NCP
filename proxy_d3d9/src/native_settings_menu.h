@@ -266,7 +266,10 @@ inline void Leave(Entered& e)
 }
 
 // ---- the page of ours --------------------------------------------------------------------------------------------------
-constexpr int kRows = 13;    // settings a page shows at once
+constexpr int kRows = 15;    // settings a page shows at once (the controller's buttons need them all)
+constexpr int kSliderType = 10;
+struct SliderData { float min, max, step, range; int rest[4]; }; // what the engine knows about a slider beside its variable
+constexpr float kRowWide = 380, kValueAt = 222, kSlideAt = 222, kSlideWide = 97, kNumberAt = 332; // within a row: a value's place, the slider's, and that of the number behind it
 constexpr int kMaxTopics = 40;
 
 struct SettingsPage
@@ -274,7 +277,9 @@ struct SettingsPage
     Menu* menu = nullptr;
     int topics = 0;
     Item* topic[kMaxTopics] = {};
-    Item *row[kRows] = {}, *shade[kRows] = {}, *caption[kRows] = {};
+    Item *row[kRows] = {}, *shade[kRows] = {}, *caption[kRows] = {}, *slider[kRows] = {};
+    SliderData* slide[kRows] = {};
+    bool slides[kRows] = {};
     HandlerSet *toRow[kRows] = {}, *toTopic[kMaxTopics] = {};
     Key *up[kRows] = {}, *down[kRows] = {}, *back[kRows] = {};
     // What a row asks for, with a number that is never used twice, so the same request can come again (see Ask)
@@ -285,6 +290,10 @@ struct SettingsPage
 };
 
 inline Key* On(Arena& a, int key, HandlerSet* action, Key* next) { Key* k = a.New<Key>(); k->key = key; k->action = action; k->next = next; return k; }
+
+// The variables the sliders move, one for each row. The engine makes them when the page opens.
+inline std::string SlideName(int row) { return "ncp_slide_" + std::to_string(row); }
+inline std::string SlideVariables() { std::string s; for (int r = 0; r < kRows; ++r) s += "set " + SlideName(r) + " 0;"; return s; }
 
 // The original's own word on whether the menu below shows its Back button (ui_hideBack), and then something of ours.
 inline HandlerSet* Hiding(Arena& a, Copier& copy, const HandlerSet* from, HandlerSet* then)
@@ -304,6 +313,9 @@ inline bool Build(Arena& a, const Menu* options, const char* name, const char* p
     const int rows = Rows(options), first = Find(options, std::string(kList) + "_0"), right = Find(options, "video_mode"), sample = Find(options, "color_blind"), hint = Find(options, "color_blind_hint");
     const int like = Find(options, std::string(kList) + "_" + std::to_string(kLikeRow)), likeEnd = Find(options, std::string(kList) + "_" + std::to_string(kLikeRow + 1));
     const int last = Find(options, std::string(kList) + "_" + std::to_string(rows - 1));
+    int slider = -1; // the game's own (Brightness)
+    for (int i = 0; i < options->count && slider < 0; ++i) if (options->items[i]->type == kSliderType && options->items[i]->data) slider = i;
+    if (slider < 0) return false;
     if (rows <= kLikeRow + 1 || first < 0 || right < last || sample < right || sample + 2 >= options->count || hint < 0 || like < 0 || likeEnd <= like || topics.empty()) return false;
 
     Menu* m = a.New<Menu>();
@@ -312,7 +324,7 @@ inline bool Build(Arena& a, const Menu* options, const char* name, const char* p
     *m->data = *options->data;
     m->window.name = a.Keep(name);
     m->window.flags &= ~7;
-    m->data->onOpen = Hiding(a, copy, options->data->onOpen, copy.Script("\"setfocus\" \"NCP_LIST_0\" ; "));
+    m->data->onOpen = Hiding(a, copy, options->data->onOpen, copy.Script("\"exec\" \"" + SlideVariables() + "\" ; \"setfocus\" \"NCP_LIST_0\" ; "));
     m->data->onClose = Hiding(a, copy, options->data->onClose, nullptr);
     m->data->onCloseRequest = nullptr;
     m->data->onKey = nullptr;
@@ -365,9 +377,9 @@ inline bool Build(Arena& a, const Menu* options, const char* name, const char* p
             for (int i = 0; i < h->count; ++i) if (h->list[i]->type < 3) h->list[k++] = h->list[i];
             h->count = k;
         }
-        Place(b, 253.5f, y, 344, 20);
-        Place(s, 253.5f, y + 18, 344, 8.666f);
-        Place(n, 253.5f, y, 344, 20);
+        Place(b, 253.5f, y, kRowWide, 20);
+        Place(s, 253.5f, y + 18, kRowWide, 8.666f);
+        Place(n, 253.5f, y, kValueAt - 6, 20);
         for (int w = 0; w < 2; ++w) {
             HandlerSet* h = p.askSet[r][w] = copy.Script("");
             p.asks[r][w].on = nullptr;
@@ -379,7 +391,7 @@ inline bool Build(Arena& a, const Menu* options, const char* name, const char* p
         p.back[r] = On(a, kKeyEscape, p.toTopic[0], p.down[r]);
         b->onKey = On(a, kKeyLeft, p.askSet[r][0], On(a, kKeyRight, p.askSet[r][1], p.back[r]));
         b->textScale = n->textScale = .33f;
-        b->textX = 222; // where the value begins
+        b->textX = kValueAt;
         n->textStyle = 0;
         p.row[r] = b;
         p.shade[r] = s;
@@ -387,13 +399,31 @@ inline bool Build(Arena& a, const Menu* options, const char* name, const char* p
         p.values[r].Take(b);
         p.names[r].Take(n);
         for (Item* i : { b, s, n }) out.push_back(i);
+
+        // The game's own slider, over the row's right half. The mouse drags it as in the game's options; with a pad or keys the
+        // row itself has the focus and left and right move the value.
+        Item* z = copy.Copy(options->items[slider], { "\x01", "" });
+        z->window.name = a.Keep("NCP_SLIDE_" + std::to_string(r));
+        p.slide[r] = a.New<SliderData>();
+        *p.slide[r] = *static_cast<const SliderData*>(options->items[slider]->data);
+        z->data = p.slide[r];
+        z->dvar = a.Keep(SlideName(r));
+        z->visible = z->disabled = nullptr;
+        Place(z, 253.5f + kSlideAt, y, kSlideWide, 20);
+        for (Rect* q : { &z->window.rect, &z->window.client }) { q->horz = b->window.rect.horz; q->vert = b->window.rect.vert; }
+        z->onFocus = copy.Copy(b->onFocus, { "\"self\"", "\"NCP_SET_" + std::to_string(r) + "\"" }); // the row lights up under it
+        z->leaveFocus = copy.Copy(b->leaveFocus, { "\"self\"", "\"NCP_SET_" + std::to_string(r) + "\"" });
+        z->action = nullptr;
+        z->onKey = b->onKey;
+        p.slider[r] = z;
+        out.push_back(z);
     }
     Item* d = copy.Copy(options->items[hint], list);
     d->window.name = "ncp_about";
     d->visible = nullptr;
     d->window.rect.horz = d->window.client.horz = options->items[sample]->window.rect.horz;
     d->window.rect.vert = d->window.client.vert = options->items[sample]->window.rect.vert;
-    Place(d, 255.5f, 33.334f + 20 * kRows + 12, 338, 140);
+    Place(d, 255.5f, 33.334f + 20 * kRows + 8, kRowWide - 6, 110);
     d->textScale = .29f;
     d->type = 0;
     p.about.Take(d);
@@ -413,13 +443,23 @@ inline void Ask(SettingsPage& p, int row, int way, unsigned number)
     p.asks[row][way].Say("\"play\" \"mouse_click\" ; \"exec\" \"set ncp_menu_ask " + std::string(way ? "n" : "p") + "_" + std::to_string(row) + "_" + std::to_string(number) + "\" ; ");
     p.askSet[row][way]->list[0]->script = p.asks[row][way].text[p.asks[row][way].turn];
 }
+// Whether a row has a slider, and from where to where it goes. Before Use.
+inline void Slide(SettingsPage& p, int row, bool on, double min, double max)
+{
+    p.slides[row] = on;
+    if (!on) return;
+    p.slide[row]->min = static_cast<float>(min);
+    p.slide[row]->max = static_cast<float>(max);
+}
 // How many rows this page uses now, and which topic it belongs to: up and down stay among them, B goes back to the topic.
 inline void Use(SettingsPage& p, int rows, int topic)
 {
     for (int r = 0; r < kRows; ++r) {
         const bool on = r < rows;
         for (Item* i : { p.row[r], p.shade[r], p.caption[r] }) Show(i, on);
+        Show(p.slider[r], on && p.slides[r]);
         if (!on) continue;
+        p.row[r]->textX = p.slides[r] ? kNumberAt : kValueAt;
         p.up[r]->action = p.toRow[r ? r - 1 : rows - 1];
         p.down[r]->action = p.toRow[r + 1 < rows ? r + 1 : 0];
         p.back[r]->action = p.toTopic[topic];

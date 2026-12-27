@@ -8,9 +8,12 @@
 #include "native_settings_x64.h"
 
 #include <windows.h>
+#include <cmath>
 #include <cstdio>
 #include <map>
 
+#include "controller_input.h"
+#include "engine_glyphs_x64.h"
 #include "game_exe_detect.h"
 #include "mod_config.h"
 #include "native_settings_menu.h"
@@ -20,6 +23,8 @@
 void LogFromController(const char* msg);
 extern "C" const char* GetDvarStringX64_Exported(const char* name);
 extern "C" void* FindDvarX64_Exported(const char* name);
+extern "C" bool QueueDvarStringWriteX64(const char* name, const char* value); // dvar_write_x64.cpp
+extern "C" const char* GetControllerGlyphAssetName(PhysicalInput input, GlyphStyle style); // analog_input_hooks.cpp
 
 namespace {
 
@@ -64,6 +69,10 @@ struct Pages
     bool open = false, failed = false;
     int topic = -1, row = -2;
     unsigned asks[native_menu::kRows][2] = {};
+    // The sliders' variables: what we last put in, and whether it still has to go in. Anything else in there is the mouse's.
+    double slide[native_menu::kRows] = {};
+    bool slideDue[native_menu::kRows] = {};
+    DWORD slideAt[native_menu::kRows] = {};
 };
 constexpr const char* kOptions[5] = { "pc_options_video", "pc_options_audio", "pc_options_controls", "pc_options_voice", "pc_options_chat" };
 Pages g_pages[2] = { Pages(""), Pages("_ingame") };
@@ -171,16 +180,156 @@ void Ask(Pages& p, int row, int way)
     native_menu::Ask(*p.page, row, way, g_number);
 }
 
+// ---- the controller's buttons: every action with the button it is on now, and "press a button" -----------------------------
+struct Button { const char* name; PhysicalInput input; unsigned short bit; }; // name: as the settings file writes it; bit: XInput's, 0 for the triggers
+constexpr Button kButtons[] = {
+    { "RT", PhysicalInput::RT, 0 }, { "LT", PhysicalInput::LT, 0 }, { "RB", PhysicalInput::RB, 0x0200 }, { "LB", PhysicalInput::LB, 0x0100 },
+    { "X", PhysicalInput::X, 0x4000 }, { "Y", PhysicalInput::Y, 0x8000 }, { "A", PhysicalInput::A, 0x1000 }, { "B", PhysicalInput::B, 0x2000 },
+    { "LS", PhysicalInput::LS, 0x0040 }, { "RS", PhysicalInput::RS, 0x0080 }, { "Start", PhysicalInput::Start, 0x0010 }, { "Back", PhysicalInput::Back, 0x0020 },
+};
+constexpr int kButtonCount = sizeof(kButtons) / sizeof(kButtons[0]);
+struct Bind { const char* key; PhysicalInput ButtonMap::*at; };
+constexpr Bind kBinds[] = {
+    { "Fire", &ButtonMap::fire }, { "Ads", &ButtonMap::ads }, { "Lethal", &ButtonMap::lethal }, { "Tactical", &ButtonMap::tactical },
+    { "ReloadUse", &ButtonMap::reloadUse }, { "WeaponSwitch", &ButtonMap::weaponSwitch }, { "Jump", &ButtonMap::jump }, { "CrouchProne", &ButtonMap::crouchProne },
+    { "Sprint", &ButtonMap::sprint }, { "Melee", &ButtonMap::melee }, { "Pause", &ButtonMap::pause }, { "Scoreboard", &ButtonMap::scoreboard },
+};
+const Bind* BindOf(const Row& r)
+{
+    if (native_settings::IsBind(r)) for (const Bind& b : kBinds) if (r.key == b.key) return &b;
+    return nullptr;
+}
+int Find(const char* section, const char* key) { for (size_t i = 0; i < g_rows.size(); ++i) if (g_rows[i].section == section && g_rows[i].key == key) return static_cast<int>(i); return -1; }
+void Put(int row, const std::string& value)
+{
+    if (row < 0 || g_rows[row].cur == value) return;
+    g_rows[row].cur = value;
+    g_changed[row] = true;
+    g_changedAt = GetTickCount();
+}
+
+// Which button does what, as the pages stand now: one of the layouts, or the player's own.
+ButtonMap Buttons()
+{
+    const int layout = Find("Bindings", "ButtonLayout"), flip = Find("Bindings", "FlipTriggers");
+    const std::string name = layout < 0 ? "Default" : g_rows[layout].cur;
+    if (!settings_model::EqNoCase(name, "Custom")) {
+        const ButtonLayout l = settings_model::EqNoCase(name, "Tactical") ? ButtonLayout::Tactical : settings_model::EqNoCase(name, "Lefty") ? ButtonLayout::Lefty :
+                               settings_model::EqNoCase(name, "TacticalLefty") ? ButtonLayout::TacticalLefty : ButtonLayout::Default;
+        return ResolveButtonMap(l, flip >= 0 && g_rows[flip].cur == "1");
+    }
+    ButtonMap m;
+    for (const Bind& b : kBinds)
+        if (const int r = Find("CustomBinds", b.key); r >= 0)
+            for (const Button& k : kButtons) if (settings_model::EqNoCase(g_rows[r].cur, k.name)) m.*b.at = k.input;
+    return m;
+}
+// From now on the layout is the player's own. If the button already did something else, the two change places: nothing is ever
+// left without a button, and none does two things.
+void Assign(const Bind& action, PhysicalInput to)
+{
+    ButtonMap m = Buttons();
+    const PhysicalInput was = m.*action.at;
+    for (const Bind& b : kBinds) if (m.*b.at == to) m.*b.at = was;
+    m.*action.at = to;
+    for (const Bind& b : kBinds) for (const Button& k : kButtons) if (m.*b.at == k.input) Put(Find("CustomBinds", b.key), k.name);
+    Put(Find("Bindings", "ButtonLayout"), "Custom");
+    Put(Find("Bindings", "FlipTriggers"), "0"); // (it is in the buttons themselves now)
+}
+
+struct Capture { Pages* page = nullptr; int row = -1; bool released = false; DWORD since = 0; } g_capture;
+constexpr DWORD kCaptureMs = 8000;
+
+std::string ValueOf(const Pages& p, int row, const Row& r)
+{
+    const Bind* b = BindOf(r);
+    if (!b) return native_settings::Value(r);
+    if (g_capture.page == &p && g_capture.row == row) return "PRESS A BUTTON...";
+    const PhysicalInput on = Buttons().*b->at;
+    char icon[64];
+    const char* asset = GetControllerGlyphAssetName(on, g_modConfig.glyphStyle);
+    if (asset && EngineGlyphs_WriteIconX64(asset, icon, sizeof(icon))) return icon;
+    for (const Button& k : kButtons) if (k.input == on) return k.name;
+    return "";
+}
+void SayValues(Pages& p) // all of them: one button's change can move another's
+{
+    const auto& t = p.topics[p.topic];
+    for (size_t r = 0; r < t.rows.size(); ++r) p.page->values[r].Say(ValueOf(p, static_cast<int>(r), g_rows[t.rows[r]]));
+}
+
+// Once a frame while a button is asked for. The pad is kept from the menu meanwhile (NativeSettings_HoldsPadX64).
+void Listen(Pages& p)
+{
+    if (g_capture.page != &p) return;
+    const DWORD waited = GetTickCount() - g_capture.since;
+    unsigned short buttons = 0;
+    unsigned char left = 0, right = 0;
+    const bool pad = Controller_GetRawButtonsAndTriggers(buttons, left, right);
+    const Button* pressed = nullptr;
+    if (pad) for (const Button& k : kButtons) if (k.input == PhysicalInput::LT ? left > 100 : k.input == PhysicalInput::RT ? right > 100 : (buttons & k.bit) != 0) pressed = &k;
+    if (!g_capture.released) { // the press that chose the row does not count
+        if (pad && !pressed) g_capture.released = true;
+        if (pad && waited < kCaptureMs) return;
+        if (!pad && waited < 1500) return;
+    }
+    if (g_capture.released && !pressed && waited < kCaptureMs && p.row == g_capture.row) return;
+    const int row = g_capture.row;
+    g_capture = Capture{};
+    if (pressed && row < static_cast<int>(p.topics[p.topic].rows.size()))
+        if (const Bind* b = BindOf(g_rows[p.topics[p.topic].rows[row]])) Assign(*b, pressed->input);
+    SayValues(p);
+}
+
+// ---- the sliders ----------------------------------------------------------------------------------------------------------
+void SlideTo(Pages& p, int row, const Row& r)
+{
+    double v = 0;
+    if (!p.page->slides[row] || !settings_model::ToNumber(r.cur, v)) return;
+    p.slide[row] = v;
+    p.slideDue[row] = true;
+}
+void Sliders(Pages& p)
+{
+    const auto& t = p.topics[p.topic];
+    const DWORD now = GetTickCount();
+    for (int r = 0; r < static_cast<int>(t.rows.size()); ++r) {
+        if (!p.page->slides[r]) continue;
+        const std::string name = native_menu::SlideName(r);
+        if (!FindDvarX64_Exported(name.c_str())) continue; // the page has just opened: they are made in a moment
+        if (p.slideDue[r]) {
+            p.slideDue[r] = !QueueDvarStringWriteX64(name.c_str(), settings_model::FmtNum(p.slide[r]).c_str());
+            p.slideAt[r] = now;
+            continue;
+        }
+        const char* s = GetDvarStringX64_Exported(name.c_str());
+        double v = 0;
+        if (!s || !settings_model::ToNumber(s, v)) continue;
+        const double wide = p.page->slide[r]->max - p.page->slide[r]->min;
+        if (std::fabs(v - p.slide[r]) <= wide * 1e-4) { p.slideAt[r] = now - 1000; continue; }
+        if (now - p.slideAt[r] < 250) continue; // ours is still on its way
+        p.slide[r] = v; // the mouse has moved it
+        const int index = t.rows[r];
+        Put(index, native_settings::Stop(g_rows[index], v));
+        p.page->values[r].Say(ValueOf(p, r, g_rows[index]));
+    }
+}
+
 void ShowTopic(Pages& p, int topic)
 {
     p.topic = topic;
     p.row = -2;
+    if (g_capture.page == &p) g_capture = Capture{};
     const auto& t = p.topics[topic];
     const int n = static_cast<int>(t.rows.size());
     for (int r = 0; r < n; ++r) {
         const Row& s = g_rows[t.rows[r]];
         p.page->names[r].Say(native_settings::Shorter(native_settings::Caption(s), 32));
-        p.page->values[r].Say(native_settings::Value(s));
+        p.page->values[r].Say(ValueOf(p, r, s));
+        double min = 0, max = 0, step = 0;
+        const bool slides = native_settings::Slides(s, min, max, step);
+        native_menu::Slide(*p.page, r, slides, min, max);
+        SlideTo(p, r, s);
         Ask(p, r, 0);
         Ask(p, r, 1);
     }
@@ -197,17 +346,30 @@ void Requests(Pages& p)
     char way = 0;
     int row = -1;
     unsigned number = 0;
+    if (p.topic < 0) return;
     if (sscanf_s(g_lastAsk.c_str(), "%c_%d_%u", &way, 1u, &row, &number) != 3 || (way != 'n' && way != 'p')) return;
     if (p.topic < 0 || row < 0 || row >= static_cast<int>(p.topics[p.topic].rows.size()) || number != p.asks[row][way == 'n']) return; // an old one
     const int index = p.topics[p.topic].rows[row];
     Row& r = g_rows[index];
     std::string to;
     Ask(p, row, way == 'n');
+    if (BindOf(r)) { // A, Enter, a click, left or right: now press the button that is to do it
+        g_capture = Capture{};
+        g_capture.page = &p;
+        g_capture.row = row;
+        g_capture.since = GetTickCount();
+        SayValues(p);
+        return;
+    }
     if (!native_settings::Step(r, way == 'n', to)) return;
-    r.cur = to;
-    p.page->values[row].Say(native_settings::Value(r));
-    g_changed[index] = true;
-    g_changedAt = GetTickCount();
+    Put(index, to);
+    SlideTo(p, row, r);
+    SayValues(p);
+}
+
+std::string AboutRow(const Row& r)
+{
+    return BindOf(r) ? "Choose it, then press the button that is to do this on the controller. If that button already does something else, the two change places. To go back to a layout of the game's, choose it at the top." : native_settings::About(r);
 }
 
 void Live(Pages& p)
@@ -222,19 +384,21 @@ void Live(Pages& p)
         p.topic = -1;
     }
     p.open = open;
-    if (!open) return;
+    if (!open) { if (g_capture.page == &p) g_capture = Capture{}; return; }
 
     int topic = -1, row = -1;
     for (int k = 0; k < p.page->topics; ++k) if (p.page->topic[k]->window.flags & native_menu::kFocused) topic = k;
-    for (int r = 0; r < native_menu::kRows; ++r) if (p.page->row[r]->window.flags & native_menu::kFocused) row = r;
+    for (int r = 0; r < native_menu::kRows; ++r) if ((p.page->row[r]->window.flags | p.page->slider[r]->window.flags) & native_menu::kFocused) row = r;
     if (row < 0 && topic >= 0 && topic != p.topic) ShowTopic(p, topic);
     else if (p.topic < 0) ShowTopic(p, 0);
     if (row != p.row) {
         p.row = row;
         const auto& t = p.topics[p.topic];
-        p.page->about.Say(row >= 0 && row < static_cast<int>(t.rows.size()) ? native_settings::About(g_rows[t.rows[row]]) : "");
+        p.page->about.Say(row >= 0 && row < static_cast<int>(t.rows.size()) ? AboutRow(g_rows[t.rows[row]]) : "");
     }
     Requests(p);
+    Listen(p);
+    Sliders(p);
 }
 
 void Frame()
@@ -267,6 +431,8 @@ int Fault(unsigned long code)
 }
 
 } // namespace
+
+extern "C" int NativeSettings_HoldsPadX64() { return g_capture.page != nullptr && !g_off; }
 
 void NativeSettings_FrameX64()
 {

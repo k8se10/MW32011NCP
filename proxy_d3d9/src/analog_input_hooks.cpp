@@ -70,6 +70,7 @@ extern "C" void PollPauseToggleX64();
 extern "C" void InjectControllerMenuBackX64();
 extern "C" void InjectControllerMenuNavX64();
 extern "C" int NcpPluginUiCaptureX64(); // d3d9_hook.cpp
+extern "C" int NativeSettings_HoldsPadX64(); // native_settings_x64.cpp: a button is being chosen, no menu may take it
 extern "C" bool IsMenuActiveX64_Exported();
 // Defined in analog_input_hooks_x64.cpp -- x64-only, the automated "open pause
 // then close it again" unstick cycle for the "needs a click for input" bug,
@@ -9853,7 +9854,7 @@ extern "C" void __cdecl InjectMenuInputTick()
     bool heldBack = false;
     {
         static bool s_letGo = true;
-        if (NcpPluginUiCaptureX64() || (NcpModalOnScreenX64() && IsMenuActiveX64_Exported())) {
+        if (NcpPluginUiCaptureX64() || NativeSettings_HoldsPadX64() || (NcpModalOnScreenX64() && IsMenuActiveX64_Exported())) {
             s_letGo = false;
             heldBack = true;
         } else if (!s_letGo) {

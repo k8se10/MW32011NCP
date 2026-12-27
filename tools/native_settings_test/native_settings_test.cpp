@@ -22,6 +22,7 @@ SAME(Item, floatExps, itemDef_s, floatExpressions); SAME(Item, visible, itemDef_
 SAME(Item, textAlign, itemDef_s, textAlignMode); SAME(Item, textScale, itemDef_s, textscale); SAME(Item, textStyle, itemDef_s, textStyle); SAME(Item, parent, itemDef_s, parent); SAME(Item, type, itemDef_s, type);
 SAME(Window, flags, windowDef_t, dynamicFlags); SAME(Window, fixed, windowDef_t, staticFlags); SAME(Window, background, windowDef_t, background);
 SAME(Data, onOpen, menuData_t, onOpen); SAME(Data, onClose, menuData_t, onClose); SAME(Data, onESC, menuData_t, onESC); SAME(Data, onKey, menuData_t, onKey);
+static_assert(offsetof(SliderData, min) == offsetof(e::editFieldDef_s, minVal) && offsetof(SliderData, max) == offsetof(e::editFieldDef_s, maxVal) && sizeof(SliderData) == sizeof(e::editFieldDef_s)); SAME(Item, dvar, itemDef_s, dvar); SAME(Item, data, itemDef_s, typeData);
 static_assert(offsetof(native_menu::Menu, items) == 0xC0 && offsetof(native_menu::Menu, count) == 0xB8 && offsetof(native_menu::Item, onKey) == 0x160 && offsetof(Data, onKey) == 0x40 && offsetof(Data, onESC) == 0x30);
 
 static int g_failed = 0, g_passed = 0;
@@ -111,9 +112,20 @@ int main(int c, char** v)
             Check(page.row[r]->action == page.askSet[r][1], "A goes on to the next value");
         }
     }
+    // the sliders: the game's own kind, each with a variable of its own, lighting its row up, with the row's keys
+    std::set<std::string> knobs; int sliders = 0, binds = 0;
+    for (int r = 0; r < kRows; ++r) { const auto* z = page.slider[r]; Check(z->type == kSliderType && z->dvar && knobs.insert(z->dvar).second && z->data == page.slide[r], "a slider of its own"); Check(z->onKey == page.row[r]->onKey, "with the row's keys"); const std::string on = z->onFocus && z->onFocus->count ? z->onFocus->list[0]->script : ""; Check(on.find("NCP_SET_" + std::to_string(r) + "\"") != std::string::npos && on.find("\"self\"") == std::string::npos, "it lights its row up: " + on); Check(std::string(page.menu->data->onOpen->list[page.menu->data->onOpen->count - 1]->script).find("set " + std::string(z->dvar) + " 0") != std::string::npos, "its variable is made when the page opens"); }
+    for (int t = 0; t < page.topics; ++t) {
+        for (size_t r = 0; r < topics[t].rows.size(); ++r) { double a = 0, b = 0, s = 0; const bool on = native_settings::Slides(rows[topics[t].rows[r]], a, b, s); Slide(page, static_cast<int>(r), on, a, b); sliders += on; binds += native_settings::IsBind(rows[topics[t].rows[r]]); if (on) { double v = 0; settings_model::ToNumber(rows[topics[t].rows[r]].cur, v); Check(a < b && v >= a && v <= b && s > 0, "the value is on the slider"); settings_model::Row n = rows[topics[t].rows[r]]; for (int i = 0; i <= 40; ++i) { double d = 0; const std::string at = native_settings::Stop(n, a + (b - a) * i / 40); Check(settings_model::ToNumber(at, d) && d >= a - 1e-6 && d <= b + 1e-6, n.key + " dragged to " + at); } } }
+        Use(page, static_cast<int>(topics[t].rows.size()), t);
+        for (int r = 0; r < kRows; ++r) Check(((page.slider[r]->window.flags & kVisible) != 0) == (r < static_cast<int>(topics[t].rows.size()) && page.slides[r]), "a slider shows where there is one");
+    }
+    Check(sliders > 25 && binds == 12, "sliders and buttons are there"); printf("%d sliders, %d buttons\n", sliders, binds);
+    for (const auto& k : native_settings::kKnown) { bool there = false; for (const auto& r : rows) there = there || (r.key == k.key && r.section == k.section); Check(there, std::string("in the settings file: ") + k.key); Check(strlen(k.label) <= 32, std::string("fits: ") + k.label); }
     for (int t = 0; t < page.topics; ++t) Check(have.count("NCP_LIST_" + std::to_string(t)) == 1, "every topic has its entry");
     // as somebody would see it: a page of video settings, the third row chosen
-    int look = 0; for (int t = 0; t < page.topics; ++t) if (topics[t].rows.size() > topics[look].rows.size()) look = t;
+    int look = 0; if (c > 5) for (int t = 0; t < page.topics; ++t) if (topics[t].title == v[5]) look = t;
+    for (size_t r = 0; r < topics[look].rows.size(); ++r) { double a = 0, b = 0, s = 0; const bool on = native_settings::Slides(rows[topics[look].rows[r]], a, b, s); Slide(page, static_cast<int>(r), on, a, b); }
     Use(page, static_cast<int>(topics[look].rows.size()), look); page.title.Say(topics[look].title);
     for (size_t r = 0; r < topics[look].rows.size(); ++r) { page.names[r].Say(native_settings::Caption(rows[topics[look].rows[r]])); page.values[r].Say(native_settings::Value(rows[topics[look].rows[r]])); }
     page.about.Say(native_settings::About(rows[topics[look].rows[2]]));
