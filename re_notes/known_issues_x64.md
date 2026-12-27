@@ -12529,7 +12529,7 @@ Diagnostics were off and these log lines carry no timestamps, so the log cannot 
 
 ([Git issue #415](https://github.com/k8se10/MW32011NCP/issues/415))
 
-**Status:** Partially Resolved (2026-12-27): single player prompts, menu shortcuts and the select button are now drawn by the engine inside its own text, built and tested offline, awaiting an in-game pass (see the last entry). Multiplayer still uses the overlay icons. Same report: many glyph fixes are needed across the game's screens (menus, Survival, Campaign, Spec Ops). Plan: walk each screen with a controller, list every prompt that still shows a keyboard key or sits in the wrong place, and fix them as one pass. Related earlier work: the x64 glyph substitution notes under issue #1 and `re_notes/x64_feature_parity_audit.md`.
+**Status:** Partially Resolved (2026-12-27): single player prompts, menu shortcuts and the select button are now drawn by the engine inside its own text. Menus confirmed in game (2026-12-27); prompts during a match tested offline only, awaiting a pass in Survival and Campaign (see the last entry). Multiplayer still uses the overlay icons. Same report: many glyph fixes are needed across the game's screens (menus, Survival, Campaign, Spec Ops). Plan: walk each screen with a controller, list every prompt that still shows a keyboard key or sits in the wrong place, and fix them as one pass. Related earlier work: the x64 glyph substitution notes under issue #1 and `re_notes/x64_feature_parity_audit.md`.
 
 ### Investigation (2026-12-11): x86 glyph handling with no x64 counterpart by name (needs a per-screen check)
 - QTE prompts (`fonts/objectiveFont`), unfinished on x86 too.
