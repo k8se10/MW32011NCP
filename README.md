@@ -42,7 +42,9 @@
 > | **Americas East** | 11:30 pm ET (04:30 UTC, 1 Jan) | 11:54 pm ET (04:54 UTC, 1 Jan) |
 > | **Americas West** | 11:30 pm PT (07:30 UTC, 1 Jan) | 11:54 pm PT (07:54 UTC, 1 Jan) |
 >
-> **Missed it?** It is replayed every hour, on the hour, for three days from 1 January, 09:00 UTC. The doors to a replay open 15 minutes before it and close when it starts.
+> Once it begins, the whole event takes about 10 to 15 minutes. If your game crashes or you lose your connection, you can go back in from the menu while it is on.
+>
+> **Missed it?** It is replayed every hour, on the hour, for three days from 1 January, 09:00 UTC. The replays are the same for everybody, whatever your region. Their doors open 15 minutes before and close when they start.
 >
 > **To join** you need `v0.0.7-x64`, which is not out yet, a Steam copy of the game and an internet connection. The event is free and a separate download, which the game offers you when it starts. It runs in the Campaign and Special Ops game, not in Multiplayer.
 >

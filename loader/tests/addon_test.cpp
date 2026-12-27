@@ -139,14 +139,27 @@ int main(int argc, char** argv)
     g_modal.clear(); Run(1); Check(g_modal.empty(), "said once");
     PrepareAddons(); Check(!FileExists(fdll) && !FileExists(frec), "deleted at the next start");
 
-    // --- Over: an event that cleans up after itself ---
-    TerminateHooksForTest(); unload("dummy_addon.dll");
-    const std::string soon = std::to_string(static_cast<long long>(time(nullptr)) + 3600);
-    WritePrivateProfileStringA("Addon", "revision", "1", Path("plugins\\dummy_addon.addon").c_str());
-    List(With(two, "\"revision\"", "\"until\": " + soon + ", \"removeWhenOver\": true, \"revision\"")); Run(1); Check(g_asked == 1, "installed until it is over");
-    PrepareAddons(); Check(FileExists(dll), "not over yet: stays");
-    WritePrivateProfileStringA("Addon", "removeAt", std::to_string(static_cast<long long>(time(nullptr)) - 1).c_str(), Path("plugins\\dummy_addon.addon").c_str());
-    FinishPendingUpdateWork(); PrepareAddons(); Check(!FileExists(dll) && !FileExists(Path("plugins\\dummy_files\\sub\\a.txt")) && GetFileAttributesA(Path("plugins\\dummy_files").c_str()) == INVALID_FILE_ATTRIBUTES && GetFileAttributesA(Path("plugins").c_str()) != INVALID_FILE_ATTRIBUTES, "over: files and empty folders are gone");
+    // --- Expiry: an event that is over. A real one, that runs out while the test waits ---
+    TerminateHooksForTest(); unload("dummy_addon.dll"); PrepareAddons(); RemoveAddon("dummy_addon", "for the test"); Check(!FileExists(dll), "a clean start");
+    const auto expires = [&](const std::string& entry, int in) { return With(entry, "\"revision\"", "\"until\": " + std::to_string(static_cast<long long>(time(nullptr)) + in) + ", \"leaves\": [\"plugins\\\\dummy_files\\\\save.txt\", \"plugins\\\\dummy_save.txt\"], \"revision\""); };
+    const auto rest = [&] { std::vector<std::string> f; ListFiles(Path("plugins\\"), "", f); std::string s; for (const std::string& n : f) if (n.find("dummy") != std::string::npos) s += n + " "; return s; };
+    List(With(two, "\"revision\"", "\"leaves\": [\"plugins\\\\..\\\\iw5sp.exe\"], \"revision\"")); Run(1); Check(g_asked == 0, "an entry that names files outside plugins as its own is ignored");
+    List(With(two, "\"revision\"", "\"leaves\": [\"plugins\\\\mw32011ncp.dll\"], \"revision\"")); Run(1); Check(g_asked == 0, "or the mod itself");
+    const auto quiet = [] { WritePrivateProfileStringA("Addons", "UnfinishedStarts", "0", StatePath().c_str()); }; // a start that ended normally (StartEndedNormally says so once in the life of a process, and this one stands for many)
+    quiet(); const time_t over = time(nullptr) + 25; List(expires(two, 25)); Run(1); Check(g_asked == 1 && FileExists(dll) && time(nullptr) < over - 5, "installed, some seconds before it expires");
+    Write(Path("plugins\\dummy_files\\save.txt"), "mine"); Write(Path("plugins\\dummy_save.txt"), "mine"); Write(Path("plugins\\other_dummy_file.txt"), "somebody else's");
+    FinishPendingUpdateWork(); PrepareAddons(); LoadPlugins(); Check(GetModuleHandleA("dummy_addon.dll") && target(10) == 121, "the game starts before that: it loads and works"); quiet();
+    while (time(nullptr) <= over) Sleep(200); Check(target(10) == 121 && FileExists(dll), "it expires while the game runs: nothing is pulled away from under it");
+    Run(1); Check(g_asked == 0, "and it is not offered any more"); Check(!AddonMayLoad("dummy_addon.dll"), "nor would it load again");
+    TerminateHooksForTest(); unload("dummy_addon.dll"); FinishPendingUpdateWork(); PrepareAddons();
+    Check(!FileExists(dll) && !FileExists(Path("plugins\\dummy_addon.addon")) && rest() == "other_dummy_file.txt " && GetFileAttributesA(Path("plugins\\dummy_files").c_str()) == INVALID_FILE_ATTRIBUTES, "the next start: deleted from the disk, with its folders and what it wrote itself; somebody else's file stays");
+    LoadPlugins(); Check(!GetModuleHandleA("dummy_addon.dll") && target(10) == 21, "and the game runs without it"); Run(1); Check(g_asked == 0, "and stays without it");
+
+    // One that cannot be deleted at once (another program has it open): it does not load all the same, and goes at a later start.
+    List(expires(two, 2)); Run(1); Check(g_asked == 1 && FileExists(dll), "installed once more"); Sleep(2500);
+    HANDLE busy = CreateFileA(dll.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr); FinishPendingUpdateWork(); PrepareAddons(); LoadPlugins();
+    Check(FileExists(dll) && FileExists(Path("plugins\\dummy_addon.addon")) && !GetModuleHandleA("dummy_addon.dll"), "expired but held open: still there, not loaded"); CloseHandle(busy);
+    TerminateHooksForTest(); PrepareAddons(); Check(!FileExists(dll) && !FileExists(Path("plugins\\dummy_addon.addon")), "and deleted at the start after that"); quiet();
 
     // --- An add-on that crashes the game while it starts ---
     List(fix); WritePrivateProfileStringA("Addons", nullptr, nullptr, StatePath().c_str()); Run(1); WritePrivateProfileStringA("Addons", "UnfinishedStarts", "0", StatePath().c_str());

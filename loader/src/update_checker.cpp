@@ -30,14 +30,15 @@
 //   { "schema": 1, "addons": [ { "id": "example", "name": "Example", "about": "One line.", "tag": "addon-example-r1",
 //     "revision": 1, "ncp": ["v0.0.7-x64.."], "game": "sp", "until": 1798761600 } ] }
 //   id: the plugin's file name without .dll (a-z, 0-9, _). ncp: version ranges as above, at least one. game: "sp", "mp"
-//   or absent for both. until: unix time after which it is no longer offered, absent for no end. askAgainHours: a player
+//   or absent for both. until: unix time at which it expires, absent for never: from then on it is
+//   not offered, and wherever it is installed it is deleted from the disk, with all its files, at the next start of the
+//   game before anything loads. leaves: files it writes by itself below plugins\, deleted along with it. askAgainHours: a player
 //   who said no is asked again after this long, for things that are over soon; absent: never again for that revision.
 // The player is always asked. The package is <tag>.zip plus <tag>.zip.sig on that GitHub release and goes through the
 // same size, digest and signature checks and the same install as an update. It may only hold plugins\<id>.dll, its .sig
 // (the loader loads it by that signature, see plugin_host.cpp) and files in subfolders of plugins\. Installed and
 // skipped revisions are kept: what is installed in plugins\<id>.addon beside it, a "no" in mw3ncp_state.ini [Addons]. A
 // higher revision is offered again. tools/package_addon.ps1 builds and signs the package.
-//   removeWhenOver: true with "until" deletes it, with all its files, at the first start after that time.
 //   "remove": [ { "id": "example", "upTo": 1 } ] beside "addons" takes a bad one back: revisions up to that one are not
 //   loaded any more and are deleted at the next start.
 //
@@ -985,7 +986,8 @@ void CheckForNcpUpdate(const Version& current)
 
 struct Addon {
     std::string id, name, about, tag, game;
-    bool fix = false, removeWhenOver = false;
+    bool fix = false;
+    std::vector<std::string> leaves;
     int revision = 0, askAgainHours = 0;
     int64_t until = 0;
     std::vector<std::string> ncp;
@@ -1024,7 +1026,10 @@ bool ParseAddon(const JVal& v, Addon& out)
     if (game && game->type == JVal::Str) out.game = game->str;
     if (const JVal* again = v.Get("askAgainHours"); again && again->type == JVal::Num && again->num >= 1 && again->num <= 8760) out.askAgainHours = static_cast<int>(again->num);
     for (const JVal& r : ncp->arr) if (r.type == JVal::Str) out.ncp.push_back(r.str);
-    if (const JVal* over = v.Get("removeWhenOver")) out.removeWhenOver = over->type == JVal::Bool && over->num != 0 && out.until > 0;
+    if (const JVal* leaves = v.Get("leaves"); leaves && leaves->type == JVal::Arr) for (const JVal& f : leaves->arr) {
+        if (f.type != JVal::Str || f.str.size() > 200 || !MayDelete(f.str) || f.str.find_first_of("*?\r\n") != std::string::npos) return false;
+        out.leaves.push_back(f.str);
+    }
     const JVal* kind = v.Get("kind");
     out.fix = kind && kind->type == JVal::Str && kind->str == "fix";
     if (kind && !out.fix) return false; // a kind this version does not know
@@ -1069,7 +1074,9 @@ bool WriteRecord(const Addon& a)
 {
     std::vector<std::string> files;
     if (!ListFiles(StagedDir(), "", files)) return false;
-    for (const std::string& was : ReadRecord(a.id, true).files) { // what an earlier revision brought and this one no longer has: still ours to remove
+    std::vector<std::string> more = ReadRecord(a.id, true).files; // what an earlier revision brought and this one no longer has: still ours to remove
+    more.insert(more.end(), a.leaves.begin(), a.leaves.end());
+    for (const std::string& was : more) {
         bool listed = false;
         for (const std::string& f : files) listed = listed || _stricmp(f.c_str(), was.c_str()) == 0;
         if (!listed) files.push_back(was);
@@ -1079,7 +1086,7 @@ bool WriteRecord(const Addon& a)
     std::string ncp;
     for (const std::string& r : a.ncp) ncp += (ncp.empty() ? "" : ",") + r;
     fprintf(f, "; Written by MW32011NCP's updater: what this add-on installed. Needed to update and to remove it.\n[Addon]\nname=%s\nrevision=%d\nncp=%s\nremoveAt=%lld\n[Files]\n",
-        a.name.c_str(), a.revision, ncp.c_str(), a.removeWhenOver ? static_cast<long long>(a.until) : 0ll);
+        a.name.c_str(), a.revision, ncp.c_str(), static_cast<long long>(a.until));
     for (size_t i = 0; i < files.size(); ++i) fprintf(f, "%zu=%s\n", i, files[i].c_str());
     const bool ok = ferror(f) == 0;
     fclose(f);
@@ -1213,7 +1220,7 @@ void PrepareAddons()
         const Record r = ReadRecord(id);
         if (!r.known) continue;
         if (r.withdrawn >= r.revision) RemoveAddon(id, "taken back");
-        else if (r.removeAt && now >= r.removeAt) RemoveAddon(id, "it is over");
+        else if (r.removeAt && now >= r.removeAt) RemoveAddon(id, "it has expired");
         else if (IsFixId(id) && !FitsAny(r.ncp, current)) RemoveAddon(id, "a fix for another NCP version; this one has it built in");
     }
     const int unfinished = GetPrivateProfileIntA("Addons", "UnfinishedStarts", 0, StatePath().c_str());
@@ -1243,6 +1250,7 @@ bool AddonMayLoad(const char* fileName)
         return true; // put there by hand
     }
     if (r.withdrawn >= r.revision) { Log("[addons] %s has been taken back -- not loaded", id.c_str()); return false; }
+    if (r.removeAt && static_cast<int64_t>(time(nullptr)) >= r.removeAt) { Log("[addons] %s has expired -- not loaded", id.c_str()); return false; }
     if (!FitsAny(r.ncp, current)) { Log("[addons] %s r%d is not for this NCP version -- not loaded", id.c_str(), r.revision); return false; }
     return true;
 }

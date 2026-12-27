@@ -208,7 +208,7 @@ numbers. A number is never used twice and a fix is never revised: a corrected on
 taken back. The game shows them after the version's status ("Latest + FP1").
 
 **Every fix plugin is fully built into the next release.** No exceptions, and no release without it. A fix names the last
-version it is for, and the game deletes it by itself as soon as another version runs.
+version it is for, and the game deletes it from the disk by itself as soon as another version runs.
 
 **Testing.** More than for a release, not less, because it goes straight to everyone. Each fix has a record in
 [`re_notes/fix_plugins/`](re_notes/fix_plugins/TEMPLATE.md) with every test done on the signed package itself: the

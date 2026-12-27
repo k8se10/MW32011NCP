@@ -14,7 +14,9 @@
 # Usage: powershell -NoProfile -File tools\package_addon.ps1 -Id example -Name "Example" -About "One line." -Dll path\example.dll
 #          -Ncp "v0.0.7-x64.." [-Revision 1] [-Content folder -ContentTo "example"] [-Exclude "cache","notes*"]
 #          [-Game sp|mp] [-Until "2027-01-05T12:00:00Z"] [-OutDir folder]
-#          [-AskAgainHours 24] [-RemoveWhenOver]
+#          [-AskAgainHours 24] [-Leaves "plugins\example\save.txt"]
+# -Until is when it expires: from then on it is not offered, and the game deletes it from the disk, with all its files, at its
+# next start. -Leaves names files the add-on writes by itself, so that they go with it.
 #
 # Fix plugins (emergencies only, LTS_POLICY.md "Fix plugins"): -Fix 1 instead of -Id makes FP1. -Ncp must name the last
 # version it is for, and re_notes\fix_plugins\FP1.md must exist with every test ticked (copy TEMPLATE.md). There is no
@@ -38,7 +40,7 @@ param(
     [ValidateSet("", "sp", "mp")][string]$Game = "",
     [string]$Until = "",
     [int]$AskAgainHours = 0,
-    [switch]$RemoveWhenOver,
+    [string[]]$Leaves = @(),
     [string]$FixNotes = "",
     [string]$OutDir = ""
 )
@@ -58,7 +60,7 @@ if ($Fix) {
     if ($open.Count) { throw "FP$Fix has not passed all its tests:`n$($open -join "`n")" }
     if ($done -lt 12) { throw "FP$Fix.md lists only $done passed tests: TEMPLATE.md has more than that, do not remove any" }
 } elseif ($Id -match '^fp[0-9]+$') { throw "fp and a number is for fixes: use -Fix" }
-if ($RemoveWhenOver -and -not $Until) { throw "-RemoveWhenOver needs -Until" }
+foreach ($f in $Leaves) { if ($f -notmatch '^plugins\\[^:*?/]+$' -or $f -match '\.\.' -or $f -match '^plugins\\mw32011') { throw "-Leaves '$f': a file below plugins\, with backslashes" } }
 if ($AskAgainHours -lt 0 -or $AskAgainHours -gt 8760) { throw "-AskAgainHours is 1 to 8760" }
 if ($Id -cnotmatch '^[a-z0-9_]{1,40}$' -or $Id -match '^mw32011n[cs]p') { throw "-Id must be a-z, 0-9 and _, and not one of the mod's own parts" }
 if ($Name.Length -gt 60 -or $About.Length -gt 240 -or "$Name$About" -match '[^ -~]') { throw "-Name (60) and -About (240) must be short, plain ASCII: the game shows them in a notice" }
@@ -101,7 +103,7 @@ try {
     if ($Until) { $entry.until = [DateTimeOffset]::Parse($Until, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AssumeUniversal).ToUnixTimeSeconds() }
     if ($Fix) { $entry.kind = "fix" }
     if ($AskAgainHours) { $entry.askAgainHours = $AskAgainHours }
-    if ($RemoveWhenOver) { $entry.removeWhenOver = $true }
+    if ($Leaves) { $entry.leaves = @($Leaves) }
     $json = $entry | ConvertTo-Json
     [System.IO.File]::WriteAllText((Join-Path (Resolve-Path $OutDir) "$tag.json"), $json)
 
