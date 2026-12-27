@@ -418,6 +418,25 @@ namespace dxvk {
     bool NeedsUpload(UINT Subresource) const { return m_needsUpload.get(Subresource); }
     bool NeedsAnyUpload() { return m_needsUpload.any(); }
 
+    /**
+     * \brief Notes that a subresource has been written (d3d9.dropManagedCopies)
+     * \returns True once, when every subresource has been written: the system
+     *          memory copy of a managed texture can go after the upload
+     */
+    bool NoteWritten(UINT Subresource) {
+      if (m_copyDecided)
+        return false;
+
+      m_written.set(Subresource, true);
+
+      for (uint32_t i = 0; i < CountSubresources(); i++) {
+        if (!m_written.get(i))
+          return false;
+      }
+
+      return m_copyDecided = true;
+    }
+
     void SetNeedsMipGen(bool value) { m_needsMipGen = value; }
     bool NeedsMipGen() const { return m_needsMipGen; }
 
@@ -562,6 +581,9 @@ namespace dxvk {
     D3D9SubresourceBitset         m_needsReadback = { };
 
     D3D9SubresourceBitset         m_needsUpload = { };
+
+    D3D9SubresourceBitset         m_written = { };
+    bool                          m_copyDecided = false;
 
     DWORD                         m_exposedMipLevels = 0;
 

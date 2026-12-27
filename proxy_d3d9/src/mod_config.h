@@ -814,6 +814,11 @@ struct ModConfig
     // default and logs what was actually picked, never a hard failure.
     char preferredGpuName[64] = "";
 
+    // DropTextureCopies (2026-12-27) -- [Video], Vulkan only: MW32011DXVK uploads a managed
+    // texture as soon as it is filled and frees its system memory copy (d3d9.dropManagedCopies).
+    // Found on a phone: the event's 1.8 GB of textures were held twice and the game was closed.
+    bool dropTextureCopies = true;
+
     // [Video] DxvkUseBundledFile (2026-09-30) -- **DEFAULT false, reverted
     // same session it was added.** Direct correction: "thats not true dxvk
     // was running from the inbedded one like it should we shouldnt be
