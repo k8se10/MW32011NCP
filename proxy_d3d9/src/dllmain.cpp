@@ -1083,6 +1083,15 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved)
         g_mainThreadId = GetCurrentThreadId(); // see g_mainThreadId's own comment above
         DisableThreadLibraryCalls(hModule);
         LogInit();
+        if (SecondCopy::IsSecond()) { // a guest on this PC: a save of its own, or nothing at all
+            const char* why = "The second copy is for Campaign, Special Ops and Survival (iw5sp.exe) only.";
+            if (DetectGameExecutable() != GameExecutable::SP || !SecondCopy::BeginGuest(&why)) {
+                Log(why);
+                if (g_log) fflush(g_log);
+                MessageBoxA(nullptr, why, "MW32011NCP: second copy", MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND);
+                TerminateProcess(GetCurrentProcess(), 1);
+            }
+        }
         LoadModConfig(); // task #14 -- must run before InstallAnalogInputHooks reads g_modConfig
         // As early as possible, before the native engine gets a real chance to read
         // players2/config.cfg itself -- see native_config_backup.h's own comment for
@@ -1374,6 +1383,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved)
             // (ncnn) closes its Vulkan device there, long after the driver's own threads are gone, and crashed inside the
             // driver on every quit (dump of 2026-12-27: vkDestroyDevice from the exit table). The game has already shut
             // itself down and saved by now, so end here.
+            SecondCopy::EndGuest();
             TerminateProcess(GetCurrentProcess(), 0);
             break;
         }

@@ -1,3 +1,4 @@
+#include "second_copy.h"
 #include "native_config_backup.h"
 
 #include <windows.h>
@@ -56,6 +57,7 @@ namespace
 void BackupOrRestoreNativeConfigCfg()
 {
     char configPath[MAX_PATH], backupPath[MAX_PATH];
+    if (SecondCopy::IsSecond()) return; // the main save is not this copy's business
     if (!BuildExeRelativePath("players2\\config.cfg", configPath, sizeof(configPath))) return;
     if (!BuildExeRelativePath("players2\\config.cfg.mw3ncp-backup", backupPath, sizeof(backupPath))) return;
 

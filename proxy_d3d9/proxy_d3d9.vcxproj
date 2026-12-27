@@ -349,6 +349,7 @@
     <ClCompile Include="src\config_overrides.cpp" />
     <ClCompile Include="src\engine_glyphs_x64.cpp" Condition="'$(Platform)'=='x64'" />
     <ClCompile Include="src\native_settings_x64.cpp" Condition="'$(Platform)'=='x64'" />
+    <ClCompile Include="src\second_copy_x64.cpp" Condition="'$(Platform)'=='x64'" />
   </ItemGroup>
   <!-- forward_stubs_x64.asm moved to loader/src/ (2026-12-08): x64 export forwarding is the loader's job now. -->
   <ItemGroup>

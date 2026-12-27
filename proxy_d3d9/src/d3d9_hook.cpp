@@ -49,6 +49,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include "second_copy.h"
 #include "../third_party/minhook/include/MinHook.h"
 #include "overlay_hud.h"
 #include "mod_config.h"
@@ -339,7 +340,7 @@ BOOL WINAPI Hook_SetCursorPos(int x, int y)
 {
     g_gameCursorTarget = { x, y };
     g_haveGameCursorTarget = true;
-    if (PluginUiCapture()) return TRUE;
+    if (PluginUiCapture() || SecondCopy::IsSecond()) return TRUE; // (the mouse belongs to the other copy)
     return g_origSetCursorPos ? g_origSetCursorPos(x, y) : FALSE;
 }
 
@@ -351,7 +352,7 @@ bool g_getCursorPosHookInstalled = false;
 
 BOOL WINAPI Hook_GetCursorPos(LPPOINT lpPoint)
 {
-    if (PluginUiCapture() && (g_haveGameCursorTarget || g_haveLastRealCursorPos)) {
+    if ((PluginUiCapture() || SecondCopy::IsSecond()) && (g_haveGameCursorTarget || g_haveLastRealCursorPos)) {
         if (lpPoint) *lpPoint = g_haveGameCursorTarget ? g_gameCursorTarget : g_lastRealCursorPos;
         return TRUE;
     }
@@ -425,7 +426,7 @@ bool g_mouseCaptureHooksInstalled = false;
 
 HWND WINAPI Hook_SetCapture(HWND hWnd)
 {
-    if (SwallowMouseClicksActive() || PluginUiCapture()) {
+    if (SwallowMouseClicksActive() || PluginUiCapture() || SecondCopy::IsSecond()) {
         return nullptr; // never grant the real game mouse capture while editing
     }
     if (!g_origSetCapture) return nullptr;
@@ -434,6 +435,7 @@ HWND WINAPI Hook_SetCapture(HWND hWnd)
 
 BOOL WINAPI Hook_ClipCursor(const RECT* lpRect)
 {
+    if (SecondCopy::IsSecond()) return TRUE; // not even freed: the other copy may be holding it
     if (SwallowMouseClicksActive() || PluginUiCapture()) {
         // Force the cursor free regardless of what the real game asked to clip to --
         // if it's already confined from before editing started, this releases it;
@@ -582,6 +584,9 @@ extern "C" void NotifyWindowFocusLostX64(); // analog_input_hooks_x64.cpp
 
 LRESULT CALLBACK HookWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
+    // The second copy of the game never hears that another window is in front, or it would stop playing (second_copy.h).
+    if (SecondCopy::IsSecond() && (msg == WM_KILLFOCUS || (msg == WM_ACTIVATEAPP && wParam == FALSE) ||
+                                   (msg == WM_ACTIVATE && LOWORD(wParam) == WA_INACTIVE))) return 0;
     if (g_keybindCaptureActive) {
         const char* keyName = nullptr;
         if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) {
@@ -1550,6 +1555,7 @@ extern "C" void HookD3D9CreateDevice(void* realD3D9)
     if (!realD3D9) return;
     InstallGetCursorPosHook();
     InstallMouseCaptureSuppressionHooks();
+    SecondCopy::InstallAlwaysInFront([] { return g_gameHwnd; });
     void** d3d9Vtable = *reinterpret_cast<void***>(realD3D9);
     void* realCreateDevice = d3d9Vtable[kCreateDeviceVtableIndex];
 
@@ -1579,6 +1585,7 @@ extern "C" void NcpSetPluginUiCaptureX64(int on)
             }
         InstallGetCursorPosHook();
         InstallMouseCaptureSuppressionHooks();
+    SecondCopy::InstallAlwaysInFront([] { return g_gameHwnd; });
         if (g_origClipCursor) g_origClipCursor(nullptr);
         ReleaseCapture();
     }
