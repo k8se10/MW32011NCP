@@ -71,8 +71,9 @@ MW3 has no emotes, no third-person player and no way to play custom animations. 
 | All of it together with the 1,100 extra emotes and their props, on v2.0 ([`gta-extras/`](gta-extras/README.md)) | 🚧 Merged and tested offline, not yet in game |
 | Miku Miku Beam with damage, knockback and the full stage show | ✅ [With the extra emotes](gta-extras/README.md), drawn [into the game itself](mikufx/README.md), behind people and walls |
 
-The first five are also offered to upstream in
-[pull request #17](https://github.com/skicarver522/VI-Emotes/pull/17).
+The first five were offered to upstream in
+[pull request #17](https://github.com/skicarver522/VI-Emotes/pull/17), closed on 27 December 2026 without an answer. This
+fork is maintained on its own from here on.
 
 <a id="install"></a>
 
