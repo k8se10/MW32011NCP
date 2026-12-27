@@ -42,6 +42,7 @@
 #include "overlay_hud.h"
 #include "com_hook.h"
 #include "level_build_x64.h"
+#include "short_messages.h"
 #include "engine_glyphs_x64.h"
 extern "C" void LogMaterialPoolSummaryOnMapChangeX64(); // analog_input_hooks_x64.cpp (x64 only)
 #include "controller_input.h"
@@ -618,10 +619,28 @@ int g_modalQueueCount = 0;
 // A new modal can't be dismissed until every dismiss input has been seen released once, so holding A/Enter/Space/
 // the mouse button through one dismissal can't also skip the next queued modal (or a modal that appears mid-press).
 bool g_modalDismissArmed = false;
+short_messages::Queue g_shortMessages; // those that wait for the one on screen, or for a notice to be answered
+
+// Caller holds g_overlayLock. What was on screen is gone: the next short message, or nothing.
+void NextShortMessageLocked()
+{
+    static short_messages::Item next; // (guarded by the lock; too big for a small stack)
+    g_overlayRequiresDismiss = false;
+    g_overlayActive = g_shortMessages.Take(next);
+    if (!g_overlayActive) return;
+    strncpy_s(g_overlayText, next.text, _TRUNCATE);
+    g_overlayStartMs = GetTickCount();
+    g_overlayDurationMs = next.ms;
+    g_overlayStyle = static_cast<OverlayAnimStyle>(next.style);
+}
 
 // Caller holds g_overlayLock. Makes `text` the active dismiss-required modal.
 void ActivateModalLocked(const char* text, OverlayAnimStyle style, int tag = 0, unsigned flags = 0)
 {
+    if (g_overlayActive && !g_overlayRequiresDismiss) { // a short message is being read: it goes on afterwards
+        const DWORD shown = GetTickCount() - g_overlayStartMs;
+        if (shown < short_messages::ReadingMs(g_overlayText, g_overlayDurationMs)) g_shortMessages.AddFirst(g_overlayText, g_overlayDurationMs, static_cast<int>(g_overlayStyle));
+    }
     g_overlayModalTag = tag;
     g_overlayModalFlags = flags;
     strncpy_s(g_overlayText, text, _TRUNCATE);
@@ -1539,18 +1558,15 @@ void DrawOverlayMessage(void* device)
             }
             g_overlayModalTag = 0;
             g_overlayModalFlags = 0;
-            if (!PopNextQueuedModalLocked()) {
-                g_overlayActive = false;
-                g_overlayRequiresDismiss = false;
-            }
+            if (!PopNextQueuedModalLocked()) NextShortMessageLocked();
             ReleaseSRWLockExclusive(&g_overlayLock);
             return;
         }
         strcpy_s(s_modalTextSnapshot, g_overlayText);
         drawModal = true;
         hold = (g_overlayModalFlags & kModalFlagHold) != 0;
-    } else if (elapsed >= g_overlayDurationMs) {
-        g_overlayActive = false;
+    } else if (elapsed >= g_overlayDurationMs || (g_shortMessages.Count() && elapsed >= short_messages::ReadingMs(g_overlayText, g_overlayDurationMs))) {
+        NextShortMessageLocked(); // drawn from the next picture on
         ReleaseSRWLockExclusive(&g_overlayLock);
         return;
     }
@@ -9573,6 +9589,9 @@ void UnloadOverlayFonts()
 
 void ShowOverlayMessage(const char* text, unsigned long durationMs, OverlayAnimStyle style)
 {
+    // 2026-12-27: they queue (short_messages.h). A notice that waits for an answer still comes first, but nothing is lost
+    // behind it any more, and a new message lets the one on screen be read before it takes its place.
+    //
     // 2026-09-15 -- an ordinary, auto-expiring toast must never silently clobber a
     // dismiss-required warning (ShowOverlayMessageUntilDismissed) already on screen.
     // Before this guard, any routine ShowOverlayMessage call racing an active warning
@@ -9586,7 +9605,9 @@ void ShowOverlayMessage(const char* text, unsigned long durationMs, OverlayAnimS
     // active warning modal now blocks every ordinary toast until it's actually
     // dismissed by the player.
     AcquireSRWLockExclusive(&g_overlayLock);
-    if (g_overlayActive && g_overlayRequiresDismiss) {
+    const bool notice = g_overlayActive && g_overlayRequiresDismiss, sameAgain = g_overlayActive && !notice && short_messages::SameButNumbers(g_overlayText, text);
+    if (g_overlayActive && !sameAgain) {
+        g_shortMessages.Add(text, durationMs, static_cast<int>(style));
         ReleaseSRWLockExclusive(&g_overlayLock);
         return;
     }
@@ -9697,10 +9718,7 @@ void CloseTaggedModal(int tag)
     if (g_overlayActive && g_overlayRequiresDismiss && g_overlayModalTag == tag) {
         g_overlayModalTag = 0;
         g_overlayModalFlags = 0;
-        if (!PopNextQueuedModalLocked()) {
-            g_overlayActive = false;
-            g_overlayRequiresDismiss = false;
-        }
+        if (!PopNextQueuedModalLocked()) NextShortMessageLocked();
     } else {
         const int i = FindQueuedTagLocked(tag);
         if (i >= 0) RemoveQueuedAtLocked(i);
