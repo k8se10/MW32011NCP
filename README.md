@@ -800,7 +800,7 @@ Crouch no longer gets stuck, the Survival ready-up prompt stays when a teammate 
 
 ### Coming next
 
-Finished ray tracing, and controller play in Multiplayer matches.
+**The whole Campaign on a controller** in `v0.0.8-x64`: every mission from start to finish, held to the same testing as Survival. After that, finished ray tracing and controller play in Multiplayer matches.
 
 <a id="opennr"></a>
 
