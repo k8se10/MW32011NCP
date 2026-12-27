@@ -72,6 +72,7 @@ The ABI is a plain C function-pointer struct on purpose: no STL or virtual class
 | Core API 6 | `TriggerSelfMemoryDump`, `TriggerSelfSamplingProfile`, `TriggerGpuCapture`, `SetAiSpawnDisabled` / `GetAiSpawnDisabled` -- the real actions behind the F9/F10/F11/F4 dev hotkeys that used to live in the core mod's own WndProc, now used by `dev_plugins/dev_hotkeys` and `dev_plugins/ai_suppress` |
 | Core API 7 | `AddViewmodelPassCallback` / `RemoveViewmodelPassCallback`, `GetPassView`, `AcquireViewmodelMask` -- draw inside the game's frame behind the first-person gun, and keep later effects off it. Single player. |
 | Core API 8 | `ConfigOverride` / `ConfigOverridesClear` -- settings of your own over the player's while your level runs, in memory only, put back by NCP |
+| Core API 9 | `StartLevelBuild` / `GetLevelBuild` / `CancelLevelBuild` -- levels built on the player's PC out of their own game files, with a recipe of yours (`tools/level_builder/README.md`) |
 
 There is no limit on the number of plugins, callbacks or subscribers. A callback that faults is removed instead of crashing the game. Entity data is deliberately not exposed through the Core API.
 

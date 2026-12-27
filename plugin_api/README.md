@@ -71,5 +71,6 @@ The structs only grow at the end, so a plugin built against an older header keep
 | Core API 6 | 2026-12-15 | `TriggerSelfMemoryDump`, `TriggerSelfSamplingProfile`, `TriggerGpuCapture`, `SetAiSpawnDisabled`, `GetAiSpawnDisabled` (the real F9/F10/F11/F4 dev actions, now used by `dev_plugins/dev_hotkeys` and `dev_plugins/ai_suppress`) |
 | Core API 7 | 2026-12-21 | `AddViewmodelPassCallback`, `RemoveViewmodelPassCallback`, `GetPassView`, `AcquireViewmodelMask` (draw behind the first-person gun; single player) |
 | Core API 8 | 2026-12-27 | `ConfigOverride`, `ConfigOverridesClear` (temporary settings, in memory only) |
+| Core API 9 | 2026-12-27 | `StartLevelBuild`, `GetLevelBuild`, `CancelLevelBuild` (levels built from the player's own game files) |
 
 Plugin API 2 and the Core API are x64 only (the x86 line is frozen and gets no updates).

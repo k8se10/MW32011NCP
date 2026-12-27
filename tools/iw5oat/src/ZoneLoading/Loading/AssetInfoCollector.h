@@ -24,6 +24,7 @@ public:
 
 private:
     std::unordered_set<XAssetInfoGeneric*> m_dependencies;
+    std::vector<XAssetInfoGeneric*> m_dependency_order; // the set alone has them by where they lie in memory
     std::unordered_set<scr_string_t> m_used_script_strings;
     std::unordered_set<IndirectAssetReference> m_indirect_asset_references;
 

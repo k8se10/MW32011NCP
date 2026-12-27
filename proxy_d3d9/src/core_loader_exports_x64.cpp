@@ -50,6 +50,14 @@ extern "C" __declspec(dllexport) int NcpCore_ModalIsShownOrQueued(int tag)
     return IsTaggedModalShownOrQueued(tag) ? 1 : 0;
 }
 
+// 1 in the main menu with no level loaded or loading: where updates and add-ons are offered and got ready.
+extern "C" bool TryGetClcStateX64(int* outValue);
+extern "C" __declspec(dllexport) int NcpCore_AtMainMenu()
+{
+    int state = -1;
+    return !TryGetClcStateX64(&state) || state == 0 ? 1 : 0; // (Multiplayer: not known there, so it is not waited for)
+}
+
 // Release status of this version from the repo's versions.json, e.g. "LTS" -- shown in the watermark and launch toast.
 extern "C" __declspec(dllexport) void NcpCore_SetVersionStatus(const char* label)
 {

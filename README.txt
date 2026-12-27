@@ -72,9 +72,9 @@ INSTALL
 UPDATES
 -------
 When the game starts, the mod checks GitHub for a newer release. If there is
-one, it asks: A / Enter downloads it while you keep playing, B / Esc skips
-that version. It installs itself and is used the next time you start the
-game; your config is never replaced. Signed add-ons from this project are
+one, it asks: A / Enter downloads it, B / Esc skips that version. You wait in
+the main menu with a progress bar; then the game closes and opens again by
+itself. Your config is never replaced. Signed add-ons from this project are
 offered the same way. A release that fixes something critical
 for your exact version downloads without asking. A line above the bottom-right
 build text shows your version's status (Latest, LTS, Supported, Archived). To turn

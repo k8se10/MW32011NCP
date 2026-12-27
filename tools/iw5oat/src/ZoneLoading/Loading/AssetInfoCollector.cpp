@@ -14,7 +14,7 @@ std::vector<XAssetInfoGeneric*> AssetInfoCollector::GetDependencies() const
     if (!m_dependencies.empty())
     {
         dependencies.reserve(m_dependencies.size());
-        for (auto dependency : m_dependencies)
+        for (auto* dependency : m_dependency_order)
             dependencies.push_back(dependency);
     }
 
@@ -60,6 +60,7 @@ std::optional<XAssetInfoGeneric*> AssetInfoCollector::Visit_Dependency(const ass
         return std::nullopt;
 
     m_dependencies.emplace(assetInfo);
+    m_dependency_order.emplace_back(assetInfo);
 
     return std::nullopt;
 }

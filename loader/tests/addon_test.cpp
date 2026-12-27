@@ -48,7 +48,7 @@ void Publish(const std::string& tag, const std::string& zip, const std::string& 
         "\"},{\"name\":\"" + tag + ".zip.sig\",\"size\":64,\"digest\":\"sha256:" + sha + "\",\"browser_download_url\":\"" + base + ".sig\"}]}";
 }
 void List(const std::string& entries) { g_web[Narrow(kAddonsUrl)] = "{\"schema\":1,\"addons\":[" + entries + "]}"; }
-void Run(int answer) { g_answer = answer; g_asked = 0; g_modal.clear(); Version v{}; ParseVersion(NCP_UPDATER_CURRENT_VERSION, v, true); g_modalTag = kAddonModalTag; CheckForAddons(v); }
+void Run(int answer) { g_answer = answer; g_asked = 0; g_modal.clear(); Version v{}; ParseVersion(NCP_UPDATER_CURRENT_VERSION, v, true); g_modalTag = kAddonModalTag; g_installed.clear(); g_levelsToBuild = false; g_restarts = 0; CheckForAddons(v); FinishAddons(); }
 std::string With(std::string s, const std::string& a, const std::string& b) { const size_t i = s.find(a); return i == std::string::npos ? "" : s.replace(i, a.size(), b); }
 } // namespace
 } // namespace ncp_loader
@@ -90,7 +90,7 @@ int main(int argc, char** argv)
     Publish("addon-dummy_addon-r1", z1, z1 + ".sig"); g_web[std::string(kReleaseByTagApi) + "addon-dummy_addon-r1"] = "{\"assets\":[]}"; Run(1); Check(g_asked == 0, "no signed file on the release: not offered");
 
     Publish("addon-dummy_addon-r1", z1, z1 + ".sig"); Run(1);
-    Check(g_asked == 1 && FileExists(dll) && FileExists(dll + ".sig") && Read(Path("plugins\\dummy_files\\sub\\a.txt")) == "one" && g_modal.find("Restart the game") != std::string::npos, "yes: installed, files in place");
+    Check(g_asked == 1 && FileExists(dll) && FileExists(dll + ".sig") && Read(Path("plugins\\dummy_files\\sub\\a.txt")) == "one" && g_restarts == 1 && g_modal.find("Restart the game") != std::string::npos, "yes: installed, files in place");
     Check(!FileExists(Path("plugins\\dummy_files\\mine.ini")) && !FileExists(Path("plugins\\dummy_files\\skipme\\b.txt")), "settings and excluded files are not in the package");
     Run(1); Check(g_asked == 0, "installed: not offered again");
 

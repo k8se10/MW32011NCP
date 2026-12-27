@@ -1,0 +1,15 @@
+Linker.exe and Unlinker.exe in this folder are MW32011NCP's build of OpenAssetTools, licensed under the GNU General
+Public License, version 3 (OpenAssetTools-GPLv3.txt).
+
+Their complete source code is in MW32011NCP's repository, in the folder tools/iw5oat, at the tag of the release this
+folder came with:
+    https://github.com/k8se10/MW32011NCP
+
+Upstream: https://github.com/Laupetin/OpenAssetTools
+MW3 64-bit support: https://github.com/GuilhermeLobr/OpenAssetTools-X64-IW5-IW4x
+
+gsc-tool.exe is GSC Tool 1.4.10 by xensik, unchanged, under the same licence. Its source code:
+    https://github.com/xensik/gsc-tool/tree/1.4.10
+
+python\ holds Python, NumPy and Pillow as their makers publish them, with parts left out. Their licences are beside this
+file. The Microsoft C++ runtime files are redistributed under the terms of Visual Studio.

@@ -221,6 +221,9 @@ bool NcpModalOnScreenX64();
 // Esc and B still reach the game too, as Enter/A already do for every modal.
 constexpr unsigned kModalFlagCancelable = 1u;
 constexpr unsigned kModalFlagBusy = 2u;
+//   kModalFlagHold:       the game gets no input at all while it is up (an update or an event being got ready). With Busy and
+//                         Cancelable together only Esc / B closes it, never Enter / A.
+constexpr unsigned kModalFlagHold = 4u;
 enum class ModalChoice { None = 0, Confirm = 1, Cancel = 2 };
 void ShowTaggedModal(int tag, const char* text, unsigned flags);
 bool UpdateTaggedModal(int tag, const char* text, unsigned flags); // false if no modal with this tag is up or queued

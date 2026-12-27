@@ -25,6 +25,7 @@ struct CoreExports {
     void (*modalClose)(int tag);
     int (*modalTakeChoice)(int tag);
     int (*modalIsShownOrQueued)(int tag);
+    int (*atMainMenu)(); // 1 in the main menu, no level loaded or loading
     void (*setVersionStatus)(const char* label);
     const MW3NCP_CoreAPI* (*getCoreApi)();
 };

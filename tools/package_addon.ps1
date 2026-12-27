@@ -88,6 +88,12 @@ try {
             $to = Join-Path (Join-Path $plugins $ContentTo) $rel
             New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
             Copy-Item $f.FullName $to
+            if ($f.Name -eq 'level.recipe') { # levels NCP builds from it go with the add-on, too (tools\level_builder)
+                if (-not (Test-Path (Join-Path $f.DirectoryName 'recipe.py'))) { throw "level.recipe without recipe.py beside it" }
+                if ((Get-Content $f.FullName -Raw) -notmatch '(?m)^levels=((?:so_)?ncp[a-z0-9_]*(?:;(?:so_)?ncp[a-z0-9_]*)*)\s*$') { throw "level.recipe: levels=<names beginning with ncp or so_ncp, divided by ;>" }
+                $built = $Matches[1].Split(';')
+                $Leaves += @($built | ForEach-Object { "plugins\levels\$_.ff" }) + "plugins\levels\$($built[0]).built"
+            }
         }
     }
     New-Item -ItemType Directory -Force $OutDir | Out-Null

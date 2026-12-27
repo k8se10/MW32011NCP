@@ -1708,7 +1708,12 @@ namespace
             if (const auto* fx = GlobalAssetPool<FxWorld>::GetAssetByName(Clean(g.name)))
             {
                 const auto& glass = fx->Asset()->glassSys;
-                std::map<std::pair<const Material*, int>, std::pair<std::vector<GfxWorldVertex>, std::vector<unsigned short>>> sheets;
+                const auto byName = [](const std::pair<const Material*, int>& a, const std::pair<const Material*, int>& b) // (not by where they lie in memory: the same map every time)
+                {
+                    const auto names = std::strcmp(a.first->info.name, b.first->info.name);
+                    return names ? names < 0 : a.second < b.second;
+                };
+                std::map<std::pair<const Material*, int>, std::pair<std::vector<GfxWorldVertex>, std::vector<unsigned short>>, decltype(byName)> sheets(byName);
                 size_t geo = 0;
                 unsigned made = 0, odd = 0;
                 float least = 1e9f, most = 0;

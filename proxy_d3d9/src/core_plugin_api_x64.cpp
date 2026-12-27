@@ -17,6 +17,7 @@
 #include "../../plugin_api/include/mw3ncp_nsp_events.h"
 #include "mod_config.h"
 #include "config_overrides.h"
+#include "level_build_x64.h"
 #include "ncp_version.h"
 #include "controller_input.h"
 #include "game_exe_detect.h"
@@ -237,6 +238,14 @@ int Core_ConfigSetString(const char* section, const char* key, const char* value
 
 int Core_ConfigOverride(const char* section, const char* key, const char* value) { return ConfigOverrides_Set(section, key, value) ? 1 : 0; }
 void Core_ConfigOverridesClear() { ConfigOverrides_Clear(); }
+
+// ---- levels built on the player's PC (v9) ----
+int Core_StartLevelBuild(const char* folder, const char* levels, unsigned int needMb)
+{
+    return GetDetectedGameExecutable() == GameExecutable::SP && LevelBuild::Start(folder, levels, needMb) ? 1 : 0;
+}
+int Core_GetLevelBuild(int* percent, char* text, unsigned int textSize) { return static_cast<int>(LevelBuild::Get(percent, text, textSize)); }
+void Core_CancelLevelBuild() { LevelBuild::Cancel(); }
 
 // ---- live state ----
 int Core_GetControllerState(MW3NCP_ControllerState* out)
@@ -633,6 +642,9 @@ MW3NCP_CoreAPI g_coreApi = {
     &Core_AcquireViewmodelMask,
     &Core_ConfigOverride,
     &Core_ConfigOverridesClear,
+    &Core_StartLevelBuild,
+    &Core_GetLevelBuild,
+    &Core_CancelLevelBuild,
 };
 
 } // namespace

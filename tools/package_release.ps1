@@ -5,6 +5,7 @@
 #     plugins\mw32011ncp.dll, .pdb             core mod (proxy_d3d9/proxy_d3d9.vcxproj)
 #     plugins\mw32011nsp_security.dll          netcode security plugin (security/tools/ncp_plugin_netcode_fixes)
 #     NCPConfigurator.exe                      settings window for mw3ncp_config.ini (configurator/ncp_configurator.vcxproj)
+#     tools\level_builder\                     builds add-ons' levels from the player's own game files (make_runtime.py)
 #     tools\TextureCacheBuilder.exe            standalone full-power texture cache builder (tools/texture_cache_builder)
 #     custom_assets\*.iwi                      menu logo/background substitutes read from disk (proxy_d3d9/custom_assets)
 #     realesrgan_models\*                      ONLY with -IncludeModels (33 MB, texture upscaling is off by default)
@@ -93,6 +94,9 @@ try {
     $iwis = @(Get-ChildItem $ca -Filter *.iwi -ErrorAction SilentlyContinue)
     if ($iwis.Count -eq 0) { throw "no custom_assets\*.iwi found in $ca" }
     $iwis | Copy-Item -Destination (Join-Path $stage "custom_assets")
+    # What builds levels out of the player's own game files (tools\level_builder): put together afresh from the tools just built.
+    & python (Join-Path $repo "tools\level_builder\make_runtime.py") (Join-Path $stage "tools\level_builder")
+    if ($LASTEXITCODE -ne 0) { throw "tools\level_builder could not be put together" }
     if ($IncludeModels) {
         $md = Join-Path $GameDir "realesrgan_models"
         if (-not (Test-Path $md)) { throw "-IncludeModels given but $md is missing" }
