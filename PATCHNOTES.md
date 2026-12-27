@@ -103,7 +103,7 @@ patch history is preserved in
 49. **A lost connection no longer spoils an update.** ([Git issue #448](https://github.com/k8se10/MW32011NCP/issues/448)) The updater picks a download up where it broke off and tries again with growing pauses, and it checks for enough disk space first. Tested against GitHub with the connection cut eleven times.
 50. **NVIDIA's Streamline library was loaded in Multiplayer.** ([Git issue #449](https://github.com/k8se10/MW32011NCP/issues/449)) With `StreamlineEnabled=1`, allowing Vulkan in Multiplayer (new in this version) also brought in the library behind DLSS, which only works in Campaign and Survival. Multiplayer now gets plain Vulkan, without DLSS or ray tracing parts. No release had this. Found in a log; the fix is not yet tested in game.
 51. **The welcome screen said Vulkan is Campaign and Survival only.** ([Git issue #450](https://github.com/k8se10/MW32011NCP/issues/450))
-52. **The log file is shorter.** Diagnostic lines that kept repeating while you play are now off like the others, unless `[Developer] DiagnosticLogging=1`.
+52. **The log file is shorter.** ([Git issue #451](https://github.com/k8se10/MW32011NCP/issues/451)) Diagnostic lines that kept repeating while you play are now off like the others, unless `[Developer] DiagnosticLogging=1`.
 
 ### Documentation
 1. **Ray tracing config comment corrected.** It said nothing is lit yet; it now says the effect darkens the whole picture including the weapon and should stay off. Config version 64.
