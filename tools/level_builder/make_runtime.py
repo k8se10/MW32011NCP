@@ -48,7 +48,7 @@ def package(name, leave, only=None):
             p = os.path.join(d, f); r = os.path.relpath(p, site)
             if f.endswith(('.pyi', '.pyc', '.lib', '.h', '.c', '.pxd', '.pyx', '.typed')) or (only and f.endswith('.pyd') and not f.startswith(only)): continue
             put(p, 'python', r)
-package('numpy', {'tests', 'f2py', '__pycache__', 'include', 'testing', 'distutils', 'doc', 'typing'})
+package('numpy', {'tests', 'npy-pkg-config', 'f2py', '__pycache__', 'include', 'testing', 'distutils', 'doc', 'typing'})
 if os.path.isdir(os.path.join(home('numpy'), 'numpy.libs')): shutil.copytree(os.path.join(home('numpy'), 'numpy.libs'), os.path.join(out, 'python', 'numpy.libs'))
 package('PIL', {'__pycache__'}, ('_imaging.',))
 for n, m in (('numpy', 'numpy'), ('pillow', 'PIL')):
