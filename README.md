@@ -77,6 +77,11 @@
 <img src="assets/readme/install.svg" width="100%" alt="Copy everything in the zip into your game folder, next to iw5sp.exe: d3d9.dll, plugins, NCPConfigurator.exe, tools and custom_assets.">
 </p>
 
+<!-- nexus-review:start -->
+> [!NOTE]
+> **`v0.0.7-x64` is in review on Nexus Mods** and can't be downloaded there yet. Get it [here on GitHub](https://github.com/k8se10/MW32011NCP/releases/latest), or let the game update itself if you have `v0.0.5-x64` or `v0.0.6-x64`. It's the same file.
+<!-- nexus-review:end -->
+
 1. **Download** the zip. <a href="https://github.com/k8se10/MW32011NCP/releases/latest"><img src="https://img.shields.io/badge/Download-b4e61e?style=flat-square&logo=github&logoColor=0f1214" alt="Download"></a> <a href="https://www.nexusmods.com/callofdutymodernwarfare3/mods/29"><img src="https://img.shields.io/badge/Nexus_Mods-0f1214?style=flat-square" alt="Nexus Mods"></a>
 2. **Copy everything in it** into your game folder, next to `iw5sp.exe`. In Steam: right-click the game, **Manage**, **Browse local files**.
 3. **Plug in a controller** if you have one, and launch the game from Steam as normal. The mod writes its settings file, `mw3ncp_config.ini`, on first launch.

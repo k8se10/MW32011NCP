@@ -4,6 +4,8 @@
 
 Real controller support, modern graphics and netcode fixes for **Call of Duty: Modern Warfare 3 (2011)** on PC, built into the game's own engine. Not a key mapper and not an overlay: every part works inside the game itself.
 
+**v0.0.7-x64 is in review here on Nexus and can't be downloaded from this page yet.** Get it from [GitHub](https://github.com/k8se10/MW32011NCP/releases/latest), or start the game: `v0.0.5-x64` and `v0.0.6-x64` offer the update by themselves. It's the same file.
+
 ## New in v0.0.7-x64: the last mod release of 2026
 
 A massive one. It modernises the game, expands it, and stays faithful to it.
