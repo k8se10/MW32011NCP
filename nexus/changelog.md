@@ -7,7 +7,7 @@ itemized detail behind each entry.
 
 Button icons and all of NCP's settings are now drawn by the game itself, inside its own text and its own Options menu (**Options, NCP SETTINGS**). There is an emote wheel with music and a party mode (hold **B** in a level; the emotes are a separate download it offers first; not in Multiplayer), Vulkan in Multiplayer, a choice of graphics card, signed add-ons, which is how live events will reach you, and Plugin API 2. Controls work from the first second of a level without a click, crouch no longer gets stuck, and a rare crash during the intro video is fixed. From `v0.0.5-x64` or `v0.0.6-x64`, the game offers the update when it starts.
 
-Also: AI textures in packs that load faster, steadier ray tracing (still off by default), fix plugins for emergencies (FP1, FP2...), and Set as Default on the main screen. `v0.0.6-x64` stays the LTS.
+Also: much less memory on Vulkan, AI textures in packs that load faster, steadier ray tracing (still off by default), fix plugins for emergencies (FP1, FP2...), and Set as Default on the main screen. `v0.0.6-x64` stays the LTS.
 
 ## v0.0.6-x64 — Alpha (2026-12-10) — Hotfix for v0.0.5-x64
 

@@ -573,7 +573,7 @@ the safety rules. [`PLUGIN_API.md`](PLUGIN_API.md) is the short version.
 ## Settings
 
 <p align="center">
-<img src="assets/readme/config.svg" width="100%" alt="All 146 settings in the file that v0.0.7-x64 writes, by section. Video has 53, Developer 37 and CustomBinds 12.">
+<img src="assets/readme/config.svg" width="100%" alt="All 147 settings in the file that v0.0.7-x64 writes, by section. Video has 54, Developer 37 and CustomBinds 12.">
 </p>
 
 <p align="center">
@@ -791,6 +791,7 @@ This release modernises the game and expands it, and stays faithful to it: the n
 | **Controls that work from the first second of a level**, without a click | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **Steadier ray tracing:** no more flicker on plants or skipped pixels (still off by default) | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **AI textures in packs**, instead of 18,000 loose files that stalled level loads | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
+| **Much less memory on Vulkan:** each texture is kept once instead of twice, which matters most in big levels and with AI textures | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
 | **A try at recovering from a lost graphics card**, instead of a permanent black screen | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
 | **Plugin API 2:** the whole game and the whole mod, open to plugins | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
 
