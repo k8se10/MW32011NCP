@@ -901,13 +901,13 @@ constexpr int kVariantCount = 4;
 constexpr const char* kWelcomeFeatureList =
     "\x02" "\xE2\x9C\x94 NEW: Button icons drawn by the game itself\n"
     "\x02" "\xE2\x9C\x94 NEW: All NCP settings in the game's own Options\n"
+    "\x02" "\xE2\x9C\x94 NEW: Emote wheel with music: hold B in a level\n"
     "\x02" "\xE2\x9C\x94 NEW: Signed add-ons, ready for live events\n"
     "\x02" "\xE2\x9C\x94 NEW: Vulkan in Multiplayer, pick your graphics card\n"
     "\x02" "\xE2\x9C\x94 Controller support, prompts, vibration, MP menus\n"
     "\x02" "\xE2\x9C\x94 Four netcode security fixes (every mode, MP included)\n"
     "\x02" "\xE2\x9C\x94 NVIDIA DLSS/DLAA, render scale, FSR, motion blur\n"
-    "\x02" "\xE2\x9C\x94 AI textures, curved surfaces, dust (beta)\n"
-    "\x02" "\xE2\x9C\x94 Plugin API for sub-mods";
+    "\x02" "\xE2\x9C\x94 AI textures, curved surfaces, dust, plugins";
     // v0.0.7-x64 (2026-12-27): 9 lines again. Ray tracing is not claimed (off, experimental).
     // v0.0.5-x64 (2026-12-10): still 9 lines, so the measured space budget above holds. Every NEW line is backed by
     // PATCHNOTES: the AI upscaler (opt-in, TextureRenderRes), curved surfaces (preview, off), dust (beta, off), the

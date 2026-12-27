@@ -545,7 +545,7 @@ bool HttpOpen(const std::wstring& url, HttpHandles& h, uint64_t& contentLength, 
     WinHttpQueryHeaders(h.request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX);
     if (partial) *partial = from && status == 206;
     if (status != 200 && !(from && partial && status == 206)) {
-        Log("[updater] HTTP status %lu", status);
+        Log("[updater] HTTP status %u", static_cast<unsigned int>(status));
         return false;
     }
     wchar_t lenBuf[32] = {};
