@@ -1982,6 +1982,12 @@ void LoadModConfig()
     ReadBool(path, "Video", "RayTracing", g_modConfig.rayTracingEnabled);
     ReadBool(path, "Video", "RayTracedAO", g_modConfig.rayTracedAO);
     ReadBool(path, "Video", "RayTracedSunShadows", g_modConfig.rayTracedSunShadows);
+    // Files older than v75 (v0.0.5-x64 and v0.0.6-x64 among them) all say 1: that was the default while the setting did
+    // nothing. It is real and experimental since, and off by default, so nobody has chosen that 1.
+    if (configVersion < 75 && g_modConfig.rayTracedSunShadows) {
+        g_modConfig.rayTracedSunShadows = false;
+        LogFromController("[config] RayTracedSunShadows reset 1 -> 0 (it did nothing when this file was written; now it is an experiment)");
+    }
     ReadBool(path, "Video", "RayTracedGI", g_modConfig.rayTracedGI);
     ReadBool(path, "Video", "RayTracedAOComposite", g_modConfig.rayTracingAOComposite);
     ReadBool(path, "Video", "RayTracedReflections", g_modConfig.rayTracedReflections);

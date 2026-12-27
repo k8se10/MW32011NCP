@@ -131,6 +131,33 @@ int main()
     CheckConfigHotReload();
     CHECK(reported == 1 && g_modals == 1);
 
+    // Settings files of earlier releases: defaults that turned out wrong are put right, the player's own choices stay.
+    const auto update = [&](int version, std::initializer_list<const char*> lines) {
+        std::string text = "[Meta]\r\nConfigVersion=" + std::to_string(version) + "\r\n[Look]\r\nSensitivityHorizontal=310\r\n[Video]\r\nRayTracing=1\r\nLiveBlurStepCap=6\r\n";
+        for (const char* l : lines) text += std::string(l) + "\r\n";
+        FILE* f = nullptr;
+        if (fopen_s(&f, ini.c_str(), "wb") == 0 && f) { fwrite(text.data(), 1, text.size(), f); fclose(f); }
+        WritePrivateProfileStringA(nullptr, nullptr, nullptr, ini.c_str());
+        g_modConfig = ModConfig{};
+        LoadModConfig();
+        const ModConfig first = g_modConfig;
+        g_modConfig = ModConfig{};
+        LoadModConfig(); // the next start reads what the update wrote
+        CHECK(first.rayTracedSunShadows == g_modConfig.rayTracedSunShadows && first.skipRedundantShadowActivationX64 == g_modConfig.skipRedundantShadowActivationX64 && first.rayTracingBakedLightmaps == g_modConfig.rayTracingBakedLightmaps);
+        const ModConfig& c = g_modConfig;
+        CHECK(c.lookDegreesPerSecondHorizontal == 310.0f && c.rayTracingEnabled && c.liveBlurStepCapX64 == 6); // theirs
+        CHECK(c.dropTextureCopies && c.engineGlyphs && c.nativeSettingsMenu && c.emotesEnabled && c.ncpCoreEnabled && c.netcodeSecurityEnabled); // new, on
+        CHECK(c.skipRedundantConsoleFontInitX64 && c.skipRedundantOrchestratorExtraCallsX64 && c.framePacingEnabled && c.waitCoalescingEnabled && c.iwdReadAccelEnabled && c.pauseBlurStepCapX64 == 2); // fixes, on
+    };
+    update(63, { "RayTracedSunShadows=1", "RayTracingBakedLightmaps=0" }); // v0.0.5-x64, v0.0.6-x64
+    CHECK(!g_modConfig.rayTracedSunShadows && g_modConfig.rayTracingBakedLightmaps);
+    update(46, { "SkipRedundantShadowActivation=1", "SkipRedundantMasterSequencerReactivation=1" }); // v0.0.3-x64
+    CHECK(!g_modConfig.skipRedundantShadowActivationX64 && !g_modConfig.skipRedundantMasterSequencerReactivationX64);
+    update(48, { "SkipRedundantMasterSequencerReactivation=1" }); // v0.0.4-x64
+    CHECK(!g_modConfig.skipRedundantMasterSequencerReactivationX64);
+    update(99, { "RayTracedSunShadows=1" }); // set by the player since
+    CHECK(g_modConfig.rayTracedSunShadows);
+
     DeleteFileA(ini.c_str());
     printf(g_failed ? "temporary settings tests: %d FAILED\n" : "temporary settings tests: all passed\n", g_failed);
     fflush(stdout);
