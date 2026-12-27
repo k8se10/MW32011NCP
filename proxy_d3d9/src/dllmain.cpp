@@ -827,7 +827,9 @@ void LogFromController(const char* msg)
             const size_t n = static_cast<size_t>(end - msg);
             auto tagEnds = [&](const char* suf) { const size_t l = strlen(suf); return n >= l && strncmp(end - l, suf, l) == 0; };
             const bool diagTag = tagEnds("-diag") || tagEnds("-diag-real") || tagEnds("-streamline-depth") ||
-                                 tagEnds("-renderview-rate") || tagEnds("-capture-outcome-ok");
+                                 tagEnds("-renderview-rate") || tagEnds("-capture-outcome-ok") ||
+                                 tagEnds("-diag-gate") || tagEnds("-material-pool") || tagEnds("-renderview-seq") ||
+                                 tagEnds("-postfx-skip") || tagEnds("fx-lookup");
             if (diagTag && !strstr(msg, "FATAL") && !strstr(msg, "FAILED") && !strstr(msg, "failed")) return;
         }
     }
