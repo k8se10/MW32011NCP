@@ -257,7 +257,8 @@ inline bool Step(const Row& r, int way, std::string& out)
 
 inline bool Hidden(const Row& r) // not for a player's menu: the developer's own (read from a test file only), and what is no setting
 {
-    return r.section == "Developer" || r.section == "Meta" || r.section == "State" || r.section == "Options";
+    return r.section == "Developer" || r.section == "Meta" || r.section == "State" || r.section == "Options" ||
+        r.key == "DropTextureCopies"; // only ever wanted off to find a fault
 }
 inline std::vector<Topic> Topics(const std::vector<Row>& rows, int most)
 {
