@@ -40,6 +40,7 @@
 #include "../third_party/minhook/include/MinHook.h"
 #include "mod_config.h"
 #include "overlay_hud.h"
+#include "com_hook.h"
 #include "engine_glyphs_x64.h"
 extern "C" void LogMaterialPoolSummaryOnMapChangeX64(); // analog_input_hooks_x64.cpp (x64 only)
 #include "controller_input.h"
@@ -9427,28 +9428,17 @@ void InstallEndSceneHook(void* realDevice)
         // function's own comment for the "huge fps cost" this fixes.
 #endif
 
-    if (g_origEndScene) return; // hooks already installed -- one device for this game's lifetime
-    void** deviceVtbl = *reinterpret_cast<void***>(realDevice);
-    void* realEndScene = deviceVtbl[kEndSceneVtableIndex];
-
-    char buf[128];
+    // Already installed: for every device where MinHook did it, for this one only through the method table (com_hook.h).
+    const auto needs = [realDevice](const void* original, int index, void* detour) { return !original || ComMethodLeftOut(realDevice, index, detour); };
+    if (!needs(reinterpret_cast<const void*>(g_origEndScene), kEndSceneVtableIndex, reinterpret_cast<void*>(&Hook_EndScene))) return;
     // Reset first: the overlay creates default-pool resources from EndScene, and without the Reset
     // hook releasing them a display-mode change would fail. No Reset hook, no overlay.
     // See the big comment above Hook_Reset for why this exists (live-reported
     // CRITICAL crash on display-mode change).
     bool resetHooked = g_origReset != nullptr;
-    if (!g_origReset) {
-        void* realReset = deviceVtbl[kResetVtableIndex];
-        MH_STATUS rs = MH_CreateHook(realReset, reinterpret_cast<void*>(&Hook_Reset),
-                                      reinterpret_cast<void**>(&g_origReset));
-        sprintf_s(buf, "[overlay-hud] MH_CreateHook(Reset @ %p) = %d", realReset, static_cast<int>(rs));
-        LogFromController(buf);
-        if (rs == MH_OK) {
-            MH_STATUS re = MH_EnableHook(realReset);
-            sprintf_s(buf, "[overlay-hud] MH_EnableHook(Reset) = %d", static_cast<int>(re));
-            LogFromController(buf);
-            resetHooked = re == MH_OK;
-        }
+    if (needs(reinterpret_cast<const void*>(g_origReset), kResetVtableIndex, reinterpret_cast<void*>(&Hook_Reset))) {
+        resetHooked = HookComMethod(realDevice, kResetVtableIndex, reinterpret_cast<void*>(&Hook_Reset),
+            reinterpret_cast<void***>(&g_origReset), "Reset", &LogFromController) == MH_OK;
     }
 
     if (!resetHooked) {
@@ -9456,24 +9446,11 @@ void InstallEndSceneHook(void* realDevice)
         return;
     }
 
-    MH_STATUS s = MH_CreateHook(realEndScene, reinterpret_cast<void*>(&Hook_EndScene),
-                                 reinterpret_cast<void**>(&g_origEndScene));
-    sprintf_s(buf, "[overlay-hud] MH_CreateHook(EndScene @ %p) = %d", realEndScene, static_cast<int>(s));
-    LogFromController(buf);
-    if (s == MH_OK) {
-        MH_STATUS e = MH_EnableHook(realEndScene);
-        sprintf_s(buf, "[overlay-hud] MH_EnableHook(EndScene) = %d", static_cast<int>(e));
-        LogFromController(buf);
-    }
-
-    if (!g_origStretchRect) {
-        void* realStretch = deviceVtbl[kStretchRectVtableIndex];
-        MH_STATUS ss = MH_CreateHook(realStretch, reinterpret_cast<void*>(&Hook_StretchRect),
-                                     reinterpret_cast<void**>(&g_origStretchRect));
-        if (ss == MH_OK) ss = MH_EnableHook(realStretch);
-        sprintf_s(buf, "[overlay-hud] StretchRect hook (downscale filter) = %d", static_cast<int>(ss));
-        LogFromController(buf);
-    }
+    HookComMethod(realDevice, kEndSceneVtableIndex, reinterpret_cast<void*>(&Hook_EndScene),
+        reinterpret_cast<void***>(&g_origEndScene), "EndScene", &LogFromController);
+    if (needs(reinterpret_cast<const void*>(g_origStretchRect), kStretchRectVtableIndex, reinterpret_cast<void*>(&Hook_StretchRect))) // the downscale filter
+        HookComMethod(realDevice, kStretchRectVtableIndex, reinterpret_cast<void*>(&Hook_StretchRect),
+            reinterpret_cast<void***>(&g_origStretchRect), "StretchRect", &LogFromController);
 
     // 2026-08-17: runtime material/texture capture for tools/ui_harness's .menu
     // renderer -- see asset_capture.h's own header comment. No-op internally when
