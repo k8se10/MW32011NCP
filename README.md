@@ -709,8 +709,8 @@ Multiplayer is a separate program, `iw5mp.exe`, so every feature is found and ch
 <details>
 <summary><b>The game won't start</b></summary>
 
-- **Stay on `v0.0.6-x64` (the LTS) or upgrade?** Once `v0.0.7-x64` is out, upgrading is recommended. The LTS keeps getting fixes,
-  but no new features: live events, for example, will never come to it.
+- **Stay on `v0.0.6-x64` (the LTS) or upgrade?** Once `v0.0.7-x64` is out, upgrading is recommended. The LTS never changes: we still take
+  reports on it, but every fix and every new feature, live events included, comes in newer releases.
 - **On `v0.0.3-x64`?** Update to `v0.0.6-x64`, or [reset your settings](#reset-your-settings). `v0.0.3-x64` had a known
   bug where a long config made the mod's startup log line overflow, which deliberately stops the game. `v0.0.4-x64`
   fixes it for good.
