@@ -46,6 +46,7 @@ extern "C" void LogMaterialPoolSummaryOnMapChangeX64(); // analog_input_hooks_x6
 #include "vanilla_settings_table.h"
 #include "asset_capture.h"
 #include "texture_viewport_capture.h" // 2026-09-29, InstallSetTextureHook -- see its own header comment.
+#include "native_settings_x64.h"
 #include "texture_upscale_worker.h" // 2026-09-29, GetProgressSnapshot -- see DrawTextureCacheStatusBar.
 #include "vram_diag.h"
 #include "frame_benchmark.h"
@@ -8770,6 +8771,9 @@ HRESULT WINAPI Hook_EndScene(void* device)
     DrawTestConfigNoticeX64(device);
     DrawTextureCacheStatusBar(device);
     CheckCacheBuildAutoPause();
+#if defined(_M_X64) || defined(_WIN64)
+    NativeSettings_FrameX64();
+#endif
     DrawJitterProbeOverlayIfEnabled(device);
 #if defined(_M_X64) || defined(_WIN64)
     // Ray tracing (2026-12-09): builds/releases the level's acceleration

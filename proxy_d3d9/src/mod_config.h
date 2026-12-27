@@ -767,7 +767,8 @@ struct ModConfig
     // setting (not just this mod's own), not just the small extra-row extension
     // rounds 1-4 built. See re_notes/known_issues.md issue #66 and
     // re_notes/options_menu_full_map.md for the full design/research trail.
-    bool useCustomOptionsScreen = false;
+    bool useCustomOptionsScreen = false; // retired 2026-12-27, no longer read: NCP's settings are pages in the game's own Options now
+    bool nativeSettingsMenu = true; // [Options] NativeSettingsMenu (native_settings_x64.cpp)
 
     // [Video] GraphicsApi (see the enum's own comment above for the full
     // rationale) -- **DEFAULT FLIPPED TO Vulkan, 2026-09-26**, direct
@@ -1834,3 +1835,6 @@ void SyncVanillaSettingsToIni();
 // automatically, since silently overwriting live game settings from a possibly-
 // stale ini on every launch would be surprising, not helpful.
 void RestoreVanillaSettingsFromIni();
+
+// The settings file in use just now (the test file while there is one).
+void GetActiveConfigPath(char* outPath, size_t outPathSize);

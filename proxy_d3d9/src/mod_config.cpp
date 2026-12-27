@@ -496,7 +496,7 @@ void ReadBool(const char* path, const char* section, const char* key, bool& outV
 // true->false, and any ini older than v50 has it force-reset to 0 once (same shape as v48).
 // Every existing file has an explicit =1 from the old default, but the skip never ran
 // (ambiguous signature, now fixed), so =1 was never a tested choice.
-constexpr unsigned long kCurrentConfigVersion = 96; // v95->v96: [Bindings] EngineGlyphs added (default on). v94->v95: CheckForUpdates and [Plugins] comments mention signed add-ons (comment-only). v93->v94: MaxUpscaledTextureSize defaults to 0 (no limit), comment refreshed. v92->v93: [Video] MaxUpscaledTextureSize added (caps served upscaled textures, default 2048). v91->v92: [Developer] DevHotkeys and AiSpawnDisableHotkey removed -- F9/F10/F11 moved to dev_plugins/dev_hotkeys, F4 to dev_plugins/ai_suppress (Core API v6). v90->v91: [Developer] GlyphPositionEditMode removed (the F2/F3 glyph editor moved out of the core mod entirely, into dev_plugins/glyph_editor); AiSpawnDisableHotkey added, giving F4's AI-suppression toggle its own gate now that the key it used to ride on is gone. v89->v90: [Developer] FreeCamera removed -- noclip moved out of the core mod entirely, into dev_plugins/freecam via NativeHookIW5's broker (see native_hook_iw5_x64.h); no config key can ever re-enable it from this file. v88->v89: [Developer] keys are read ONLY from mw32011ncptest.ini now, never from this file (comment-only here, refreshes the template's own explanation). v87->v88: RayTracingBakedLightmaps is a real gate now (was parsed, never read); any ini older than v88 has it force-reset 0 -> 1 once, since bounce light was never actually gated by it before. v86->v87: [Developer] FreeCamera added. v85->v86: [Developer] RayTracingShowSkippedPixels added. v84->v85: [General] ModZones added. v83->v84: [Developer] GenericKeyPromptGlyphs added. v82->v83: [Developer] RayTracedSunShadowsTestNoSwap added. v81->v82: [Developer] DlssTestNoHistory added (flicker test). v80->v81: [Video] SunShadowDetail added (sharper native sun shadows). v79->v80: VRAM guidance on render scale and texture upscaling (comment-only). // v78->v79: RayTracingCompositeMidFrame rewritten as a compute composite (comment-only). // v77->v78: RayTracedSunShadows comment now warns it breaks the view (comment-only). // v76->v77: [Developer] RayTracingCompositeMidFrame added (experimental, off). // v75->v76: [Video] CurvedSurfacesFrameBudget added (tessellation safety). // v74->v75: RayTracedSunShadows is real now (default off, comment added). v73->v74 follows. // v73->v74: [Developer] RayTracingDepthAwareUpsample added (A/B switch for the new composite). v72->v73: [Developer] LevelStartGateClear added (replaces the synthetic ESC at level start, test switch). v71->v72: [Developer] LightmapTestMarkEnabled added (NR Stage 2 test switch). v70->v71: [Video] PreferredGpuName added (multi-GPU machines). v69->v70: [Firewall] UnscopedCopyBoundsMode added (security plugin). v68->v69: [Firewall] Mode added (security plugin). v67->v68: [Video] GraphicsApi comment updated -- Vulkan is no longer SP-only, it now works on Multiplayer too (comment-only, refreshes the template). v66->v67: [Plugins] NcpCoreEnabled and NetcodeSecurityEnabled added (loader-only keys, let a player run NSP without NCP or NCP without NSP). v65->v66: [Plugins] comment explains secured vs unsecured mode (comment-only, refreshes the template). v64->v65: [Plugins] comment rewritten for UNSECURED MODE (comment-only, refreshes the template). v63->v64: RayTracing comment rewritten (comment-only, refreshes the template). v62->v63: ModernizeSandstormFx comment EXPERIMENTAL -> BETA (comment-only, refreshes the template). v61->v62: [Developer] DiagnosticLogging and HangWatchdog added. v60->v61: RayTracedAOComposite added. v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
+constexpr unsigned long kCurrentConfigVersion = 97; // v96->v97: [Options] NativeSettingsMenu added (default on), UseCustomOptionsScreen removed; TextureRenderRes, MaxUpscaledTextureSize and CurvedSurfacesStrength comments reworded for the settings pages. v95->v96: [Bindings] EngineGlyphs added (default on). v94->v95: CheckForUpdates and [Plugins] comments mention signed add-ons (comment-only). v93->v94: MaxUpscaledTextureSize defaults to 0 (no limit), comment refreshed. v92->v93: [Video] MaxUpscaledTextureSize added (caps served upscaled textures, default 2048). v91->v92: [Developer] DevHotkeys and AiSpawnDisableHotkey removed -- F9/F10/F11 moved to dev_plugins/dev_hotkeys, F4 to dev_plugins/ai_suppress (Core API v6). v90->v91: [Developer] GlyphPositionEditMode removed (the F2/F3 glyph editor moved out of the core mod entirely, into dev_plugins/glyph_editor); AiSpawnDisableHotkey added, giving F4's AI-suppression toggle its own gate now that the key it used to ride on is gone. v89->v90: [Developer] FreeCamera removed -- noclip moved out of the core mod entirely, into dev_plugins/freecam via NativeHookIW5's broker (see native_hook_iw5_x64.h); no config key can ever re-enable it from this file. v88->v89: [Developer] keys are read ONLY from mw32011ncptest.ini now, never from this file (comment-only here, refreshes the template's own explanation). v87->v88: RayTracingBakedLightmaps is a real gate now (was parsed, never read); any ini older than v88 has it force-reset 0 -> 1 once, since bounce light was never actually gated by it before. v86->v87: [Developer] FreeCamera added. v85->v86: [Developer] RayTracingShowSkippedPixels added. v84->v85: [General] ModZones added. v83->v84: [Developer] GenericKeyPromptGlyphs added. v82->v83: [Developer] RayTracedSunShadowsTestNoSwap added. v81->v82: [Developer] DlssTestNoHistory added (flicker test). v80->v81: [Video] SunShadowDetail added (sharper native sun shadows). v79->v80: VRAM guidance on render scale and texture upscaling (comment-only). // v78->v79: RayTracingCompositeMidFrame rewritten as a compute composite (comment-only). // v77->v78: RayTracedSunShadows comment now warns it breaks the view (comment-only). // v76->v77: [Developer] RayTracingCompositeMidFrame added (experimental, off). // v75->v76: [Video] CurvedSurfacesFrameBudget added (tessellation safety). // v74->v75: RayTracedSunShadows is real now (default off, comment added). v73->v74 follows. // v73->v74: [Developer] RayTracingDepthAwareUpsample added (A/B switch for the new composite). v72->v73: [Developer] LevelStartGateClear added (replaces the synthetic ESC at level start, test switch). v71->v72: [Developer] LightmapTestMarkEnabled added (NR Stage 2 test switch). v70->v71: [Video] PreferredGpuName added (multi-GPU machines). v69->v70: [Firewall] UnscopedCopyBoundsMode added (security plugin). v68->v69: [Firewall] Mode added (security plugin). v67->v68: [Video] GraphicsApi comment updated -- Vulkan is no longer SP-only, it now works on Multiplayer too (comment-only, refreshes the template). v66->v67: [Plugins] NcpCoreEnabled and NetcodeSecurityEnabled added (loader-only keys, let a player run NSP without NCP or NCP without NSP). v65->v66: [Plugins] comment explains secured vs unsecured mode (comment-only, refreshes the template). v64->v65: [Plugins] comment rewritten for UNSECURED MODE (comment-only, refreshes the template). v63->v64: RayTracing comment rewritten (comment-only, refreshes the template). v62->v63: ModernizeSandstormFx comment EXPERIMENTAL -> BETA (comment-only, refreshes the template). v61->v62: [Developer] DiagnosticLogging and HangWatchdog added. v60->v61: RayTracedAOComposite added. v59->v60: RayTracingGIStrength added. v58->v59: ModernizeSandstormFx added. v57->v58: RayTracingGIBounce added. v56->v57: RayTracingAOStrength and RayTracingAORadius added. v55->v56: texture pipeline keys folded into TextureRenderRes (ImagePoolRealExpansion, ImagePoolExtraCapacity, ImageScratchMB, ProactiveLevelTexturePreload, BulkTexturePrecache removed from the file); file reorganised: [Experimental] removed, diagnostics moved to [Developer], player settings grouped in [Video] (see kMovedKeys).
                                                     // v53->v54: [Video] RayTracing* settings (ray-traced lighting, in development).
                                                     // v50->v51: [General] CheckForUpdates (loader update checker).
                                                     // v49->v50: master-sequencer skip reset (see above).
@@ -1041,9 +1041,9 @@ void WriteDefaultConfig(const char* path)
         "DamageDurationMs=%lu\n"
         "\n"
         "[Options]\n"
-        "; PREVIEW: replaces the whole Options screen with a custom one covering every\n"
-        "; vanilla setting. Off by default. 0 = native Options screen, 1 = custom.\n"
-        "UseCustomOptionsScreen=%d\n"
+        "; NCP's settings in the game's own Options, as an entry of their own (Campaign, Special\n"
+        "; Ops and Survival). 1 = on (default), 0 = off.\n"
+        "NativeSettingsMenu=%d\n"
         "\n"
         "[Overlay]\n"
         "; Font for notifications, most HUD hints and the custom Options screen. The default\n"
@@ -1137,7 +1137,7 @@ void WriteDefaultConfig(const char* path)
         "SmaaEnabled=%d\n"
         "; ---- Texture quality (AI upscaling) - building the cache takes a very long time, see TextureRenderRes ---\n"
         "; TextureRenderRes -- AI texture upscaling (Real-ESRGAN), a multiple of each\n"
-        "; texture's own resolution: 1x (off, default), 2x, 3x or 4x. One setting turns\n"
+        "; texture's own resolution. One of: 1x, 2x, 3x or 4x. 1x is off (default). One setting turns\n"
         "; the whole feature on: the larger image pool, the bigger loading buffer,\n"
         "; level texture preloading, the first-run cache pass and custom asset\n"
         "; overrides are all switched on automatically with any value above 1x, and\n"
@@ -1163,7 +1163,8 @@ void WriteDefaultConfig(const char* path)
         "MaxMemoryUsagePercentForProactiveFeatures=%d\n"
         "; Largest side, in pixels, of an upscaled texture as the game receives it. Bigger\n"
         "; upscaled copies are used at a lower detail level instead. Only for a graphics card\n"
-        "; short of video memory: 0 (no limit) keeps the full upscale. 0 or 512-16384, default 0.\n"
+        "; short of video memory. 0 = no limit (default), 1024 = 1024, 2048 = 2048, 4096 = 4096. Any size\n"
+        "; from 512 up to 16384 can be written here.\n"
         "MaxUpscaledTextureSize=%d\n"
         "; ---- Motion blur -------------------------------------------------\n"
         "; Camera motion blur driven by how fast you turn, from any look input (stick,\n"
@@ -1237,7 +1238,7 @@ void WriteDefaultConfig(const char* path)
         "; With CurvedSurfaces=1: also round world geometry and static props\n"
         "; (pillars, pipes, arches, terrain). 1 = on (default), 0 = models only.\n"
         "CurvedSurfacesWorld=%d\n"
-        "; How strongly edges are rounded: 0 = flat, 1 = full (default), up to 2.\n"
+        "; How strongly edges are rounded, 0-2: at 0 they stay flat, at 1 they are fully round (default 1).\n"
         "CurvedSurfacesStrength=%g\n"
         "; Most subdivisions per triangle edge, 1-64 (default 8). Higher is smoother\n"
         "; up close and costs more GPU time; distant models use fewer automatically.\n"
@@ -1451,7 +1452,7 @@ void WriteDefaultConfig(const char* path)
         g_modConfig.vibrationDamagePerPoint,
         g_modConfig.vibrationDamageMaxIntensity,
         g_modConfig.vibrationDamageDurationMs,
-        g_modConfig.useCustomOptionsScreen ? 1 : 0,
+        g_modConfig.nativeSettingsMenu ? 1 : 0,
         g_modConfig.overlayFontFamily,
         g_modConfig.overlayFontFamilyCondensed,
         g_modConfig.overlayFontItalic ? 1 : 0,
@@ -1842,7 +1843,7 @@ void LoadModConfig()
             g_modConfig.glyphStyle = detected;
         }
     }
-    ReadBool(path, "Options", "UseCustomOptionsScreen", g_modConfig.useCustomOptionsScreen);
+    ReadBool(path, "Options", "NativeSettingsMenu", g_modConfig.nativeSettingsMenu);
     ReadBool(path, "Plugins", "Enabled", g_modConfig.pluginsEnabled);
     ReadBool(path, "Plugins", "NcpCoreEnabled", g_modConfig.ncpCoreEnabled);
     ReadBool(path, "Plugins", "NetcodeSecurityEnabled", g_modConfig.netcodeSecurityEnabled);
@@ -2488,3 +2489,8 @@ void RestoreVanillaSettingsFromIni()
 // render target and post-processing chain. Zero r_mode writes, zero vid_restart,
 // zero device/window recreation. See known_issues.md issue #88's final 2026-08-26
 // sections for the full RE trail.
+
+void GetActiveConfigPath(char* outPath, size_t outPathSize)
+{
+    GetConfigPath(outPath, outPathSize);
+}

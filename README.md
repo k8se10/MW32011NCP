@@ -558,7 +558,7 @@ the safety rules. [`PLUGIN_API.md`](PLUGIN_API.md) is the short version.
 <img src="assets/readme/settings.svg" width="100%" alt="The mod checks its settings file every second. Shown: the Default, Tactical, Lefty and TacticalLefty layouts moving Fire, Aim, Lethal, Tactical, Crouch, Sprint and Melee between buttons.">
 </p>
 
-Use `NCPConfigurator.exe`, or open `mw3ncp_config.ini` in Notepad. Every setting has a comment above it. Most apply about a second after you save, with the game running; the tables here say which need a restart. Leave `[Meta] ConfigVersion` alone.
+Use `NCPConfigurator.exe`, or open `mw3ncp_config.ini` in Notepad. From the next release they are also in the game itself: Options, NCP SETTINGS. Every setting has a comment above it. Most apply about a second after you save, with the game running; the tables here say which need a restart. Leave `[Meta] ConfigVersion` alone.
 
 <a href="https://github.com/k8se10/MW32011NCP/wiki/Configuration"><img src="https://img.shields.io/badge/Every_setting_explained-b4e61e?style=for-the-badge" alt="Every setting explained"></a>
 
@@ -606,7 +606,7 @@ The full trail, dead ends included, is public. <a href="re_notes/known_issues_x6
 | Pause-menu Back icon may flicker | <img src="https://img.shields.io/badge/Low-66727a?style=flat-square" alt="Low"> | Cosmetic; Back still works. A fix shipped in `v0.0.3-x64` but isn't confirmed yet |
 | Sentry placement and Campaign QTE prompts still show keyboard text | <img src="https://img.shields.io/badge/Low-66727a?style=flat-square" alt="Low"> | The buttons work; only the prompt text is native |
 | AC-130 gun switching (105/40/25mm) | <img src="https://img.shields.io/badge/Low-66727a?style=flat-square" alt="Low"> | The gunship script listens for the `weapnext` command, which Y sends through the game's own bind dispatcher (since `v0.0.5-x64`). Likely works; not yet confirmed in game |
-| Custom Options screen: 7 of 9 tabs don't save vanilla settings | <img src="https://img.shields.io/badge/Low-66727a?style=flat-square" alt="Low"> | Off by default and deferred; use `mw3ncp_config.ini` |
+| Custom Options screen: 7 of 9 tabs don't save vanilla settings | <img src="https://img.shields.io/badge/Low-66727a?style=flat-square" alt="Low"> | Off by default and dropped: from the next release NCP's settings are an entry in the game's own Options |
 | SMAA anti-aliasing | <img src="https://img.shields.io/badge/Parked-66727a?style=flat-square" alt="Parked"> | Off by default; not good enough to ship yet |
 | AI texture upscaling | <img src="https://img.shields.io/badge/Opt--in-4d9dff?style=flat-square" alt="Opt-in"> | Off by default (`TextureRenderRes=1x`). First loads with it on are slow while the cache fills |
 | Ray-traced lighting | <img src="https://img.shields.io/badge/Opt--in-4d9dff?style=flat-square" alt="Opt-in"> | Settings, ambient occlusion and coloured bounce light exist (`[Video] RayTracing*`); off by default and unfinished in `v0.0.6-x64`. Fixes for its flicker and skipped pixels are in the repo, not yet released. Finishing it (sun shadows, reflections) is planned for `v0.0.7-x64` |
