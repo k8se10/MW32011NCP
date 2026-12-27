@@ -1,21 +1,21 @@
 # vi_emotes
 
-The emote wheel of [VI Emotes](https://github.com/skicarver522/VI-Emotes), ported to Modern Warfare 3 as a plugin for
-[NCP](https://github.com/k8se10/MW32011NCP), which it needs:
+The emote wheel of [VI Emotes](https://github.com/skicarver522/VI-Emotes), ported to Modern Warfare 3. It ships with
+[NCP](../../README.md) from `v0.0.7-x64`:
 129 emotes with music, walking emotes, and a party mode that makes everyone nearby dance along. Over 1,100 more are an optional extra
 download.
 
 **Status:** works in game. The props of the extra emotes pass every offline check but are not yet tested in game.
 
 **Single player only** (Campaign, Spec Ops, Survival). It reads and draws game characters, which NCP does not do in
-Multiplayer, so the plugin refuses to load there.
+Multiplayer, so it is never loaded there.
 
 ## Install
 
-1. Run `build.bat` from a 64-bit Visual Studio command prompt and copy `vi_emotes.dll` to `<game>\plugins\`.
-2. Set `[Plugins] Enabled=1` in `mw3ncp_config.ini` (UNSECURED MODE, like any third-party plugin).
-3. Get the emotes. They are **not** part of NCP. Either:
-   - open the wheel in a level and accept the download (latest VI Emotes release, about 550 MB, checked against GitHub's
+1. Install NCP. The wheel is `plugins\vi_emotes.dll`, signed by the project, so it needs no setup. To turn it off, set
+   `[Plugins] EmotesEnabled=0` in `mw3ncp_config.ini`.
+2. Get the emotes. They are **not** part of NCP. Either:
+   - hold **B** on the keyboard in a level and accept the download (latest VI Emotes release, about 550 MB, checked against GitHub's
      SHA-256), or
    - put the release zip, or its unpacked `scripts` folder, in `<game>\plugins\vi_emotes\` and restart.
 
@@ -56,6 +56,8 @@ once installed). The download needs about as much free space again while it inst
 | Party mode | Y (also without the wheel) | Y in the wheel |
 | Reset everything | R in the wheel | X in the wheel |
 | Cancel | Esc | B |
+
+Until emotes are installed, Back/View is only the scoreboard. To build the plugin yourself, run `build.bat`.
 
 The original uses D-pad left on a controller. That calls in support in Survival, so Back/View is the default here. The
 wheel key and button can be changed in the plugin menu (F8, needs `plugin_menu.dll`), with every other setting. They are
@@ -132,8 +134,8 @@ same emote files: one you do not have is not shown. `Share=0` turns all of it of
 | `audio.hpp`, `wheel_draw.hpp`, `settings.hpp` | Music, drawing, `vi_emotes.ini` |
 | `tests/test_rig.cpp` | Checks the fit of every clip without the game |
 
-Reverse-engineering notes: [`player_body_and_pose_x64.md`](https://github.com/k8se10/MW32011NCP/blob/main/re_notes/x64_migration/player_body_and_pose_x64.md) and
-[`vi_emotes_props_format.md`](https://github.com/k8se10/MW32011NCP/blob/main/re_notes/vi_emotes_props_format.md).
+Reverse-engineering notes: [`player_body_and_pose_x64.md`](../../re_notes/x64_migration/player_body_and_pose_x64.md) and
+[`vi_emotes_props_format.md`](../../re_notes/vi_emotes_props_format.md).
 
 ## Credit
 

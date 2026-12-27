@@ -108,6 +108,7 @@ The heavy graphics features start switched off. Run `NCPConfigurator.exe` to tur
 | `d3d9.dll` | The loader. The game loads it, and it loads everything else |
 | `plugins\mw32011ncp.dll` | The mod |
 | `plugins\mw32011nsp_security.dll` | The netcode security fixes |
+| `plugins\vi_emotes.dll` | The emote wheel, from the next release. Campaign, Special Ops and Survival only |
 | `NCPConfigurator.exe` | The settings window, with graphics presets |
 | `tools\TextureCacheBuilder.exe` | Builds the AI texture cache with the game closed, which is much faster |
 | `custom_assets\` | The mod's menu background and logo, and softer wind-blown dust |
@@ -546,14 +547,13 @@ A plugin is a normal 64-bit DLL. It can hook game functions, read and write memo
 | [`hello_ncp`](plugin_api/examples/hello_ncp/) | A small starting point that uses both halves of the API | <img src="https://img.shields.io/badge/Next_release-a78bfa?style=flat-square" alt="Next release"> |
 | [`plugin_menu`](plugin_api/examples/plugin_menu/) | One in-game settings window (F8) that any plugin can add a page to | <img src="https://img.shields.io/badge/Next_release-a78bfa?style=flat-square" alt="Next release"> |
 | [`fun_effects`](plugin_api/examples/fun_effects/) | Ten screen effects, kill and wave celebrations, and a map viewer | <img src="https://img.shields.io/badge/Next_release-a78bfa?style=flat-square" alt="Next release"> |
-| [`vi_emotes`](plugin_api/examples/vi_emotes/README.md) | An emote wheel with 129 emotes, music and a party mode, and over 1,100 more as an optional download | <img src="https://img.shields.io/badge/Next_release-a78bfa?style=flat-square" alt="Next release"> |
 
 These examples are source code to build yourself, not part of the download. In the next release, turning on third-party plugins puts the mod in **UNSECURED MODE**, with a warning at every launch.
 
 <details>
 <summary><b>How to use third-party plugins</b></summary>
 
-The mod itself ships first-party plugins (today the netcode security plugin). They are signed with this project's own key (certificate in [`security/signing/`](security/signing/README.md)). The loader checks the signature, so they run in **secured mode** with no setup, and a tampered file is not trusted. From the next release, signed add-ons that come out between releases work the same way: the game asks before it downloads one.
+The mod itself ships first-party plugins: the netcode security plugin and, from the next release, the [emote wheel](emotes/mw3/README.md). They are signed with this project's own key (certificate in [`security/signing/`](security/signing/README.md)). The loader checks the signature, so they run in **secured mode** with no setup, and a tampered file is not trusted. From the next release, signed add-ons that come out between releases work the same way: the game asks before it downloads one.
 
 **Unsecured mode** is what you get when you turn on third-party plugins (`[Plugins] Enabled=1`). The loader then loads every DLL in `plugins\`, and each runs with full access to the game and to this mod. This project doesn't review or support them, and one that touches game memory can put your Steam account at risk. The mod warns you on every launch and marks the build watermark `UNSECURED MODE`. Only use plugins you trust.
 
@@ -886,6 +886,7 @@ The game loads `d3d9.dll` from its own folder before the Windows one, so nothing
 | [`loader/`](loader/), [`proxy_d3d9/`](proxy_d3d9/) | The loader and the mod | This repo's [`LICENSE`](LICENSE) |
 | [`security/`](security/) | Netcode security component (formerly the separate `MW32011NSP` repo, merged with its full history 2026-09-12) | Own [`security/LICENSE`](security/LICENSE), with one responsible-disclosure clause |
 | [`dxvk/`](dxvk/) | `MW32011DXVK`, this project's fork of DXVK for MW3 | zlib/libpng, see [`dxvk/README.md`](dxvk/README.md) |
+| [`emotes/`](emotes/) | VI-MW3-Emotes, the emote wheel for MW3 (shipped as `plugins\vi_emotes.dll`) and GTA VI (source only). Holds no emotes, music or props | **MIT**, see [`emotes/LICENSE`](emotes/LICENSE) |
 | [`tools/iw5oat/`](tools/iw5oat/) | Fork of OpenAssetTools for 64-bit MW3 zone files. Developer tooling only, never shipped to players | **GPLv3**, see [`tools/iw5oat/LICENSE`](tools/iw5oat/LICENSE) |
 | [`tools/ncp_mcp/`](tools/ncp_mcp/README.md) | `mw32011ncpmcp`, an MCP server for development: tiered permissions, confirmation tokens and the project rules enforced in code. Developer tooling only, never shipped to players | This repo's [`LICENSE`](LICENSE) |
 
@@ -944,11 +945,12 @@ This project is built in spare time and is free: no ads and no paid features. If
   [GuilhermeLobr's MW3 x64 fork](https://github.com/GuilhermeLobr/OpenAssetTools-X64-IW5-IW4x/tree/mw3-x64-support).
   Developer tooling, merged with its full history.
 
-**Example plugins**
+**Emotes**
 
-- **[VI Emotes](https://github.com/skicarver522/VI-Emotes)** by skicarver522, MIT license
-  (`plugin_api/examples/vi_emotes/LICENSE-VI-Emotes.txt`): the clip format, wheel and behaviour ported by the
-  `vi_emotes` plugin. Its emotes, icons and music are not in this repo; players get them from its own release.
+- **[VI Emotes](https://github.com/skicarver522/VI-Emotes)** by skicarver522, MIT license ([`emotes/LICENSE`](emotes/LICENSE)):
+  `emotes/` is a fork of it, merged with its full history. The optional extra emotes are
+  [CheesyPoofs346's](https://github.com/CheesyPoofs346/VI-Emotes). No emotes, icons or music are in this repo or the
+  download; players get them from those releases.
 
 **Techniques and shaders**
 

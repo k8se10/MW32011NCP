@@ -7,7 +7,7 @@
 **An emote wheel with over a hundred dances, music you can walk around, and a party mode that gets everyone nearby
 dancing. One maintained fork, two games.**
 
-[![Last commit](https://img.shields.io/github/last-commit/k8se10/VI-MW3-Emotes)](https://github.com/k8se10/VI-MW3-Emotes/commits/main)
+[![Last commit](https://img.shields.io/github/last-commit/k8se10/MW32011NCP?path=emotes)](https://github.com/k8se10/MW32011NCP/commits/main/emotes)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Support on Ko-fi](https://img.shields.io/badge/support-ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/officialk8)
 
@@ -16,21 +16,21 @@ dancing. One maintained fork, two games.**
 **[✨ What this fork adds](#what-this-fork-adds)** ·
 **[🚀 Install](#install)** ·
 **[🩹 Known gaps](#known-gaps)** ·
-**[🎮 NCP](https://github.com/k8se10/MW32011NCP)**
+**[🎮 NCP](../README.md)**
 
 </div>
 
 ---
 
 > [!IMPORTANT]
-> **No release here yet.** Everything below marked ✅ is in this repository and can be built from source today. The first
-> packaged release comes after the known gaps in the extra emotes' songs are closed.
+> **This project lives inside [NCP](../README.md) now.** The Modern Warfare 3 version ships with the mod from `v0.0.7-x64`,
+> signed, with nothing to set up. The GTA VI version is here as source to build. The old repository is archived.
 
 ## 🎯 Two games, one wheel
 
 | | 🪖 **Modern Warfare 3 (2011)** | 🌴 **GTA VI** |
 |---|---|---|
-| **What it is** | A plugin for [NCP](https://github.com/k8se10/MW32011NCP), written for this project | Upstream's VI Emotes v2.0 with our changes |
+| **What it is** | Part of [NCP](../README.md), written for this project | Upstream's VI Emotes v2.0 with our changes |
 | **Where it works** | Campaign, Spec Ops and Survival, with co-op | Story mode, build 1.0.2.1 |
 | **Emotes** | 129, plus over 1,100 optional extras | 157, with group emotes; or 129 plus over 1,100 extras |
 | **Guide** | [`mw3/README.md`](mw3/README.md) | [`GTA-VI.md`](GTA-VI.md) |
@@ -81,11 +81,9 @@ fork is maintained on its own from here on.
 
 **Modern Warfare 3**
 
-1. Install [NCP](https://github.com/k8se10/MW32011NCP#install). The plugin needs a build with Plugin API 2, which is on
-   NCP's `main` and comes with its next release.
-2. Run `mw3/build.bat` from a 64-bit Visual Studio command prompt and copy `vi_emotes.dll` to `<game>\plugins\`.
-3. Set `[Plugins] Enabled=1` in `mw3ncp_config.ini`.
-4. Hold **B** (or **Back/View**) in a level and accept the emote download.
+1. Install [NCP](../README.md#install) `v0.0.7-x64` or later. The emote wheel is in the download.
+2. Hold **B** on the keyboard in a level and accept the emote download. After that, **Back/View** on a controller opens the
+   wheel too.
 
 Controls, settings and the extra emotes are in the [MW3 guide](mw3/README.md).
 
@@ -109,7 +107,7 @@ the pose plugin with `poseplug\build\p.cmd`.
 | Props show on your own character only | MW3 |
 | No emotes in Multiplayer, on purpose | MW3 |
 
-Found something else? [Open an issue](https://github.com/k8se10/VI-MW3-Emotes/issues) and say which game it is.
+Found something else? [Open an issue](https://github.com/k8se10/MW32011NCP/issues) and say which game it is.
 
 ## 📦 No emotes in this repository
 

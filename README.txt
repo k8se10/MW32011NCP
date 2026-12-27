@@ -65,8 +65,9 @@ INSTALL
    current (post-2026-09-03) 64-bit version.
 2. Copy everything in the zip (d3d9.dll and its .pdb, the plugins and custom_assets
    folders, tools, NCPConfigurator.exe) into your MW3 install folder -- the same folder as iw5sp.exe. d3d9.dll is a small
-   loader; the plugins folder holds the mod itself (mw32011ncp.dll) and the
-   netcode security fixes (mw32011nsp_security.dll).
+   loader; the plugins folder holds the mod itself (mw32011ncp.dll), the
+   netcode security fixes (mw32011nsp_security.dll) and the emote wheel
+   (vi_emotes.dll, not used in Multiplayer).
 3. Launch the game normally. No separate injector is needed; the game loads
    this DLL automatically the same way it loads the real d3d9.dll.
 4. mw3ncp_config.ini is generated next to iw5sp.exe on first launch. See the

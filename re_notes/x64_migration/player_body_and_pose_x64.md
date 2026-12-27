@@ -1,7 +1,7 @@
 # Player body, skeleton poses and camera (x64, `iw5sp.exe`)
 
 Found for the `vi_emotes` plugin. Static analysis only. Addresses are for base `0x140000000` and the 2026-09-03 build;
-code must find them by signature (`plugin_api/examples/vi_emotes/game.hpp` has them, each matching once).
+code must find them by signature (`emotes/mw3/game.hpp` has them, each matching once).
 
 ## Functions
 

@@ -8,11 +8,11 @@ Developer documentation for writing plugins for MW32011NCP (Native Community Pat
 1. **The whole game process.** Hooks, memory read and write (including code pages), pattern scanning, executable memory. This is "total executable access": anything you can do in `iw5sp.exe` or `iw5mp.exe` from inside the process.
 2. **The whole NCP mod.** Its settings, controller state, input injection, on-screen messages and modals, per-frame and GSC events, and the game addresses NCP has already resolved. This is the Core API.
 
-The mod does ship first-party plugins of its own (today the netcode security plugin), signed with the project's own key (`security/signing/`), so they run in secured mode. Third-party plugins are never shipped, and loading them puts NCP in **UNSECURED MODE** (`[Plugins] Enabled=1`, explained below). Read [`docs/safety.md`](docs/safety.md) before you write or run one.
+The mod does ship first-party plugins of its own (the netcode security plugin and the emote wheel), signed with the project's own key (`security/signing/`), so they run in secured mode. Third-party plugins are never shipped, and loading them puts NCP in **UNSECURED MODE** (`[Plugins] Enabled=1`, explained below). Read [`docs/safety.md`](docs/safety.md) before you write or run one.
 
 ## Secured mode and unsecured mode
 
-**Secured mode (the default).** Only first-party plugins run: the ones signed with this project's own key. They load even with `[Plugins] Enabled=0`. Today that is the netcode security plugin, `plugins\mw32011nsp_security.dll`, which ships with the mod. Signed add-ons, released separately and offered in game by the updater, work the same way. Nothing else in `plugins\` is loaded.
+**Secured mode (the default).** Only first-party plugins run: the ones signed with this project's own key. They load even with `[Plugins] Enabled=0`. Two ship with the mod: the netcode security plugin, `plugins\mw32011nsp_security.dll`, and the emote wheel, `plugins\vi_emotes.dll` (never loaded in Multiplayer). Signed add-ons, released separately and offered in game by the updater, work the same way. Nothing else in `plugins\` is loaded.
 
 **Unsecured mode (`[Plugins] Enabled=1`).** The loader stops being selective: every DLL in `plugins\` is loaded, from anyone, and each one runs with full access to the game process and to this mod. This project does not vet, sign or support those plugins, and a plugin that touches game memory can put a Steam account at risk of a VAC ban. So the mod says so: a warning modal on every launch, `UNSECURED MODE` on the build watermark, and a line in the log. Switch back to `Enabled=0` to return to secured mode. The first-party plugins are not what triggers it.
 
@@ -31,7 +31,7 @@ The mod does ship first-party plugins of its own (today the netcode security plu
 | [`examples/hello_ncp/`](examples/hello_ncp/) | A small plugin that uses both halves of the API. |
 | [`examples/plugin_menu/`](examples/plugin_menu/) | One settings window (F8) for every plugin that speaks [`mw3ncp_ui_protocol.h`](include/mw3ncp_ui_protocol.h). |
 | [`examples/fun_effects/`](examples/fun_effects/) | Screen and world effects, kill and wave celebrations, a map viewer. All off by default; set from the menu or `fun_effects.ini`. |
-| [`examples/vi_emotes/`](examples/vi_emotes/README.md) | An emote wheel with music and a party mode, ported from VI Emotes. Shows drawing your own character, posing others, a camera and holding movement. Campaign, Spec Ops and Survival only. |
+| [`../emotes/mw3/`](../emotes/mw3/README.md) | The emote wheel that ships with NCP. Shows drawing your own character, posing others, a camera and holding movement. Campaign, Spec Ops and Survival only. |
 | [`../tools/plugin_harness/`](../tools/plugin_harness/) | Runs a plugin against a test room without the game. |
 | [`../tools/example_plugin_rgb_text/`](../tools/example_plugin_rgb_text/) | "RGB Text": recolors text and glyphs, and turns red on a security event from the bus. |
 | [`../dev_plugins/`](../dev_plugins/README.md) | Developer tooling moved out of the core mod entirely (noclip, the glyph-position editor) -- never built for release, never greenlit. |

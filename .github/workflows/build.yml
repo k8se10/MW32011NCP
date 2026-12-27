@@ -25,6 +25,8 @@ on:
       - "loader/**"
       - "security/proxy_d3d9/**"
       - "security/tools/ncp_plugin_netcode_fixes/**"
+      - "emotes/mw3/**"
+      - "plugin_api/**"
       - ".github/workflows/build.yml"
   pull_request:
     branches: [main]
@@ -42,6 +44,18 @@ permissions:
   contents: read
 
 jobs:
+  # The emote wheel (plugins/vi_emotes.dll): plain cl, no project file
+  emotes:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build vi_emotes.dll
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          call emotes\mw3\build.bat
+          if not exist emotes\mw3\vi_emotes.dll exit /b 1
+
   build:
     runs-on: windows-latest
     strategy:

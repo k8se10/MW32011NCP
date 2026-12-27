@@ -2,7 +2,7 @@
 
 ## Secured mode and UNSECURED MODE
 
-**Secured mode (the default).** Only first-party plugins run: the ones signed with this project's own key. They load even with `[Plugins] Enabled=0`. Today that is the netcode security plugin, `plugins\mw32011nsp_security.dll`, which ships with the mod. Signed add-ons, released separately and offered in game by the updater, work the same way. Nothing else in `plugins\` is loaded.
+**Secured mode (the default).** Only first-party plugins run: the ones signed with this project's own key. They load even with `[Plugins] Enabled=0`. Two ship with the mod: the netcode security plugin, `plugins\mw32011nsp_security.dll`, and the emote wheel, `plugins\vi_emotes.dll` (never loaded in Multiplayer). Signed add-ons, released separately and offered in game by the updater, work the same way. Nothing else in `plugins\` is loaded.
 
 To make this hard to get around, each first-party plugin also carries a signature (`<plugin>.dll.sig`, ECDSA P-256 over the file's SHA-256) made with the project's own signing key. The loader verifies it against a public key compiled into `d3d9.dll`, and a plugin without a valid signature is treated as third-party, whatever its name. See [`security/signing/README.md`](../../security/signing/README.md).
 

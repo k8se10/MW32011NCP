@@ -1451,6 +1451,7 @@ struct ModConfig
         // template here; the loader (d3d9.dll, loader/src/loader_main.cpp) reads it straight from
         // the ini, before this core DLL is even loaded -- same "loader-only key, core still writes
         // its default+comment" pattern as checkForUpdates above.
+    bool emotesEnabled = true; // 2026-12-27: [Plugins] EmotesEnabled, read by the loader (plugin_host.cpp); here for the file only
     bool netcodeSecurityEnabled = true; // 2026-12-12: [Plugins] NetcodeSecurityEnabled. Same
         // loader-only pattern as ncpCoreEnabled -- read by loader/src/plugin_host.cpp before the
         // greenlit netcode security plugin loads.

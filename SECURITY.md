@@ -23,6 +23,7 @@ NCP is native code running inside the game process with the game's privileges. I
 | Loader (`d3d9.dll`) | Forwards Direct3D 9, loads plugins, checks for updates over HTTPS and installs them |
 | Core mod | Hooks engine and Windows functions, reads and writes game memory, injects input, replaces textures, changes renderer state, extracts and loads the DXVK and NVIDIA Streamline libraries |
 | Netcode security plugin | Hooks network message handling |
+| Emote wheel (single player program only) | Reads and poses the game's characters; downloads emotes from GitHub after the player accepts, checked by SHA-256 |
 | Plugin API | Gives a loaded plugin hook installation, arbitrary memory access and executable memory. It is **not** a sandbox |
 | Tools | The texture cache builder reads the game's archives; the developer MCP server can build, commit and push |
 

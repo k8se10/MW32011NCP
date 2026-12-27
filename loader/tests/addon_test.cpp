@@ -96,7 +96,10 @@ int main(int argc, char** argv)
 
     CopyFileA(dll.c_str(), Path("plugins\\unsigned_one.dll").c_str(), FALSE);
     std::string t = Read(dll); t[t.size() - 1] ^= 1; Write(Path("plugins\\tampered.dll"), t); CopyFileA((dll + ".sig").c_str(), Path("plugins\\tampered.dll.sig").c_str(), FALSE);
+    CopyFileA(dll.c_str(), Path("plugins\\vi_emotes.dll").c_str(), FALSE); CopyFileA((dll + ".sig").c_str(), Path("plugins\\vi_emotes.dll.sig").c_str(), FALSE);
     LoadPlugins(); // [Plugins] Enabled=0
+    Check(!GetModuleHandleA("vi_emotes.dll"), "the emotes, signed or not, are not loaded into anything but the single player game (this test is not it)");
+    DeleteFileA(Path("plugins\\vi_emotes.dll").c_str()); DeleteFileA(Path("plugins\\vi_emotes.dll.sig").c_str());
     Check(GetModuleHandleA("dummy_addon.dll") && !GetModuleHandleA("unsigned_one.dll") && !GetModuleHandleA("tampered.dll"), "loads without UNSECURED MODE; an unsigned and a changed plugin do not");
     List(two); Run(1); Check(g_asked == 1 && Read(Path("plugins\\dummy_files\\sub\\a.txt")) == "two", "a new revision is offered and replaces it while the old one runs");
     MW3NCP_LoadedPlugin lp = {}; int seen = 0; for (int i = 0; g_api_for_test()->GetLoadedPlugin(i, &lp); ++i) if (!strcmp(lp.fileName, "dummy_addon.dll") && lp.firstParty == 1) ++seen;

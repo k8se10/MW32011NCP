@@ -105,6 +105,7 @@ inline const Known kKnown[] = {
     { "GENERAL", "General", "CheckForUpdates", "LOOK FOR UPDATES", 0, 0, 0, "" },
     { "GENERAL", "General", "ModZones", "MAP AND LEVEL MODS", 0, 0, 0, "" },
     { "GENERAL", "Plugins", "Enabled", "PLUGINS FROM OTHERS", 0, 0, 0, "" },
+    { "GENERAL", "Plugins", "EmotesEnabled", "EMOTE WHEEL", 0, 0, 0, "" },
     { "GENERAL", "Plugins", "NetcodeSecurityEnabled", "NETCODE SECURITY FIXES", 0, 0, 0, "" },
     { "GENERAL", "Firewall", "Mode", "CONNECTION FILTER", 0, 0, 0, "" },
 };

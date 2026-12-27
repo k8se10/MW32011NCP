@@ -274,7 +274,12 @@ void WheelInput(const MW3NCP_ControllerState& cs, WORD pad, float w, float h, fl
 
 void InputTick(double now, const MW3NCP_ControllerState& cs, WORD pad, float w, float h, float scale)
 {
-    const bool down = Focused() && ((GetAsyncKeyState(Get(WheelKey)) & 0x8000) || (pad & Get(PadButton)));
+    // The controller's button is the scoreboard until there are emotes here: this plugin comes with NCP, and who does not
+    // want it should not notice it. The key and the plugin menu always lead to the download.
+    static bool installed = false;
+    static double looked = -10;
+    if (!installed && now - looked > 2) { looked = now; installed = media::Exists(media::Data() + L"\\poses"); }
+    const bool down = Focused() && ((GetAsyncKeyState(Get(WheelKey)) & 0x8000) || (installed && (pad & Get(PadButton))));
     if (down) {
         if (!g_holding) {
             if (now < g_graceUntil) return;

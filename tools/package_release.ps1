@@ -46,6 +46,13 @@ $builderExe = Join-Path $repo "tools\texture_cache_builder\x64\Release\TextureCa
 $nspDll = Join-Path $repo "security\tools\ncp_plugin_netcode_fixes\bin\x64\Release\mw32011nsp_security.dll"
 & (Join-Path $PSScriptRoot "sign_first_party_plugin.ps1") -Dll $nspDll
 if (-not (Test-Path "$nspDll.sig")) { throw "mw32011nsp_security.dll.sig is missing: the signing key (~\.ncp-signing) is not on this machine, and without the signature the shipped security plugin would not load" }
+# The emote wheel (emotes\mw3\build.bat): signed like the security plugin. The emotes themselves are never in the zip.
+$emotesDll = Join-Path $repo "emotes\mw3\vi_emotes.dll"
+if (-not (Test-Path $emotesDll)) { throw "emotes\mw3\vi_emotes.dll is missing: run emotes\mw3\build.bat first" }
+$newest = Get-ChildItem (Join-Path $repo "emotes\mw3") -Include *.cpp, *.hpp -Recurse | Sort-Object LastWriteTime | Select-Object -Last 1
+if ($newest.LastWriteTime -gt (Get-Item $emotesDll).LastWriteTime) { throw "vi_emotes.dll is older than $($newest.Name): run emotes\mw3\build.bat again" }
+& (Join-Path $PSScriptRoot "sign_first_party_plugin.ps1") -Dll $emotesDll
+if (-not (Test-Path "$emotesDll.sig")) { throw "vi_emotes.dll could not be signed" }
 $files = @(
     @{ From = Join-Path $GameDir "d3d9.dll"; To = "d3d9.dll" },
     @{ From = Join-Path $GameDir "d3d9.pdb"; To = "d3d9.pdb" },
@@ -54,6 +61,9 @@ $files = @(
     @{ From = Join-Path $GameDir "plugins\mw32011ncp.pdb"; To = "plugins\mw32011ncp.pdb" },
     @{ From = $nspDll; To = "plugins\mw32011nsp_security.dll" },
     @{ From = "$nspDll.sig"; To = "plugins\mw32011nsp_security.dll.sig" },
+    @{ From = $emotesDll; To = "plugins\vi_emotes.dll" },
+    @{ From = "$emotesDll.sig"; To = "plugins\vi_emotes.dll.sig" },
+    @{ From = Join-Path $repo "emotes\mw3\LICENSE-VI-Emotes.txt"; To = "LICENSE-VI-Emotes.txt" },
     @{ From = $builderExe; To = "tools\TextureCacheBuilder.exe" },
     @{ From = Join-Path $repo "LICENSE"; To = "LICENSE" },
     @{ From = Join-Path $repo "PATCHNOTES.md"; To = "PATCHNOTES.md" },

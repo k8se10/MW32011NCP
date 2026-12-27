@@ -35,3 +35,6 @@ Thumbs.db
 *.pre-vise.bak
 scripts/*.bak-*
 dist/
+
+# Made by tools/package_release.ps1
+*.dll.sig

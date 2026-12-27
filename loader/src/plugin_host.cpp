@@ -34,9 +34,11 @@ std::vector<EventModule> g_eventModules;
 // whole point is independent control -- a future second greenlit plugin gets its own row here, not
 // a shared flag with this one. See loader_main.cpp's matching [General] NcpCoreEnabled for the core
 // mod's own half of this same ask.
-struct GreenlitPlugin { const char* filename; const char* iniKey; };
+// spOnly: not even loaded into iw5mp.exe. The emotes read and draw the game's characters, which has no place in Multiplayer.
+struct GreenlitPlugin { const char* filename; const char* iniKey; bool spOnly; };
 constexpr GreenlitPlugin kGreenlitPlugins[] = {
-    { "mw32011nsp_security.dll", "NetcodeSecurityEnabled" },
+    { "mw32011nsp_security.dll", "NetcodeSecurityEnabled", false },
+    { "vi_emotes.dll", "EmotesEnabled", true },
 };
 constexpr const char* kCorePluginFilename = "mw32011ncp.dll"; // loaded by loader_main.cpp, not as an API plugin
 
@@ -386,6 +388,16 @@ void RaiseDirect3DCreate9(void* d3d9, int isEx)
     }
 }
 
+namespace {
+bool RunningSinglePlayer()
+{
+    char exe[MAX_PATH] = {};
+    GetModuleFileNameA(nullptr, exe, MAX_PATH);
+    const char* name = strrchr(exe, '\\');
+    return _stricmp(name ? name + 1 : exe, "iw5sp.exe") == 0;
+}
+} // namespace
+
 void LoadPlugins()
 {
     char configPath[MAX_PATH];
@@ -422,6 +434,11 @@ void LoadPlugins()
             Log("[plugin-loader] \"%s\" is greenlit but disabled via [Plugins] %s=0 -- not loaded",
                 fd.cFileName, greenlit->iniKey);
             CloseHandle(hold);
+            continue;
+        }
+        if (const GreenlitPlugin* own = FindGreenlit(fd.cFileName); own && own->spOnly && !RunningSinglePlayer()) { // signed or not
+            Log("[plugin-loader] \"%s\" is for Campaign, Spec Ops and Survival only -- not loaded in this game", fd.cFileName);
+            if (hold != INVALID_HANDLE_VALUE) CloseHandle(hold);
             continue;
         }
         if (!trusted && !enabled) continue;
