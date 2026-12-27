@@ -26,6 +26,26 @@
 
 **MW32011NCP makes Call of Duty: Modern Warfare 3 (2011) the PC game it should have been.** It adds the controller support the game never had, a Vulkan renderer with DLSS, fixes for performance bugs in Activision's own 64-bit update, patches for real security holes, and a plugin API. It all runs inside the game's own engine, from one download.
 
+<a id="live-event"></a>
+
+> [!IMPORTANT]
+> ## NCP's first live event: New Year 2027
+>
+> See in the new year inside Modern Warfare 3. The event plays live, at midnight, in four time zones. What happens in it stays a surprise.
+>
+> | Showing | Doors open | Midnight |
+> |---|---|---|
+> | **Asia-Pacific** | 31 Dec, 11:30 pm AEDT (12:30 UTC) | 13:00 UTC |
+> | **Europe** | 31 Dec, 11:30 pm UK time (23:30 UTC) | 00:00 UTC |
+> | **Americas East** | 31 Dec, 11:30 pm ET (04:30 UTC, 1 Jan) | 05:00 UTC |
+> | **Americas West** | 31 Dec, 11:30 pm PT (07:30 UTC, 1 Jan) | 08:00 UTC |
+>
+> **Missed it?** It is replayed every hour, on the hour, for three days from 1 January, 09:00 UTC.
+>
+> **To join** you need `v0.0.7-x64`, which is not out yet, a Steam copy of the game and an internet connection. The event is free and a separate download, which the game offers you when it starts. It runs in the Campaign and Special Ops game, not in Multiplayer.
+>
+> **Warning:** the event contains flashing lights and is not suitable for people with photosensitive epilepsy.
+
 <p align="center">
 <img src="showcases/v0.0.5/all-enhancements-1.png" width="49%" alt="Survival on Wall Street with every graphics enhancement on">
 <img src="showcases/v0.0.5/all-enhancements-2.png" width="49%" alt="A second view of Survival on Wall Street with every graphics enhancement on">

@@ -130,6 +130,7 @@ patch history is preserved in
 22. **Out-of-date release claims corrected.** The README has one notice covering every archived release instead of one for `v0.0.3-x64` only. Fixes that shipped in `v0.0.5-x64` are no longer described as waiting for the next release, `README.txt` no longer claims Multiplayer Sprint and Hold Breath (they never shipped), and the archival workflow links to the latest release instead of naming one that goes out of date.
 23. **`v0.0.6-x64` stays the LTS release; upgrading is recommended.** It gets fixes, not features. Some things, such as live events, need this version's parts and will never be on the LTS (`LTS_POLICY.md`).
 24. **Release policy: fix plugins.** `LTS_POLICY.md` says when one may be used, how it is numbered and tested, and that every one is built into the next release. The packaging scripts refuse anything else.
+25. **NCP's first live event is announced.** New Year 2027, with the times of all four showings and the replays, at the top of `README.md`. It needs `v0.0.7-x64`.
 
 ### Groundwork
 1. **Background worker health is logged.** The texture upscale, read-ahead and capture disk-write workers now report `[worker-health]` lines in `proxy_d3d9.log` when a thread has stopped, queued work has not moved for two minutes, or work was dropped. A periodic status line appears only with `[Developer] DiagnosticLogging`. Capture writes that fail are now counted. Not tested in game.
