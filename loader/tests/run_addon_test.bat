@@ -13,12 +13,14 @@ set PS=powershell -NoProfile -ExecutionPolicy Bypass -File
 <nul set /p x=one> content\sub\a.txt
 echo mine> content\mine.ini
 echo no> content\skipme\b.txt
-%PS% "%ROOT%\tools\package_addon.ps1" -Id dummy_addon -Name "Dummy" -About "A test." -Dll dummy.dll -Ncp "v0.0.7-x64.." -Content content -ContentTo dummy_files -Exclude skipme -OutDir pkg >pack.log || goto :fail
+%PS% "%ROOT%\tools\package_addon.ps1" -Id dummy_addon -Name "Dummy" -About "A test." -Dll dummy.dll -Ncp "v0.0.7-x64.." -Game sp -Content content -ContentTo dummy_files -Exclude skipme -OutDir pkg >pack.log || goto :fail
 <nul set /p x=two> content\sub\a.txt
-%PS% "%ROOT%\tools\package_addon.ps1" -Id dummy_addon -Name "Dummy" -About "A test." -Dll dummy.dll -Ncp "v0.0.7-x64.." -Content content -ContentTo dummy_files -Exclude skipme -OutDir pkg -Revision 2 >>pack.log || goto :fail
+%PS% "%ROOT%\tools\package_addon.ps1" -Id dummy_addon -Name "Dummy" -About "A test." -Dll dummy.dll -Ncp "v0.0.7-x64.." -Game sp -Content content -ContentTo dummy_files -Exclude skipme -OutDir pkg -Revision 2 >>pack.log || goto :fail
 rem A fix plugin. First what the script has to refuse: no test record, open tests, too few of them, no last version, a second revision.
+rem The game it is for has to be named (from a file, so that PowerShell does not stop to ask for it).
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%ROOT%\tools\package_addon.ps1" -Id dummy_nogame -Name "Dummy" -About "A test." -Dll dummy.dll -Ncp "v0.0.7-x64.." -OutDir pkg >nul 2>&1 && (echo FAIL  packaged an add-on that does not say which game it is for & exit /b 1)
 mkdir notes
-set FIX=%PS% "%ROOT%\tools\package_addon.ps1" -Fix 1 -Name "Crash in the test" -About "A test." -Dll fix.dll -OutDir pkg -FixNotes notes
+set FIX=%PS% "%ROOT%\tools\package_addon.ps1" -Fix 1 -Name "Crash in the test" -About "A test." -Dll fix.dll -Game sp -OutDir pkg -FixNotes notes
 %FIX% -Ncp "v0.0.7-x64" >nul 2>&1 && (echo FAIL  packaged a fix without a test record & exit /b 1)
 copy "%ROOT%\re_notes\fix_plugins\TEMPLATE.md" notes\FP1.md >nul
 %FIX% -Ncp "v0.0.7-x64" >nul 2>&1 && (echo FAIL  packaged an untested fix & exit /b 1)

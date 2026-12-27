@@ -72,7 +72,12 @@ int main(int argc, char** argv)
     Run(1); Check(g_asked == 0, "bad names, NCP release tags and the mod's own parts are ignored");
     List(With(one, "v0.0.7-x64..", "v0.0.8-x64..")); Run(1); Check(g_asked == 0, "not offered on another NCP version");
     List(With(one, "\"revision\"", "\"until\": 1000, \"revision\"")); Run(1); Check(g_asked == 0, "not offered once it is over");
-    List(With(one, "\"revision\"", "\"game\": \"mp\", \"revision\"")); Run(1); Check(g_asked == 0, "not offered in the other game");
+    const std::string sp = "C:\\game\\iw5sp.exe", mp = "C:\\game\\iw5mp.exe", gameSp = "\"game\":  \"sp\"";
+    Check(one.find(gameSp) != std::string::npos, "the entry says which game it is for");
+    List(one); g_exeForTest = mp; Run(1); Check(g_asked == 0 && !FileExists(dll), "a single player add-on is not offered in Multiplayer"); g_exeForTest = sp;
+    List(With(one, gameSp, "\"game\": \"mp\"")); Run(1); Check(g_asked == 0, "nor one for Multiplayer in single player");
+    List(With(one, gameSp, "\"x\": 1")); Run(1); Check(g_asked == 0, "an entry that does not say which game is ignored");
+    List(With(one, gameSp, "\"game\": \"zm\"")); Run(1); Check(g_asked == 0, "or names one there is not");
     List(one); Run(2); Check(g_asked == 1 && !FileExists(dll), "no thanks: nothing downloaded");
     Run(1); Check(g_asked == 0, "and not asked again");
 
@@ -93,6 +98,14 @@ int main(int argc, char** argv)
     Check(g_asked == 1 && FileExists(dll) && FileExists(dll + ".sig") && Read(Path("plugins\\dummy_files\\sub\\a.txt")) == "one" && g_restarts == 1 && g_modal.find("Restart the game") != std::string::npos, "yes: installed, files in place");
     Check(!FileExists(Path("plugins\\dummy_files\\mine.ini")) && !FileExists(Path("plugins\\dummy_files\\skipme\\b.txt")), "settings and excluded files are not in the package");
     Run(1); Check(g_asked == 0, "installed: not offered again");
+    const std::string rec = Path("plugins\\dummy_addon.addon"); const auto setGame = [&](const char* g) { WritePrivateProfileStringA("Addon", "game", g, rec.c_str()); };
+    Check(ReadRecord("dummy_addon").game == "sp" && RecordValue(rec, "Addon", "game") == "sp" && AddonMayLoad("dummy_addon.dll"), "its record names the game");
+    g_exeForTest = mp; Run(1); Check(g_asked == 0 && !AddonMayLoad("dummy_addon.dll"), "installed for single player: Multiplayer neither loads it nor asks again");
+    LoadPlugins(); Check(!GetModuleHandleA("dummy_addon.dll"), "really not loaded there");
+    setGame(nullptr); Check(!AddonMayLoad("dummy_addon.dll"), "a record that does not say counts as single player");
+    setGame("both"); Check(AddonMayLoad("dummy_addon.dll"), "one for both loads in Multiplayer"); g_exeForTest = sp; Check(AddonMayLoad("dummy_addon.dll"), "and in single player");
+    setGame("mp"); Check(!AddonMayLoad("dummy_addon.dll"), "one for Multiplayer does not load in single player"); setGame("sp");
+    PrepareAddons(); g_exeForTest = mp; PrepareAddons(); Check(FileExists(dll), "starting Multiplayer does not delete it"); g_exeForTest = sp; WritePrivateProfileStringA("Addons", "UnfinishedStarts", "0", StatePath().c_str());
 
     CopyFileA(dll.c_str(), Path("plugins\\unsigned_one.dll").c_str(), FALSE);
     std::string t = Read(dll); t[t.size() - 1] ^= 1; Write(Path("plugins\\tampered.dll"), t); CopyFileA((dll + ".sig").c_str(), Path("plugins\\tampered.dll.sig").c_str(), FALSE);
