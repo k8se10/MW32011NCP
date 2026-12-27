@@ -12,16 +12,17 @@
 #          2. add the entry to addons.json on main. That is the moment players are offered it; removing it takes it back.
 #
 # Usage: powershell -NoProfile -File tools\package_addon.ps1 -Id example -Name "Example" -About "One line." -Dll path\example.dll
-#          -Ncp "v0.0.7-x64.." [-Revision 1] [-Content folder -ContentTo "example"] [-Exclude "cache","notes*"]
-#          [-Game sp|mp] [-Until "2027-01-05T12:00:00Z"] [-OutDir folder]
+#          -Ncp "v0.0.7-x64.." -Game sp|mp|both [-Revision 1] [-Content folder -ContentTo "example"] [-Exclude "cache","notes*"]
+#          [-Until "2027-01-05T12:00:00Z"] [-OutDir folder]
 #          [-AskAgainHours 24] [-Leaves "plugins\example\save.txt"]
+# -Game: sp is Campaign, Spec Ops and Survival. It is offered in that game only, and the other one never loads it.
 # -Until is when it expires: from then on it is not offered, and the game deletes it from the disk, with all its files, at its
 # next start. -Leaves names files the add-on writes by itself, so that they go with it.
 #
 # Fix plugins (emergencies only, LTS_POLICY.md "Fix plugins"): -Fix 1 instead of -Id makes FP1. -Ncp must name the last
 # version it is for, and re_notes\fix_plugins\FP1.md must exist with every test ticked (copy TEMPLATE.md). There is no
 # second revision of a fix: a corrected one gets the next number.
-#   powershell -NoProfile -File tools\package_addon.ps1 -Fix 1 -Name "Crash at ..." -About "One line." -Dll path\fix.dll -Ncp "v0.0.7-x64"
+#   powershell -NoProfile -File tools\package_addon.ps1 -Fix 1 -Name "Crash at ..." -About "One line." -Dll path\fix.dll -Ncp "v0.0.7-x64" -Game sp
 # To take an add-on back: remove its entry and add { "id": "fp1", "upTo": 1 } to "remove" in addons.json.
 # -Exclude names are matched against the first part of each path inside -Content. .ini, .log and .pdb files are always
 # left out: an install never writes a player's settings.
@@ -37,7 +38,7 @@ param(
     [string]$Content = "",
     [string]$ContentTo = "",
     [string[]]$Exclude = @(),
-    [ValidateSet("", "sp", "mp")][string]$Game = "",
+    [Parameter(Mandatory)][ValidateSet("sp", "mp", "both")][string]$Game,
     [string]$Until = "",
     [int]$AskAgainHours = 0,
     [string[]]$Leaves = @(),
@@ -105,7 +106,7 @@ try {
     if (-not (Test-Path "$zip.sig")) { throw "the zip could not be signed; the game refuses unsigned packages" }
 
     $entry = [ordered]@{ id = $Id; name = $Name; about = $About; tag = $tag; revision = $Revision; ncp = @($Ncp) }
-    if ($Game) { $entry.game = $Game }
+    $entry.game = $Game
     if ($Until) { $entry.until = [DateTimeOffset]::Parse($Until, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AssumeUniversal).ToUnixTimeSeconds() }
     if ($Fix) { $entry.kind = "fix" }
     if ($AskAgainHours) { $entry.askAgainHours = $AskAgainHours }

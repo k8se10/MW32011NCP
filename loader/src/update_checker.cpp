@@ -29,8 +29,9 @@
 // the check above, addons.json (same repo, main branch) lists what is available. No file there means nothing to offer.
 //   { "schema": 1, "addons": [ { "id": "example", "name": "Example", "about": "One line.", "tag": "addon-example-r1",
 //     "revision": 1, "ncp": ["v0.0.7-x64.."], "game": "sp", "until": 1798761600 } ] }
-//   id: the plugin's file name without .dll (a-z, 0-9, _). ncp: version ranges as above, at least one. game: "sp", "mp"
-//   or absent for both. until: unix time at which it expires, absent for never: from then on it is
+//   id: the plugin's file name without .dll (a-z, 0-9, _). ncp: version ranges as above, at least one. game: "sp"
+//   (Campaign, Spec Ops, Survival), "mp" or "both"; an entry that does not say is ignored. It is offered in that game only, and
+//   where it is installed the other game does not load it. until: unix time at which it expires, absent for never: from then on it is
 //   not offered, and wherever it is installed it is deleted from the disk, with all its files, at the next start of the
 //   game before anything loads. leaves: files it writes by itself below plugins\, deleted along with it. askAgainHours: a player
 //   who said no is asked again after this long, for things that are over soon; absent: never again for that revision.
@@ -417,7 +418,24 @@ bool FitsAny(const std::vector<std::string>& ranges, const Version& cur)
     return false;
 }
 
-struct Record { bool known = false; int revision = 0, withdrawn = 0; int64_t removeAt = 0; std::vector<std::string> ncp, files; };
+// "sp", "mp" or "both". Anything else is no game at all.
+bool KnownGame(const std::string& game) { return game == "sp" || game == "mp" || game == "both"; }
+#ifdef NCP_UPDATER_OFFLINE_TEST
+std::string g_exeForTest = "C:\\game\\iw5sp.exe";
+#endif
+bool RunningGameIs(const std::string& game)
+{
+    if (game == "both") return true;
+#ifdef NCP_UPDATER_OFFLINE_TEST
+    const std::string exe = g_exeForTest;
+#else
+    char exe[MAX_PATH] = {};
+    GetModuleFileNameA(nullptr, exe, MAX_PATH);
+#endif
+    return KnownGame(game) && EndsWithI(exe, ("\\iw5" + game + ".exe").c_str());
+}
+
+struct Record { bool known = false; std::string game; int revision = 0, withdrawn = 0; int64_t removeAt = 0; std::vector<std::string> ncp, files; };
 
 std::string RecordValue(const std::string& file, const char* section, const char* key)
 {
@@ -433,6 +451,8 @@ Record ReadRecord(const std::string& id, bool withFiles = false)
     r.revision = atoi(RecordValue(file, "Addon", "revision").c_str());
     r.withdrawn = atoi(RecordValue(file, "Addon", "withdrawn").c_str());
     r.removeAt = _strtoi64(RecordValue(file, "Addon", "removeAt").c_str(), nullptr, 10);
+    r.game = RecordValue(file, "Addon", "game");
+    if (!KnownGame(r.game)) r.game = "sp"; // where nearly all of them belong, and never by mistake in Multiplayer
     const std::string all = RecordValue(file, "Addon", "ncp");
     for (size_t i = 0; i < all.size();) { size_t e = all.find(',', i); if (e == std::string::npos) e = all.size(); if (e > i) r.ncp.push_back(all.substr(i, e - i)); i = e + 1; }
     for (int i = 0; withFiles && i < 100000; ++i) {
@@ -491,7 +511,7 @@ void RemoveAddon(const std::string& id, const char* why)
 std::string InstalledFixes() // " + FP1 + FP2"
 {
     std::string s;
-    for (const std::string& id : InstalledIds()) if (IsFixId(id) && FileExists(Path("plugins\\") + id + ".dll")) s += " + " + Upper(id);
+    for (const std::string& id : InstalledIds()) if (IsFixId(id) && RunningGameIs(ReadRecord(id).game) && FileExists(Path("plugins\\") + id + ".dll")) s += " + " + Upper(id);
     return s;
 }
 
@@ -1056,7 +1076,8 @@ bool ParseAddon(const JVal& v, Addon& out)
     if (!(rev->num >= 1 && rev->num <= 1000000)) return false;
     out.revision = static_cast<int>(rev->num);
     if (until && until->type == JVal::Num && until->num > 0 && until->num < 1e12) out.until = static_cast<int64_t>(until->num);
-    if (game && game->type == JVal::Str) out.game = game->str;
+    if (!game || game->type != JVal::Str || !KnownGame(game->str)) return false;
+    out.game = game->str;
     if (const JVal* again = v.Get("askAgainHours"); again && again->type == JVal::Num && again->num >= 1 && again->num <= 8760) out.askAgainHours = static_cast<int>(again->num);
     for (const JVal& r : ncp->arr) if (r.type == JVal::Str) out.ncp.push_back(r.str);
     if (const JVal* leaves = v.Get("leaves"); leaves && leaves->type == JVal::Arr) for (const JVal& f : leaves->arr) {
@@ -1070,14 +1091,6 @@ bool ParseAddon(const JVal& v, Addon& out)
     if (out.fix && (!HasEnd(out.ncp) || out.revision != 1)) return false;
     for (const std::string& r : out.ncp) if (r.find(',') != std::string::npos) return false;
     return !out.ncp.empty();
-}
-
-bool RunningGameIs(const std::string& game)
-{
-    if (game.empty()) return true;
-    char exe[MAX_PATH] = {};
-    GetModuleFileNameA(nullptr, exe, MAX_PATH);
-    return EndsWithI(exe, ("\\iw5" + game + ".exe").c_str());
 }
 
 // The staged package holds this add-on and nothing else (see the file comment).
@@ -1118,8 +1131,8 @@ bool WriteRecord(const Addon& a)
     if (fopen_s(&f, (StagedDir() + RecordRel(a.id)).c_str(), "w") != 0 || !f) return false;
     std::string ncp;
     for (const std::string& r : a.ncp) ncp += (ncp.empty() ? "" : ",") + r;
-    fprintf(f, "; Written by MW32011NCP's updater: what this add-on installed. Needed to update and to remove it.\n[Addon]\nname=%s\nrevision=%d\nncp=%s\nremoveAt=%lld\n[Files]\n",
-        a.name.c_str(), a.revision, ncp.c_str(), static_cast<long long>(a.until));
+    fprintf(f, "; Written by MW32011NCP's updater: what this add-on installed. Needed to update and to remove it.\n[Addon]\nname=%s\ngame=%s\nrevision=%d\nncp=%s\nremoveAt=%lld\n[Files]\n",
+        a.name.c_str(), a.game.c_str(), a.revision, ncp.c_str(), static_cast<long long>(a.until));
     for (size_t i = 0; i < files.size(); ++i) fprintf(f, "%zu=%s\n", i, files[i].c_str());
     const bool ok = ferror(f) == 0;
     fclose(f);
@@ -1239,7 +1252,7 @@ void CheckForAddons(const Version& current)
         if (!ParseAddon(v, a)) { if (fixes) Log("[addons] unreadable entry in addons.json -- ignored"); continue; }
         if (a.fix != fixes) continue; // fixes first
         if (a.until && static_cast<int64_t>(time(nullptr)) >= a.until) continue;
-        if (!RunningGameIs(a.game)) continue;
+        if (!RunningGameIs(a.game)) { Log("[addons] %s is for the other game", a.id.c_str()); continue; }
         if (!FitsAny(a.ncp, current)) { Log("[addons] %s is not for this NCP version", a.id.c_str()); continue; }
         if (!g_core.modalShow) { Log("[addons] core mod not loaded, no way to ask the player -- not offered"); return; }
         OfferAddon(a);
@@ -1315,6 +1328,7 @@ bool AddonMayLoad(const char* fileName)
         if (IsFixId(id)) { Log("[addons] %s has no install record, so there is no telling which version it is for -- not loaded", id.c_str()); return false; }
         return true; // put there by hand
     }
+    if (!RunningGameIs(r.game)) { Log("[addons] %s is for the other game -- not loaded", id.c_str()); return false; }
     if (r.withdrawn >= r.revision) { Log("[addons] %s has been taken back -- not loaded", id.c_str()); return false; }
     if (r.removeAt && static_cast<int64_t>(time(nullptr)) >= r.removeAt) { Log("[addons] %s has expired -- not loaded", id.c_str()); return false; }
     if (!FitsAny(r.ncp, current)) { Log("[addons] %s r%d is not for this NCP version -- not loaded", id.c_str(), r.revision); return false; }

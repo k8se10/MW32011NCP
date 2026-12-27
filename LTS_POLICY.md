@@ -223,6 +223,7 @@ These rules are built into the tools, not only written down:
 | Rule | Where |
 |---|---|
 | Not packaged while a test is open, or without a last version, or as a second revision | `tools/package_addon.ps1` |
+| Offered and loaded only in the game it is for (`-Game sp`, `mp` or `both`) | `tools/package_addon.ps1`, the loader |
 | Ignored by the game without a last version; deleted on another version; taken back; left out after two crashes | `loader/src/update_checker.cpp` |
 | No release while a fix that players have is not built into it | `tools/package_release.ps1` |
 | All of the above tested without the game | `loader/tests/run_addon_test.bat` |

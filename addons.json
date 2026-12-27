@@ -15,7 +15,8 @@
         "plugins\\ncpcheck\\ran.txt",
         "plugins\\levels\\ncp_check.ff",
         "plugins\\levels\\ncp_check.built"
-      ]
+      ],
+      "game": "sp"
     }
   ],
   "remove": []
