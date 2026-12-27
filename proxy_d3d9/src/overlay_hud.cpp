@@ -9649,6 +9649,14 @@ void ShowModalImpl(const char* text, OverlayAnimStyle style, int tag, unsigned f
 }
 } // namespace
 
+bool NcpModalOnScreenX64()
+{
+    AcquireSRWLockShared(&g_overlayLock);
+    const bool up = g_overlayActive && g_overlayRequiresDismiss;
+    ReleaseSRWLockShared(&g_overlayLock);
+    return up;
+}
+
 void ShowOverlayMessageUntilDismissed(const char* text, OverlayAnimStyle style)
 {
     ShowModalImpl(text, style, 0, 0);

@@ -301,7 +301,11 @@ bool g_leftMouseButtonHeld = false;
 // A plugin's own menu has the input (core API SetUiCapture): the game sees a still cursor and no new key or button
 // presses, and may not capture, clip or warp the mouse. The engine re-centres the cursor every frame for mouse look,
 // so the position it reads back is the last one it asked for: no movement.
+extern "C" bool IsMenuActiveX64_Exported(); // analog_input_hooks_x64.cpp
 volatile LONG g_pluginUiCaptureTick = 0; // 0 = off; the menu renews it every frame, so a dead menu cannot keep it
+// 0 means "off" there, so never that. Not "| 1": that put the time 1 ms ahead half the time, and until the clock had caught
+// up the check below saw a huge age and let the input through.
+DWORD TickOrOne() { const DWORD now = GetTickCount(); return now ? now : 1; }
 bool PluginUiCapture()
 {
     const DWORD tick = static_cast<DWORD>(g_pluginUiCaptureTick);
@@ -635,8 +639,18 @@ LRESULT CALLBACK HookWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     } else if (msg == WM_MOUSEWHEEL) {
         InterlockedExchangeAdd(&g_uiWheel, GET_WHEEL_DELTA_WPARAM(wParam));
     }
-    // Presses stop here while a plugin menu is open; releases still reach the game so nothing stays held.
-    if (PluginUiCapture() &&
+    // Presses stop here while a plugin menu is open, or one of our notices is up over a menu of the game; releases still
+    // reach the game so nothing stays held. A key still held from answering the notice does not repeat into the menu.
+#if defined(_M_X64) || defined(_WIN64)
+    const bool notice = NcpModalOnScreenX64() && IsMenuActiveX64_Exported();
+#else
+    const bool notice = false;
+#endif
+    static DWORD s_noticeUntil = 0;
+    if (notice) s_noticeUntil = TickOrOne();
+    const bool repeats = s_noticeUntil != 0 && GetTickCount() - s_noticeUntil < 3000 && (msg == WM_KEYDOWN || msg == WM_CHAR) && (lParam & 0x40000000) != 0;
+    if (repeats) return 0;
+    if ((PluginUiCapture() || notice) &&
         (msg == WM_KEYDOWN || msg == WM_CHAR || msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN ||
          msg == WM_MBUTTONDOWN || msg == WM_XBUTTONDOWN || msg == WM_LBUTTONDBLCLK || msg == WM_RBUTTONDBLCLK ||
          msg == WM_MOUSEWHEEL))
@@ -1569,7 +1583,7 @@ extern "C" void NcpSetPluginUiCaptureX64(int on)
         ReleaseCapture();
     }
     if (!PluginUiCapture()) InterlockedExchange(&g_uiWheel, 0);
-    InterlockedExchange(&g_pluginUiCaptureTick, on ? static_cast<LONG>(GetTickCount() | 1) : 0);
+    InterlockedExchange(&g_pluginUiCaptureTick, on ? static_cast<LONG>(TickOrOne()) : 0);
 }
 
 extern "C" int NcpGetUiMouseX64(int* x, int* y, int* width, int* height, int* left, int* right, int* wheel)

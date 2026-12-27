@@ -209,6 +209,9 @@ void ShowOverlayMessage(const char* text, unsigned long durationMs, OverlayAnimS
 // queued is not added again. Safe to call from DllMain.
 void ShowOverlayMessageUntilDismissed(const char* text, OverlayAnimStyle style = OverlayAnimStyle::Plain);
 
+// True while a notice that waits for an answer is on the screen.
+bool NcpModalOnScreenX64();
+
 // Tagged modals (2026-12-08, for the loader's update checker -- loader/src/update_checker.cpp). Same queue and
 // panel as ShowOverlayMessageUntilDismissed, but identified by a caller-chosen nonzero tag instead of by text, so the
 // owner can change the text while it is up (live status), and learn how it was closed. Thread-safe.

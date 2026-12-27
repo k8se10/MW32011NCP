@@ -69,6 +69,8 @@ extern "C" void PollPauseToggleX64();
 // declaration in this block.
 extern "C" void InjectControllerMenuBackX64();
 extern "C" void InjectControllerMenuNavX64();
+extern "C" int NcpPluginUiCaptureX64(); // d3d9_hook.cpp
+extern "C" bool IsMenuActiveX64_Exported();
 // Defined in analog_input_hooks_x64.cpp -- x64-only, the automated "open pause
 // then close it again" unstick cycle for the "needs a click for input" bug,
 // real fix confirmed by direct user report ("still requires the classic pause
@@ -9846,7 +9848,24 @@ extern "C" void __cdecl InjectMenuInputTick()
     // injection). Config loading/hot-reload (CheckConfigHotReload, further
     // down this function) and visual-enhancement features are untouched --
     // neither lives in this input-tick function at all.
-    if (!g_modConfig.disableControllerInputX64) {
+    // Nothing of the pad goes to a menu behind a notice of ours or a plugin's menu, nor does the button that closed it:
+    // everything has to be let go once before the menu listens again.
+    bool heldBack = false;
+    {
+        static bool s_letGo = true;
+        if (NcpPluginUiCaptureX64() || (NcpModalOnScreenX64() && IsMenuActiveX64_Exported())) {
+            s_letGo = false;
+            heldBack = true;
+        } else if (!s_letGo) {
+            unsigned short buttons = 0;
+            unsigned char left = 0, right = 0;
+            if (Controller_GetRawButtonsAndTriggers(buttons, left, right) && (buttons != 0 || left > 40 || right > 40)) heldBack = true;
+            else s_letGo = true;
+        }
+    }
+    if (heldBack) {
+        Rumble_TickExpiryWatchdog();
+    } else if (!g_modConfig.disableControllerInputX64) {
         PollPauseToggleX64();
         // 2026-09-16, real root-cause fix (superseding the 2026-09-04 pause/unpause
         // workaround) for "needs a click for input" -- see ForceReleaseStuckKbuttonsX64's
