@@ -19,6 +19,11 @@ dropping out after a weapon switch, and controller input reaching the game
 behind menus. It also has the in-game updater, so players on it are offered
 fixes.
 
+**`v0.0.6-x64` stays the LTS when `v0.0.7-x64` comes out, and upgrading is still
+recommended.** The LTS is for players who want nothing to change: it gets fixes,
+not features. Some things will never be on it, live events among them, because
+they need parts of the mod that `v0.0.6-x64` does not have.
+
 One known issue remains: long waits at launch and level load, and a rare
 black screen, with **every** visual enhancement switched on at once
 (`re_notes/known_issues_x64.md` issue #30). The heavy visual features are off
