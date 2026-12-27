@@ -320,9 +320,18 @@ inline bool IsLiveActor(const u8* c) { return (At<u8>(c, kCentValid) & 1) && At<
 
 // The body to wear: the level's own if it brings one for this (a model called vi_emotes_body), the co-op soldier where its
 // models are loaded (Survival, Spec Ops), otherwise the nearest character's own.
+inline std::string Wanted() // a level (or another plugin) can say which character the player is: the model's name in the setting vi_emotes_wear
+{
+    static u8* d = nullptr; if (!d && FindDvar) d = FindDvar("vi_emotes_wear"); const char* p = nullptr; char name[64] = {}; if (!d || !g_api->ReadMemory(d + 0x10, &p, 8) || !p || !g_api->ReadMemory(p, name, sizeof(name) - 1)) return {}; for (const char* c = name; *c; ++c) if (!isalnum(static_cast<unsigned char>(*c)) && *c != '_') return {}; return name;
+}
 inline std::unique_ptr<Body> MakePlayerBody(V3 near_)
 {
     auto body = std::make_unique<Body>();
+    if (const std::string own = Wanted(); !own.empty()) if (u8* m = FindModel(own.c_str())) {
+        XModels x;
+        x.models.push_back(m); x.parents.push_back(0xFF); x.names.push_back(own);
+        if (body->Build(x, true)) return body;
+    }
     if (u8* m = FindModel("vi_emotes_body")) {
         XModels x;
         x.models.push_back(m); x.parents.push_back(0xFF); x.names.push_back("vi_emotes_body");

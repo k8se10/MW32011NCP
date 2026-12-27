@@ -342,7 +342,9 @@ inline void ResetAll()
 
 inline bool EnsureBody()
 {
-    if (g_body && g_body->StillLoaded()) return true;
+    static std::string worn; const std::string want = game::Wanted(); // (somebody else now: a new body, unless one is dancing in it)
+    if (g_body && g_body->StillLoaded() && (want == worn || g_current)) return true;
+    worn = want;
     Retire(g_body);
     std::shared_ptr<game::Body> b = game::MakePlayerBody(PlayerOrigin());
     if (!b) return false;
