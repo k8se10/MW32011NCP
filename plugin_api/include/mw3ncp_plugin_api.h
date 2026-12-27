@@ -43,7 +43,14 @@ extern "C" {
 //   1  (2026-08-25) hooks, memory read/write, log, window/module base, text and glyph color override.
 //   2  (2026-12-11) executable memory (protected writes, allocation), pattern scanning, module lookup, hook enable,
 //                   and GetCoreApi(): full access to the NCP mod itself (mw3ncp_core_api.h).
-#define MW3NCP_PLUGIN_API_VERSION 2u
+//   3  (2026-12-27) GetLoadedPlugin and IsUnsecuredMode. InstallHook now lets several plugins share one function.
+#define MW3NCP_PLUGIN_API_VERSION 3u
+
+// One loaded plugin (GetLoadedPlugin).
+typedef struct MW3NCP_LoadedPlugin {
+    char fileName[64]; // "my_plugin.dll"
+    int firstParty;    // 1: carries this project's own valid signature, checked before it was loaded
+} MW3NCP_LoadedPlugin;
 
 struct MW3NCP_CoreAPI; // mw3ncp_core_api.h
 
@@ -71,6 +78,9 @@ typedef struct MW3NCP_PluginAPI {
     // plugins -- or a plugin and the host -- can't silently stomp each other's
     // hooks by running independent MinHook instances against the same process).
     // Returns 1 (true) on success, 0 (false) on failure -- never throws/crashes.
+    // Since API 3 several plugins may hook the same function, one hook each: the newest runs first, and calling its
+    // original runs the next older one, the last of which runs the game's code. RemoveHook and EnableHook act on the
+    // calling plugin's own hook only, so call them from your own DLL.
     int (*InstallHook)(void* target, void* detour, void** outOriginal);
     int (*RemoveHook)(void* target);
 
@@ -136,6 +146,13 @@ typedef struct MW3NCP_PluginAPI {
     // The NCP mod's own services (config, controller, input, UI, events). Returns NULL when the NCP core mod is not
     // installed or does not export the Core API. Include mw3ncp_core_api.h to use the table.
     const struct MW3NCP_CoreAPI* (*GetCoreApi)(void);
+
+    // ---- API 3 (2026-12-27) ----------------------------------------------------------------------------------------
+    // The plugins that are loaded, index from 0; returns 0 past the end. NCP itself is not in the list. During
+    // MW3NCP_PluginInit it only holds the ones loaded before yours: ask again later (a frame callback, say).
+    int (*GetLoadedPlugin)(int index, MW3NCP_LoadedPlugin* out);
+    // 1 in UNSECURED MODE ([Plugins] Enabled=1 when the game started): third-party plugins were allowed to load.
+    int (*IsUnsecuredMode)(void);
 } MW3NCP_PluginAPI;
 
 // Every plugin DLL must export a function with EXACTLY this name and signature:

@@ -34,6 +34,14 @@ if ($versionHeader -notmatch 'kModVersionString\s*=\s*"([^"]+)"') { throw "kModV
 $tag = "v" + $Matches[1]
 if ($tag -notmatch '^v\d+\.\d+\.\d+-x64$') { throw "unexpected version '$tag' (want vX.Y.Z-x64)" }
 
+# Every fix plugin that reached players has to be part of the next release (LTS_POLICY.md, "Fix plugins").
+foreach ($n in Get-ChildItem (Join-Path $repo "re_notes\fix_plugins") -Filter "FP*.md" -ErrorAction SilentlyContinue) {
+    $t = Get-Content $n.FullName -Raw
+    if ($t -match '(?m)^Released:[ \t]*\S' -and $t -notmatch '(?m)^Built into:[ \t]*v\d') {
+        throw "$($n.BaseName) was released to players but is not built into NCP yet (no 'Built into:' in $($n.Name)). A release has to contain every fix plugin before it."
+    }
+}
+
 $builderExe = Join-Path $repo "tools\texture_cache_builder\x64\Release\TextureCacheBuilder.exe"
 $nspDll = Join-Path $repo "security\tools\ncp_plugin_netcode_fixes\bin\x64\Release\mw32011nsp_security.dll"
 & (Join-Path $PSScriptRoot "sign_first_party_plugin.ps1") -Dll $nspDll

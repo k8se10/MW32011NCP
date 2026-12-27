@@ -257,7 +257,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved)
         g_logFile = _fsopen(logPath, "w", _SH_DENYWR);
         Log("MW32011NCP loader %s starting (%s)", kModVersionString, g_gameDir);
 
-        if (!SecondCopy::IsSecond()) FinishPendingUpdateWork();
+        if (!SecondCopy::IsSecond()) { FinishPendingUpdateWork(); PrepareAddons(); }
         LoadCore();
         PublishCachedVersionStatus();
         if (!g_realD3D9) LoadSystemD3D9();
@@ -270,6 +270,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved)
         break;
     }
     case DLL_PROCESS_DETACH:
+        if (!SecondCopy::IsSecond()) StartEndedNormally(); // a crash does not come through here
         if (reserved) break; // process exit: other threads are already gone, skip cleanup
         UnloadPlugins();
         break;

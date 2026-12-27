@@ -945,7 +945,7 @@ void BuildWelcomeModalText(char* msg, size_t msgSize)
               // release, so it was never true. Only menu navigation actually runs in MP.
               "\x01" "\xE2\x9A\xA0 EARLY RELEASE: expect hidden bugs and unfinished or unported features. Survival is the"
               " recommended mode. Campaign controller support is incomplete; in Multiplayer it covers menu navigation"
-              " only. Vulkan and DLSS are Campaign/Survival only.\n\n"
+              " only. DLSS is Campaign/Survival only.\n\n"
               MW3NCP_VAC_RISK_NOTICE
               "Settings live in mw3ncp_config.ini.\n\nEnter / Space / Click to continue:",
               kModVersionString, kWelcomeFeatureList);

@@ -52,6 +52,12 @@ bool VerifyFirstPartySignature(const char* path, HANDLE* outHold);
 // Called first thing in DllMain: finishes a staged update interrupted mid-install, and deletes files a finished
 // update renamed aside. Touches only files listed in the update's own records.
 void FinishPendingUpdateWork();
+// Installed add-ons (update_checker.cpp). PrepareAddons, before anything loads: removes what was taken back, what is over
+// and fix plugins this NCP version no longer needs, and counts starts that end early. StartEndedNormally: this one did not.
+void PrepareAddons();
+void StartEndedNormally();
+// Whether a signed add-on may load now: its install record fits this NCP version, and the last starts went well.
+bool AddonMayLoad(const char* fileName);
 // Shows the status cached by the last check (e.g. "LTS") right away, if it was for this same version.
 void PublishCachedVersionStatus();
 // Starts the background check (no-op when [General] CheckForUpdates=0).

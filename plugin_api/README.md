@@ -62,6 +62,7 @@ The structs only grow at the end, so a plugin built against an older header keep
 |---|---|---|
 | Plugin API 1 | 2026-08-25 | `InstallHook`, `RemoveHook`, `ReadMemory`, `WriteMemory`, `Log`, `GetGameWindow`, `GetGameModuleBase`, `SetTextGlyphColorOverride` |
 | Plugin API 2 | 2026-12-11 | `WriteMemoryProtected`, `FindPattern`, `GetModule`, `EnableHook`, `AllocExecutable`, `FreeExecutable`, `GetCoreApi` |
+| Plugin API 3 | 2026-12-27 | Several plugins can hook one function; `GetLoadedPlugin`, `IsUnsecuredMode` |
 | Core API 1 | 2026-12-11 | Config, controller state, live game state, `SendKey`, `DispatchBind`, toasts, modals, frame and GSC callbacks, `GetNcpAddress` |
 | Core API 2 | 2026-12-12 | `PluginMessageSubscribe`, `PluginMessageUnsubscribe`, `PluginMessagePublish` (the message bus) and `SharedBlobGet`, `SharedBlobSet` (the blob store) |
 | Core API 3 | 2026-12-13 | `AddDeviceResetCallback`, `RemoveDeviceResetCallback`; frame callbacks run only on the back buffer |

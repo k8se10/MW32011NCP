@@ -59,6 +59,7 @@ The ABI is a plain C function-pointer struct on purpose: no STL or virtual class
 |---|---|
 | Process API 1 | `InstallHook`, `RemoveHook`, `ReadMemory`, `WriteMemory`, `Log`, `GetGameWindow`, `GetGameModuleBase`, `SetTextGlyphColorOverride` |
 | Process API 2 | `WriteMemoryProtected`, `FindPattern`, `GetModule`, `EnableHook`, `AllocExecutable`, `FreeExecutable`, `GetCoreApi` |
+| Process API 3 | Several plugins can hook one function; `GetLoadedPlugin`, `IsUnsecuredMode` |
 | Core API 1 | Identity, config read and write, controller and game state, `SendKey`, `DispatchBind`, toasts, modals, frame and GSC-notify callbacks, `GetNcpAddress` |
 | Core API 2 | `PluginMessageSubscribe` / `Unsubscribe` / `Publish` (the bus) and `SharedBlobGet` / `SharedBlobSet` (the blob store) |
 | Core API 3 | `AddDeviceResetCallback` / `RemoveDeviceResetCallback`, so a plugin with GPU resources survives a video-mode change; frame callbacks run only on the back buffer |

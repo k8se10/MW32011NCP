@@ -193,6 +193,40 @@ difference between "this hasn't changed" and "this was never updated," so
 treat any promotion that lands without this file being touched the same way
 this project treats any other doc left silently out of date.
 
+## Fix plugins (FP1, FP2...)
+
+Normally a bug is fixed in the next release. A **fix plugin** is the exception, for emergencies: a small signed plugin
+that carries one fix to players between releases, offered by the in-game updater. The first version that can take them is
+`v0.0.7-x64`. `v0.0.6-x64` cannot, so a fix for that LTS is always a release of its own.
+
+**When.** Only when all three are true: the game crashes, does not start, loses progress or leaves players open to
+attack; it affects a released version; and it cannot wait for the next release. Never for features, settings, looks or
+convenience, and never because a release is more work.
+
+**Numbering.** `FP1`, `FP2` and on, counted straight through over all versions and separate from NCP's own version
+numbers. A number is never used twice and a fix is never revised: a corrected one gets the next number and the old one is
+taken back. The game shows them after the version's status ("Latest + FP1").
+
+**Every fix plugin is fully built into the next release.** No exceptions, and no release without it. A fix names the last
+version it is for, and the game deletes it by itself as soon as another version runs.
+
+**Testing.** More than for a release, not less, because it goes straight to everyone. Each fix has a record in
+[`re_notes/fix_plugins/`](re_notes/fix_plugins/TEMPLATE.md) with every test done on the signed package itself: the
+problem with and without it, long play in every mode, installing it through the updater, and getting rid of it again.
+
+**Asking.** The player is always asked, and it is only used from the next start of the game. If a fix turns out to be bad it can be
+taken back for everyone, and if the game closes unexpectedly twice in a row while starting, the next start leaves all
+add-ons out.
+
+These rules are built into the tools, not only written down:
+
+| Rule | Where |
+|---|---|
+| Not packaged while a test is open, or without a last version, or as a second revision | `tools/package_addon.ps1` |
+| Ignored by the game without a last version; deleted on another version; taken back; left out after two crashes | `loader/src/update_checker.cpp` |
+| No release while a fix that players have is not built into it | `tools/package_release.ps1` |
+| All of the above tested without the game | `loader/tests/run_addon_test.bat` |
+
 ## What LTS support actually means here
 
 - **Availability** — an LTS release stays published (GitHub Releases, Nexus)

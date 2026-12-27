@@ -32,7 +32,8 @@ digest GitHub publishes, then against a first-party signature of the zip made wi
 installs nothing without it. `v0.0.6-x64` and earlier check the digest only. Signed add-ons (first-party plugins released
 between versions, listed in `addons.json`) go through the same checks, are only downloaded when the player accepts, and
 may only add their own plugin and files in subfolders of `plugins\`. The list itself is not signed: changing it can
-offer an older signed package again, but not an unsigned one.
+offer an older signed package again, but not an unsigned one. An add-on found to be bad can be taken back from every PC
+through the same list. Emergency fixes also travel this way (`LTS_POLICY.md`, "Fix plugins").
 
 ## A note on VAC (Valve Anti-Cheat)
 

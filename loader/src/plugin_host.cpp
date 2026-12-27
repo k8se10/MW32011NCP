@@ -1,6 +1,6 @@
 // Plugin API host (2026-12-08; moved here from proxy_d3d9/src/plugin_loader.cpp when the loader split from the core).
 // Same API v1 contract as before -- see mw3ncp_plugin_api.h and PLUGIN_API.md. The loader has its own MinHook
-// instance for InstallHook/RemoveHook; the core mod keeps its own for its hooks (they never target the same function).
+// instance for InstallHook/RemoveHook, shared between plugins (hook_chain.h); the core mod keeps its own for its hooks.
 
 #include <windows.h>
 #include <cstdio>
@@ -11,13 +11,16 @@
 #include <bcrypt.h>
 #include "ncp_signing_pubkey.h"
 #include "MinHook.h"
+#include "hook_chain.h"
+#include <intrin.h>
 
 namespace ncp_loader {
 namespace {
 
 // No limit on how many plugins load.
-struct LoadedPlugin { HMODULE module; MW3NCP_PluginShutdownFn shutdown; };
+struct LoadedPlugin { HMODULE module; MW3NCP_PluginShutdownFn shutdown; MW3NCP_LoadedPlugin info; };
 std::vector<LoadedPlugin> g_plugins;
+bool g_unsecured = false; // [Plugins] Enabled=1 when the plugins were loaded
 
 // Modules receiving the Direct3DCreate9 events: the core plus every loaded plugin.
 struct EventModule { MW3NCP_OnBeforeDirect3DCreate9Fn before; MW3NCP_OnDirect3DCreate9Fn after; };
@@ -100,28 +103,30 @@ bool VerifyFirstPartySignature(const char* dllPath, HANDLE* outHold)
 
 namespace {
 
-int Api_InstallHook(void* target, void* detour, void** outOriginal)
+HookChains g_hooks;
+
+HMODULE ModuleAt(const void* address) // the plugin a call came from
+{
+    HMODULE m = nullptr;
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<const char*>(address), &m);
+    return m;
+}
+
+__declspec(noinline) int Api_InstallHook(void* target, void* detour, void** outOriginal)
 {
     if (!target || !detour) return 0;
-    MH_STATUS s = MH_CreateHook(target, detour, outOriginal);
+    const MH_STATUS s = g_hooks.Install(target, detour, outOriginal, ModuleAt(_ReturnAddress()));
     if (s != MH_OK) {
-        Log("[plugin-api] InstallHook(%p) failed: MH_CreateHook = %d", target, static_cast<int>(s));
+        Log("[plugin-api] InstallHook(%p) failed: %s", target, MH_StatusToString(s));
         return 0;
     }
-    s = MH_EnableHook(target);
-    if (s != MH_OK) {
-        Log("[plugin-api] InstallHook(%p) failed: MH_EnableHook = %d", target, static_cast<int>(s));
-        MH_RemoveHook(target);
-        return 0;
-    }
+    if (g_hooks.Count(target) > 1) Log("[plugin-api] %p is now shared by %u plugins", target, static_cast<unsigned>(g_hooks.Count(target)));
     return 1;
 }
 
-int Api_RemoveHook(void* target)
+__declspec(noinline) int Api_RemoveHook(void* target)
 {
-    if (!target) return 0;
-    MH_DisableHook(target);
-    return MH_RemoveHook(target) == MH_OK ? 1 : 0;
+    return target && g_hooks.Remove(target, ModuleAt(_ReturnAddress())) ? 1 : 0;
 }
 
 int Api_ReadMemory(const void* addr, void* out, unsigned long size)
@@ -186,11 +191,21 @@ void* Api_GetModule(const char* moduleName)
     return reinterpret_cast<void*>(GetModuleHandleA(moduleName)); // NULL name = the main executable
 }
 
-int Api_EnableHook(void* target, int enable)
+__declspec(noinline) int Api_EnableHook(void* target, int enable)
 {
-    if (!target) return 0;
-    return (enable ? MH_EnableHook(target) : MH_DisableHook(target)) == MH_OK ? 1 : 0;
+    return target && g_hooks.Enable(target, enable != 0, ModuleAt(_ReturnAddress())) ? 1 : 0;
 }
+
+// ---- API version 3 (2026-12-27): who else is loaded ----------------------------------------------------------------
+
+int Api_GetLoadedPlugin(int index, MW3NCP_LoadedPlugin* out)
+{
+    if (!out || index < 0 || static_cast<size_t>(index) >= g_plugins.size()) return 0;
+    *out = g_plugins[static_cast<size_t>(index)].info;
+    return 1;
+}
+
+int Api_IsUnsecuredMode() { return g_unsecured ? 1 : 0; }
 
 // Parses "48 8B ?? 10" into bytes plus a wildcard mask. Returns the length, or 0 on a malformed pattern.
 size_t ParsePattern(const char* pattern, unsigned char* bytes, bool* wild, size_t maxLen)
@@ -312,9 +327,11 @@ MW3NCP_PluginAPI g_api = {
     &Api_AllocExecutable,
     &Api_FreeExecutable,
     &Api_GetCoreApi,
+    &Api_GetLoadedPlugin,
+    &Api_IsUnsecuredMode,
 };
 
-void TryLoadOnePlugin(const char* fullPath)
+void TryLoadOnePlugin(const char* fullPath, bool firstParty)
 {
     HMODULE h = LoadLibraryExA(fullPath, nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
     if (!h) {
@@ -330,11 +347,16 @@ void TryLoadOnePlugin(const char* fullPath)
     Log("[plugin-loader] \"%s\" loaded, calling MW3NCP_PluginInit (host apiVersion=%u)", fullPath, MW3NCP_PLUGIN_API_VERSION);
     if (!init(&g_api)) {
         Log("[plugin-loader] \"%s\" rejected the host API -- unloading", fullPath);
+        g_hooks.RemoveAllOf(h); // it may have installed some before it gave up
         FreeLibrary(h);
         return;
     }
     RegisterEventModule(h);
-    g_plugins.push_back({ h, reinterpret_cast<MW3NCP_PluginShutdownFn>(GetProcAddress(h, "MW3NCP_PluginShutdown")) });
+    LoadedPlugin p = { h, reinterpret_cast<MW3NCP_PluginShutdownFn>(GetProcAddress(h, "MW3NCP_PluginShutdown")), {} };
+    const char* name = strrchr(fullPath, '\\');
+    strcpy_s(p.info.fileName, name ? name + 1 : fullPath);
+    p.info.firstParty = firstParty ? 1 : 0;
+    g_plugins.push_back(p);
     Log("[plugin-loader] \"%s\" initialized", fullPath);
 }
 
@@ -369,6 +391,7 @@ void LoadPlugins()
     char configPath[MAX_PATH];
     sprintf_s(configPath, "%smw3ncp_config.ini", GameDir());
     const bool enabled = GetPrivateProfileIntA("Plugins", "Enabled", 0, configPath) != 0;
+    g_unsecured = enabled;
 
     char pattern[MAX_PATH];
     sprintf_s(pattern, "%splugins\\*.dll", GameDir());
@@ -402,13 +425,19 @@ void LoadPlugins()
             continue;
         }
         if (!trusted && !enabled) continue;
+        if (trusted && !greenlit && !AddonMayLoad(fd.cFileName)) { CloseHandle(hold); continue; }
         if (trusted) Log("[plugin-loader] \"%s\" %s and its first-party signature verified -- loading regardless of [Plugins] Enabled (%d)", fd.cFileName, greenlit ? "is greenlit" : "is a signed add-on", enabled ? 1 : 0);
-        TryLoadOnePlugin(fullPath);
+        TryLoadOnePlugin(fullPath, trusted);
         if (hold != INVALID_HANDLE_VALUE) CloseHandle(hold);
     } while (FindNextFileA(find, &fd));
     FindClose(find);
     Log("[plugin-loader] done -- %u plugin(s) loaded", static_cast<unsigned>(g_plugins.size()));
 }
+
+#ifdef NCP_LOADER_TEST
+const MW3NCP_PluginAPI* g_api_for_test() { return &g_api; }
+void TerminateHooksForTest() { for (const LoadedPlugin& p : g_plugins) g_hooks.RemoveAllOf(p.module); g_plugins.clear(); g_eventModules.clear(); }
+#endif
 
 void UnloadPlugins()
 {

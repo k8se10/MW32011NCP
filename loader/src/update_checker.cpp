@@ -30,12 +30,23 @@
 //   { "schema": 1, "addons": [ { "id": "example", "name": "Example", "about": "One line.", "tag": "addon-example-r1",
 //     "revision": 1, "ncp": ["v0.0.7-x64.."], "game": "sp", "until": 1798761600 } ] }
 //   id: the plugin's file name without .dll (a-z, 0-9, _). ncp: version ranges as above, at least one. game: "sp", "mp"
-//   or absent for both. until: unix time after which it is no longer offered, absent for no end.
+//   or absent for both. until: unix time after which it is no longer offered, absent for no end. askAgainHours: a player
+//   who said no is asked again after this long, for things that are over soon; absent: never again for that revision.
 // The player is always asked. The package is <tag>.zip plus <tag>.zip.sig on that GitHub release and goes through the
 // same size, digest and signature checks and the same install as an update. It may only hold plugins\<id>.dll, its .sig
 // (the loader loads it by that signature, see plugin_host.cpp) and files in subfolders of plugins\. Installed and
-// skipped revisions are kept in mw3ncp_state.ini [Addons]; a higher revision is offered again. tools/package_addon.ps1
-// builds and signs the package.
+// skipped revisions are kept: what is installed in plugins\<id>.addon beside it, a "no" in mw3ncp_state.ini [Addons]. A
+// higher revision is offered again. tools/package_addon.ps1 builds and signs the package.
+//   removeWhenOver: true with "until" deletes it, with all its files, at the first start after that time.
+//   "remove": [ { "id": "example", "upTo": 1 } ] beside "addons" takes a bad one back: revisions up to that one are not
+//   loaded any more and are deleted at the next start.
+//
+// Fix plugins (2026-12-27): "kind": "fix", ids fp1, fp2... (FP1, FP2 to players), for emergencies only; the rules are in
+// LTS_POLICY.md. Their "ncp" ranges must have an end: a fix is part of the next release, so the loader deletes it as soon
+// as another NCP version runs. Never revised: a corrected fix gets the next number.
+//
+// If the game closes unexpectedly twice in a row while it starts, the third start leaves every add-on out, so a bad one
+// can always be taken back or replaced.
 //
 // Turned off entirely (no network access, no status refresh) with [General] CheckForUpdates=0 in mw3ncp_config.ini.
 
@@ -43,6 +54,7 @@
 #include <winhttp.h>
 #include <bcrypt.h>
 #include <cstdio>
+#include <io.h>
 #include <cstring>
 #include <cstdint>
 #include <cctype>
@@ -70,6 +82,7 @@ constexpr const char* kReleasesPage = "github.com/k8se10/MW32011NCP/releases";
 constexpr uint64_t kMaxDownloadBytes = 512ull * 1024 * 1024;
 constexpr int kModalTag = 0x4E435055; // 'NCPU'
 constexpr int kAddonModalTag = 0x4E435041; // 'NCPA'
+constexpr int kStartModalTag = 0x4E435053; // 'NCPS'
 int g_modalTag = kModalTag; // whose modal the shared download code updates (one thread only)
 constexpr unsigned kFlagCancelable = 1u, kFlagBusy = 2u; // overlay_hud.h kModalFlag*
 
@@ -370,6 +383,118 @@ struct JParser {
     }
 };
 
+// ---- Installed add-ons: plugins\<id>.addon -----------------------------------------------------------------------
+
+std::string StatePath() { return Path("mw3ncp_state.ini"); }
+std::string RecordRel(const std::string& id) { return "plugins\\" + id + ".addon"; }
+
+// fp1, fp2, fp27: a fix plugin's id. No other add-on may have one.
+bool IsFixId(const std::string& id)
+{
+    if (id.size() < 3 || id.size() > 7 || _strnicmp(id.c_str(), "fp", 2) != 0 || id[2] == '0') return false;
+    for (size_t i = 2; i < id.size(); ++i) if (id[i] < '0' || id[i] > '9') return false;
+    return true;
+}
+std::string Upper(std::string s) { for (char& c : s) if (c >= 'a' && c <= 'z') c -= 32; return s; }
+
+// Every range names its last version ("v0.0.7-x64" or "a..b", not "a..").
+bool HasEnd(const std::vector<std::string>& ranges)
+{
+    for (const std::string& r : ranges) {
+        const size_t dots = r.find("..");
+        Version v{};
+        if (!ParseVersion(dots == std::string::npos ? r.c_str() : r.c_str() + dots + 2, v, false)) return false;
+    }
+    return !ranges.empty();
+}
+bool FitsAny(const std::vector<std::string>& ranges, const Version& cur)
+{
+    for (const std::string& r : ranges) if (InRange(r, cur)) return true;
+    return false;
+}
+
+struct Record { bool known = false; int revision = 0, withdrawn = 0; int64_t removeAt = 0; std::vector<std::string> ncp, files; };
+
+std::string RecordValue(const std::string& file, const char* section, const char* key)
+{
+    char v[1024] = {};
+    GetPrivateProfileStringA(section, key, "", v, sizeof(v), file.c_str());
+    return v;
+}
+Record ReadRecord(const std::string& id, bool withFiles = false)
+{
+    Record r;
+    const std::string file = Path(RecordRel(id).c_str());
+    if (!FileExists(file)) return r;
+    r.revision = atoi(RecordValue(file, "Addon", "revision").c_str());
+    r.withdrawn = atoi(RecordValue(file, "Addon", "withdrawn").c_str());
+    r.removeAt = _strtoi64(RecordValue(file, "Addon", "removeAt").c_str(), nullptr, 10);
+    const std::string all = RecordValue(file, "Addon", "ncp");
+    for (size_t i = 0; i < all.size();) { size_t e = all.find(',', i); if (e == std::string::npos) e = all.size(); if (e > i) r.ncp.push_back(all.substr(i, e - i)); i = e + 1; }
+    for (int i = 0; withFiles && i < 100000; ++i) {
+        const std::string f = RecordValue(file, "Files", std::to_string(i).c_str());
+        if (f.empty()) break;
+        r.files.push_back(f);
+    }
+    r.known = r.revision > 0;
+    return r;
+}
+
+// Only ever an add-on's own kind of file: below plugins\, never outside it, never the mod itself.
+bool MayDelete(const std::string& rel)
+{
+    if (_strnicmp(rel.c_str(), "plugins\\", 8) != 0 || rel.find("..") != std::string::npos || rel.find(':') != std::string::npos || rel.find('/') != std::string::npos) return false;
+    return _strnicmp(rel.c_str() + 8, "mw32011", 7) != 0;
+}
+
+std::vector<std::string> InstalledIds()
+{
+    std::vector<std::string> ids;
+    WIN32_FIND_DATAA fd;
+    HANDLE f = FindFirstFileA(Path("plugins\\*.addon").c_str(), &fd);
+    if (f == INVALID_HANDLE_VALUE) return ids;
+    do {
+        const std::string n = fd.cFileName;
+        if (EndsWithI(n, ".addon")) ids.push_back(n.substr(0, n.size() - 6));
+    } while (FindNextFileA(f, &fd));
+    FindClose(f);
+    return ids;
+}
+
+// Deletes an add-on: the files its record lists, except those another installed add-on lists too, then empty folders.
+void RemoveAddon(const std::string& id, const char* why)
+{
+    const Record r = ReadRecord(id, true);
+    std::vector<std::string> keep;
+    for (const std::string& other : InstalledIds()) {
+        if (_stricmp(other.c_str(), id.c_str()) == 0) continue;
+        const Record o = ReadRecord(other, true);
+        keep.insert(keep.end(), o.files.begin(), o.files.end());
+    }
+    bool all = true;
+    for (const std::string& rel : r.files) {
+        bool shared = !MayDelete(rel);
+        for (const std::string& k : keep) shared = shared || _stricmp(k.c_str(), rel.c_str()) == 0;
+        if (shared) continue;
+        const std::string full = Path(rel.c_str());
+        if (FileExists(full) && !DeleteFileA(full.c_str())) { all = false; Log("[addons] %s: could not delete %s (err=%lu)", id.c_str(), rel.c_str(), GetLastError()); continue; }
+        for (std::string dir = rel.substr(0, rel.rfind('\\')); dir.size() > 7 && RemoveDirectoryA(Path(dir.c_str()).c_str()); dir = dir.substr(0, dir.rfind('\\'))) {}
+    }
+    if (all) DeleteFileA(Path(RecordRel(id).c_str()).c_str()); // else the next start tries again
+    Log("[addons] %s r%d %s: %s", id.c_str(), r.revision, all ? "removed" : "only partly removed", why);
+}
+
+std::string InstalledFixes() // " + FP1 + FP2"
+{
+    std::string s;
+    for (const std::string& id : InstalledIds()) if (IsFixId(id) && FileExists(Path("plugins\\") + id + ".dll")) s += " + " + Upper(id);
+    return s;
+}
+
+bool g_leaveAddonsOut = false; // this start only, see BeginStart
+bool g_updatedThisRun = false; // another NCP version is installed and starts next time
+constexpr DWORD kStartIsOverMs = 90 * 1000;
+
 // ---- HTTPS ---------------------------------------------------------------------------------------------------------
 
 #ifdef NCP_UPDATER_OFFLINE_TEST // loader/tests/addon_test.cpp answers from local files instead
@@ -389,7 +514,8 @@ struct HttpHandles {
 };
 
 // Opens an HTTPS GET, follows redirects (WinHTTP's default never downgrades HTTPS to HTTP), requires status 200.
-bool HttpOpen(const std::wstring& url, HttpHandles& h, uint64_t& contentLength)
+// from > 0 asks for the rest of a file only; whether the server did so is in partial (206), else it starts over (200).
+bool HttpOpen(const std::wstring& url, HttpHandles& h, uint64_t& contentLength, uint64_t from = 0, bool* partial = nullptr)
 {
     URL_COMPONENTS uc = { sizeof(uc) };
     wchar_t host[256] = {}, path[2048] = {};
@@ -410,12 +536,14 @@ bool HttpOpen(const std::wstring& url, HttpHandles& h, uint64_t& contentLength)
     h.request = WinHttpOpenRequest(h.connect, L"GET", object.c_str(), nullptr, WINHTTP_NO_REFERER,
         WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
     if (!h.request) return false;
-    const wchar_t* headers = L"Accept: application/vnd.github+json, application/octet-stream\r\n";
-    if (!WinHttpSendRequest(h.request, headers, static_cast<DWORD>(-1L), WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) return false;
+    std::wstring headers = L"Accept: application/vnd.github+json, application/octet-stream\r\n";
+    if (from) headers += L"Range: bytes=" + std::to_wstring(from) + L"-\r\n";
+    if (!WinHttpSendRequest(h.request, headers.c_str(), static_cast<DWORD>(-1L), WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) return false;
     if (!WinHttpReceiveResponse(h.request, nullptr)) return false;
     DWORD status = 0, size = sizeof(status);
     WinHttpQueryHeaders(h.request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX);
-    if (status != 200) {
+    if (partial) *partial = from && status == 206;
+    if (status != 200 && !(from && partial && status == 206)) {
         Log("[updater] HTTP status %lu", status);
         return false;
     }
@@ -493,47 +621,72 @@ std::string ToHex(const unsigned char* bytes, size_t n)
 bool Download(const std::string& url, uint64_t expectedSize, const std::string& expectedSha256, const std::string& dest,
               const char* headline)
 {
-    HttpHandles h;
-    uint64_t len = 0;
-    if (!HttpOpen(Widen(url, CP_UTF8), h, len)) return false;
-    if (len != 0 && len != expectedSize) {
-        Log("[updater] download size %llu does not match the release asset (%llu)", len, expectedSize);
-        return false;
-    }
     BCRYPT_ALG_HANDLE alg = nullptr;
     BCRYPT_HASH_HANDLE hash = nullptr;
     if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0) return false;
     if (BCryptCreateHash(alg, &hash, nullptr, 0, nullptr, 0, 0) != 0) { BCryptCloseAlgorithmProvider(alg, 0); return false; }
 
     FILE* f = nullptr;
-    bool ok = fopen_s(&f, dest.c_str(), "wb") == 0 && f;
+    bool ok = expectedSize > 0 && expectedSize <= kMaxDownloadBytes && fopen_s(&f, dest.c_str(), "wb") == 0 && f;
     uint64_t total = 0;
     DWORD lastUiMs = 0;
     int lastPercent = -1;
     static char buf[65536];
-    while (ok) {
-        DWORD got = 0;
-        if (!WinHttpReadData(h.request, buf, sizeof(buf), &got)) { ok = false; break; }
-        if (got == 0) break;
-        total += got;
-        if (total > expectedSize || total > kMaxDownloadBytes) { ok = false; break; }
-        if (fwrite(buf, 1, got, f) != got) { ok = false; break; }
-        BCryptHashData(hash, reinterpret_cast<PUCHAR>(buf), got, 0);
-        const int percent = static_cast<int>(total * 100 / expectedSize);
-        const DWORD now = GetTickCount();
-        if (percent != lastPercent && now - lastUiMs >= 500) {
-            lastPercent = percent;
-            lastUiMs = now;
+    // A lost connection is picked up where it broke off, with growing pauses. The tries only run out when nothing at all
+    // arrives any more: every one that brought something starts the count again.
+    constexpr int kTries = 8;
+    for (int failed = 0; ok && total < expectedSize && failed < kTries;) {
+        if (failed) {
             char text[512];
-            sprintf_s(text, "%s\n\nDownloading: %d%% (%llu / %llu MB)\n\nYou can keep playing.", headline, percent,
-                total / (1024 * 1024), expectedSize / (1024 * 1024));
+            sprintf_s(text, "%s\n\nConnection lost at %d%%. Trying again...\n\nYou can keep playing.", headline, static_cast<int>(total * 100 / expectedSize));
             ModalShowOrUpdate(text, kFlagBusy);
+            Sleep(failed > 4 ? 30000u : 1000u << failed);
         }
+        const uint64_t before = total;
+        HttpHandles h;
+        uint64_t len = 0;
+        bool partial = false;
+        if (HttpOpen(Widen(url, CP_UTF8), h, len, total, &partial)) {
+            if (total && !partial) { // it sends the whole file again: so do we
+                BCryptDestroyHash(hash);
+                hash = nullptr;
+                total = 0;
+                if (BCryptCreateHash(alg, &hash, nullptr, 0, nullptr, 0, 0) != 0 || _chsize_s(_fileno(f), 0) != 0 || fseek(f, 0, SEEK_SET) != 0) { ok = false; break; }
+            }
+            if (len != 0 && len != expectedSize - total) {
+                Log("[updater] download size %llu does not match the release asset (%llu)", len, expectedSize - total);
+                ok = false;
+                break;
+            }
+            for (;;) {
+                DWORD got = 0;
+                if (!WinHttpReadData(h.request, buf, sizeof(buf), &got) || got == 0) break; // over, or broken off: total says which
+                if (total + got > expectedSize) { ok = false; break; }
+                if (fwrite(buf, 1, got, f) != got) { Log("[updater] could not write %s (disk full?)", dest.c_str()); ok = false; break; }
+                total += got;
+                BCryptHashData(hash, reinterpret_cast<PUCHAR>(buf), got, 0);
+                const int percent = static_cast<int>(total * 100 / expectedSize);
+                const DWORD now = GetTickCount();
+                if (percent != lastPercent && now - lastUiMs >= 500) {
+                    lastPercent = percent;
+                    lastUiMs = now;
+                    char text[512];
+                    sprintf_s(text, "%s\n\nDownloading: %d%% (%llu / %llu MB)\n\nYou can keep playing.", headline, percent,
+                        total / (1024 * 1024), expectedSize / (1024 * 1024));
+                    ModalShowOrUpdate(text, kFlagBusy);
+                }
+#ifdef NCP_UPDATER_TEST_DROP_EVERY // loader/tests/download_test.cpp: the connection breaks after this many bytes
+                if (total < expectedSize && total - before >= NCP_UPDATER_TEST_DROP_EVERY) break;
+#endif
+            }
+        }
+        if (total < expectedSize) Log("[updater] connection lost at %llu of %llu bytes", total, expectedSize);
+        failed = total > before ? 1 : failed + 1;
     }
     if (f) fclose(f);
     unsigned char digest[32] = {};
-    BCryptFinishHash(hash, digest, sizeof(digest), 0);
-    BCryptDestroyHash(hash);
+    if (hash) BCryptFinishHash(hash, digest, sizeof(digest), 0);
+    if (hash) BCryptDestroyHash(hash);
     BCryptCloseAlgorithmProvider(alg, 0);
     if (!ok || total != expectedSize) {
         Log("[updater] download failed after %llu of %llu bytes", total, expectedSize);
@@ -641,11 +794,22 @@ bool FindSignedAsset(const std::string& tag, const std::string& wantName, Signed
 }
 
 // Downloads the zip and its signature, checks both and unpacks into a fresh staging area.
+std::string g_whyNot; // for the player, when the last fetch failed for a reason they can do something about
+
 bool FetchToStaging(const SignedAsset& asset, const char* headline)
 {
+    g_whyNot.clear();
     char text[512];
     sprintf_s(text, "%s\n\nDownloading: 0%%\n\nYou can keep playing.", headline);
     ModalShowOrUpdate(text, kFlagBusy);
+
+    // The zip, the unpacked files and, while they are swapped, the old ones: three times its size, and some to spare.
+    ULARGE_INTEGER space = {};
+    if (GetDiskFreeSpaceExA(GameDir(), &space, nullptr, nullptr) && space.QuadPart < asset.size * 3 + 256ull * 1024 * 1024) {
+        g_whyNot = "There is not enough free disk space: it needs about " + std::to_string((asset.size * 3) / (1024 * 1024) + 256) + " MB.\n\n";
+        Log("[updater] not enough disk space (%llu MB free)", space.QuadPart / (1024 * 1024));
+        return false;
+    }
 
     // Fresh staging area. old_files.txt stays: it may still list locked files from an earlier update.
     RemoveTree(StagedDir());
@@ -680,8 +844,6 @@ void WaitForGameWindow()
     Sleep(3000); // let the game's own startup modals (welcome, MP notice) queue first
 }
 
-std::string StatePath() { return Path("mw3ncp_state.ini"); }
-
 // Status label for one versions.json entry: its "label" when present, else a fixed wording for its "status".
 std::string StatusLabel(const JVal& entry)
 {
@@ -701,7 +863,7 @@ std::string StatusLabel(const JVal& entry)
 
 void PublishStatus(const std::string& label)
 {
-    if (g_core.setVersionStatus) g_core.setVersionStatus(label.c_str());
+    if (g_core.setVersionStatus) g_core.setVersionStatus((label + InstalledFixes()).c_str());
     WritePrivateProfileStringA("Updater", "StatusVersion", NCP_UPDATER_CURRENT_VERSION, StatePath().c_str());
     WritePrivateProfileStringA("Updater", "StatusLabel", label.c_str(), StatePath().c_str());
 }
@@ -804,6 +966,7 @@ void CheckForNcpUpdate(const Version& current)
     }
     if (ok) {
         AppendLine(ReadyMarker(), tag);
+        g_updatedThisRun = true;
         ok = ApplyStaged(); // on failure the ready marker stays, and the next start finishes the install
     } else {
         RemoveTree(StagedDir());
@@ -822,7 +985,8 @@ void CheckForNcpUpdate(const Version& current)
 
 struct Addon {
     std::string id, name, about, tag, game;
-    int revision = 0;
+    bool fix = false, removeWhenOver = false;
+    int revision = 0, askAgainHours = 0;
     int64_t until = 0;
     std::vector<std::string> ncp;
 };
@@ -858,7 +1022,15 @@ bool ParseAddon(const JVal& v, Addon& out)
     out.revision = static_cast<int>(rev->num);
     if (until && until->type == JVal::Num && until->num > 0 && until->num < 1e12) out.until = static_cast<int64_t>(until->num);
     if (game && game->type == JVal::Str) out.game = game->str;
+    if (const JVal* again = v.Get("askAgainHours"); again && again->type == JVal::Num && again->num >= 1 && again->num <= 8760) out.askAgainHours = static_cast<int>(again->num);
     for (const JVal& r : ncp->arr) if (r.type == JVal::Str) out.ncp.push_back(r.str);
+    if (const JVal* over = v.Get("removeWhenOver")) out.removeWhenOver = over->type == JVal::Bool && over->num != 0 && out.until > 0;
+    const JVal* kind = v.Get("kind");
+    out.fix = kind && kind->type == JVal::Str && kind->str == "fix";
+    if (kind && !out.fix) return false; // a kind this version does not know
+    if (out.fix != IsFixId(out.id)) return false;
+    if (out.fix && (!HasEnd(out.ncp) || out.revision != 1)) return false;
+    for (const std::string& r : out.ncp) if (r.find(',') != std::string::npos) return false;
     return !out.ncp.empty();
 }
 
@@ -892,42 +1064,88 @@ bool AddonPackageOk(const std::string& id)
     return ok;
 }
 
+// The add-on's own record goes in with its files, so there is never one without the other.
+bool WriteRecord(const Addon& a)
+{
+    std::vector<std::string> files;
+    if (!ListFiles(StagedDir(), "", files)) return false;
+    for (const std::string& was : ReadRecord(a.id, true).files) { // what an earlier revision brought and this one no longer has: still ours to remove
+        bool listed = false;
+        for (const std::string& f : files) listed = listed || _stricmp(f.c_str(), was.c_str()) == 0;
+        if (!listed) files.push_back(was);
+    }
+    FILE* f = nullptr;
+    if (fopen_s(&f, (StagedDir() + RecordRel(a.id)).c_str(), "w") != 0 || !f) return false;
+    std::string ncp;
+    for (const std::string& r : a.ncp) ncp += (ncp.empty() ? "" : ",") + r;
+    fprintf(f, "; Written by MW32011NCP's updater: what this add-on installed. Needed to update and to remove it.\n[Addon]\nname=%s\nrevision=%d\nncp=%s\nremoveAt=%lld\n[Files]\n",
+        a.name.c_str(), a.revision, ncp.c_str(), a.removeWhenOver ? static_cast<long long>(a.until) : 0ll);
+    for (size_t i = 0; i < files.size(); ++i) fprintf(f, "%zu=%s\n", i, files[i].c_str());
+    const bool ok = ferror(f) == 0;
+    fclose(f);
+    return ok;
+}
+
 void OfferAddon(const Addon& a)
 {
-    const std::string state = StatePath(), skipKey = a.id + ".skipped";
-    const int installed = GetPrivateProfileIntA("Addons", a.id.c_str(), 0, state.c_str());
-    if (installed >= a.revision && FileExists(Path("plugins\\") + a.id + ".dll")) { Log("[addons] %s r%d is installed", a.id.c_str(), installed); return; }
-    if (static_cast<int>(GetPrivateProfileIntA("Addons", skipKey.c_str(), 0, state.c_str())) >= a.revision) { Log("[addons] %s r%d was skipped by the player", a.id.c_str(), a.revision); return; }
+    const std::string state = StatePath(), skipKey = a.id + ".skipped", whenKey = a.id + ".skippedAt";
+    const Record have = ReadRecord(a.id);
+    if (have.known && have.revision >= a.revision && have.withdrawn < have.revision && FileExists(Path("plugins\\") + a.id + ".dll")) { Log("[addons] %s r%d is installed", a.id.c_str(), have.revision); return; }
+    char when[32] = {};
+    GetPrivateProfileStringA("Addons", whenKey.c_str(), "0", when, sizeof(when), state.c_str());
+    const bool askAgain = a.askAgainHours && static_cast<int64_t>(time(nullptr)) >= _strtoi64(when, nullptr, 10) + a.askAgainHours * 3600ll;
+    if (!askAgain && static_cast<int>(GetPrivateProfileIntA("Addons", skipKey.c_str(), 0, state.c_str())) >= a.revision) { Log("[addons] %s r%d was skipped by the player", a.id.c_str(), a.revision); return; }
     SignedAsset asset;
     if (!FindSignedAsset(a.tag, a.tag + ".zip", asset)) return;
 
     WaitForGameWindow();
+    const std::string title = a.fix ? "MW32011NCP FIX " + Upper(a.id) + ": " + a.name : a.name;
     char text[1024];
-    sprintf_s(text, "%s\n\n%s\n\nA %llu MB download from the makers of MW32011NCP.\n\n"
+    sprintf_s(text, "%s\n\n%s\n\nA %llu MB download from the makers of MW32011NCP.%s\n\n"
         "A / Enter: download it (ready the next time you start the game)\n"
-        "B / Esc: no thanks", a.name.c_str(), a.about.c_str(), (asset.size + 1024 * 1024 - 1) / (1024 * 1024));
+        "B / Esc: %s", title.c_str(), a.about.c_str(), (asset.size + 1024 * 1024 - 1) / (1024 * 1024),
+        a.fix ? "\nIt goes away by itself once a newer version has it built in." : "", a.askAgainHours ? "not now" : "no thanks");
     const int answer = AskPlayer(text);
     char rev[16];
     sprintf_s(rev, "%d", a.revision);
     if (answer == 0) {
         WritePrivateProfileStringA("Addons", skipKey.c_str(), rev, state.c_str());
+        WritePrivateProfileStringA("Addons", whenKey.c_str(), std::to_string(static_cast<long long>(time(nullptr))).c_str(), state.c_str());
         Log("[addons] player skipped %s r%d", a.id.c_str(), a.revision);
     }
     if (answer != 1) return;
 
-    bool ok = FetchToStaging(asset, a.name.c_str()) && AddonPackageOk(a.id);
+    bool ok = FetchToStaging(asset, title.c_str()) && AddonPackageOk(a.id) && WriteRecord(a);
     if (ok) {
-        AppendLine(ReadyMarker(), a.tag);
-        // Recorded now: if the install is interrupted, the next start finishes it from the ready marker.
-        WritePrivateProfileStringA("Addons", a.id.c_str(), rev, state.c_str());
+        AppendLine(ReadyMarker(), a.tag); // if the install is interrupted, the next start finishes it
         ok = ApplyStaged();
     } else {
         RemoveTree(StagedDir());
     }
     Log("[addons] %s r%d %s", a.id.c_str(), a.revision, ok ? "installed" : "NOT installed");
-    if (ok) sprintf_s(text, "%s is ready.\n\nRestart the game to use it.\n\nA / Enter to continue:", a.name.c_str());
-    else sprintf_s(text, "%s could not be installed.\n\nYour game still works as before. It will be offered again next time.\n\nA / Enter to continue:", a.name.c_str());
+    if (ok) sprintf_s(text, "%s is ready.\n\nRestart the game to use it.\n\nA / Enter to continue:", title.c_str());
+    else sprintf_s(text, "%s could not be installed.\n\n%sYour game still works as before. It will be offered again next time.\n\nA / Enter to continue:", title.c_str(), g_whyNot.c_str());
     ModalShowOrUpdate(text, 0);
+}
+
+// "remove" in addons.json. The plugin is running, so it is only marked here; the next start deletes it before loading.
+void TakeBack(const JVal& list)
+{
+    const JVal* remove = list.Get("remove");
+    if (!remove || remove->type != JVal::Arr) return;
+    for (const JVal& v : remove->arr) {
+        const JVal *id = v.Get("id"), *upTo = v.Get("upTo");
+        if (!id || id->type != JVal::Str || !OnlyChars(id->str, 40, "_") || !upTo || upTo->type != JVal::Num) continue;
+        const Record r = ReadRecord(id->str);
+        if (!r.known || r.revision > upTo->num || r.withdrawn >= r.revision) continue;
+        WritePrivateProfileStringA("Addon", "withdrawn", std::to_string(r.revision).c_str(), Path(RecordRel(id->str).c_str()).c_str());
+        Log("[addons] %s r%d has been taken back; it is removed at the next start", id->str.c_str(), r.revision);
+        const std::string name = RecordValue(Path(RecordRel(id->str).c_str()), "Addon", "name");
+        WaitForGameWindow();
+        char text[512];
+        sprintf_s(text, "%s has been taken back by the makers of MW32011NCP because of a problem.\n\nRestart the game: it is removed then.\n\nA / Enter to continue:", name.empty() ? id->str.c_str() : name.c_str());
+        ModalShowOrUpdate(text, 0);
+    }
 }
 
 void CheckForAddons(const Version& current)
@@ -941,16 +1159,16 @@ void CheckForAddons(const Version& current)
         Log("[addons] addons.json is unreadable -- skipped this launch");
         return;
     }
-    for (const JVal& v : addons->arr) {
+    TakeBack(list);
+    for (const bool fixes : { true, false }) for (const JVal& v : addons->arr) {
         // An install that could not finish waits in the staging area for the next start: leave it alone.
         if (FileExists(ReadyMarker())) { Log("[addons] an install is waiting for a restart -- nothing else is offered"); return; }
         Addon a;
-        if (!ParseAddon(v, a)) { Log("[addons] unreadable entry in addons.json -- ignored"); continue; }
+        if (!ParseAddon(v, a)) { if (fixes) Log("[addons] unreadable entry in addons.json -- ignored"); continue; }
+        if (a.fix != fixes) continue; // fixes first
         if (a.until && static_cast<int64_t>(time(nullptr)) >= a.until) continue;
         if (!RunningGameIs(a.game)) continue;
-        bool fits = false;
-        for (const std::string& r : a.ncp) fits = fits || InRange(r, current);
-        if (!fits) { Log("[addons] %s is not for this NCP version", a.id.c_str()); continue; }
+        if (!FitsAny(a.ncp, current)) { Log("[addons] %s is not for this NCP version", a.id.c_str()); continue; }
         if (!g_core.modalShow) { Log("[addons] core mod not loaded, no way to ask the player -- not offered"); return; }
         OfferAddon(a);
     }
@@ -962,6 +1180,7 @@ DWORD WINAPI UpdateThreadProc(LPVOID)
     if (!ParseVersion(NCP_UPDATER_CURRENT_VERSION, current, true)) return 0;
     g_modalTag = kModalTag;
     CheckForNcpUpdate(current);
+    if (g_updatedThisRun) { Log("[addons] another NCP version starts next time -- add-ons are looked at then"); return 0; }
     g_modalTag = kAddonModalTag;
     CheckForAddons(current);
     return 0;
@@ -969,12 +1188,71 @@ DWORD WINAPI UpdateThreadProc(LPVOID)
 
 } // namespace
 
+namespace {
+DWORD WINAPI StartWatchProc(LPVOID)
+{
+    const DWORD began = GetTickCount();
+    if (g_leaveAddonsOut && g_core.modalShow && !InstalledIds().empty()) {
+        WaitForGameWindow();
+        g_core.modalShow(kStartModalTag, "The game closed unexpectedly the last two times it started.\n\nTo be safe, MW32011NCP's add-ons are left out this time. "
+            "They are back the next time you start the game.\n\nA / Enter to continue:", 0);
+    }
+    const DWORD spent = GetTickCount() - began;
+    if (spent < kStartIsOverMs) Sleep(kStartIsOverMs - spent);
+    StartEndedNormally();
+    return 0;
+}
+} // namespace
+
+void PrepareAddons()
+{
+    Version current{};
+    ParseVersion(NCP_UPDATER_CURRENT_VERSION, current, true);
+    const int64_t now = static_cast<int64_t>(time(nullptr));
+    for (const std::string& id : InstalledIds()) {
+        const Record r = ReadRecord(id);
+        if (!r.known) continue;
+        if (r.withdrawn >= r.revision) RemoveAddon(id, "taken back");
+        else if (r.removeAt && now >= r.removeAt) RemoveAddon(id, "it is over");
+        else if (IsFixId(id) && !FitsAny(r.ncp, current)) RemoveAddon(id, "a fix for another NCP version; this one has it built in");
+    }
+    const int unfinished = GetPrivateProfileIntA("Addons", "UnfinishedStarts", 0, StatePath().c_str());
+    g_leaveAddonsOut = unfinished >= 2;
+    WritePrivateProfileStringA("Addons", "UnfinishedStarts", g_leaveAddonsOut ? "0" : std::to_string(unfinished + 1).c_str(), StatePath().c_str());
+    if (g_leaveAddonsOut) Log("[addons] the last two starts ended early -- add-ons stay out of this one");
+    HANDLE t = CreateThread(nullptr, 0, &StartWatchProc, nullptr, 0, nullptr);
+    if (t) CloseHandle(t);
+}
+
+void StartEndedNormally()
+{
+    static LONG once = 0;
+    if (InterlockedExchange(&once, 1) == 0) WritePrivateProfileStringA("Addons", "UnfinishedStarts", "0", StatePath().c_str());
+}
+
+bool AddonMayLoad(const char* fileName)
+{
+    std::string id = fileName;
+    if (EndsWithI(id, ".dll")) id.resize(id.size() - 4);
+    if (g_leaveAddonsOut) { Log("[addons] %s left out of this start", id.c_str()); return false; }
+    const Record r = ReadRecord(id);
+    Version current{};
+    ParseVersion(NCP_UPDATER_CURRENT_VERSION, current, true);
+    if (!r.known) {
+        if (IsFixId(id)) { Log("[addons] %s has no install record, so there is no telling which version it is for -- not loaded", id.c_str()); return false; }
+        return true; // put there by hand
+    }
+    if (r.withdrawn >= r.revision) { Log("[addons] %s has been taken back -- not loaded", id.c_str()); return false; }
+    if (!FitsAny(r.ncp, current)) { Log("[addons] %s r%d is not for this NCP version -- not loaded", id.c_str(), r.revision); return false; }
+    return true;
+}
+
 void PublishCachedVersionStatus()
 {
     char ver[64] = {}, label[64] = {};
     GetPrivateProfileStringA("Updater", "StatusVersion", "", ver, sizeof(ver), StatePath().c_str());
     GetPrivateProfileStringA("Updater", "StatusLabel", "", label, sizeof(label), StatePath().c_str());
-    if (label[0] && _stricmp(ver, NCP_UPDATER_CURRENT_VERSION) == 0 && g_core.setVersionStatus) g_core.setVersionStatus(label);
+    if (label[0] && _stricmp(ver, NCP_UPDATER_CURRENT_VERSION) == 0 && g_core.setVersionStatus) g_core.setVersionStatus((label + InstalledFixes()).c_str());
 }
 
 void FinishPendingUpdateWork()

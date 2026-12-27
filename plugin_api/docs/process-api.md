@@ -4,9 +4,9 @@ Everything here operates on the game process itself, with or without the NCP cor
 
 | Function | Notes |
 |---|---|
-| `InstallHook(target, detour, &original)` | MinHook, using the loader's own MinHook instance. Creates and enables the hook. Do not hook a function NCP already hooks (the core uses a separate MinHook instance and a second hook on the same target will fail or clash). |
-| `RemoveHook(target)` | Disables and removes a hook you installed. |
-| `EnableHook(target, enable)` | Turns a hook you installed on or off without removing it. |
+| `InstallHook(target, detour, &original)` | MinHook, using the loader's own MinHook instance. Creates and enables the hook. Since API 3 several plugins may hook the same function, one hook each: the newest runs first, its `original` runs the next older one, and the last one's runs the game's code. Avoid functions NCP itself hooks (the core uses a separate MinHook instance). |
+| `RemoveHook(target)` | Removes the calling plugin's own hook. Other plugins' hooks on that function stay. |
+| `EnableHook(target, enable)` | Turns the calling plugin's own hook on or off without removing it. |
 | `ReadMemory(addr, out, size)` | SEH-guarded copy. 0 for an unmapped or unreadable address. |
 | `WriteMemory(addr, buf, size)` | SEH-guarded copy. Works on writable data pages. Fails on code pages (read-only), use the next one for those. |
 | `WriteMemoryProtected(addr, buf, size)` | Makes the pages writable, copies, restores the old protection, flushes the instruction cache. Use this to patch `.text`. |
@@ -19,6 +19,8 @@ Everything here operates on the game process itself, with or without the NCP cor
 | `Log(msg)` | Appends a line to `proxy_d3d9.log`. |
 | `SetTextGlyphColorOverride(cb)` | Recolors every piece of text and controller icon NCP draws. One callback at a time. |
 | `GetCoreApi()` | The NCP mod's own API, or NULL. See [`core-api.md`](core-api.md). |
+| `GetLoadedPlugin(index, &out)` | API 3. The loaded plugins from index 0, 0 past the end: file name, and whether it carries this project's valid signature. NCP itself is not in it. During `PluginInit` only the ones loaded before yours are there. |
+| `IsUnsecuredMode()` | API 3. 1 when third-party plugins were allowed to load (`[Plugins] Enabled=1` at the start). |
 
 ## Optional exports
 

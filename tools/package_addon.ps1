@@ -14,11 +14,19 @@
 # Usage: powershell -NoProfile -File tools\package_addon.ps1 -Id example -Name "Example" -About "One line." -Dll path\example.dll
 #          -Ncp "v0.0.7-x64.." [-Revision 1] [-Content folder -ContentTo "example"] [-Exclude "cache","notes*"]
 #          [-Game sp|mp] [-Until "2027-01-05T12:00:00Z"] [-OutDir folder]
+#          [-AskAgainHours 24] [-RemoveWhenOver]
+#
+# Fix plugins (emergencies only, LTS_POLICY.md "Fix plugins"): -Fix 1 instead of -Id makes FP1. -Ncp must name the last
+# version it is for, and re_notes\fix_plugins\FP1.md must exist with every test ticked (copy TEMPLATE.md). There is no
+# second revision of a fix: a corrected one gets the next number.
+#   powershell -NoProfile -File tools\package_addon.ps1 -Fix 1 -Name "Crash at ..." -About "One line." -Dll path\fix.dll -Ncp "v0.0.7-x64"
+# To take an add-on back: remove its entry and add { "id": "fp1", "upTo": 1 } to "remove" in addons.json.
 # -Exclude names are matched against the first part of each path inside -Content. .ini, .log and .pdb files are always
 # left out: an install never writes a player's settings.
 
 param(
-    [Parameter(Mandatory)][string]$Id,
+    [string]$Id = "",
+    [int]$Fix = 0,
     [Parameter(Mandatory)][string]$Name,
     [Parameter(Mandatory)][string]$About,
     [Parameter(Mandatory)][string]$Dll,
@@ -29,9 +37,29 @@ param(
     [string[]]$Exclude = @(),
     [ValidateSet("", "sp", "mp")][string]$Game = "",
     [string]$Until = "",
-    [string]$OutDir = (Join-Path $PSScriptRoot "..\release_out")
+    [int]$AskAgainHours = 0,
+    [switch]$RemoveWhenOver,
+    [string]$FixNotes = "",
+    [string]$OutDir = ""
 )
 $ErrorActionPreference = "Stop"
+# Not as defaults above: Windows PowerShell has no $PSScriptRoot yet at that point.
+if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot "..\release_out" }
+if (-not $FixNotes) { $FixNotes = Join-Path $PSScriptRoot "..\re_notes\fix_plugins" }
+if ($Fix) {
+    if ($Id -or $Revision -ne 1) { throw "a fix has a number and nothing else: no -Id, no -Revision (a corrected fix gets the next number)" }
+    $Id = "fp$Fix"
+    foreach ($r in $Ncp) { if ($r -match '\.\.$') { throw "'$r' has no end: a fix names the last version it is for, because the next release has it built in" } }
+    $notes = Join-Path $FixNotes "FP$Fix.md"
+    if (-not (Test-Path $notes)) { throw "$notes is missing: copy TEMPLATE.md, and test the fix before it is packaged" }
+    $text = Get-Content $notes -Raw
+    $open = @([regex]::Matches($text, '(?m)^\s*- \[ \].*$') | ForEach-Object { $_.Value.Trim() })
+    $done = [regex]::Matches($text, '(?mi)^\s*- \[x\]').Count
+    if ($open.Count) { throw "FP$Fix has not passed all its tests:`n$($open -join "`n")" }
+    if ($done -lt 12) { throw "FP$Fix.md lists only $done passed tests: TEMPLATE.md has more than that, do not remove any" }
+} elseif ($Id -match '^fp[0-9]+$') { throw "fp and a number is for fixes: use -Fix" }
+if ($RemoveWhenOver -and -not $Until) { throw "-RemoveWhenOver needs -Until" }
+if ($AskAgainHours -lt 0 -or $AskAgainHours -gt 8760) { throw "-AskAgainHours is 1 to 8760" }
 if ($Id -cnotmatch '^[a-z0-9_]{1,40}$' -or $Id -match '^mw32011n[cs]p') { throw "-Id must be a-z, 0-9 and _, and not one of the mod's own parts" }
 if ($Name.Length -gt 60 -or $About.Length -gt 240 -or "$Name$About" -match '[^ -~]') { throw "-Name (60) and -About (240) must be short, plain ASCII: the game shows them in a notice" }
 if ($Revision -lt 1) { throw "-Revision starts at 1" }
@@ -71,6 +99,9 @@ try {
     $entry = [ordered]@{ id = $Id; name = $Name; about = $About; tag = $tag; revision = $Revision; ncp = @($Ncp) }
     if ($Game) { $entry.game = $Game }
     if ($Until) { $entry.until = [DateTimeOffset]::Parse($Until, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AssumeUniversal).ToUnixTimeSeconds() }
+    if ($Fix) { $entry.kind = "fix" }
+    if ($AskAgainHours) { $entry.askAgainHours = $AskAgainHours }
+    if ($RemoveWhenOver) { $entry.removeWhenOver = $true }
     $json = $entry | ConvertTo-Json
     [System.IO.File]::WriteAllText((Join-Path (Resolve-Path $OutDir) "$tag.json"), $json)
 

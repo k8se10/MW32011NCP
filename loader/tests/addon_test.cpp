@@ -2,9 +2,11 @@
 // check, unpack and install, then through the loader's real plugin loading. Only the network and the in-game notice are
 // stand-ins. Run by loader/tests/run_addon_test.bat (needs the signing key, so on the maintainer's PC only).
 #define NCP_UPDATER_OFFLINE_TEST
-#define NCP_UPDATER_CURRENT_VERSION "0.0.7-x64"
+static const char* g_version = "0.0.7-x64";
+#define NCP_UPDATER_CURRENT_VERSION g_version
 #include "../src/update_checker.cpp"
 #include <cstdarg>
+#include "MinHook.h"
 #include <map>
 
 namespace ncp_loader {
@@ -28,6 +30,10 @@ int Update(int, const char* t, unsigned) { g_modal = t; return 1; }
 int Take(int) { return g_answer; }
 int Shown(int) { return 1; }
 
+} // namespace
+const MW3NCP_PluginAPI* g_api_for_test();
+void TerminateHooksForTest();
+namespace {
 void Check(bool ok, const char* what) { printf("%s  %s\n", ok ? "ok  " : "FAIL", what); if (!ok) { ++g_failed; printf("%s", g_log.c_str()); } g_log.clear(); }
 std::string Read(const std::string& p) { std::string s; FILE* f = nullptr; if (!fopen_s(&f, p.c_str(), "rb") && f) { char b[4096]; size_t n; while ((n = fread(b, 1, sizeof(b), f)) > 0) s.append(b, n); fclose(f); } return s; }
 void Write(const std::string& p, const std::string& s) { FILE* f = nullptr; if (!fopen_s(&f, p.c_str(), "wb") && f) { fwrite(s.data(), 1, s.size(), f); fclose(f); } }
@@ -48,9 +54,11 @@ std::string With(std::string s, const std::string& a, const std::string& b) { co
 } // namespace ncp_loader
 
 using namespace ncp_loader;
+extern "C" __declspec(dllexport) __declspec(noinline) int TestTarget(int a) { volatile int r = a; r = r * 2 + 1; return r; } // what both test plugins hook
 int main(int argc, char** argv)
 {
     if (argc < 3) return 2;
+    MH_Initialize(); // as loader_main.cpp does before it loads plugins
     g_dir = std::string(argv[1]) + "\\"; const std::string pk = std::string(argv[2]) + "\\";
     CreateDirectoryA(Path("plugins").c_str(), nullptr);
     Write(Path("mw3ncp_config.ini"), "[Plugins]\r\nEnabled=0\r\n");
@@ -67,6 +75,11 @@ int main(int argc, char** argv)
     List(With(one, "\"revision\"", "\"game\": \"mp\", \"revision\"")); Run(1); Check(g_asked == 0, "not offered in the other game");
     List(one); Run(2); Check(g_asked == 1 && !FileExists(dll), "no thanks: nothing downloaded");
     Run(1); Check(g_asked == 0, "and not asked again");
+
+    List(With(one, "\"revision\"", "\"askAgainHours\": 24, \"revision\"")); Run(2); Check(g_asked == 0, "\"not now\": not asked again the same day");
+    WritePrivateProfileStringA("Addons", "dummy_addon.skippedAt", std::to_string(static_cast<long long>(time(nullptr)) - 25 * 3600).c_str(), StatePath().c_str());
+    Run(2); Check(g_asked == 1 && g_modal.find("not now") != std::string::npos, "but the next day");
+    List(one);
 
     WritePrivateProfileStringA("Addons", nullptr, nullptr, StatePath().c_str());
     Publish("addon-dummy_addon-r1", z1, z2 + ".sig"); Run(1); Check(g_asked == 1 && !FileExists(dll) && g_modal.find("could not be installed") != std::string::npos, "wrong signature: refused");
@@ -86,6 +99,62 @@ int main(int argc, char** argv)
     LoadPlugins(); // [Plugins] Enabled=0
     Check(GetModuleHandleA("dummy_addon.dll") && !GetModuleHandleA("unsigned_one.dll") && !GetModuleHandleA("tampered.dll"), "loads without UNSECURED MODE; an unsigned and a changed plugin do not");
     List(two); Run(1); Check(g_asked == 1 && Read(Path("plugins\\dummy_files\\sub\\a.txt")) == "two", "a new revision is offered and replaces it while the old one runs");
+    MW3NCP_LoadedPlugin lp = {}; int seen = 0; for (int i = 0; g_api_for_test()->GetLoadedPlugin(i, &lp); ++i) if (!strcmp(lp.fileName, "dummy_addon.dll") && lp.firstParty == 1) ++seen;
+    Check(seen == 1 && !g_api_for_test()->IsUnsecuredMode(), "plugins can see what is loaded, and that it is ours");
+    int (*volatile target)(int) = TestTarget;
+    Check(target(10) == 121, "the plugin's hook works (21 + 100)");
+
+    // --- Fix plugins, from the offer to the day the next version has it built in ---
+    const std::string fix = Read(pk + "addon-fp1-r1.json"), zf = pk + "addon-fp1-r1.zip", fdll = Path("plugins\\fp1.dll"), frec = Path("plugins\\fp1.addon");
+    Publish("addon-fp1-r1", zf, zf + ".sig");
+    List(With(fix, "\"v0.0.7-x64\"", "\"v0.0.7-x64..\"")); Run(1); Check(g_asked == 0, "fix: without a last version it is ignored");
+    List(With(fix, "\"fix\"", "\"mod\"")); Run(1); Check(g_asked == 0, "fix: an unknown kind is ignored");
+    List(With(With(fix, "\"fp1\"", "\"plain\""), "x", "x")); Run(1); Check(g_asked == 0, "fix: only as fp and a number");
+    List(With(fix, "\"kind\":  \"fix\"", "\"x\": 1")); Run(1); Check(g_asked == 0, "an ordinary add-on may not call itself fp1");
+    g_version = "0.0.8-x64"; List(fix); Run(1); Check(g_asked == 0, "fix: not offered to the next version"); g_version = "0.0.7-x64";
+    std::string status; static std::string* out = &status; g_core.setVersionStatus = [](const char* s) { *out = s; };
+    List(two + "," + fix); Run(1);
+    Check(g_asked == 1 && FileExists(fdll) && FileExists(frec) && g_modal.find("FIX FP1") != std::string::npos, "fix: offered by its number, installed");
+    PublishStatus("Latest"); Check(status == "Latest + FP1", "the status line names it");
+    WritePrivateProfileStringA("Addon", "revision", "2", Path("plugins\\dummy_addon.addon").c_str());
+    Check(AddonMayLoad("fp1.dll"), "it may load"); HANDLE hold = INVALID_HANDLE_VALUE; Check(VerifyFirstPartySignature(fdll.c_str(), &hold), "its signature is right"); if (hold != INVALID_HANDLE_VALUE) CloseHandle(hold);
+    TerminateHooksForTest(); // this process stands for the next start of the game, where each plugin is loaded once
+    LoadPlugins(); Check(GetModuleHandleA("fp1.dll") && target(10) == 1121, "it shares the function with the other plugin (21 + 100 + 1000)");
+    DeleteFileA(frec.c_str()); Check(!AddonMayLoad("fp1.dll"), "without its record it does not load");
+
+    const auto unload = [&](const char* dll) { while (HMODULE m = GetModuleHandleA(dll)) if (!FreeLibrary(m)) break; }; // the next start of the game: nothing is loaded yet
+    { Record r; const std::string f = frec; WritePrivateProfileStringA("Addon", "revision", "1", f.c_str()); WritePrivateProfileStringA("Addon", "name", "x", f.c_str()); WritePrivateProfileStringA("Addon", "ncp", "v0.0.7-x64", f.c_str()); WritePrivateProfileStringA("Files", "0", "plugins\\fp1.dll", f.c_str()); WritePrivateProfileStringA("Files", "1", "plugins\\fp1.dll.sig", f.c_str()); WritePrivateProfileStringA("Files", "2", "d3d9.dll", f.c_str()); WritePrivateProfileStringA("Files", "3", "plugins\\..\\keep.txt", f.c_str()); WritePrivateProfileStringA("Files", "4", "plugins\\mw32011ncp.dll", f.c_str()); }
+    Write(Path("d3d9.dll"), "x"); Write(Path("keep.txt"), "x"); Write(Path("plugins\\mw32011ncp.dll"), "x");
+    TerminateHooksForTest(); unload("fp1.dll");
+    PrepareAddons(); Check(FileExists(fdll) && AddonMayLoad("fp1.dll"), "same NCP version at the next start: it stays");
+    g_version = "0.0.8-x64"; Check(!AddonMayLoad("fp1.dll"), "next NCP version: it does not load");
+    PrepareAddons(); Check(!FileExists(fdll) && !FileExists(fdll + ".sig") && !FileExists(frec), "and is deleted");
+    Check(FileExists(Path("d3d9.dll")) && FileExists(Path("keep.txt")) && FileExists(Path("plugins\\mw32011ncp.dll")) && FileExists(dll), "nothing of the game, of NCP or of other add-ons is deleted with it, whatever its record says");
+    PublishStatus("Latest"); Check(status == "Latest", "the status line no longer names it"); g_version = "0.0.7-x64";
+
+    // --- Taking one back ---
+    List(fix); WritePrivateProfileStringA("Addons", nullptr, nullptr, StatePath().c_str()); Run(1); Check(g_asked == 1 && FileExists(fdll), "installed again");
+    const std::string all = Narrow(kAddonsUrl); g_web[all] = "{\"schema\":1,\"addons\":[],\"remove\":[{\"id\":\"fp1\",\"upTo\":1},{\"id\":\"..\\\\x\",\"upTo\":9},{\"id\":\"dummy_addon\",\"upTo\":1}]}";
+    Run(1); Check(g_modal.find("taken back") != std::string::npos && !AddonMayLoad("fp1.dll") && AddonMayLoad("dummy_addon.dll"), "taken back: told so, does not load any more; a newer revision of another one is not touched");
+    g_modal.clear(); Run(1); Check(g_modal.empty(), "said once");
+    PrepareAddons(); Check(!FileExists(fdll) && !FileExists(frec), "deleted at the next start");
+
+    // --- Over: an event that cleans up after itself ---
+    TerminateHooksForTest(); unload("dummy_addon.dll");
+    const std::string soon = std::to_string(static_cast<long long>(time(nullptr)) + 3600);
+    WritePrivateProfileStringA("Addon", "revision", "1", Path("plugins\\dummy_addon.addon").c_str());
+    List(With(two, "\"revision\"", "\"until\": " + soon + ", \"removeWhenOver\": true, \"revision\"")); Run(1); Check(g_asked == 1, "installed until it is over");
+    PrepareAddons(); Check(FileExists(dll), "not over yet: stays");
+    WritePrivateProfileStringA("Addon", "removeAt", std::to_string(static_cast<long long>(time(nullptr)) - 1).c_str(), Path("plugins\\dummy_addon.addon").c_str());
+    FinishPendingUpdateWork(); PrepareAddons(); Check(!FileExists(dll) && !FileExists(Path("plugins\\dummy_files\\sub\\a.txt")) && GetFileAttributesA(Path("plugins\\dummy_files").c_str()) == INVALID_FILE_ATTRIBUTES && GetFileAttributesA(Path("plugins").c_str()) != INVALID_FILE_ATTRIBUTES, "over: files and empty folders are gone");
+
+    // --- An add-on that crashes the game while it starts ---
+    List(fix); WritePrivateProfileStringA("Addons", nullptr, nullptr, StatePath().c_str()); Run(1); WritePrivateProfileStringA("Addons", "UnfinishedStarts", "0", StatePath().c_str());
+    PrepareAddons(); Check(AddonMayLoad("fp1.dll"), "crash guard: first start");
+    PrepareAddons(); Check(AddonMayLoad("fp1.dll"), "one crash: still loads");
+    PrepareAddons(); Check(!AddonMayLoad("fp1.dll"), "two in a row: left out");
+    PrepareAddons(); Check(AddonMayLoad("fp1.dll"), "and tried again after that");
+    StartEndedNormally(); PrepareAddons(); PrepareAddons(); Check(AddonMayLoad("fp1.dll"), "a normal exit starts the count again");
 
     // An install cut off half way: files staged, ready marker written. Nothing else is offered, the next start finishes it.
     CreateDirectoryA(UpdateDir().c_str(), nullptr); CreateDirectoryA(StagedDir().c_str(), nullptr); CreateDirectoryA((StagedDir() + "plugins").c_str(), nullptr);

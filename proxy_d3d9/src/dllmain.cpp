@@ -572,7 +572,12 @@ bool TryLoadVendoredDxvk()
     // DXVK_CONFIG collects every fork option this session needs; options are
     // separated by ';'. Set once below, after both features have had a say.
     char dxvkConfig[256] = "";
-    if (g_modConfig.streamlineEnabled) {
+    // Campaign and Survival only, like everything built on these two (2026-12-27: Multiplayer got here too once
+    // Vulkan was allowed there, and NVIDIA's interposer was loaded into iw5mp.exe for nothing).
+    const bool singlePlayer = GetDetectedGameExecutable() == GameExecutable::SP;
+    if (!singlePlayer && (g_modConfig.streamlineEnabled || g_modConfig.rayTracingEnabled))
+        Log("[graphics-api] not the single player game: DLSS and ray tracing stay out, plain Vulkan only.");
+    if (singlePlayer && g_modConfig.streamlineEnabled) {
         char slDir[MAX_PATH];
         if (ExtractEmbeddedStreamlineX64(slDir, sizeof(slDir))) {
             char slInterposerPath[MAX_PATH];
@@ -595,7 +600,7 @@ bool TryLoadVendoredDxvk()
     // VK_KHR_acceleration_structure / ray_query / deferred_host_operations on
     // its device (fork option dxvk.enableRayQueryInterop). DXVK only enables
     // them when the GPU supports all three; rt_device_x64 checks the result.
-    if (g_modConfig.rayTracingEnabled) {
+    if (singlePlayer && g_modConfig.rayTracingEnabled) {
         if (dxvkConfig[0]) strcat_s(dxvkConfig, ";");
         strcat_s(dxvkConfig, "dxvk.enableRayQueryInterop=True");
     }
