@@ -492,9 +492,25 @@ BOOL WINAPI Hook_ReadFile(HANDLE file, LPVOID buffer, DWORD bytesToRead, LPDWORD
 // [General] ModZones: a rebuilt zone in <game>\mods\zones is opened in place of the game's own file of the same
 // name (tools/mod_installer writes them). Reads only, single player only, never a multiplayer zone; the game's files
 // are not modified. Lives here because these are the mod's CreateFile hooks.
+// Without that setting, <game>\plugins\levels holds levels of our signed add-ons. Only names the game has no file for are
+// looked for there (so_ncp_..., ncp...), so nothing of the game is ever replaced by them.
+bool AddOnLevelName(const char* name) { return strncmp(name, "so_ncp_", 7) == 0 || strncmp(name, "ncp", 3) == 0; }
+bool AddOnLevelsThere() // whether there is such a folder; looked at once
+{
+    static const bool there = [] {
+        char folder[MAX_PATH];
+        const DWORD got = GetModuleFileNameA(nullptr, folder, MAX_PATH);
+        char* end = got && got < MAX_PATH ? strrchr(folder, '\\') : nullptr;
+        if (!end) return false;
+        strcpy_s(end + 1, MAX_PATH - (end + 1 - folder), "plugins\\levels");
+        const DWORD attributes = GetFileAttributesA(folder);
+        return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    }();
+    return there;
+}
 bool ModZonePath(const char* path, DWORD desiredAccess, DWORD creationDisposition, char (&out)[MAX_PATH])
 {
-    if (!g_modConfig.modZones || path == nullptr || creationDisposition != OPEN_EXISTING ||
+    if ((!g_modConfig.modZones && !AddOnLevelsThere()) || path == nullptr || creationDisposition != OPEN_EXISTING ||
         (desiredAccess & GENERIC_WRITE) != 0 || GetDetectedGameExecutable() != GameExecutable::SP)
         return false;
     const size_t length = strlen(path);
@@ -514,11 +530,15 @@ bool ModZonePath(const char* path, DWORD desiredAccess, DWORD creationDispositio
     char* end = strrchr(game, '\\');
     if (end == nullptr) return false;
     end[1] = 0;
-    if (_snprintf_s(out, _TRUNCATE, "%smods\\zones\\%s", game, name) < 0) return false;
-    if (GetFileAttributesA(out) == INVALID_FILE_ATTRIBUTES) return false;
+    bool found = false;
+    if (g_modConfig.modZones)
+        found = _snprintf_s(out, _TRUNCATE, "%smods\\zones\\%s", game, name) > 0 && GetFileAttributesA(out) != INVALID_FILE_ATTRIBUTES;
+    if (!found && AddOnLevelName(name) && GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES)
+        found = _snprintf_s(out, _TRUNCATE, "%splugins\\levels\\%s", game, name) > 0 && GetFileAttributesA(out) != INVALID_FILE_ATTRIBUTES;
+    if (!found) return false;
 
     char line[MAX_PATH + 64];
-    sprintf_s(line, sizeof(line), "[mod-zone] loading %s in place of the game's %s", out, name);
+    sprintf_s(line, sizeof(line), "[mod-zone] loading %s for %s", out, name);
     LogFromController(line);
     return true;
 }
@@ -541,7 +561,7 @@ HANDLE WINAPI Hook_CreateFileW(LPCWSTR filename, DWORD desiredAccess, DWORD shar
     LPSECURITY_ATTRIBUTES security, DWORD creationDisposition, DWORD flagsAndAttributes, HANDLE templateFile)
 {
     if (g_realCreateFileW == nullptr) return INVALID_HANDLE_VALUE;
-    if (g_modConfig.modZones && filename != nullptr) {
+    if ((g_modConfig.modZones || AddOnLevelsThere()) && filename != nullptr) {
         char narrow[MAX_PATH], modZone[MAX_PATH];
         wchar_t wide[MAX_PATH];
         if (WideCharToMultiByte(CP_ACP, 0, filename, -1, narrow, MAX_PATH, nullptr, nullptr) != 0 &&
@@ -617,7 +637,7 @@ BOOL WINAPI Hook_SetFilePointerEx(HANDLE file, LARGE_INTEGER distance, PLARGE_IN
 // signed 32-bit, so 1.5 GB is well inside what it can count. Only address space grows: pages are still committed as used.
 void RaiseZonePoolForModZonesX64()
 {
-    if (!g_modConfig.modZones || GetDetectedGameExecutable() != GameExecutable::SP) return;
+    if ((!g_modConfig.modZones && !AddOnLevelsThere()) || GetDetectedGameExecutable() != GameExecutable::SP) return;
     constexpr uint32_t kTotal = 0x12C00000, kMain = 0x12A00000, kSmall = kTotal - kMain, kNewTotal = 0x60000000;
     const SigScan::Result r = SigScan::FindPatternInMainModule(
         "40 53 48 83 EC 20 BA 00 00 C0 12 41 B9 04 00 00 00 41 B8 00 20 00 00 33 C9");

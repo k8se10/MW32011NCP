@@ -8,6 +8,7 @@
 #include <vector>
 #include "mod_config.h"
 #include "worker_health.h"
+#include "config_overrides.h"
 #include "controller_input.h" // Controller_GetAutoDetectedGlyphStyle
 #include "overlay_hud.h"
 #include "vanilla_settings_table.h"
@@ -20,6 +21,13 @@ extern void LogFromController(const char* msg); // defined in dllmain.cpp
 
 ModConfig g_modConfig;
 ButtonMap g_buttonMap;
+
+// Every setting read below goes past the values a plugin has laid over the player's (config_overrides.h).
+#define GetPrivateProfileStringA ConfigOverrides_ReadString
+#define GetPrivateProfileIntA ConfigOverrides_ReadInt
+static ModConfig g_playersOwnConfig;       // as it was before the first of them: a setting missing from the file keeps the value
+static bool g_quietConfigLoad = false;     // no report of wrong values: read again for a plugin, not because somebody changed the file
+static bool g_playersOwnConfigKept = false; // it has in memory, so reading the file again would not bring it back
 
 // Pre-1.0 dev-build watermark, derived from (build date - release version/commit) per direct instruction, not a
 // hand-maintained string: __DATE__ is this specific compile's own date, kModVersionString is bumped per release
@@ -872,6 +880,10 @@ bool MergeDuplicateIniSections(const char* path)
 
 void WriteDefaultConfig(const char* path)
 {
+    if (g_playersOwnConfigKept) { // what is in memory is not all the player's: their file is left alone until it is again
+        LogFromController("[config] not saved: a plugin's temporary settings are in use");
+        return;
+    }
     FILE* f = nullptr;
     if (fopen_s(&f, path, "w") != 0 || !f) return;
 
@@ -2182,7 +2194,7 @@ void LoadModConfig()
               "needed carrying over)");
     }
 
-    ShowConfigIssuesModalIfAny();
+    if (!g_quietConfigLoad) ShowConfigIssuesModalIfAny();
 }
 
 // ---- Config hot-reload QoL feature (2026-07-31, user request) ---------------------
@@ -2315,8 +2327,32 @@ void EnsureHotReloadThreadStarted()
 }
 } // namespace
 
+#if defined(_M_X64) || defined(_WIN64)
+extern "C" bool TryGetClcStateX64(int* outValue); // analog_input_hooks_x64.cpp
+
+// Puts a plugin's temporary settings in force, or the player's own back (config_overrides.h). Main thread.
+static void ApplyConfigOverrides()
+{
+    int state = 0;
+    ConfigOverrides_Tick(TryGetClcStateX64(&state) && state != 0, GetTickCount());
+    if (!ConfigOverrides_TakeChanged()) return;
+    const bool on = ConfigOverrides_Active();
+    if (g_playersOwnConfigKept) g_modConfig = g_playersOwnConfig;
+    else if (on) g_playersOwnConfig = g_modConfig;
+    g_playersOwnConfigKept = on;
+    g_quietConfigLoad = true;
+    LoadModConfig();
+    g_quietConfigLoad = false;
+    InvalidateTextTextureCachesOnConfigChange();
+    LogFromController(on ? "[config] a plugin's temporary settings are in use, in memory only" : "[config] the player's own settings are back");
+}
+#endif
+
 extern "C" void CheckConfigHotReload()
 {
+#if defined(_M_X64) || defined(_WIN64)
+    ApplyConfigOverrides();
+#endif
     EnsureHotReloadThreadStarted();
     if (!g_hotReloadThreadOk) return; // thread failed to start -- nothing to consume
 

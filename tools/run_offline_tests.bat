@@ -14,6 +14,9 @@ cl %CL_FLAGS% "%ROOT%\security\tests\firewall_logic_test.cpp" /Fe:firewall_test.
 cl %CL_FLAGS% /FI"%ROOT%\proxy_d3d9\src\ncp_safe_sprintf.h" "%ROOT%\proxy_d3d9\tests\texture_cache_test.cpp" "%ROOT%\proxy_d3d9\src\texture_upscale_cache.cpp" "%ROOT%\proxy_d3d9\src\texture_upscale_compress.cpp" "%ROOT%\proxy_d3d9\src\texture_upscale_iwi_writer.cpp" "%ROOT%\proxy_d3d9\src\texture_upscale_dxt_codec.cpp" /Fe:texture_cache_test.exe >build.log || goto :fail
 .\texture_cache_test.exe || goto :fail
 
+cl %CL_FLAGS% /FI"%ROOT%\proxy_d3d9\src\ncp_safe_sprintf.h" "%ROOT%\proxy_d3d9\tests\config_overrides_test.cpp" "%ROOT%\proxy_d3d9\src\config_overrides.cpp" "%ROOT%\proxy_d3d9\src\mod_config.cpp" /Fe:config_overrides_test.exe >build.log || goto :fail
+.\config_overrides_test.exe || goto :fail
+
 set MH=%ROOT%\proxy_d3d9\third_party\minhook
 cl %CL_FLAGS% /FI"%ROOT%\proxy_d3d9\src\ncp_safe_sprintf.h" "%ROOT%\proxy_d3d9\tests\iwd_read_cache_test.cpp" "%MH%\src\buffer.c" "%MH%\src\hook.c" "%MH%\src\trampoline.c" "%MH%\src\hde\hde64.c" /Fe:iwd_cache_test.exe >build.log || goto :fail
 .\iwd_cache_test.exe || goto :fail

@@ -50,7 +50,7 @@ extern "C" {
 // (GetPassView) and depth buffer sits behind the gun and is covered by the world wherever the world is nearer, like
 // real scene geometry. AcquireViewmodelMask gives the gun's shape as a texture, for effects drawn later (scene pass)
 // that must not cover the gun. Both share the core mod's one hook on that draw with ray tracing, on or off.
-#define MW3NCP_CORE_API_VERSION 7u
+#define MW3NCP_CORE_API_VERSION 8u
 
 // Which game executable NCP is running in.
 #define MW3NCP_GAME_UNKNOWN 0
@@ -351,6 +351,17 @@ typedef struct MW3NCP_CoreAPI {
     // after the scene (scene pass) that must not cover the gun. NULL until it has been drawn: the first call switches it
     // on, so call it once in PluginInit too. Adds a reference: Release it before your callback returns.
     void* (*AcquireViewmodelMask)(void);
+
+    // ---- Temporary settings (v8) -----------------------------------------------------------------------------------
+    // Lays your value over the player's own setting, in memory only: mw3ncp_config.ini is never written for it. Call it
+    // before you load your level, or in it; every setting NCP re-reads while the game runs takes effect within a tick.
+    // NCP puts the player's own values back by itself once they are in the main menu again after a level (left, over or
+    // disconnected), or when no level was reached within two minutes; after a crash the next launch has them anyway.
+    // Returns 1 when taken, 0 for a setting plugins may not change: [Plugins], [Firewall], [Developer], updates, turning
+    // the controller off, and what is only read at launch (ModZones, GraphicsApi, PreferredGpuName). Up to 48 at a time.
+    // While any are in force NCP does not save its settings. ConfigGetInt/ConfigGetString return the value in force.
+    int (*ConfigOverride)(const char* section, const char* key, const char* value);
+    void (*ConfigOverridesClear)(void); // puts the player's own back now
 } MW3NCP_CoreAPI;
 
 #ifdef __cplusplus

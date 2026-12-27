@@ -16,6 +16,17 @@ All functions are plain C, never throw, and return 0 or NULL on bad input.
 
 `mw3ncp_config.ini` through `ConfigGetInt`, `ConfigGetString`, `ConfigSetString`. Section and key names are exactly as in the file. NCP re-reads the file about once a second, so a change to a hot-reloadable key applies live; some keys only apply at launch (the file's own comments say which). `ConfigSetString` rewrites the file: do not call it every frame. A plugin can also keep its own `[YourPlugin]` section in the same file.
 
+### Temporary settings (v8)
+
+| Function | What it does |
+|---|---|
+| `ConfigOverride(section, key, value)` | Lays your value over the player's own setting, in memory only. The settings file is never written for it. Returns 1 when taken |
+| `ConfigOverridesClear()` | Puts the player's own settings back now |
+
+For a mode or level that needs other settings while it runs. Call it before you load your level or in it; settings NCP re-reads while the game runs take effect within a tick. NCP puts the player's own back by itself once they are in the main menu again after a level (left, over or disconnected), or when no level was reached within two minutes. After a crash there is nothing to undo: the next launch reads the file as the player left it.
+
+Not allowed: `[Plugins]`, `[Firewall]`, `[Developer]`, update checks, turning the controller off, and what is only read at launch (`ModZones`, `GraphicsApi`, `PreferredGpuName`). Up to 48 at a time. While any are in force NCP does not save its own settings file, and `ConfigGetInt`/`ConfigGetString` return the value in force.
+
 ## Live state
 
 | Function | Meaning |

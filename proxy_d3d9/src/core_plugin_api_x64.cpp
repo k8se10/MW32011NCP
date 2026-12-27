@@ -16,6 +16,7 @@
 #include "mw3ncp_core_api.h"
 #include "../../plugin_api/include/mw3ncp_nsp_events.h"
 #include "mod_config.h"
+#include "config_overrides.h"
 #include "ncp_version.h"
 #include "controller_input.h"
 #include "game_exe_detect.h"
@@ -211,7 +212,7 @@ int Core_ConfigGetInt(const char* section, const char* key, int defaultValue)
 {
     char path[MAX_PATH];
     if (!section || !key || !ConfigPath(path, sizeof(path))) return defaultValue;
-    return static_cast<int>(GetPrivateProfileIntA(section, key, defaultValue, path));
+    return static_cast<int>(ConfigOverrides_ReadInt(section, key, defaultValue, path));
 }
 
 unsigned long Core_ConfigGetString(const char* section, const char* key, const char* defaultValue, char* out,
@@ -224,7 +225,7 @@ unsigned long Core_ConfigGetString(const char* section, const char* key, const c
         if (defaultValue) strncpy_s(out, outSize, defaultValue, _TRUNCATE);
         return static_cast<unsigned long>(strlen(out));
     }
-    return GetPrivateProfileStringA(section, key, defaultValue ? defaultValue : "", out, outSize, path);
+    return ConfigOverrides_ReadString(section, key, defaultValue ? defaultValue : "", out, outSize, path);
 }
 
 int Core_ConfigSetString(const char* section, const char* key, const char* value)
@@ -233,6 +234,9 @@ int Core_ConfigSetString(const char* section, const char* key, const char* value
     if (!section || !key || !ConfigPath(path, sizeof(path))) return 0;
     return WritePrivateProfileStringA(section, key, value, path) ? 1 : 0;
 }
+
+int Core_ConfigOverride(const char* section, const char* key, const char* value) { return ConfigOverrides_Set(section, key, value) ? 1 : 0; }
+void Core_ConfigOverridesClear() { ConfigOverrides_Clear(); }
 
 // ---- live state ----
 int Core_GetControllerState(MW3NCP_ControllerState* out)
@@ -627,6 +631,8 @@ MW3NCP_CoreAPI g_coreApi = {
     &Core_RemoveViewmodelPassCallback,
     &Core_GetPassView,
     &Core_AcquireViewmodelMask,
+    &Core_ConfigOverride,
+    &Core_ConfigOverridesClear,
 };
 
 } // namespace
