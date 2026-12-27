@@ -129,6 +129,12 @@ struct Partner {
     float yaw = 0;
     std::shared_ptr<std::atomic<int>> done;
 };
+// What other players in the same level do (see "Friends" below).
+struct Me { unsigned emote; float since, yaw; unsigned walks; };
+struct FriendList { unsigned n; struct { unsigned short body, walks; unsigned emote; float since, yaw; } all[16]; };
+struct Friend { LoadedPtr emote; unsigned number = 0, missing = 0; double start = 0, seen = 0; float yaw = 0; std::shared_ptr<std::atomic<int>> done; };
+inline std::map<unsigned, Friend> g_friends; // by the body's entity number
+
 inline coop::Link g_link;
 inline Partner g_partner;
 inline bool PartnerActive() { return g_link.partner && g_lastReal - g_partnerHeard < 3.0; }
@@ -460,6 +466,7 @@ inline void StartPending()
     }
     StartMusic(l);
     g_bounds.erase(std::remove_if(g_bounds.begin(), g_bounds.end(), [](const std::shared_ptr<Bound>& b) {
+        for (const auto& f : g_friends) if (b->owner == f.second.emote) return false;
         return b->owner != g_current && b->owner != g_partyEmote && b->owner != g_partner.emote; }), g_bounds.end());
 }
 
@@ -866,6 +873,87 @@ inline void PosePartner(std::vector<game::Override>& out, float dt)
     out.push_back(o);
 }
 
+// ---- Friends ---------------------------------------------------------------------------------------------------------
+// Another plugin that brings more players together (a live event) carries what they do from one game to the other. Through
+// NCP's shared blobs it reads what our player does here ("vi_emotes.me") and says who else dances what, on which body of
+// the level ("vi_emotes.friends"). An emote goes as a number made of its name, so nothing that arrives is ever used as text.
+
+inline unsigned NumberOf(const std::string& id) { unsigned h = 2166136261u; for (unsigned char c : id) h = (h ^ c) * 16777619u; return h ? h : 1; }
+inline std::string NameOf(unsigned number) // empty: not known (yet)
+{
+    static std::map<unsigned, std::string> names;
+    static std::atomic<int> state{ 0 };
+    int none = 0;
+    if (state.compare_exchange_strong(none, 1)) std::thread([] { for (const media::Emote& e : media::LoadCatalog(true)) names[NumberOf(e.id)] = e.id; state = 2; }).detach();
+    if (state != 2) return {};
+    const auto i = names.find(number);
+    return i == names.end() ? std::string("?") : i->second;
+}
+
+inline void TellFriends()
+{
+    if (g_core->coreApiVersion < 2) return;
+    Me me = {};
+    if (g_current) {
+        me.emote = NumberOf(g_current->emote.id);
+        me.walks = g_walking;
+        me.since = static_cast<float>(std::max(0.0, g_walking ? SamePhase(g_current->move, g_now - g_walkStart, g_current->stand) : g_now - g_start));
+        me.yaw = remainderf(g_yaw, 360.0f);
+    }
+    static bool told = false;
+    if (!me.emote && told) return;
+    told = !me.emote;
+    g_core->SharedBlobSet("vi_emotes.me", &me, sizeof(me));
+}
+
+inline void PoseFriends(std::vector<game::Override>& out, float dt)
+{
+    static FriendList f;
+    if (g_core->coreApiVersion < 2 || g_core->SharedBlobGet("vi_emotes.friends", &f, sizeof(f)) != sizeof(f) || f.n > 16) f.n = 0;
+    for (unsigned k = 0; k < f.n; ++k) {
+        const auto& w = f.all[k];
+        if (w.body >= game::kMaxEntities || !w.emote || !(w.since >= 0 && w.since < 36000) || !(w.yaw > -1e4f && w.yaw < 1e4f)) continue;
+        Friend& p = g_friends[w.body];
+        p.seen = g_now;
+        const double start = g_now - w.since;
+        if (p.number != w.emote) {
+            const std::string id = NameOf(w.emote);
+            if (id.empty() || p.missing == w.emote) continue;
+            if (id == "?") { p.missing = w.emote; continue; } // one we do not have here: they stand there as the level has them
+            media::Emote e;
+            e.id = id;
+            p.emote = Load(e, true);
+            p.number = w.emote;
+            p.start = start;
+            p.yaw = w.yaw;
+            p.done = std::make_shared<std::atomic<int>>(0);
+        } else if (fabs(start - p.start) > 0.25) p.start = start;
+        else p.start += (start - p.start) * std::min(1.0, dt * 2.0);
+        if (!p.emote || p.emote->state != 1) continue;
+        const game::u8* c = game::Cent(w.body);
+        game::u8* obj = (At<game::u8>(c, game::kCentValid) & 1) ? game::GetDObj(At<unsigned short>(c, game::kCentNumber), 0) : nullptr;
+        const auto skeleton = obj ? SkeletonOf(obj) : nullptr;
+        if (!skeleton || !skeleton->ok) continue;
+        const Loaded& l = *p.emote;
+        const bool move = w.walks && l.hasMove;
+        const vip::Clip& clip = move ? l.move : l.stand;
+        const auto fit = Fit(p.emote, &clip, skeleton);
+        if (!fit->ready) continue;
+        const double t = g_now - p.start;
+        p.yaw = Turn(p.yaw, w.yaw, 540.0f * dt);
+        auto pose = std::make_shared<vip::Pose>();
+        skeleton->rig.Evaluate(clip, fit->binding, static_cast<float>(move ? SamePhase(l.stand, t, l.move) : t), *pose);
+        game::Override o;
+        o.obj = obj;
+        o.pose = pose;
+        o.origin = At<V3>(c, game::kCentOrigin);
+        o.yaw = p.yaw;
+        o.done = p.done;
+        out.push_back(o);
+    }
+    for (auto i = g_friends.begin(); i != g_friends.end();) i = g_now - i->second.seen > 0.3 ? g_friends.erase(i) : std::next(i);
+}
+
 // ---- Where the music is ----------------------------------------------------------------------------------------------
 
 struct Listener { V3 at, ahead, left, up; };
@@ -1067,6 +1155,8 @@ inline void Tick()
     const float step = static_cast<float>(std::min(dt, 0.1));
     PosePartner(next, step);
     TellPartner(real);
+    PoseFriends(next, step);
+    TellFriends();
     for (Retired& r : g_retired) { next.push_back(r.o); --r.frames; }
     g_retired.erase(std::remove_if(g_retired.begin(), g_retired.end(), [](const Retired& r) { return r.frames <= 0; }), g_retired.end());
 
