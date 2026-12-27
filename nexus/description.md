@@ -87,4 +87,4 @@ Free to use, modify and fork. Neither this project nor anything made from it may
 
 Built in spare time, with no ads and no paid features. If it has been useful to you, a [Ko-fi donation](https://ko-fi.com/officialk8) is optional and genuinely appreciated.
 
-Source, research notes and full patch history are on [GitHub](https://github.com/k8se10/MW32011NCP). Bug reports are welcome here or there.
+Source, research notes and full patch history are on [GitHub](https://github.com/k8se10/MW32011NCP). Bug reports are welcome here or there. For news, help and clips, join the community on Reddit: [r/MW32011NCP](https://www.reddit.com/r/MW32011NCP/).

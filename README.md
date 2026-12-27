@@ -15,6 +15,7 @@
 <p align="center">
 <a href="https://github.com/k8se10/MW32011NCP/releases/latest"><img src="https://img.shields.io/badge/Download-b4e61e?style=for-the-badge&logo=github&logoColor=0f1214" alt="Download"></a>
 <a href="https://www.nexusmods.com/callofdutymodernwarfare3/mods/29"><img src="https://img.shields.io/badge/Nexus_Mods-0f1214?style=for-the-badge" alt="Nexus Mods"></a>
+<a href="https://www.reddit.com/r/MW32011NCP/"><img src="https://img.shields.io/badge/Reddit-0f1214?style=for-the-badge" alt="Reddit community"></a>
 <a href="#install"><img src="https://img.shields.io/badge/Install-0f1214?style=for-the-badge" alt="Install"></a>
 <a href="#configuration"><img src="https://img.shields.io/badge/Settings-0f1214?style=for-the-badge" alt="Settings"></a>
 <a href="#troubleshooting"><img src="https://img.shields.io/badge/Troubleshooting-0f1214?style=for-the-badge" alt="Troubleshooting"></a>

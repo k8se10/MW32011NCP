@@ -72,4 +72,5 @@ See [[Known Issues]] for detail.
 
 - [GitHub Repository](https://github.com/k8se10/MW32011NCP)
 - [Report an Issue](https://github.com/k8se10/MW32011NCP/issues)
+- [Reddit community](https://www.reddit.com/r/MW32011NCP/): news, help and clips
 - [Support on Ko-fi](https://ko-fi.com/officialk8)

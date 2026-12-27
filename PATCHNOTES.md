@@ -10,6 +10,9 @@ patch history is preserved in
 
 ## Unreleased
 
+### Documentation
+1. **The mod has its own community on Reddit:** [r/MW32011NCP](https://www.reddit.com/r/MW32011NCP/), for news, help and clips. Linked from the README, the wiki and the Nexus page.
+
 ---
 
 ## v0.0.7-x64 — Alpha (2026-12-27) — Built into the game
