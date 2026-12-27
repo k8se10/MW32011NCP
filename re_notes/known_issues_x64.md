@@ -97,7 +97,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 
 - [#30](#30-hangs-and-a-black-screen-with-every-visual-enhancement-on-2026-12-10) — Hangs (boot, level load) and a black screen with every visual enhancement on — **Investigating** ([Git issue #369](https://github.com/k8se10/MW32011NCP/issues/369))
 - [#31](#31-corner-overlay-text-build-watermark-status-line-caching-bar-is-unreadable-below-1440p-2026-12-10) — Corner overlay text is unreadable below 1440p — **Partially Resolved (built, not checked on screen)** ([Git issue #410](https://github.com/k8se10/MW32011NCP/issues/410))
-- [#32](#32-rare-crash-in-the-games-bink-video-decoder-2026-12-10) — Rare crash in the game's Bink video decoder during the startup movies — **Investigating** ([Git issue #411](https://github.com/k8se10/MW32011NCP/issues/411))
+- [#32](#32-rare-crash-in-the-games-bink-video-decoder-2026-12-10) — Rare crash in the game's Bink video decoder during the startup movies — **Partially Resolved** ([Git issue #411](https://github.com/k8se10/MW32011NCP/issues/411))
 - [#33](#33-texturecachebuilder-wrote-its-cache-to-toolstexture_upscale_cache-not-the-game-folder-2026-12-10) — TextureCacheBuilder wrote its cache to the wrong folder — **Resolved (build-verified)** ([Git issue #412](https://github.com/k8se10/MW32011NCP/issues/412))
 - [#34](#34-dxvk-shader-compiling-on-the-fly-stutters-when-texture-upscaling-is-on-on-a-map-not-yet-cached-2026-12-10) — Shader compiling stutters on an uncached map with texture upscaling on — **Open** ([Git issue #413](https://github.com/k8se10/MW32011NCP/issues/413))
 - [#35](#35-severe-slowdown-on-entering-every-map-then-about-a-minute-of-stutter-before-it-settles-2026-12-10) — Severe slowdown and stutter for about a minute on entering every map — **Open** ([Git issue #414](https://github.com/k8se10/MW32011NCP/issues/414))
@@ -12455,7 +12455,11 @@ Planned fix: clamp the on-screen text height to a minimum of about 12-14 real pi
 
 ([Git issue #411](https://github.com/k8se10/MW32011NCP/issues/411))
 
-**Status:** Investigating (recurring: five Windows crash reports between 2026-12-09 and 2026-12-20, all at `bink2w64.dll+0x3f5dd`; not reproduced on demand). Reported by the developer as uncommon. Both times in the first minute of a launch, while the startup movies play.
+**Status:** Partially Resolved (2026-12-27): cause found, reproduced outside the game and fixed in code; the fix is not yet confirmed over many game starts. The fault is always `bink2w64.dll+0x3f5dd`, in the first half minute of a launch.
+
+**Cause:** an engine bug. The engine registers the video's picture memory only while it decodes a frame (textures locked, `BinkDoFrame`, unlocked, pointers cleared), but calls `BinkGoto` without it (`FUN_1401a1af0`, from the video thread `FUN_1401a2960`). `BinkGoto` normally jumps without decoding. In a video with sound, when the target is less than a second ahead of the frame playing, it decodes its way there instead, with every picture pointer null. The engine asks for `startup:300` when the menu is ready, which becomes frame 350, so a start whose loading ended while frames 320 to 349 played (10.7 to 11.7 s into the intro) crashed. `tools/bink_skip_test` shows it on the game's own `bink2w64.dll` and `startup.bik`: a crash at `+0x3f5dd` for every start frame from 320 to 349, none outside that range, none at all with picture memory. **Fix:** `bink_skip_fix_x64.cpp` locks the same textures around `BinkGoto`.
+
+**Before 2026-12-27:** seen in six Windows crash reports since 2026-12-09.
 
 `iw5sp.exe.18392.dmp` (Windows WER dump): a null read (`0x500`) inside `bink2w64.dll` on a decode thread started by the game's own code (`iw5sp+0x1a1bc0`, via `BinkGoto`/`BinkDoFramePlane`). No mod code is on the faulting stack. Whether the mod contributes (memory pressure, a hooked loader path) is unknown.
 

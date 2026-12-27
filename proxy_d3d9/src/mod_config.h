@@ -1791,6 +1791,7 @@ extern ModConfig g_modConfig;
 // if none exists yet, so the file is discoverable and self-documenting on first run.
 // Call once, early in DllMain (before any hook that reads g_modConfig runs).
 void LoadModConfig();
+bool AddOnLevelsInstalled(); // <game>\plugins\levels, looked at once per start
 
 // Persists the CURRENT in-memory g_modConfig back to mw3ncp_config.ini, in the
 // current schema -- for the in-game custom options overlay (2026-08-04) to call

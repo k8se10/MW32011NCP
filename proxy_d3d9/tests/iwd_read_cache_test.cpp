@@ -8,6 +8,7 @@
 
 // Stand-ins for the parts of the mod the cache refers to.
 ModConfig g_modConfig;
+bool AddOnLevelsInstalled() { return false; }
 void LogFromController(const char*) {}
 void NotifyArchiveIoActivityX64(unsigned int) {}
 GameExecutable GetDetectedGameExecutable() { return GameExecutable::SP; }

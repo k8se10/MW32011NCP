@@ -1698,6 +1698,21 @@ void QueueSampleConfigIssuesModalPreview()
     ShowOverlayMessageUntilDismissed(msg, OverlayAnimStyle::Plain);
 }
 
+// Whether add-on levels are installed. Looked at once: the engine sets its limits up once, as it starts.
+bool AddOnLevelsInstalled()
+{
+    static const bool there = [] {
+        char folder[MAX_PATH];
+        const DWORD got = GetModuleFileNameA(nullptr, folder, MAX_PATH);
+        char* end = got && got < MAX_PATH ? strrchr(folder, '\\') : nullptr;
+        if (!end) return false;
+        strcpy_s(end + 1, MAX_PATH - (end + 1 - folder), "plugins\\levels");
+        const DWORD attributes = GetFileAttributesA(folder);
+        return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    }();
+    return there;
+}
+
 void LoadModConfig()
 {
     char path[MAX_PATH];
@@ -2015,7 +2030,9 @@ void LoadModConfig()
     // stale value left in an old file can never switch a needed safeguard off.
     {
         const bool upscale = g_modConfig.textureRenderRes > 1;
-        g_modConfig.imagePoolRealExpansionEnabled = upscale;
+        // A level of our own (plugins\\levels, mods\\zones) can hold more images than the engine's 4,448 as well. Until 2026-12-27
+        // only upscaling raised the limit, so with the default settings such a level ended the game while it loaded.
+        g_modConfig.imagePoolRealExpansionEnabled = upscale || g_modConfig.modZones || AddOnLevelsInstalled();
         g_modConfig.imagePoolExtraCapacity = 100000;
         g_modConfig.imageScratchMB = 256;
         g_modConfig.proactiveLevelTexturePreloadEnabled = upscale;
