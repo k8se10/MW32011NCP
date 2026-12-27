@@ -22,6 +22,7 @@
 #include <windows.h>
 #include <cstdio>
 #include "../resource.h"
+#include "second_copy.h"
 
 extern void LogFromController(const char* msg); // dllmain.cpp's own external-linkage logger.
 
@@ -62,7 +63,9 @@ bool GetRuntimeDirX64(char* outDir, size_t outDirSize)
     DWORD len = GetEnvironmentVariableA("LOCALAPPDATA", localAppData, MAX_PATH);
     if (len == 0 || len >= MAX_PATH) return false;
 
-    sprintf_s(outDir, outDirSize, "%s\\MW32011NCP\\runtime_x64\\", localAppData);
+    // The second copy of the game (second_copy.h) unpacks to a folder of its own: the first one has these files loaded, and
+    // Windows lets nobody write to them then.
+    sprintf_s(outDir, outDirSize, "%s\\MW32011NCP\\%s\\", localAppData, SecondCopy::IsSecond() ? "runtime_x64_second" : "runtime_x64");
 
     char parentDir[MAX_PATH];
     sprintf_s(parentDir, "%s\\MW32011NCP\\", localAppData);
