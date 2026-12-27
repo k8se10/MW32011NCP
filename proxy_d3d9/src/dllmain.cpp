@@ -606,6 +606,11 @@ bool TryLoadVendoredDxvk()
         if (dxvkConfig[0]) strcat_s(dxvkConfig, ";");
         strcat_s(dxvkConfig, "dxvk.enableRayQueryInterop=True");
     }
+    // One copy of each texture instead of two (fork option d3d9.dropManagedCopies).
+    if (g_modConfig.dropTextureCopies) {
+        if (dxvkConfig[0]) strcat_s(dxvkConfig, ";");
+        strcat_s(dxvkConfig, "d3d9.dropManagedCopies=True");
+    }
     if (dxvkConfig[0]) {
         SetEnvironmentVariableA("DXVK_CONFIG", dxvkConfig);
         char buf[400];

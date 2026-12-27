@@ -5330,6 +5330,26 @@ namespace dxvk {
     if (shouldToss)
       pResource->DestroyBuffer();
 
+    // d3d9.dropManagedCopies: a managed texture that has been filled goes to the GPU
+    // right away and gives its system memory copy back. Only on a device made with
+    // D3DCREATE_MULTITHREADED: uploading here records commands, which another thread
+    // may be doing at the same time.
+    if (m_d3d9Options.dropManagedCopies
+     && pResource->IsManaged()
+     && pResource->GetMapMode() == D3D9_COMMON_TEXTURE_MAP_MODE_BACKED
+     && (m_behaviorFlags & D3DCREATE_MULTITHREADED)
+     && m_deviceLostState == D3D9DeviceLostState::Ok
+     && pResource->GetImage() != nullptr
+     && !pResource->IsDynamic()
+     && !pResource->IsAutomaticMip()
+     && pResource->GetFormatMapping().ConversionFormatInfo.FormatType == D3D9ConversionFormat_None
+     && pResource->NeedsUpload(Subresource)
+     && !pResource->IsAnySubresourceLocked()
+     && pResource->NoteWritten(Subresource)) {
+      UploadManagedTexture(pResource);
+      pResource->DestroyBuffer();
+    }
+
     UnmapTextures();
     return D3D_OK;
   }
@@ -5338,6 +5358,15 @@ namespace dxvk {
   HRESULT D3D9DeviceEx::FlushImage(
         D3D9CommonTexture*      pResource,
         UINT                    Subresource) {
+
+    // A managed texture without its system memory copy (d3d9.dropManagedCopies): the
+    // image is what counts, nothing newer to upload (AddDirtyRect asks for every level).
+    if (unlikely(pResource->IsManaged() && pResource->NeedsReadback(Subresource))) {
+      pResource->SetNeedsUpload(Subresource, false);
+      if (!pResource->NeedsAnyUpload())
+        MarkTextureUploaded(pResource);
+      return D3D_OK;
+    }
 
     const Rc<DxvkImage> image = pResource->GetImage();
     auto formatInfo  = lookupFormatInfo(image->info().format);

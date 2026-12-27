@@ -26,6 +26,8 @@ Both off by default, so behavior is unchanged unless set.
 
 **After a device loss, waits no longer hang (2026-12-13):** query `GetData` returns `D3DERR_DEVICELOST`, and dropped submissions still release their resources, so a lock or a device recreation can finish. Not IW5-specific; only changes behaviour once the Vulkan device is lost.
 
+**One copy of each managed texture (2026-12-27):** `d3d9.dropManagedCopies` (default `False`) uploads a managed texture once all of its subresources have been written and frees its system memory copy; a later lock reads the image back. Not IW5-specific. Checked with a test program: 400 textures, pixel-exact when drawn, read back, dirtied and partly rewritten; 1,692 MB of RAM became 231 MB.
+
 **Per-frame tessellation budget (2026-12-13):** `D3D9VkExtTessellationDesc` version 3 adds `MaxTrianglesPerFrame`. The device counts the source triangles it tessellates each frame (reset at `PresentEx`); a draw past the limit is drawn flat for the rest of the frame. 0 = unlimited, and a version 1 or 2 descriptor is still accepted (no budget). The stats line gains a `kept flat by the per-frame budget` count.
 
 ### What's New

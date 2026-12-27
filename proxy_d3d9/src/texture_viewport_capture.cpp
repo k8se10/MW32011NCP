@@ -11,6 +11,7 @@
 #include "texture_capture_staging.h" // WriteRawCapture -- 2026-10-01, see that
     // header's own comment; replaces this file's prior live QueueUpscaleJob hand-off.
 #include "../third_party/minhook/include/MinHook.h"
+#include "com_hook.h"
 
 extern void LogFromController(const char* msg); // defined in dllmain.cpp
 extern "C" HWND GetGameWindow(); // defined in d3d9_hook.cpp -- 2026-09-29, real
@@ -335,18 +336,8 @@ void InstallSetTextureHook(void* realDevice)
     if (!realDevice || g_hookInstalled) return;
     g_hookInstalled = true;
 
-    void** deviceVtbl = *reinterpret_cast<void***>(realDevice);
-    void* realSetTexture = deviceVtbl[kSetTextureVtableIndex];
-
-    MH_STATUS s = MH_CreateHook(realSetTexture, reinterpret_cast<void*>(&Hook_SetTexture), &g_origSetTexture);
-    char buf[128];
-    sprintf_s(buf, "[texture-viewport-capture] MH_CreateHook(SetTexture @ %p) = %d", realSetTexture, static_cast<int>(s));
-    LogFromController(buf);
-    if (s == MH_OK) {
-        MH_STATUS e = MH_EnableHook(realSetTexture);
-        sprintf_s(buf, "[texture-viewport-capture] MH_EnableHook(SetTexture) = %d", static_cast<int>(e));
-        LogFromController(buf);
-    }
+    HookComMethod(realDevice, kSetTextureVtableIndex, reinterpret_cast<void*>(&Hook_SetTexture),
+        reinterpret_cast<void***>(&g_origSetTexture), "SetTexture", &LogFromController);
 }
 
 }

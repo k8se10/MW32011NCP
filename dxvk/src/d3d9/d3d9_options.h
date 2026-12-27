@@ -156,6 +156,11 @@ namespace dxvk {
     /// How much virtual memory will be used for textures (in MB).
     int32_t textureMemory;
 
+    /// Upload a managed texture as soon as all of its subresources have been
+    /// written once, and free its system memory copy. A later lock reads the
+    /// image back, and from then on that texture keeps its copy.
+    bool dropManagedCopies;
+
     /// Shader dump path
     std::string shaderDumpPath;
 

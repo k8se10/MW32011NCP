@@ -50,6 +50,7 @@
     // which uses Vulkan types without including a Vulkan header itself.
 #include "../third_party/streamline/include/sl.h"
 #include "../third_party/minhook/include/MinHook.h"
+#include "com_hook.h"
 #include "mod_config.h" // g_modConfig.internalRenderScalePercent
 #include "overlay_hud.h" // GetLastKnownRenderDevice/GetRealScreenSize
 
@@ -1482,51 +1483,16 @@ void InstallDepthStencilHookX64(void* realDevice)
     if (!IsStreamlineInitializedX64() && !RtWantsFloatZX64()) return;
     if (!realDevice || g_origSetDepthStencilSurface) return;
 
-    void** deviceVtbl = *reinterpret_cast<void***>(realDevice);
-    void* realSetDepthStencilSurface = deviceVtbl[kSetDepthStencilSurfaceVtableIndex];
-
-    MH_STATUS s = MH_CreateHook(realSetDepthStencilSurface,
-        reinterpret_cast<void*>(&Hook_SetDepthStencilSurfaceX64),
-        reinterpret_cast<void**>(&g_origSetDepthStencilSurface));
-    if (s != MH_OK) {
-        char buf[160];
-        sprintf_s(buf, "[x64-streamline-depth] FATAL: MH_CreateHook failed for "
-            "SetDepthStencilSurface (status=%d)", static_cast<int>(s));
-        LogFromController(buf);
-        return;
-    }
-    s = MH_EnableHook(realSetDepthStencilSurface);
-    if (s != MH_OK) {
-        char buf[160];
-        sprintf_s(buf, "[x64-streamline-depth] FATAL: MH_EnableHook failed for "
-            "SetDepthStencilSurface (status=%d)", static_cast<int>(s));
-        LogFromController(buf);
-        return;
-    }
+    if (HookComMethod(realDevice, kSetDepthStencilSurfaceVtableIndex, reinterpret_cast<void*>(&Hook_SetDepthStencilSurfaceX64),
+            reinterpret_cast<void***>(&g_origSetDepthStencilSurface), "SetDepthStencilSurface", &LogFromController) != MH_OK) return;
     LogFromController("[x64-streamline-depth] SetDepthStencilSurface hook installed -- "
         "watching for the real depth-stencil surface the game itself binds.");
 
     // Real color-input resolution (kBufferTypeScalingInputColor), same
     // pattern, same call site -- installed alongside the depth hook rather
     // than requiring a separate call from overlay_hud.cpp.
-    void* realSetRenderTarget = deviceVtbl[kSetRenderTargetVtableIndex];
-    s = MH_CreateHook(realSetRenderTarget, reinterpret_cast<void*>(&Hook_SetRenderTargetX64),
-        reinterpret_cast<void**>(&g_origSetRenderTarget));
-    if (s != MH_OK) {
-        char buf[160];
-        sprintf_s(buf, "[x64-streamline-color] FATAL: MH_CreateHook failed for "
-            "SetRenderTarget (status=%d)", static_cast<int>(s));
-        LogFromController(buf);
-        return;
-    }
-    s = MH_EnableHook(realSetRenderTarget);
-    if (s != MH_OK) {
-        char buf[160];
-        sprintf_s(buf, "[x64-streamline-color] FATAL: MH_EnableHook failed for "
-            "SetRenderTarget (status=%d)", static_cast<int>(s));
-        LogFromController(buf);
-        return;
-    }
+    if (HookComMethod(realDevice, kSetRenderTargetVtableIndex, reinterpret_cast<void*>(&Hook_SetRenderTargetX64),
+            reinterpret_cast<void***>(&g_origSetRenderTarget), "SetRenderTarget", &LogFromController) != MH_OK) return;
     LogFromController("[x64-streamline-color] SetRenderTarget hook installed -- "
         "watching for the real primary color render target the game itself binds.");
 }

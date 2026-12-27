@@ -52,6 +52,7 @@
 #include "second_copy.h"
 #include "../third_party/minhook/include/MinHook.h"
 #include "overlay_hud.h"
+#include "com_hook.h"
 #include "mod_config.h"
 #include "game_exe_detect.h"
 
@@ -1558,19 +1559,9 @@ extern "C" void HookD3D9CreateDevice(void* realD3D9)
     InstallGetCursorPosHook();
     InstallMouseCaptureSuppressionHooks();
     SecondCopy::InstallAlwaysInFront([] { return g_gameHwnd; });
-    void** d3d9Vtable = *reinterpret_cast<void***>(realD3D9);
-    void* realCreateDevice = d3d9Vtable[kCreateDeviceVtableIndex];
-
-    MH_STATUS s = MH_CreateHook(realCreateDevice, reinterpret_cast<void*>(&Hook_CreateDevice),
-        reinterpret_cast<void**>(&g_origCreateDevice));
-    char buf[128];
-    sprintf_s(buf, "[d3d9-hook] MH_CreateHook(CreateDevice @ %p) = %d", realCreateDevice, static_cast<int>(s));
-    LogFromController(buf);
-    if (s == MH_OK) {
-        MH_STATUS e = MH_EnableHook(realCreateDevice);
-        sprintf_s(buf, "[d3d9-hook] MH_EnableHook(CreateDevice) = %d", static_cast<int>(e));
-        LogFromController(buf);
-    }
+    // The game asks for Direct3D more than once: the second time answers "already there" (3).
+    HookComMethod(realD3D9, kCreateDeviceVtableIndex, reinterpret_cast<void*>(&Hook_CreateDevice),
+        reinterpret_cast<void***>(&g_origCreateDevice), "CreateDevice", &LogFromController);
 }
 
 // ---- plugin UI input (core_plugin_api_x64.cpp) ------------------------------------------------------------------

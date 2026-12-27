@@ -11,6 +11,7 @@
 #include "frame_benchmark.h"
 #include "texture_viewport_capture.h" // 2026-09-29, OnCreateTexture -- see its own header comment.
 #include "../third_party/minhook/include/MinHook.h"
+#include "com_hook.h"
 
 extern void LogFromController(const char* msg); // defined in dllmain.cpp
 
@@ -681,20 +682,9 @@ HRESULT WINAPI Hook_CreateTexture(void* This, UINT Width, UINT Height, UINT Leve
             // call, not after -- this is a one-time install attempt regardless
             // of whether it succeeds; a failed attempt should never retry on
             // every subsequent texture creation.
-        void** texVtblForHook = *reinterpret_cast<void***>(*ppTexture);
-        void* realLockRect = texVtblForHook[kTextureLockRectVtableIndex];
-        MH_STATUS lrs = MH_CreateHook(realLockRect, reinterpret_cast<void*>(&Hook_TextureLockRectX64),
-            reinterpret_cast<void**>(&g_origTextureLockRectX64));
-        char lrbuf[300];
-        sprintf_s(lrbuf, "[x64-lockrect-guard] MH_CreateHook(LockRect @ %p) = %d", realLockRect, static_cast<int>(lrs));
-        LogFromController(lrbuf);
-        if (lrs == MH_OK) {
-            MH_STATUS lre = MH_EnableHook(realLockRect);
-            sprintf_s(lrbuf, "[x64-lockrect-guard] MH_EnableHook(LockRect) = %d -- real native missing-error-check crash "
-                "(iw5sp.exe's own FUN_1401ba6d0/FUN_1401ba3c0 row-copy helper) now degrades safely instead of crashing.",
-                static_cast<int>(lre));
-            LogFromController(lrbuf);
-        }
+        // The engine's own row copy (FUN_1401ba6d0/FUN_1401ba3c0) does not check for a failed lock; with this it does not crash.
+        HookComMethod(*ppTexture, kTextureLockRectVtableIndex, reinterpret_cast<void*>(&Hook_TextureLockRectX64),
+            reinterpret_cast<void***>(&g_origTextureLockRectX64), "texture LockRect", &LogFromController);
     }
 
     // Timer below starts AFTER the real call above, deliberately: that call's own
@@ -803,17 +793,6 @@ void AssetCapture_InstallHookIfEnabled(void* realDevice)
         // lifetime, same convention as overlay_hud.cpp's InstallEndSceneHook.
     g_hookInstalled = true;
 
-    void** deviceVtbl = *reinterpret_cast<void***>(realDevice);
-    void* realCreateTexture = deviceVtbl[kCreateTextureVtableIndex];
-
-    MH_STATUS s = MH_CreateHook(realCreateTexture, reinterpret_cast<void*>(&Hook_CreateTexture),
-                                 &g_origCreateTexture);
-    char buf[128];
-    sprintf_s(buf, "[asset-capture] MH_CreateHook(CreateTexture @ %p) = %d", realCreateTexture, static_cast<int>(s));
-    LogFromController(buf);
-    if (s == MH_OK) {
-        MH_STATUS e = MH_EnableHook(realCreateTexture);
-        sprintf_s(buf, "[asset-capture] MH_EnableHook(CreateTexture) = %d", static_cast<int>(e));
-        LogFromController(buf);
-    }
+    HookComMethod(realDevice, kCreateTextureVtableIndex, reinterpret_cast<void*>(&Hook_CreateTexture),
+        reinterpret_cast<void***>(&g_origCreateTexture), "CreateTexture", &LogFromController);
 }
