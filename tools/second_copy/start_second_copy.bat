@@ -7,4 +7,4 @@ if not "%~1"=="" (cd /d "%~1") else (cd /d "%~dp0")
 if not exist iw5sp.exe echo iw5sp.exe is not here. Put this file in the game folder. & pause & exit /b 1
 set SteamAppId=42680
 set SteamGameId=42680
-start "" iw5sp.exe -ncp2 +set r_fullscreen 0
+start "" iw5sp.exe -ncp2 +set r_displayMode windowed +set r_mode 1280x720 +set vid_xpos 40 +set vid_ypos 40

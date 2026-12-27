@@ -118,7 +118,13 @@ void GetConfigPath(char* outPath, size_t outPathSize)
         strcat_s(first, sizeof(first), "mw3ncp_config.ini");
         strcat_s(outPath, outPathSize, "mw3ncp_second.ini");
         static const BOOL s_seeded = CopyFileA(first, outPath, TRUE); // only when it has none yet
-        (void)s_seeded;
+        static bool s_lightened = false;
+        if (s_seeded && !s_lightened) { // both copies share one graphics card: this one starts without what fills its memory
+            s_lightened = true;
+            for (const auto& light : { std::make_pair("RayTracing", "0"), std::make_pair("TextureRenderRes", "1x"), std::make_pair("CurvedSurfaces", "0"),
+                                       std::make_pair("StreamlineEnabled", "0"), std::make_pair("InternalRenderScalePercent", "100") })
+                WritePrivateProfileStringA("Video", light.first, light.second, outPath);
+        }
         return;
     }
     char testPath[MAX_PATH];
