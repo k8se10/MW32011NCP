@@ -1,0 +1,37 @@
+# Build artifacts
+*.obj
+*.lib
+*.exp
+*.pdb
+*.ilk
+*.exe
+*.asi
+*.dll
+
+# Release archives & local runtime data
+*.zip
+*.7z
+scripts/.data/
+vise.log
+
+# Large converted media & animation assets (distributed in GitHub Releases)
+scripts/vi_emotes/poses/
+scripts/vi_emotes/rdr/
+scripts/vi_emotes/fortnite/
+scripts/vi_emotes/music/
+scripts/vi_emotes/font.ttf
+
+# Python / OS / IDE
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+.vscode/
+.vs/
+
+# Local backups
+*.bak
+*.bak-*
+*.pre-vise.bak
+scripts/*.bak-*
+dist/

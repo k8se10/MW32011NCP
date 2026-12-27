@@ -1,0 +1,623 @@
+"""Generates vi_natives.hpp and emote_catalog_data.hpp for the VI Emotes Kerosene addon
+directly from VODKA's verified 1.0.2.1 native map and VISE's Luau emote catalogs.
+Run whenever new emotes are added to keep VISE and Kerosene versions 100% in sync.
+"""
+import json
+import os
+import re
+from pathlib import Path
+
+VODKA = Path(r"C:\Users\skica\Downloads\vodka-win64(2)")
+REPO = Path(r"C:\Users\skica\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\9bd0a301-d1fa-4acb-b0fc-d49faf1ba01c\ddcf4f8f-cd36-45ec-be6c-4c27cd238c26\scratch-2026-12-18-200765\repo")
+OUT_DIR = REPO / "kerosene_addon" / "src"
+
+NEEDED_NATIVES = [
+    # PLAYER
+    "PLAYER::PLAYER_PED_ID",
+    "PLAYER::IS_PLAYER_PLAYING",
+    # ENTITY
+    "ENTITY::DOES_ENTITY_EXIST",
+    "ENTITY::IS_ENTITY_DEAD",
+    "ENTITY::IS_ENTITY_IN_AIR",
+    "ENTITY::IS_ENTITY_ON_SCREEN",
+    "ENTITY::IS_ENTITY_ATTACHED_TO_ANY_OBJECT",
+    "ENTITY::IS_ENTITY_ATTACHED_TO_ANY_PED",
+    "ENTITY::IS_ENTITY_ATTACHED_TO_ANY_VEHICLE",
+    "ENTITY::_IS_ENTITY_IN_ITEM_INTERACTION",
+    "ENTITY::GET_ENTITY_COORDS",
+    "ENTITY::GET_ENTITY_HEADING",
+    "ENTITY::GET_ENTITY_FORWARD_VECTOR",
+    "ENTITY::GET_ENTITY_VELOCITY",
+    "ENTITY::GET_ENTITY_HEALTH",
+    "ENTITY::GET_ENTITY_MODEL",
+    "ENTITY::GET_ENTITY_ROTATION",
+    "ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE",
+    "ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS",
+    "ENTITY::SET_ENTITY_COORDS",
+    "ENTITY::SET_ENTITY_COORDS_NO_OFFSET",
+    "ENTITY::SET_ENTITY_HEADING",
+    "ENTITY::SET_ENTITY_ROTATION",
+    "ENTITY::SET_ENTITY_VELOCITY",
+    "ENTITY::SET_ENTITY_COLLISION",
+    "ENTITY::FREEZE_ENTITY_POSITION",
+    "ENTITY::ATTACH_ENTITY_TO_ENTITY",
+    "ENTITY::DETACH_ENTITY",
+    "ENTITY::CLEAR_ENTITY_LAST_DAMAGE_ENTITY",
+    "ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ANY_PED",
+    "ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ANY_VEHICLE",
+    # PED
+    "PED::IS_PED_HUMAN",
+    "PED::IS_PED_A_PLAYER",
+    "PED::IS_PED_IN_ANY_VEHICLE",
+    "PED::IS_PED_RAGDOLL",
+    "PED::IS_PED_SWIMMING",
+    "PED::IS_PED_FALLING",
+    "PED::IS_PED_CLIMBING",
+    "PED::_IS_PED_CLIMBING_LADDER",
+    "PED::IS_PED_FLEEING",
+    "PED::IS_PED_SHOOTING",
+    "PED::IS_PED_USING_ANY_SCENARIO",
+    "PED::IS_PED_IN_MELEE_COMBAT",
+    "PED::IS_PED_JUMPING",
+    "PED::IS_PED_RUNNING_MOBILE_PHONE_TASK",
+    "PED::GET_PED_BONE_INDEX",
+    "PED::GET_PED_NEARBY_PEDS",
+    "PED::GET_PED_CONFIG_FLAG",
+    "PED::SET_PED_CONFIG_FLAG",
+    "PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS",
+    "PED::SET_PED_KEEP_TASK",
+    "PED::SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT",
+    "PED::SET_PED_ALERTNESS",
+    "PED::SET_PED_CAN_ARM_IK",
+    "PED::SET_PED_CAN_HEAD_IK",
+    "PED::SET_PED_CAN_USE_AUTO_CONVERSATION_LOOKAT",
+    "PED::SET_PED_CAN_PLAY_AMBIENT_ANIMS",
+    "PED::SET_PED_CAN_PLAY_AMBIENT_BASE_ANIMS",
+    "PED::SET_PED_CAN_PLAY_GESTURE_ANIMS",
+    "PED::_RESET_PED_GESTURE_ANIMS",
+    "PED::SET_PED_MAX_MOVE_BLEND_RATIO",
+    "PED::_CLEAR_PED_MAX_MOVE_BLEND_RATIO",
+    "PED::SET_PED_MOVE_RATE_OVERRIDE",
+    "PED::_CLEAR_PED_MOVE_RATE_OVERRIDE",
+    "PED::_PED_GET_MOVE_BLEND_RATIO_FOR_SPEED",
+    "PED::SET_PED_SHOULD_PLAY_IMMEDIATE_SCENARIO_EXIT",
+    # TASK
+    "TASK::CLEAR_PED_TASKS",
+    "TASK::CLEAR_PED_TASKS_IMMEDIATELY",
+    "TASK::CLEAR_PED_SECONDARY_TASK",
+    "TASK::TASK_CLEAR_LOOK_AT",
+    "TASK::TASK_STAND_STILL",
+    "TASK::TASK_START_SCENARIO_IN_PLACE_HASH",
+    "TASK::IS_PED_ACTIVE_IN_SCENARIO",
+    "TASK::IS_PED_RUNNING_TASK_ITEM_INTERACTION",
+    "TASK::IS_PED_WALKING",
+    "TASK::IS_PED_RUNNING",
+    "TASK::IS_PED_SPRINTING",
+    "TASK::_IS_IN_SCRIPTED_ACTION",
+    # MISC
+    "MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD",
+    "MISC::SET_TIME_SCALE",
+    "MISC::_GET_PAUSE_STATE_FLAGS",
+    "MISC::GET_FRAME_TIME",
+    # OBJECT
+    "OBJECT::PLACE_OBJECT_ON_GROUND_PROPERLY",
+    "OBJECT::DELETE_OBJECT",
+    # STREAMING
+    "STREAMING::IS_MODEL_VALID",
+    "STREAMING::REQUEST_MODEL",
+    "STREAMING::HAS_MODEL_LOADED",
+    # PAD
+    "PAD::DISABLE_CONTROL_ACTION",
+    "PAD::IS_CONTROL_PRESSED",
+    "PAD::IS_CONTROL_JUST_PRESSED",
+    "PAD::GET_CONTROL_NORMAL",
+    "PAD::GET_CONTROL_UNBOUND_NORMAL",
+    # CAMERA / ANIMSCENE / MOBILE
+    "CAMERA::IS_GAMEPLAY_CAM_RENDERING",
+    "CAMERA::IS_INTERPOLATING_TO_SCRIPT_CAMS",
+    "CAMERA::IS_GAMEPLAY_HINT_ACTIVE",
+    "ANIMSCENE::_IS_CUTSCENE_PLAYING",
+    "MOBILE::_IS_PED_MOBILE_PHONE_ACTIVE",
+]
+
+
+def c_str(s: str) -> str:
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def gen_natives():
+    data = json.loads((VODKA / "profiles" / "natives.1.0.2.1.json").read_text(encoding="utf-8"))
+    by_name = {entry["name"]: entry["hash"] for entry in data["natives"]}
+
+    # Also check alternate names if any missing
+    aliases = {
+        "PED::SET_PED_IK_ENABLED": ["PED::SET_IK_TARGET", "PED::_SET_PED_IK_ENABLED"],
+    }
+
+    lines = [
+        "// Auto-generated by tools/gen_data.py from profiles/natives.1.0.2.1.json",
+        "// Verified GTA VI Xbox Series 1.0.2.1 64-bit native hashes + ViceHook typed wrappers.",
+        "#pragma once",
+        "#include <cstdint>",
+        "#include <cstring>",
+        "#include <vector>",
+        '#include "../third_party/vicehook/main.h"',
+        '#include "../third_party/vicehook/nativecaller.h"',
+        '#include "../third_party/vicehook/types.h"',
+        "",
+        "namespace vi_nat {",
+        "",
+        "namespace hash {",
+    ]
+    missing = []
+    found_map = {}
+    for name in NEEDED_NATIVES:
+        h = by_name.get(name)
+        if not h:
+            for alt in aliases.get(name, []):
+                if alt in by_name:
+                    h = by_name[alt]
+                    break
+        if not h:
+            missing.append(name)
+            continue
+        ident = name.replace("::", "_")
+        found_map[name] = (ident, h)
+        lines.append(f"    constexpr uint64_t {ident} = {h}ULL;")
+
+    lines += [
+        "} // namespace hash",
+        "",
+        "inline uint32_t joaat(const char* s) {",
+        "    uint32_t h = 0;",
+        "    if (!s) return 0;",
+        "    for (; *s; ++s) {",
+        "        unsigned char c = static_cast<unsigned char>(*s);",
+        "        if (c >= 'A' && c <= 'Z') c = static_cast<unsigned char>(c + 32);",
+        "        h += c; h += (h << 10); h ^= (h >> 6);",
+        "    }",
+        "    h += (h << 3); h ^= (h >> 11); h += (h << 15);",
+        "    return h;",
+        "}",
+        "",
+        "inline bool exists(uint64_t h) { return h != 0 && nativeExists(h) != FALSE; }",
+        "",
+        "// Safe typed wrappers — 100% exact argument count & types matching VISE vi_emotes.luau on GTA VI 1.0.2.1",
+        "inline Ped player_ped() { return vh::invoke<Ped>(hash::PLAYER_PLAYER_PED_ID); }",
+        "inline bool is_player_playing() { return exists(hash::PLAYER_IS_PLAYER_PLAYING) ? vh::invoke<bool>(hash::PLAYER_IS_PLAYER_PLAYING, 0) : true; }",
+        "inline bool entity_exists(Entity e) { return e.valid() && vh::invoke<bool>(hash::ENTITY_DOES_ENTITY_EXIST, e); }",
+        "inline bool is_entity_dead(Entity e) { return e.valid() && vh::invoke<bool>(hash::ENTITY_IS_ENTITY_DEAD, e); }",
+        "inline bool is_entity_in_air(Entity e) { return e.valid() && vh::invoke<bool>(hash::ENTITY_IS_ENTITY_IN_AIR, e); }",
+        "inline bool is_entity_on_screen(Entity e) { return e.valid() && vh::invoke<bool>(hash::ENTITY_IS_ENTITY_ON_SCREEN, e); }",
+        "inline bool is_entity_attached_obj(Entity e) { return e.valid() && vh::invoke<bool>(hash::ENTITY_IS_ENTITY_ATTACHED_TO_ANY_OBJECT, e); }",
+        "inline bool is_entity_attached_ped(Entity e) { return e.valid() && vh::invoke<bool>(hash::ENTITY_IS_ENTITY_ATTACHED_TO_ANY_PED, e); }",
+        "inline bool is_entity_attached_veh(Entity e) { return e.valid() && vh::invoke<bool>(hash::ENTITY_IS_ENTITY_ATTACHED_TO_ANY_VEHICLE, e); }",
+        "inline bool is_entity_in_item_interaction(Entity e) { return e.valid() && exists(hash::ENTITY__IS_ENTITY_IN_ITEM_INTERACTION) && vh::invoke<bool>(hash::ENTITY__IS_ENTITY_IN_ITEM_INTERACTION, e); }",
+        "inline Vector3 entity_coords(Entity e) { return vh::invoke<Vector3>(hash::ENTITY_GET_ENTITY_COORDS, e, true); }",
+        "inline float entity_heading(Entity e) { return vh::invoke<float>(hash::ENTITY_GET_ENTITY_HEADING, e); }",
+        "inline Vector3 entity_forward(Entity e) { return vh::invoke<Vector3>(hash::ENTITY_GET_ENTITY_FORWARD_VECTOR, e); }",
+        "inline Vector3 entity_velocity(Entity e) { return vh::invoke<Vector3>(hash::ENTITY_GET_ENTITY_VELOCITY, e); }",
+        "inline Vector3 entity_rotation(Entity e, int order = 2) { return vh::invoke<Vector3>(hash::ENTITY_GET_ENTITY_ROTATION, e, order); }",
+        "inline int entity_health(Entity e) { return vh::invoke<int>(hash::ENTITY_GET_ENTITY_HEALTH, e); }",
+        "inline uint64_t entity_model(Entity e) { return vh::invoke<uint64_t>(hash::ENTITY_GET_ENTITY_MODEL, e); }",
+        "inline Vector3 bone_world_pos(Entity e, int bone_idx) { return vh::invoke<Vector3>(hash::ENTITY_GET_WORLD_POSITION_OF_ENTITY_BONE, e, bone_idx); }",
+        "inline Vector3 offset_from_world(Entity e, Vector3 w) { return vh::invoke<Vector3>(hash::ENTITY_GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS, e, w); }",
+        "inline void set_entity_coords(Entity e, Vector3 p) { vh::invoke<void>(hash::ENTITY_SET_ENTITY_COORDS, e, p, false, false, false, 0.0f); }",
+        "inline void set_entity_coords_no_offset(Entity e, Vector3 p) { vh::invoke<void>(hash::ENTITY_SET_ENTITY_COORDS_NO_OFFSET, e, p, false, false, false, 0.0f); }",
+        "inline void set_entity_heading(Entity e, float rad) { vh::invoke<void>(hash::ENTITY_SET_ENTITY_HEADING, e, rad); }",
+        "inline void set_entity_rotation(Entity e, Vector3 rot, int order = 2) { vh::invoke<void>(hash::ENTITY_SET_ENTITY_ROTATION, e, rot, order, true); }",
+        "inline void set_entity_velocity(Entity e, Vector3 v) { vh::invoke<void>(hash::ENTITY_SET_ENTITY_VELOCITY, e, v); }",
+        "inline void set_entity_collision(Entity e, bool col, bool phys, bool keep = false) { vh::invoke<void>(hash::ENTITY_SET_ENTITY_COLLISION, e, col, phys, keep); }",
+        "inline void freeze_entity(Entity e, bool f) { vh::invoke<void>(hash::ENTITY_FREEZE_ENTITY_POSITION, e, f); }",
+        "inline void attach_entity(Entity obj, Entity target, int bone, Vector3 pos, Vector3 rot) {",
+        "    vh::invoke<void>(hash::ENTITY_ATTACH_ENTITY_TO_ENTITY, obj, target, bone, pos, rot, false, false, false, false, 2);",
+        "}",
+        "inline void detach_entity(Entity e, bool p1 = false, bool p2 = false) { vh::invoke<void>(hash::ENTITY_DETACH_ENTITY, e, p1, p2); }",
+        "inline void clear_last_damage(Entity e) { vh::invoke<void>(hash::ENTITY_CLEAR_ENTITY_LAST_DAMAGE_ENTITY, e); }",
+        "inline bool damaged_by_ped(Entity e) { return vh::invoke<bool>(hash::ENTITY_HAS_ENTITY_BEEN_DAMAGED_BY_ANY_PED, e); }",
+        "inline bool damaged_by_veh(Entity e) { return vh::invoke<bool>(hash::ENTITY_HAS_ENTITY_BEEN_DAMAGED_BY_ANY_VEHICLE, e); }",
+        "",
+        "inline bool is_ped_human(Ped p) { return p.valid() && vh::invoke<bool>(hash::PED_IS_PED_HUMAN, p); }",
+        "inline bool is_ped_player(Ped p) { return p.valid() && vh::invoke<bool>(hash::PED_IS_PED_A_PLAYER, p); }",
+        "inline bool is_ped_in_vehicle(Ped p, bool at_get_in = false) { return p.valid() && vh::invoke<bool>(hash::PED_IS_PED_IN_ANY_VEHICLE, p, at_get_in, false, false); }",
+        "inline bool is_ped_ragdoll(Ped p) { return p.valid() && vh::invoke<bool>(hash::PED_IS_PED_RAGDOLL, p); }",
+        "inline bool is_ped_swimming(Ped p) { return p.valid() && vh::invoke<bool>(hash::PED_IS_PED_SWIMMING, p); }",
+        "inline bool is_ped_falling(Ped p) { return p.valid() && vh::invoke<bool>(hash::PED_IS_PED_FALLING, p); }",
+        "inline bool is_ped_climbing(Ped p) { return p.valid() && vh::invoke<bool>(hash::PED_IS_PED_CLIMBING, p); }",
+        "inline bool is_ped_climbing_ladder(Ped p) { return p.valid() && exists(hash::PED__IS_PED_CLIMBING_LADDER) && vh::invoke<bool>(hash::PED__IS_PED_CLIMBING_LADDER, p); }",
+        "inline bool is_ped_fleeing(Ped p) { return p.valid() && vh::invoke<bool>(hash::PED_IS_PED_FLEEING, p); }",
+        "inline bool is_ped_shooting(Ped p) { return p.valid() && vh::invoke<bool>(hash::PED_IS_PED_SHOOTING, p); }",
+        "inline bool is_ped_using_scenario(Ped p) { return p.valid() && vh::invoke<bool>(hash::PED_IS_PED_USING_ANY_SCENARIO, p); }",
+        "inline bool is_ped_active_in_scenario(Ped p) { return p.valid() && exists(hash::TASK_IS_PED_ACTIVE_IN_SCENARIO) && vh::invoke<bool>(hash::TASK_IS_PED_ACTIVE_IN_SCENARIO, p); }",
+        "inline bool is_ped_melee(Ped p) { return p.valid() && vh::invoke<bool>(hash::PED_IS_PED_IN_MELEE_COMBAT, p); }",
+        "inline bool is_ped_jumping(Ped p) { return p.valid() && vh::invoke<bool>(hash::PED_IS_PED_JUMPING, p); }",
+        "inline bool is_ped_running_phone_task(Ped p) { return p.valid() && exists(hash::PED_IS_PED_RUNNING_MOBILE_PHONE_TASK) && vh::invoke<bool>(hash::PED_IS_PED_RUNNING_MOBILE_PHONE_TASK, p); }",
+        "inline bool is_ped_running_item_task(Ped p) { return p.valid() && exists(hash::TASK_IS_PED_RUNNING_TASK_ITEM_INTERACTION) && vh::invoke<bool>(hash::TASK_IS_PED_RUNNING_TASK_ITEM_INTERACTION, p); }",
+        "inline bool is_ped_walking(Ped p) { return p.valid() && vh::invoke<bool>(hash::TASK_IS_PED_WALKING, p); }",
+        "inline bool is_ped_running(Ped p) { return p.valid() && vh::invoke<bool>(hash::TASK_IS_PED_RUNNING, p); }",
+        "inline bool is_ped_sprinting(Ped p) { return p.valid() && vh::invoke<bool>(hash::TASK_IS_PED_SPRINTING, p); }",
+        "inline int ped_bone_index(Ped p, uint32_t tag) { return vh::invoke<int>(hash::PED_GET_PED_BONE_INDEX, p, tag); }",
+        "inline bool get_ped_config_flag(Ped p, int flag_id) { return p.valid() && exists(hash::PED_GET_PED_CONFIG_FLAG) && vh::invoke<bool>(hash::PED_GET_PED_CONFIG_FLAG, p, flag_id); }",
+        "inline void set_ped_config_flag(Ped p, int flag_id, bool v) { if (p.valid() && exists(hash::PED_SET_PED_CONFIG_FLAG)) vh::invoke<void>(hash::PED_SET_PED_CONFIG_FLAG, p, flag_id, v); }",
+        "inline void set_blocking_non_temp(Ped p, bool v) { vh::invoke<void>(hash::PED_SET_BLOCKING_OF_NON_TEMPORARY_EVENTS, p, v); }",
+        "inline void set_ped_keep_task(Ped p, bool v) { vh::invoke<void>(hash::PED_SET_PED_KEEP_TASK, p, v); }",
+        "inline void set_ped_ragdoll_from_player(Ped p, bool v) { if (exists(hash::PED_SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT)) vh::invoke<void>(hash::PED_SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT, p, v); }",
+        "inline void set_ped_alertness(Ped p, int lvl) { if (exists(hash::PED_SET_PED_ALERTNESS)) vh::invoke<void>(hash::PED_SET_PED_ALERTNESS, p, lvl); }",
+        "inline void set_ped_max_mbr(Ped p, float v) { vh::invoke<void>(hash::PED_SET_PED_MAX_MOVE_BLEND_RATIO, p, v); }",
+        "inline void clear_ped_max_mbr(Ped p) { if (exists(hash::PED__CLEAR_PED_MAX_MOVE_BLEND_RATIO)) vh::invoke<void>(hash::PED__CLEAR_PED_MAX_MOVE_BLEND_RATIO, p); }",
+        "inline void set_ped_move_rate(Ped p, float v) { vh::invoke<void>(hash::PED_SET_PED_MOVE_RATE_OVERRIDE, p, v); }",
+        "inline void clear_ped_move_rate(Ped p) { if (exists(hash::PED__CLEAR_PED_MOVE_RATE_OVERRIDE)) vh::invoke<void>(hash::PED__CLEAR_PED_MOVE_RATE_OVERRIDE, p); }",
+        "inline float ped_mbr_for_speed(Ped p, float spd) { return exists(hash::PED__PED_GET_MOVE_BLEND_RATIO_FOR_SPEED) ? vh::invoke<float>(hash::PED__PED_GET_MOVE_BLEND_RATIO_FOR_SPEED, p, spd) : 1.0f; }",
+        "inline void set_immediate_scenario_exit(Ped p) { vh::invoke<void>(hash::PED_SET_PED_SHOULD_PLAY_IMMEDIATE_SCENARIO_EXIT, p); }",
+        "inline void reset_ped_gestures(Ped p) { if (exists(hash::PED__RESET_PED_GESTURE_ANIMS)) vh::invoke<void>(hash::PED__RESET_PED_GESTURE_ANIMS, p); }",
+        "inline void set_ik_enabled(Ped p, bool on) {",
+        "    if (!p.valid()) return;",
+        "    if (exists(hash::PED_SET_PED_CAN_ARM_IK)) vh::invoke<void>(hash::PED_SET_PED_CAN_ARM_IK, p, on);",
+        "    if (exists(hash::PED_SET_PED_CAN_HEAD_IK)) vh::invoke<void>(hash::PED_SET_PED_CAN_HEAD_IK, p, on);",
+        "    if (exists(hash::PED_SET_PED_CAN_USE_AUTO_CONVERSATION_LOOKAT)) vh::invoke<void>(hash::PED_SET_PED_CAN_USE_AUTO_CONVERSATION_LOOKAT, p, on);",
+        "    if (!on && exists(hash::TASK_TASK_CLEAR_LOOK_AT)) vh::invoke<void>(hash::TASK_TASK_CLEAR_LOOK_AT, p);",
+        "}",
+        "inline void hold_idle_block(Ped p) {",
+        "    if (!p.valid()) return;",
+        "    if (exists(hash::PED_SET_PED_CAN_PLAY_AMBIENT_ANIMS)) vh::invoke<void>(hash::PED_SET_PED_CAN_PLAY_AMBIENT_ANIMS, p, false);",
+        "    if (exists(hash::PED_SET_PED_CAN_PLAY_AMBIENT_BASE_ANIMS)) vh::invoke<void>(hash::PED_SET_PED_CAN_PLAY_AMBIENT_BASE_ANIMS, p, false);",
+        "    if (exists(hash::PED_SET_PED_CAN_PLAY_GESTURE_ANIMS)) vh::invoke<void>(hash::PED_SET_PED_CAN_PLAY_GESTURE_ANIMS, p, false);",
+        "}",
+        "inline void set_player_anim_lock(Ped p, bool locked) {",
+        "    if (!p.valid()) return;",
+        "    if (exists(hash::PED_SET_PED_CAN_PLAY_AMBIENT_ANIMS)) vh::invoke<void>(hash::PED_SET_PED_CAN_PLAY_AMBIENT_ANIMS, p, !locked);",
+        "    if (exists(hash::PED_SET_PED_CAN_PLAY_AMBIENT_BASE_ANIMS)) vh::invoke<void>(hash::PED_SET_PED_CAN_PLAY_AMBIENT_BASE_ANIMS, p, !locked);",
+        "    if (exists(hash::PED_SET_PED_CAN_PLAY_GESTURE_ANIMS)) vh::invoke<void>(hash::PED_SET_PED_CAN_PLAY_GESTURE_ANIMS, p, !locked);",
+        "    if (locked) {",
+        "        reset_ped_gestures(p);",
+        "        vh::invoke<void>(hash::TASK_CLEAR_PED_SECONDARY_TASK, p);",
+        "    }",
+        "}",
+        "inline void set_ped_ambient_anims(Ped p, bool on) {",
+        "    if (exists(hash::PED_SET_PED_CAN_PLAY_AMBIENT_ANIMS)) vh::invoke<void>(hash::PED_SET_PED_CAN_PLAY_AMBIENT_ANIMS, p, on);",
+        "    if (exists(hash::PED_SET_PED_CAN_PLAY_AMBIENT_BASE_ANIMS)) vh::invoke<void>(hash::PED_SET_PED_CAN_PLAY_AMBIENT_BASE_ANIMS, p, on);",
+        "}",
+        "inline void clear_ped_tasks(Ped p, bool immediately) {",
+        "    if (immediately) vh::invoke<void>(hash::TASK_CLEAR_PED_TASKS_IMMEDIATELY, p, false, false);",
+        "    else vh::invoke<void>(hash::TASK_CLEAR_PED_TASKS, p, false, false);",
+        "}",
+        "inline void clear_secondary_task(Ped p) { vh::invoke<void>(hash::TASK_CLEAR_PED_SECONDARY_TASK, p); }",
+        "inline void task_stand_still(Ped p, int ms) { vh::invoke<void>(hash::TASK_TASK_STAND_STILL, p, ms); }",
+        "inline void task_scenario_hash(Ped p, uint32_t sc_hash) { vh::invoke<void>(hash::TASK_TASK_START_SCENARIO_IN_PLACE_HASH, p, sc_hash, -1, true, 0, 0.0f, false); }",
+        "inline bool is_in_scripted_action(Ped p) { return p.valid() && exists(hash::TASK__IS_IN_SCRIPTED_ACTION) && vh::invoke<bool>(hash::TASK__IS_IN_SCRIPTED_ACTION, p); }",
+        "",
+        "inline void set_time_scale(float s) { if (exists(hash::MISC_SET_TIME_SCALE)) vh::invoke<void>(hash::MISC_SET_TIME_SCALE, s); }",
+        "inline bool get_ground_z(float x, float y, float probe_z, float& out_z) {",
+        "    float gz = 0.0f;",
+        "    Vector3 norm{};",
+        "    const bool ok = vh::invoke<bool>(hash::MISC_GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD, Vector3{x, y, probe_z, 0.0f}, &gz, &norm);",
+        "    if (ok && gz == gz && gz > -200.0f && gz < 2000.0f) { out_z = gz; return true; }",
+        "    return false;",
+        "}",
+        "inline bool place_object_on_ground(Object o) { return o.valid() && vh::invoke<bool>(hash::OBJECT_PLACE_OBJECT_ON_GROUND_PROPERLY, o, false, false); }",
+        "inline void disable_control(uint32_t ctrl) { vh::invoke<void>(hash::PAD_DISABLE_CONTROL_ACTION, 0, ctrl, false); }",
+        "inline bool is_control_pressed(uint32_t ctrl) { return vh::invoke<bool>(hash::PAD_IS_CONTROL_PRESSED, 0, ctrl); }",
+        "inline bool is_control_just_pressed(uint32_t ctrl) { return vh::invoke<bool>(hash::PAD_IS_CONTROL_JUST_PRESSED, 0, ctrl); }",
+        "inline float get_control_normal(uint32_t ctrl) { return vh::invoke<float>(hash::PAD_GET_CONTROL_NORMAL, 0, ctrl); }",
+        "inline float get_control_unbound_normal(uint32_t ctrl) { return vh::invoke<float>(hash::PAD_GET_CONTROL_UNBOUND_NORMAL, 0, ctrl); }",
+        "inline bool is_gameplay_cam_rendering() { return !exists(hash::CAMERA_IS_GAMEPLAY_CAM_RENDERING) || vh::invoke<bool>(hash::CAMERA_IS_GAMEPLAY_CAM_RENDERING); }",
+        "inline bool is_interp_script_cams() { return exists(hash::CAMERA_IS_INTERPOLATING_TO_SCRIPT_CAMS) && vh::invoke<bool>(hash::CAMERA_IS_INTERPOLATING_TO_SCRIPT_CAMS); }",
+        "inline bool is_gameplay_hint_active() { return exists(hash::CAMERA_IS_GAMEPLAY_HINT_ACTIVE) && vh::invoke<bool>(hash::CAMERA_IS_GAMEPLAY_HINT_ACTIVE); }",
+        "inline bool is_cutscene_playing() { return exists(hash::ANIMSCENE__IS_CUTSCENE_PLAYING) && vh::invoke<bool>(hash::ANIMSCENE__IS_CUTSCENE_PLAYING); }",
+        "inline bool is_phone_active(Ped p) { return p.valid() && exists(hash::MOBILE__IS_PED_MOBILE_PHONE_ACTIVE) && vh::invoke<bool>(hash::MOBILE__IS_PED_MOBILE_PHONE_ACTIVE, p); }",
+        "",
+        "// Reads nearby peds from GET_PED_NEARBY_PEDS's managed script array (+0x10 count, +0x28 Entity[count])",
+        "inline void get_nearby_peds_seh(Ped center, std::vector<Ped>& out) {",
+        "    out.clear();",
+        "    if (!center.valid() || !exists(hash::PED_GET_PED_NEARBY_PEDS)) return;",
+        "    uint64_t cell[8]{};",
+        "    vh::invoke<void>(hash::PED_GET_PED_NEARBY_PEDS, center, cell, -1);",
+        "    const uintptr_t addr = static_cast<uintptr_t>(cell[0]);",
+        "    if (addr < 0x10000u) return;",
+        "    __try {",
+        "        const uint32_t count = *reinterpret_cast<const uint32_t*>(addr + 0x10);",
+        "        const uint32_t hi = *reinterpret_cast<const uint32_t*>(addr + 0x14);",
+        "        if (hi != 0 || count == 0 || count > 512) return;",
+        "        const Entity* items = reinterpret_cast<const Entity*>(addr + 0x28);",
+        "        out.reserve(count);",
+        "        for (uint32_t i = 0; i < count; ++i) {",
+        "            if (items[i].valid() && items[i] != center)",
+        "                out.push_back(items[i]);",
+        "        }",
+        "    } __except (EXCEPTION_EXECUTE_HANDLER) {}",
+        "}",
+        "",
+        "} // namespace vi_nat",
+    ]
+    (OUT_DIR / "vi_natives.hpp").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"vi_natives.hpp: {len(found_map)} natives written, missing={missing}")
+
+
+# ---- Minimal recursive-descent Lua table literal parser for vi_emotes_rdr.luau & vi_emotes_list.luau ----
+TOKEN_RE = re.compile(
+    r'--[^\n]*'
+    r'|(\s+)'
+    r'|("([^"\\]|\\.)*")'
+    r'|(\'([^\'\\]|\\.)*\')'
+    r'|(0x[0-9a-fA-F]+|-?\d+\.\d+|-?\d+)'
+    r'|([A-Za-z_][A-Za-z0-9_]*)'
+    r'|([\{\}\[\]=,])'
+)
+
+
+def tokenize_lua(src: str):
+    toks = []
+    pos = 0
+    while pos < len(src):
+        m = TOKEN_RE.match(src, pos)
+        if not m:
+            pos += 1
+            continue
+        pos = m.end()
+        text = m.group(0)
+        if text.startswith("--") or text[0].isspace():
+            continue
+        toks.append(text)
+    return toks
+
+
+class LuaParser:
+    def __init__(self, toks):
+        self.toks = toks
+        self.i = 0
+
+    def peek(self, off=0):
+        return self.toks[self.i + off] if self.i + off < len(self.toks) else None
+
+    def pop(self):
+        t = self.toks[self.i]
+        self.i += 1
+        return t
+
+    def parse_value(self):
+        t = self.peek()
+        if t == "{":
+            return self.parse_table()
+        if t.startswith('"') or t.startswith("'"):
+            self.pop()
+            return bytes(t[1:-1], "utf-8").decode("unicode_escape")
+        if t == "true":
+            self.pop()
+            return True
+        if t == "false":
+            self.pop()
+            return False
+        if t == "nil":
+            self.pop()
+            return None
+        self.pop()
+        if t.startswith("0x") or t.startswith("0X"):
+            return int(t, 16)
+        if "." in t:
+            return float(t)
+        return int(t)
+
+    def parse_table(self):
+        assert self.pop() == "{"
+        arr = []
+        mp = {}
+        while self.peek() != "}":
+            if self.peek() == "[":
+                self.pop()
+                k = self.parse_value()
+                assert self.pop() == "]"
+                assert self.pop() == "="
+                mp[k] = self.parse_value()
+            elif self.peek(1) == "=":
+                k = self.pop()
+                self.pop()
+                mp[k] = self.parse_value()
+            else:
+                arr.append(self.parse_value())
+            if self.peek() == ",":
+                self.pop()
+        self.pop()
+        return mp if (mp and not arr) else (arr if not mp else {"_arr": arr, **mp})
+
+
+def parse_lua_return(path: Path):
+    src = path.read_text(encoding="utf-8")
+    idx = src.find("return")
+    toks = tokenize_lua(src[idx + 6:])
+    return LuaParser(toks).parse_value()
+
+
+def parse_jl_fixed(vi_emotes_path: Path):
+    src = vi_emotes_path.read_text(encoding="utf-8")
+    m = re.search(r"vx\.JL_FIXED\s*=\s*(\{.*?\n\})", src, re.S)
+    assert m, "JL_FIXED not found"
+    return LuaParser(tokenize_lua(m.group(1))).parse_value()
+
+
+def gen_catalog():
+    rdr = parse_lua_return(VODKA / "scripts" / "lib" / "vi_emotes_rdr.luau")
+    scenarios = parse_lua_return(VODKA / "scripts" / "lib" / "vi_emotes_list.luau")
+    jl_fixed = parse_jl_fixed(REPO / "scripts" / "vi_emotes.luau")
+
+    # Emit clean C++ structs + static vectors populated in build_catalog()
+    lines = [
+        "// Auto-generated by tools/gen_data.py from vi_emotes_rdr.luau, vi_emotes_list.luau & JL_FIXED.",
+        "#pragma once",
+        "#include <cstdint>",
+        "#include <string>",
+        "#include <unordered_map>",
+        "#include <vector>",
+        "",
+        "namespace vi_cat {",
+        "",
+        "struct GapPoint { float t, fwd, right; };",
+        "",
+        "struct TouchDef {",
+        "    const char* bone_a;",
+        "    const char* bone_b;",
+        "    const char* one_sided; // \"\", \"a\", or \"b\"",
+        "    bool avg_delta = false;",
+        "    bool exact_gap = false;",
+        "    bool height_only = false;",
+        "    float t0 = 0.0f, t1 = 0.0f, t_probe = 0.0f;",
+        "    float lead = 0.35f, tail = 0.35f;",
+        "    float ez = 0.0f;",
+        "    std::vector<GapPoint> gap;",
+        "};",
+        "",
+        "struct GroupRole {",
+        "    const char* clip;",
+        "    float x = 0.0f, y = 0.0f, yaw = 0.0f;",
+        "    std::vector<TouchDef> touch;",
+        "    std::vector<TouchDef> touch_j2l;",
+        "    std::vector<TouchDef> touch_l2j;",
+        "};",
+        "",
+        "struct JlClipPair {",
+        "    const char* player = \"\";",
+        "    const char* partner = \"\";",
+        "};",
+        "",
+        "struct EmoteDef {",
+        "    std::string id;",
+        "    std::string label;",
+        "    std::string category;     // \"emotes\", \"hiphop\", \"techno\", etc.",
+        "    std::string pose;         // non-empty for .vian custom emotes",
+        "    std::string solo;         // waiting pose for one-shot group emotes",
+        "    std::string scenario;     // non-empty for GTA VI scenario emotes",
+        "    uint32_t scenario_hash = 0;",
+        "    float intro_s = 0.0f;",
+        "    float loop_s = 0.0f;",
+        "    bool loops = true;",
+        "    bool walk = false;",
+        "    float move_speed = 0.0f;",
+        "    bool forward_only = true;",
+        "    bool intro_wav = false;",
+        "    bool loop_wav = false;",
+        "    bool is_new = false;",
+        "    bool is_experimental = false;",
+        "    bool party = true;",
+        "    bool has_jl_clips = false;",
+        "    JlClipPair jl_j2l{};",
+        "    JlClipPair jl_l2j{};",
+        "    std::vector<GroupRole> group;",
+        "};",
+        "",
+        "struct ScenarioCategory {",
+        "    std::string id;",
+        "    std::string label;",
+        "    bool party = false;",
+        "    std::vector<EmoteDef> emotes;",
+        "};",
+        "",
+        "struct JlSpot { float x, y; };",
+        "",
+        "inline const std::unordered_map<std::string, JlSpot>& jl_fixed_spots() {",
+        "    static const std::unordered_map<std::string, JlSpot> kMap = {",
+    ]
+    for k, v in jl_fixed.items():
+        lines.append(f'        {{{c_str(k)}, {{{v["x"]:.4f}f, {v["y"]:.4f}f}}}},')
+    lines += [
+        "    };",
+        "    return kMap;",
+        "}",
+        "",
+        "inline std::vector<EmoteDef> build_custom_emotes() {",
+        "    std::vector<EmoteDef> v;",
+        f"    v.reserve({len(rdr)});",
+    ]
+
+    def emit_touch_list(var_name, tlist):
+        out = []
+        for tc in tlist:
+            pts = ", ".join(f"{{{p[0]:.3f}f, {p[1]:.4f}f, {p[2]:.4f}f}}" for p in tc.get("gap", []))
+            out.append(
+                f"        {var_name}.push_back(TouchDef{{{c_str(tc['a'])}, {c_str(tc['b'])}, "
+                f"{c_str(tc.get('one_sided', ''))}, {'true' if tc.get('avg_delta') else 'false'}, "
+                f"{'true' if tc.get('exact_gap') else 'false'}, {'true' if tc.get('height_only') else 'false'}, "
+                f"{tc.get('t0', 0.0):.3f}f, {tc.get('t1', 0.0):.3f}f, {tc.get('t_probe', tc.get('t0', 0.0)):.3f}f, "
+                f"{tc.get('lead', 0.35):.3f}f, {tc.get('tail', 0.35):.3f}f, {tc.get('ez', 0.0):.4f}f, {{{pts}}}}});"
+            )
+        return out
+
+    for e in rdr:
+        lines.append("    {")
+        lines.append("        EmoteDef e;")
+        lines.append(f"        e.id = {c_str(e['id'])}; e.label = {c_str(e['label'])}; e.category = \"emotes\"; e.pose = {c_str(e['id'])};")
+        if e.get("solo"):
+            lines.append(f"        e.solo = {c_str(e['solo'])};")
+        lines.append(
+            f"        e.intro_s = {e.get('intro_s', 0.0):.3f}f; e.loop_s = {e.get('loop_s', 0.0):.3f}f; "
+            f"e.loops = {'true' if e.get('loops', True) else 'false'}; "
+            f"e.walk = {'true' if e.get('move', False) else 'false'}; "
+            f"e.move_speed = {e.get('move_speed', 0.0):.3f}f; "
+            f"e.forward_only = {'true' if e.get('forward_only', True) else 'false'};"
+        )
+        lines.append(
+            f"        e.intro_wav = {'true' if e.get('intro_wav', False) else 'false'}; "
+            f"e.loop_wav = {'true' if e.get('loop_wav', False) else 'false'}; "
+            f"e.is_new = {'true' if e.get('is_new', False) else 'false'}; "
+            f"e.is_experimental = {'true' if e.get('is_experimental', False) else 'false'};"
+        )
+        if e.get("jl_clips"):
+            j2l = e["jl_clips"]["J2L"]
+            l2j = e["jl_clips"]["L2J"]
+            lines.append(
+                f"        e.has_jl_clips = true; e.jl_j2l = {{{c_str(j2l['player'])}, {c_str(j2l['partner'])}}}; "
+                f"e.jl_l2j = {{{c_str(l2j['player'])}, {c_str(l2j['partner'])}}};"
+            )
+        if e.get("group"):
+            lines.append("        e.party = false;")
+            for role in e["group"]:
+                lines.append("        {")
+                lines.append(
+                    f"            GroupRole r{{{c_str(role['clip'])}, {role.get('x', 0.0):.3f}f, "
+                    f"{role.get('y', 0.0):.3f}f, {role.get('yaw', 0.0):.1f}f, {{}}, {{}}, {{}}}};"
+                )
+                lines.extend(emit_touch_list("r.touch", role.get("touch", [])))
+                lines.extend(emit_touch_list("r.touch_j2l", role.get("touch_j2l", [])))
+                lines.extend(emit_touch_list("r.touch_l2j", role.get("touch_l2j", [])))
+                lines.append("            e.group.push_back(std::move(r));")
+                lines.append("        }")
+        lines.append("        v.push_back(std::move(e));")
+        lines.append("    }")
+
+    lines += [
+        "    return v;",
+        "}",
+        "",
+        "inline std::vector<ScenarioCategory> build_scenario_categories() {",
+        "    std::vector<ScenarioCategory> cats;",
+    ]
+    for cat in scenarios:
+        lines.append("    {")
+        lines.append(
+            f"        ScenarioCategory c{{{c_str(cat['id'])}, {c_str(cat['label'])}, "
+            f"{'true' if cat.get('party') else 'false'}, {{}}}};"
+        )
+        for se in cat["emotes"]:
+            lines.append("        {")
+            lines.append("            EmoteDef e;")
+            lines.append(
+                f"            e.id = {c_str('sc_' + se['scenario'])}; e.label = {c_str(se['label'])}; "
+                f"e.category = {c_str(cat['id'])}; e.scenario = {c_str(se['scenario'])}; "
+                f"e.scenario_hash = 0x{se['hash']:08X}u; e.party = {'true' if cat.get('party') else 'false'};"
+            )
+            lines.append("            c.emotes.push_back(std::move(e));")
+            lines.append("        }")
+        lines.append("        cats.push_back(std::move(c));")
+        lines.append("    }")
+    lines += [
+        "    return cats;",
+        "}",
+        "",
+        "} // namespace vi_cat",
+    ]
+    (OUT_DIR / "emote_catalog_data.hpp").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    total_sc = sum(len(c["emotes"]) for c in scenarios)
+    print(f"emote_catalog_data.hpp: {len(rdr)} custom emotes, {total_sc} scenario emotes, {len(jl_fixed)} JL_FIXED spots")
+
+
+if __name__ == "__main__":
+    gen_natives()
+    gen_catalog()
