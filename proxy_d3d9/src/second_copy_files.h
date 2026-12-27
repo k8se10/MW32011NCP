@@ -1,15 +1,67 @@
 // The guest's save: a copy of the main one for as long as the second copy of the game runs. Its own file, so
 // tests/second_copy_test.cpp can try it on folders of its own.
 #pragma once
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
+#include <algorithm>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace SecondCopy {
 
 constexpr const char* kSaves = "players2";      // the game's own folder
 constexpr const char* kGuestSaves = "ncpguest"; // as long as the other: it takes its place in the program
 static_assert(sizeof("players2") == sizeof("ncpguest"));
+
+using Settings = std::vector<std::pair<std::string, std::string>>;
+
+// "+set r_mode 1280x720" and the like in a command line: the picture's and the window's settings (r_..., vid_...) only.
+inline Settings WindowSettings(const std::string& commandLine)
+{
+    std::vector<std::string> words;
+    for (size_t at = 0; at < commandLine.size();) {
+        if (commandLine[at] == ' ') { ++at; continue; }
+        const bool quoted = commandLine[at] == '"';
+        const size_t from = at + (quoted ? 1 : 0), to = (std::min)(commandLine.find(quoted ? '"' : ' ', from), commandLine.size());
+        words.push_back(commandLine.substr(from, to - from));
+        at = to + 1;
+    }
+    Settings out;
+    for (size_t i = 0; i + 2 < words.size(); ++i)
+        if (words[i] == "+set" && (words[i + 1].rfind("r_", 0) == 0 || words[i + 1].rfind("vid_", 0) == 0) &&
+            words[i + 2].find_first_of("\"\r\n;") == std::string::npos) out.emplace_back(words[i + 1], words[i + 2]);
+    return out;
+}
+
+// Writes them into a config.cfg. The game reads that file after its command line, so there they would lose to it.
+inline bool WriteSettings(const std::filesystem::path& config, const Settings& settings)
+{
+    std::string text;
+    {
+        std::ifstream in(config, std::ios::binary);
+        text.assign(std::istreambuf_iterator<char>(in), {});
+    }
+    for (const auto& s : settings) {
+        const std::string head = "seta " + s.first + " ", line = head + '"' + s.second + '"';
+        size_t at = text.rfind(head, 0) == 0 ? 0 : text.find("\n" + head);
+        if (at == std::string::npos) {
+            if (!text.empty() && text.back() != '\n') text += "\r\n";
+            text += line + "\r\n";
+            continue;
+        }
+        if (text[at] == '\n') ++at;
+        text.replace(at, (std::min)(text.find_first_of("\r\n", at), text.size()) - at, line);
+    }
+    std::ofstream out(config, std::ios::binary | std::ios::trunc);
+    out << text;
+    return out.good();
+}
 
 class GuestSave
 {

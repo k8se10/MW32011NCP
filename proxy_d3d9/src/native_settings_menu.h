@@ -64,6 +64,7 @@ class Arena
 public:
     template <class T> T* New(size_t n = 1) { return static_cast<T*>(Raw(n * sizeof(T))); }
     const char* Keep(const std::string& s) { char* p = New<char>(s.size() + 1); memcpy(p, s.c_str(), s.size()); return p; }
+    size_t Bytes() const { return blocks_.size() * kBlock; } // about
 private:
     void* Raw(size_t n)
     {

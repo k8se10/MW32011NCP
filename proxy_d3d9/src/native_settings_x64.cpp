@@ -10,7 +10,6 @@
 #include <windows.h>
 #include <cstdio>
 #include <map>
-#include <memory>
 
 #include "game_exe_detect.h"
 #include "mod_config.h"
@@ -55,8 +54,11 @@ struct Pages
 {
     explicit Pages(const char* e) : end(e) {}
     const char* end;
-    std::unique_ptr<native_menu::Arena> arena, before; // what the last build used is kept: the engine may still be looking at it
-    std::unique_ptr<native_menu::SettingsPage> page, pageBefore;
+    // Never freed. When a level brings its own version of a menu, the engine sets the version before it aside, with our rows in
+    // it, and goes through it again whenever a level is unloaded (a crash in that walk, 2026-12-27: rows freed two builds later).
+    // A build happens about once per level.
+    native_menu::Arena* arena = nullptr;
+    native_menu::SettingsPage* page = nullptr;
     native_menu::Entered entered[5];
     std::vector<native_settings::Topic> topics;
     bool open = false, failed = false;
@@ -129,10 +131,8 @@ void Put(Pages& p)
     if (!video || !video->items || p.failed) return; // these menus are not there now
     if (g_rows.empty() && !ReadSettings(g_rows)) return;
 
-    p.before = std::move(p.arena);
-    p.pageBefore = std::move(p.page);
-    p.arena = std::make_unique<native_menu::Arena>();
-    p.page = std::make_unique<native_menu::SettingsPage>();
+    p.arena = new native_menu::Arena;
+    p.page = new native_menu::SettingsPage;
     p.topics = native_settings::Topics(g_rows, native_menu::kRows);
     p.open = false;
     p.topic = -1;
@@ -161,7 +161,7 @@ void Put(Pages& p)
     p.failed = !ok || !p.entered[0].menu;
     char line[200];
     sprintf_s(line, p.failed ? "[native-settings] the Options pages%.10s are not made the way we know: NCP's settings are not in them"
-                             : "[native-settings] in the Options%.10s: %d entries, %d topics", p.end, entries, static_cast<int>(p.topics.size()));
+                             : "[native-settings] in the Options%.10s: %d entries, %d topics, %d KB", p.end, entries, static_cast<int>(p.topics.size()), static_cast<int>(p.arena->Bytes() / 1024));
     LogFromController(line);
 }
 

@@ -61,7 +61,9 @@ bool SecondCopy::BeginGuest(const char** why)
     }
     wchar_t exe[MAX_PATH] = {};
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
-    const bool ok = g_save.Begin(std::filesystem::path(exe).parent_path(), why);
+    const std::filesystem::path game = std::filesystem::path(exe).parent_path();
+    const bool ok = g_save.Begin(game, why);
+    if (ok) WriteSettings(game / kGuestSaves / "config.cfg", WindowSettings(GetCommandLineA()));
     if (ok) memcpy(name, kGuestSaves, strlen(kGuestSaves));
     VirtualProtect(name, strlen(kSaves), old, &old);
     if (ok) LogFromController("[second-copy] a guest on a copy of the main save (folder ncpguest, deleted when this copy closes)");

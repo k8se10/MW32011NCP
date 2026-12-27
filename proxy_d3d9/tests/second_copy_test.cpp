@@ -66,6 +66,16 @@ int main()
         CHECK(All(guest).size() == 1 && All(guest)["mine.txt"] == "keep");
         fs::remove_all(guest);
     }
+    { // the window's settings from the command line
+        const auto s = SecondCopy::WindowSettings("\"D:\\a b\\iw5sp.exe\"  -ncp2 +set r_mode 1280x720 +set vid_xpos 40 +set name x +set r_displayMode \"windowed (no border)\" +set r_x");
+        CHECK(s.size() == 3 && s[0].second == "1280x720" && s[1].first == "vid_xpos" && s[2].second == "windowed (no border)");
+        const fs::path c = game / "c.cfg";
+        Put(c, "seta r_mode \"2560x1440\"\r\nseta r_modeX \"1\"\r\nbind A \"+x\"\r\nseta r_displayMode \"fullscreen\"");
+        CHECK(SecondCopy::WriteSettings(c, s));
+        std::ifstream f(c, std::ios::binary);
+        const std::string now(std::istreambuf_iterator<char>(f), {});
+        CHECK(now == "seta r_mode \"1280x720\"\r\nseta r_modeX \"1\"\r\nbind A \"+x\"\r\nseta r_displayMode \"windowed (no border)\"\r\nseta vid_xpos \"40\"\r\n");
+    }
     { // somebody who never played
         const fs::path fresh = game / "fresh";
         fs::create_directory(fresh);
