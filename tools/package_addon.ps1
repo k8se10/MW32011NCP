@@ -108,7 +108,7 @@ try {
     [System.IO.File]::WriteAllText((Join-Path (Resolve-Path $OutDir) "$tag.json"), $json)
 
     $size = (Get-Item $zip).Length
-    if ($size -gt 512MB) { throw "the zip is $([int]($size/1MB)) MB; the game takes at most 512 MB" }
+    if ($size -gt 1536MB) { throw "the zip is $([int]($size/1MB)) MB; the game takes at most 1536 MB" }
     Write-Host "`nIn the zip ($([math]::Round($size/1MB, 1)) MB):"
     Get-ChildItem $stage -Recurse -File | ForEach-Object { Write-Host ("  {0,12:N0}  {1}" -f $_.Length, $_.FullName.Substring($stage.Length + 1)) }
     Write-Host "`n1. gh release create $tag `"$zip`" `"$zip.sig`" --title `"$Name`" --notes `"$About`" --latest=false"

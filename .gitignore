@@ -242,3 +242,8 @@ plugin_api/examples/**/*.dll
 plugin_api/examples/**/*.ini
 dev_plugins/**/*.dll
 dev_plugins/**/*.ini
+
+# Zone files of the game, also renamed or edited ones: never in this repository
+*.ff
+*.ff.*
+re_notes/zone_backups/
