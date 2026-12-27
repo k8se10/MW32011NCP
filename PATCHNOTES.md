@@ -143,6 +143,7 @@ patch history is preserved in
 20. **Player body, skeleton pose and camera functions mapped (x64).** How the engine calculates poses, adds objects to the scene and sets the third-person view, with the structure layouts behind them. See `re_notes/x64_migration/player_body_and_pose_x64.md`.
 21. **Offline test for the engine-drawn button icons.** `tools/engine_glyph_test/build.bat "<path to iw5sp.exe>"` maps the game's exe without running it, finds and hooks its text functions, and checks prompts, texts, widths (against the game's own line breaker), materials and textures.
 22. **The texture cache test covers the packs.** `tools/run_offline_tests.bat` now checks damaged packs, a crash while a pack is being written, and moving the older loose files into packs. All offline tests pass.
+23. **Two copies of the game on one PC, for testing.** Started with `-ncp1`, NCP leaves the controller to the other copy; with `-ncp2` it uses settings and logs of its own (`mw3ncp_second.ini`) and never installs updates. Without them nothing changes. Build-verified, not yet tested in game.
 
 ### Investigated, Not Yet Resolved
 1. **Stutter from DXVK shader compiling with texture upscaling on an uncached map.** Reported after about 2 hours of play. See `re_notes/known_issues_x64.md` issue #34.

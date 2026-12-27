@@ -25,6 +25,7 @@
 
 #include "loader_common.h"
 #include "ncp_version.h"
+#include "second_copy.h"
 #include "MinHook.h"
 
 struct IDirect3D9;
@@ -252,11 +253,11 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved)
         InitializeCriticalSection(&g_logLock);
         InitGameDir();
         char logPath[MAX_PATH];
-        sprintf_s(logPath, "%sncp_loader.log", g_gameDir);
+        sprintf_s(logPath, "%s%s", g_gameDir, SecondCopy::IsSecond() ? "ncp_loader_second.log" : "ncp_loader.log");
         g_logFile = _fsopen(logPath, "w", _SH_DENYWR);
         Log("MW32011NCP loader %s starting (%s)", kModVersionString, g_gameDir);
 
-        FinishPendingUpdateWork();
+        if (!SecondCopy::IsSecond()) FinishPendingUpdateWork();
         LoadCore();
         PublishCachedVersionStatus();
         if (!g_realD3D9) LoadSystemD3D9();
@@ -265,7 +266,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved)
         MH_STATUS mh = MH_Initialize();
         if (mh != MH_OK && mh != MH_ERROR_ALREADY_INITIALIZED) Log("MH_Initialize failed (%d) -- plugin hooks will fail", mh);
         LoadPlugins();
-        StartUpdateChecker();
+        if (!SecondCopy::IsSecond()) StartUpdateChecker();
         break;
     }
     case DLL_PROCESS_DETACH:

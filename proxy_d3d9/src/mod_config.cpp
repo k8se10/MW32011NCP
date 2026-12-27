@@ -9,6 +9,7 @@
 #include "mod_config.h"
 #include "worker_health.h"
 #include "config_overrides.h"
+#include "second_copy.h"
 #include "controller_input.h" // Controller_GetAutoDetectedGlyphStyle
 #include "overlay_hud.h"
 #include "vanilla_settings_table.h"
@@ -111,6 +112,15 @@ void GetConfigPath(char* outPath, size_t outPathSize)
     GetModuleFileNameA(nullptr, outPath, static_cast<DWORD>(outPathSize)); // this EXE's own directory
     char* lastSlash = strrchr(outPath, '\\');
     if (lastSlash) *(lastSlash + 1) = '\0';
+    if (SecondCopy::IsSecond()) { // the second copy of the game on this PC, see second_copy.h
+        char first[MAX_PATH];
+        strncpy_s(first, sizeof(first), outPath, _TRUNCATE);
+        strcat_s(first, sizeof(first), "mw3ncp_config.ini");
+        strcat_s(outPath, outPathSize, "mw3ncp_second.ini");
+        static const BOOL s_seeded = CopyFileA(first, outPath, TRUE); // only when it has none yet
+        (void)s_seeded;
+        return;
+    }
     char testPath[MAX_PATH];
     strncpy_s(testPath, sizeof(testPath), outPath, _TRUNCATE);
     strcat_s(testPath, sizeof(testPath), "mw32011ncptest.ini");
@@ -1785,6 +1795,7 @@ void LoadModConfig()
     // this is a genuinely mod-wide toggle, not scoped to any single existing
     // section (Movement/Look/Bindings/etc).
     ReadBool(path, "General", "DisableControllerInput", g_modConfig.disableControllerInputX64);
+    if (SecondCopy::KeyboardOnly()) g_modConfig.disableControllerInputX64 = true; // the controller belongs to the other copy
     ReadBool(path, "General", "CheckForUpdates", g_modConfig.checkForUpdates);
     ReadBool(path, "General", "ModZones", g_modConfig.modZones);
     ReadBool(path, "Movement", "AutoMantleEnabled", g_modConfig.autoMantleEnabled);
