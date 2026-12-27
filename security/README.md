@@ -7,7 +7,7 @@
 **Real, exploitable network-reachable vulnerabilities in Call of Duty: Modern Warfare 3 (2011)'s
 netcode, found by original reverse engineering and fixed in place, for anyone who installs this.**
 
-[![Version](https://img.shields.io/badge/version-v1-2ea44f)](PATCHNOTES.md)
+[![Version](https://img.shields.io/badge/version-v2-2ea44f)](PATCHNOTES.md)
 [![Build](https://github.com/k8se10/MW32011NCP/actions/workflows/build.yml/badge.svg)](https://github.com/k8se10/MW32011NCP/actions/workflows/build.yml)
 [![Findings](https://img.shields.io/badge/findings-5%2F5%20resolved-2ea44f)](#status)
 [![License](https://img.shields.io/badge/license-custom%20(free%2C%20no%20resale)-blue)](LICENSE)
@@ -36,17 +36,16 @@ controller support, the visual-enhancement suite, and this netcode security
 work are all real, shipped scopes of one project rather than separate
 efforts. This directory's own git history (including the original vendor
 security-disclosure record) carried over intact via a `git subtree` merge,
-not a fresh copy — see NCP's own `CLAUDE.md` 2026-09-12 Version Timeline
-entry for the full decision record. Mechanically, nothing here changed: the
-same three real, exploitable vulnerabilities are still being fixed the same
-way, this directory still builds its own standalone DLL, and the plugin
-variant still ships via NCP's existing "greenlit" allowlist — see
+not a fresh copy. Mechanically, nothing here changed: the
+same real, exploitable vulnerabilities are fixed the same way, this directory
+still builds its own standalone DLL, and the plugin variant ships with NCP,
+signed — see
 **Relationship to MW32011NCP** below for exactly how the pieces fit
 together.
 
 ## Status
 
-**Current version: `v1`** (2026-12-12). NSP ships its own independent
+**Current version: `v2`** (2026-12-27, in NCP `v0.0.7-x64`). NSP ships its own independent
 version numbers (`v1`, `v2`...), separate from the sibling MW32011NCP
 project's own `-x64` release line — see `netcode_fixes.h`'s
 `kNspVersionString` and [`PATCHNOTES.md`](PATCHNOTES.md) for the full
@@ -125,16 +124,15 @@ per-finding modules):
 1. **Standalone** (`security/proxy_d3d9/`) — this component's own injected
    `d3d9.dll`, for anyone who wants the protection without the rest of
    this mod, or who doesn't use it at all.
-2. **As NSP, one of MW32011NCP's three parts, on by default**
+2. **As NSP, one of MW32011NCP's parts, on by default**
    (`security/tools/ncp_plugin_netcode_fixes/`, builds to
    `plugins\mw32011nsp_security.dll`). MW32011NCP ships as a loader
    (`d3d9.dll`, `../loader/`), the mod (NCP, `plugins\mw32011ncp.dll`) and this
    plugin (NSP); NCP and NSP each work without the other. The loader's plugin
    host (`../loader/src/plugin_host.cpp`; in `v0.0.4-x64` and earlier, the
-   mod's own `../proxy_d3d9/src/plugin_loader.cpp`) has a small, explicit
-   "greenlit" allowlist that loads this one specific, first-party,
-   defensive-only plugin automatically, without requiring a player to have
-   opted into arbitrary third-party plugins. See `../PLUGIN_API.md` for the
+   mod's own `../proxy_d3d9/src/plugin_loader.cpp`) loads it automatically,
+   because it carries this project's own signature, without requiring a
+   player to have opted into arbitrary third-party plugins. See `../PLUGIN_API.md` for the
    full design. It ships in the main mod's release zip as
    `plugins\mw32011nsp_security.dll` from `v0.0.4-x64` (2026-12-07) on.
    Earlier x64 release zips did not include it, so players who installed
@@ -159,13 +157,15 @@ reverse-engineering methodology, a different problem, now one project.
 
 ## Phased plan
 
-1. **Patch the confirmed, documented bugs** (the table above) — all four
-   resolved (three fixed, one confirmed already safe).
+1. **Patch the confirmed, documented bugs** (the table above) — all five
+   resolved (four fixed, one confirmed already safe).
 2. **General hardening** against undiscovered bugs of the same class — rate
    limiting, stronger connection-challenge validation, broader bounds-checking
    audits — modeled on real precedent from `CoD4x_Server` (one engine
    generation earlier, same lineage, already ships exactly this class of
-   hardening). Not started.
+   hardening). Started in `v2`: rate limits on the connection requests a host
+   answers, and a bound on every other use of the copy routine the fixes hook.
+   Both only log until they are turned up (`[Firewall]` in `mw3ncp_config.ini`).
 3. **GSC VM security research** — lower priority, genuinely under-documented
    publicly, needs original RE work rather than a literature search. Not
    started.

@@ -2,214 +2,87 @@
 
 [![Support on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/officialk8)
 
-A native, from-scratch reverse-engineering platform for **Call of Duty:
-Modern Warfare 3 (2011, IW5 engine)** — not a single mod, but a patch layer
-with four real, distinct pieces: real controller support (the flagship,
-most mature piece), a growing suite of visual/performance enhancements,
-native netcode security patches for the base game's own real vulnerabilities,
-and Multiplayer support (in active development). None of it works by faking
-keyboard/mouse input underneath a mapper — every piece hooks the game's own
-real internal engine functions directly.
+Real controller support, modern graphics and netcode fixes for **Call of Duty: Modern Warfare 3 (2011)** on PC, built into the game's own engine. Not a key mapper and not an overlay: every part works inside the game itself.
 
-## ⚠ Alpha-stage software — `v0.0.7-x64` is out now
+## New in v0.0.7-x64: the last mod release of 2026
 
-This project hooks directly into a live game process. Expect bugs, rough
-edges, and unfinished features. The `-x64` line was rebuilt from scratch
-against MW3's own recompiled 64-bit binaries (the game's first-ever binary
-update, a hard architectural break for every tool built on the original
-32-bit executable). **Survival's own controller support is Gameplay
-Complete** (2026-09-22) — every core control, including Predator Missile
-guidance, is live-confirmed.
+A massive one. It modernises the game, expands it, and stays faithful to it.
 
-**NCP's first live event: New Year 2027.** See in the new year inside Modern Warfare 3, live over midnight in four time zones. What happens in it stays a surprise. The doors open at 11:30 pm on 31 December, the event begins at 11:54 pm, and you can still come in until 11:59:59 pm (AEDT, UK time, ET and PT). Missed it? It is replayed every hour, on the hour, for three days from 1 January, 09:00 UTC. It needs `v0.0.7-x64` or later and is a free, separate download that the game offers. **Warning:** it contains flashing lights and is not suitable for people with photosensitive epilepsy.
+- **Button icons drawn by the game itself**, inside its own text, in every language
+- **All of NCP's settings in the game's own Options** (**Options, NCP SETTINGS**), with sliders and a screen for the controller's buttons
+- **An emote wheel with music and a party mode.** Hold **B** on the keyboard in a level; the emotes are a separate download it offers first. Not in Multiplayer
+- **Vulkan in Multiplayer**, and a choice of graphics card
+- **Much less memory with Vulkan:** each texture is kept once instead of twice
+- **Signed add-ons**, which is how live events reach you, and signed updates
+- **Controls that work from the first second of a level**, without a click
+- **Plugin API 2** for people who make their own mods
 
-**New in `v0.0.7-x64`:** button icons and all of NCP's settings are now drawn by the game itself, inside its own text and its own Options menu (**Options, NCP SETTINGS**). There is an emote wheel with music and a party mode (hold **B** in a level; the emotes are a separate download it offers first; not in Multiplayer), Vulkan in Multiplayer, a choice of graphics card, signed add-ons, which is how live events will reach you, and Plugin API 2. Controls work from the first second of a level without a click, crouch no longer gets stuck, and a rare crash during the intro video is fixed. From `v0.0.5-x64` or `v0.0.6-x64`, the game offers the update when it starts.
+From `v0.0.5-x64` or `v0.0.6-x64`, the game offers the update when it starts. `v0.0.6-x64` stays the long-term support (LTS) release for players who want nothing to change; upgrading is recommended.
 
-**`v0.0.6-x64` stays the long-term support (LTS) release**, for players who want nothing to change. Upgrading is recommended; live events will never come to the LTS.
+## NCP's first live event: New Year 2027
 
-**New since `v0.0.4-x64` (the graphics suite, `v0.0.5-x64`/`v0.0.6-x64`):** Vulkan + DLSS/DLAA at any render scale, opt-in AI texture upscaling, curved surfaces (preview), depth-aware dust (beta) and the `NCPConfigurator.exe` settings window with presets, plus in-game updates and a large crash/freeze/stutter pass. Updating from `v0.0.4-x64` is a manual copy (new loader + plugins layout).
+See in the new year inside Modern Warfare 3, live over midnight in four time zones. What happens in it stays a surprise. The doors open at 11:30 pm on 31 December, the event begins at 11:54 pm, and you can still come in until 11:59:59 pm (AEDT, UK time, ET and PT). Missed it? It is replayed every hour, on the hour, for three days from 1 January, 09:00 UTC.
 
-**From `v0.0.4-x64` (stability release):** the launch-crash bug class
-behind the "game won't start" reports is fixed for good, close-up shadows
-are fixed (existing configs included), and the netcode security plugin is in
-the download for the first time on x64 (copy the `plugins` folder too).
+It needs `v0.0.7-x64` or later and is a free, separate download that the game offers. **Warning:** it contains flashing lights and is not suitable for people with photosensitive epilepsy.
 
-**From `v0.0.3-x64`:** native Vulkan rendering by default in
-Campaign/Survival, opt-in NVIDIA DLSS/DLAA for RTX GPUs, major performance
-fixes (Dome at 250% render scale went from 23 to a 76 fps average), a fix
-for world audio sounding like it's in a small room, and controller menu
-navigation in Multiplayer. (Also re-released due to very high demand: the frozen,
-unsupported Legacy 32-bit build `v0.3.5-x86`, for the pre-2026-09-03 game
-only.)
+## Controller
 
-**Game won't start with `v0.0.3-x64`? Update to `v0.0.7-x64`, or reset your config:** rename
-`mw3ncp_config.ini` in your MW3 folder (e.g. to `mw3ncp_config.backup.ini`,
-so you keep a backup) and launch. The mod writes a fresh default config and
-boots. The cause is a `sprintf_s` buffer overflow at launch: the mod's
-config-summary log line outgrows its fixed-size buffer on some configs, and
-`sprintf_s` kills the process instead of truncating. Copy custom values back
-from the backup a few at a time if needed. `v0.0.4-x64` fixes this for good.
+MW3 came to PC with no controller support at all. NCP feeds your sticks and buttons straight into the game's own movement, aim and button code, so analog stays analog and it feels like the consoles.
 
-⚠ **If you raise `InternalRenderScalePercent` above 100%, read this
-first**: `v0.0.3-x64` fixed the main cause of render scale's
-disproportionate cost ("the 67 bug"), but the safe ceiling is still not one
-fixed number — it depends on the mode, the map and your hardware. Before
-this fix, 200% was clean in Campaign/Survival but stuttered constantly in
-Multiplayer, and Multiplayer hasn't been re-measured since. Test any
-increase deliberately in the mode you actually play; if you see stutter,
-lower it back toward 100% rather than trusting a number that was safe
-somewhere else. Full detail in the mod's own README/PATCHNOTES.
-Campaign has never gated release (same as on the prior 32-bit line, which
-also shipped it best-effort) and ships as-is. Full live status: see this
-page's Source link (GitHub) for `re_notes/known_issues_x64.md` and
-`re_notes/x64_feature_parity_audit.md`.
+- **Survival: complete.** Every core control is confirmed in play, Predator Missile guidance included
+- **Campaign: playable**, but not every mission has been checked yet. That is the goal of `v0.0.8-x64`
+- **Multiplayer: menus only.** Controls in a match are built but held back over a movement stutter; use keyboard and mouse there for now
+- Any Xbox or XInput controller, and DualSense without extra software. Vibration, button layouts, and Xbox or PlayStation icons
 
-Not affiliated with, endorsed by, or sponsored by Activision, Infinity Ward,
-or any of their affiliates.
+There is no aim assist, and there won't be.
 
-## ⚠ Unpatched MW3 (2011) netcode vulnerabilities — this mod fixes them
+## Graphics and performance
 
-Real, network-reachable vulnerabilities exist in MW3's own base-game
-netcode (not this mod) — re-confirmed present in the game's most recent
-update, affecting Multiplayer and Spec-Ops/Survival co-op. **This mod now
-closes all four tracked findings.** A vanilla, unmodified Steam install
-remains exactly as vulnerable as before — a real reason to run this mod
-even without interest in its controller/visual features. Exact technical
-detail is withheld while these remain unpatched at the source; a full
-report has been submitted to Activision through their official
-security-disclosure channel. See the Source repo's `security/` component
-for current per-finding status.
+- **Vulkan renderer** by default, with **NVIDIA DLSS and DLAA** on RTX cards
+- **Render scale**, motion blur, better texture filtering and lighting, and optional **AI texture upscaling**
+- **Fixes for slowdowns in the 2026 64-bit update.** In our hardest test, Dome at 250% render scale, the average went from 23 to 76 FPS
+- **The echo fix:** firefights no longer sound like they are in a small room
+- Curved surfaces (preview), wind-blown dust that respects walls (beta) and ray-traced lighting (experimental) are there to try, all off by default
 
-## What this is
+The heavy features start switched off. `NCPConfigurator.exe` turns them on with a preset.
 
-MW3 (2011) shipped on PC with **zero working controller input path** — no
-`xinput`/`dinput8` import anywhere in the binary, no hidden setting to
-unlock. The controller side of this project is a from-scratch native
-controller *and enhancement* project, not a keyboard/mouse-emulation mapper:
-analog movement, look, and most buttons drive the game's own real internal
-engine calls directly — the exact same fields and states a keyboard/mouse
-player already uses, just fed from a controller instead.
+**Render scale above 100%:** how high stays smooth depends on the map, the mode and your hardware. Raise it in steps. With AI textures on and a monitor above 1080p, stay at 100% unless your graphics card has 18 GB of memory or more.
 
-Every other "controller support" option for this game works by faking
-keyboard/mouse input underneath a mapper tool — poll, convert to a key/mouse
-event, OS input queue, then the game's own input processing. This project
-writes straight into the engine's real per-frame input path from inside the
-game's own process, on the game's own frame tick — no OS-level input event,
-no intermediate queue. That's the core advantage: input feel that matches
-native console analog input, not an approximation of it.
+## Netcode security
 
-A small number of narrow, deliberate exceptions to that rule exist
-(documented, not hidden) for inputs where an exhaustive search found no
-locatable native trigger — those synthesize a real keypress instead of
-driving the engine directly. Everything else — including all of movement,
-look, and combat — drives real engine state.
+MW3's own network code has real, exploitable holes, in Multiplayer and in Spec Ops and Survival co-op. The 2026 update did not fix them. **NCP closes all four that we track**, in every mode, with nothing to set up. They have been reported to Activision, and the details are withheld while the game itself is unpatched. Without the mod, the game is as exposed as before.
 
-**The netcode security component** (formerly a separate project, merged in
-2026-09-12) uses the same technique against a different target: it hooks
-the game's own real network-message-parsing functions to fix genuine,
-exploitable buffer-overflow vulnerabilities in MW3's own netcode. It ships
-in this mod's download as its own plugin, on by default, and also builds as
-a standalone DLL for anyone who wants the protection without the rest of
-this mod.
+## Known gaps
 
-**What's in the download:** a small loader
-(`d3d9.dll`) that the game loads, which also checks for updates; the mod
-itself (`plugins\mw32011ncp.dll`); the netcode security plugin
-(`plugins\mw32011nsp_security.dll`); and, since `v0.0.7-x64`, the emote wheel
-(`plugins\vi_emotes.dll`, never loaded in Multiplayer). The mod and the security plugin each
-work without the other. Install by copying everything in the zip into the
-game folder.
+- With every graphics feature on at once: long first loads and, rarely, a black screen. Restart the game and use a lower preset
+- Button icons in prompts during a match are new and not all checked in play. `[Bindings] EngineGlyphs=0` brings the older ones back
+- AC-130 gun switching probably works, but is not confirmed
+- Not yet confirmed: DualSense gyro aiming, FSR sharpening, forced shadows
 
-## Feature status
+The full, current list is on GitHub.
 
-**Controller, confirmed working live**: analog movement and look, Fire,
-true hold-to-aim ADS, Reload, Melee, Lethal, Tactical, Jump, Interact,
-Crouch/Prone, Sprint, Hold Breath, weapon switch, D-pad (action slots and
-squadmate call-in), pause menu open/close and native menu navigation,
-Predator Missile launch and guidance, DPV/Goalpost mortar/M2 turret aiming,
-cutscene skip, Campaign scripted button prompts, Survival ready-up (full
-on-screen glyph prompt) and the interact/pickup/swap/throwback/reload/mantle
-and buy-station prompts as controller button icons, plus vibration. Controls
-work from the first second of a level, without a click.
+## Multiplayer and anti-cheat
 
-**Graphics suite, confirmed live**: Vulkan rendering with NVIDIA DLSS/DLAA
-(at any render scale), internal render scale, motion blur, forced
-anisotropic filtering and lighting, frame pacing, wait coalescing and the
-`.iwd` read cache. **New in `v0.0.5-x64`**: AI texture upscaling
-(`TextureRenderRes`, opt-in), depth-aware dust on Dome (beta, off by
-default), curved surfaces (preview, off by default) and the
-`NCPConfigurator.exe` settings window with presets. Ray-traced lighting is
-experimental and off by default.
-
-**Recommendation:** with AI texture upscaling on (`TextureRenderRes` above `1x`) and a monitor above 1080p, don't run `InternalRenderScalePercent` above `100` unless your graphics card has 18 GB of VRAM or more. At 1440p, 150% with 4x textures uses about 18 GB; what doesn't fit spills into system RAM, and the slower handoffs show up as hitching.
-
-**Built, not yet confirmed live**: the plugin API's hook and memory access on
-x64, DualSense gyro-aim (preview), FSR sharpening, forced shadows, and
-keyboard/mouse safe mode (a toggle that disables all controller input while
-keeping the visual features).
-
-**Known gaps**: button icons in prompts during a match are new and only tested
-offline (`[Bindings] EngineGlyphs=0` brings the older ones back); AC-130 gun
-switching probably works but is not confirmed; SMAA is parked and off; the pause-menu Back glyph can
-flicker (cosmetic). With every visual enhancement on at once, expect long
-first-load waits and, rarely, a GPU device loss and black screen (restart
-the game). Full list: the Source link's `re_notes/known_issues_x64.md`.
-
-**Multiplayer** (`iw5mp.exe`) is a separate binary, reverse-engineered on its
-own. It currently has controller menu navigation, plus Vulkan (new in
-`v0.0.7-x64`), render scale, the performance fixes and the netcode fixes. Controller movement, aiming,
-firing, Sprint and Hold Breath in a match are built but held back from
-every release so far over a movement jitter bug; use keyboard/mouse there
-for now. VAC is active on retail
-Multiplayer: no user of this mod has reported a ban, but the risk is real,
-and every Multiplayer launch shows a notice saying so.
-
-## ⚠ Do not use this with Plutonium multiplayer
-
-Plutonium's own anti-cheat is confirmed to ban DLL injection and memory
-access — a 7-day ban on first offense, permanent after. This project's
-entire architecture (a proxy `d3d9.dll`, function hooking) is exactly what
-that system is built to catch, regardless of this being input-only rather
-than a gameplay cheat. This is a real, confirmed risk, not theoretical.
-Supported: retail Steam Campaign/Survival only.
+- **VAC is active in Multiplayer.** No user of this mod has reported a ban, but the risk is real, a notice says so at every launch, and playing with the mod means accepting it
+- **Never use this mod with Plutonium.** Its anti-cheat bans DLL injection: 7 days the first time, then permanently
 
 ## Installation
 
-Download the file from this page, extract it, and copy everything in it
-(`d3d9.dll`, the `plugins` and `custom_assets` folders, `tools`, and
-`NCPConfigurator.exe`) into your MW3 install folder (the same folder as
-`iw5sp.exe`), overwriting. Keep your `mw3ncp_config.ini`. Updating from
-`v0.0.4-x64` is a manual copy; from `v0.0.5-x64` the game offers updates
-itself. Launch the game normally — no separate injector needed — and
-check `proxy_d3d9.log` in that folder if anything looks wrong. Uninstalling
-is just deleting `d3d9.dll` and the `plugins` folder — the base game files are never modified.
+1. Copy **everything in the zip** into your MW3 folder, next to `iw5sp.exe`, overwriting. Keep your `mw3ncp_config.ini`
+2. Start the game from Steam as normal
 
-## Credits & License
+You need a legitimate Steam copy of the current, 64-bit game. The old 32-bit build `v0.3.5-x86` is only for a copy kept on the version from before 3 September 2026, and is unsupported.
 
-This project bundles and links [MinHook](https://github.com/TsudaKageyu/minhook)
-(Copyright © 2009–2017 Tsuda Kageyu, BSD 2-Clause-style license) for all API
-hooking, and the Hacker Disassembler Engine (HDE) 32/64 C it bundles.
+**Game won't start?** Rename `mw3ncp_config.ini` and try again; the mod writes a fresh one. If something looks wrong, `proxy_d3d9.log` in the game folder is the file to attach to a report.
 
-Released under a custom, permissive license: free to use, modify, and fork.
-The one restriction — neither this project nor any fork/derivative may ever
-be sold or charged for; it must stay free for everyone. Because of that
-restriction this doesn't meet the OSI's formal "open source" definition, but
-the source is fully open. Does not grant any rights to Call of Duty: Modern
-Warfare 3 itself — you need your own legitimate copy of the game. The
-netcode security component has its own license file (same terms, one extra
-responsible-disclosure clause) — see the source repo's `security/LICENSE`.
+**Uninstall:** delete `d3d9.dll`, `d3d9.pdb`, `NCPConfigurator.exe` and the `plugins`, `tools` and `custom_assets` folders. The game's own files are never changed.
 
-## Support this project
+## Credits and license
 
-Built and maintained entirely in spare time, at no cost to players — no ads,
-no paywalled features, nothing ever sold (the license itself forbids it). If
-it's been useful to you, a [Ko-fi donation](https://ko-fi.com/officialk8) is
-completely optional but genuinely appreciated.
+[MinHook](https://github.com/TsudaKageyu/minhook), [DXVK](https://github.com/doitsujin/dxvk), [VI Emotes](https://github.com/skicarver522/VI-Emotes) by skicarver522, [OpenAssetTools](https://github.com/Laupetin/OpenAssetTools), [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) and others; the full list is in the GitHub README. DLSS uses NVIDIA's own signed files.
 
-[![Support on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/officialk8)
+Free to use, modify and fork. Neither this project nor anything made from it may ever be sold or charged for. Not affiliated with or endorsed by Activision.
 
-## Links
+Built in spare time, with no ads and no paid features. If it has been useful to you, a [Ko-fi donation](https://ko-fi.com/officialk8) is optional and genuinely appreciated.
 
-Full source, reverse-engineering write-ups, and the complete patch history
-live on GitHub — see this page's Source/Files links. Bug reports and
-contributions welcome there.
+Source, research notes and full patch history are on [GitHub](https://github.com/k8se10/MW32011NCP). Bug reports are welcome here or there.

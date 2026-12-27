@@ -3,7 +3,7 @@
 
 # MW32011NCP — Native Community Patches for MW3 (2011)
 
-Welcome to the wiki for **MW32011NCP** — a native, from-scratch reverse-engineering platform for **Call of Duty: Modern Warfare 3 (2011, IW5 engine)**, covering **Campaign and Survival**, with partial **Multiplayer** support (see below). Not a single mod: a patch layer with four real, distinct components — real controller support (the flagship, most mature piece), a growing suite of visual/performance enhancements, native netcode security patches for the base game's own real vulnerabilities, and Multiplayer support.
+Welcome to the wiki for **MW32011NCP** — a native, from-scratch reverse-engineering platform for **Call of Duty: Modern Warfare 3 (2011, IW5 engine)**, for **Campaign, Special Ops and Survival**, with partial **Multiplayer** support (see below). Not a single mod: a patch layer with four real, distinct components — real controller support (the flagship, most mature piece), a growing suite of visual/performance enhancements, native netcode security patches for the base game's own real vulnerabilities, and Multiplayer support.
 
 It ships as a few files: a small **loader** (`d3d9.dll`) that the game loads, the mod itself, **NCP** (`plugins\mw32011ncp.dll`), and the netcode security patches, **NSP** (`plugins\mw32011nsp_security.dll`). NCP and NSP each work without the other. Since `v0.0.7-x64` there is also an emote wheel (`plugins\vi_emotes.dll`), which is never loaded in Multiplayer. This layout started with `v0.0.5-x64`; see [[Technical Documentation]].
 
@@ -15,10 +15,10 @@ MW3 (2011) shipped on PC with **zero working controller input path** — no `xin
 
 ## Current progress
 
-- **Survival controller support is Gameplay Complete** (2026-09-22): every core control, Predator Missile guidance included, is live-confirmed. Campaign ships best-effort.
+- **Survival controller support is Gameplay Complete** (2026-09-22): every core control, Predator Missile guidance included, is live-confirmed. Campaign is playable; checking every mission is the goal of `v0.0.8-x64`.
 - **Multiplayer**: controller menu navigation (`v0.0.3-x64`) only. Sprint, Hold Breath and in-game controller movement/aiming are built but held back from every release so far (movement jitter bug; see [[Known Issues]]).
-- **Rendering and performance**: native Vulkan rendering by default in Campaign/Survival, opt-in NVIDIA DLSS/DLAA, major performance fixes (up to ~3x FPS at high render scale), the small-room reverb fix.
-- **Built into the game** (`v0.0.7-x64`): button icons inside the game's own text, all of NCP's settings in the game's own Options (Options, NCP SETTINGS), an emote wheel with music, signed add-ons and Vulkan in Multiplayer.
+- **Rendering and performance**: native Vulkan rendering by default (in Multiplayer too since `v0.0.7-x64`), opt-in NVIDIA DLSS/DLAA, major performance fixes (up to ~3x FPS at high render scale), the small-room reverb fix.
+- **Built into the game** (`v0.0.7-x64`): button icons inside the game's own text, all of NCP's settings in the game's own Options (Options, NCP SETTINGS), an emote wheel with music, signed add-ons, Vulkan in Multiplayer, and much less memory with Vulkan. The last mod release of 2026.
 - **Graphics suite** (`v0.0.5-x64`, hotfixed by `v0.0.6-x64`): Vulkan with DLSS/DLAA at any render scale, FSR sharpening, motion blur, opt-in AI texture upscaling, curved surfaces (preview), a depth-aware dust pass (beta), and a configurator with presets. Heavy features ship off by default.
 - **Stability** (`v0.0.4-x64`): the launch-crash bug class is fixed structurally, and close-up shadows are fixed for everyone.
 - **Netcode security**: all four tracked vulnerabilities are fixed in the `mw32011nsp_security.dll` plugin, which ships in the release zip from `v0.0.4-x64` on. Copy the `plugins` folder along with `d3d9.dll`.
@@ -37,12 +37,13 @@ The main repo's [README](https://github.com/k8se10/MW32011NCP#readme) is authori
 - **Controller glyphs:** in-game hints, menu corner hints, highlighted-item glyph, custom cursor
 - **Visual and performance:** Vulkan rendering, NVIDIA DLSS/DLAA, internal render scale, motion blur (all look inputs), forced anisotropic filtering and lighting, frame pacing, the x64 performance fixes
 - **Vibration**, plus native DualSense stick input (Bluetooth confirmed)
+- **Updates and add-ons:** the in-game updater, signed add-ons, the emote wheel and the plugin API it is built on
 
 `v0.0.7-x64` also fixes the click some levels needed before controls worked (confirmed in game), crouch getting stuck, and the ready-up prompt vanishing when a teammate readies (both not yet confirmed).
 
 ### 🟡 Build-verified, not yet live-tested
-- NCP's settings in the game's own Options, button icons in prompts during a match (the menus are confirmed), signed add-ons
-- The plugin API, DualSense gyro aim, FSR sharpening, forced shadows
+- NCP's settings in the game's own Options, button icons in prompts during a match (the menus are confirmed)
+- DualSense gyro aim, FSR sharpening, forced shadows
 
 ### 🟢 Opt-in
 - AI texture upscaling (`TextureRenderRes`, off by default; first loads with it on are slow while the cache fills)

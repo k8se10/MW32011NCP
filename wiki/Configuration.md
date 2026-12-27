@@ -46,11 +46,14 @@ The player-facing keys. The file also contains developer diagnostics (mostly und
 
 ### Video and performance
 
-Unless noted, these apply to Campaign/Survival only. Multiplayer gets render scale and the performance fixes.
+Unless noted, these apply to Campaign/Survival only. Multiplayer gets Vulkan, render scale and the performance fixes.
 
 | Section | Key | Default | What it does |
 |---|---|---|---|
 | `[Video]` | `GraphicsApi` | `Vulkan` | `Vulkan` renders through the bundled DXVK fork (needed for DLSS); `LegacyD3D9` is the game's own renderer. Applies to Multiplayer too since `v0.0.7-x64` |
+| `[Video]` | `DropTextureCopies` | `1` | Keeps each texture once instead of twice with Vulkan, which saves a lot of memory. Multiplayer too. Needs a restart |
+| `[Video]` | `PreferredGpuName` | empty | Part of the name of the graphics card to use (`NVIDIA`, `4080`...), on a PC with more than one. Multiplayer too. Needs a restart |
+| `[Video]` | `CurvedSurfaces` | `0` | Rounds off low-polygon surfaces (preview, needs `Vulkan`) |
 | `[Video]` | `StreamlineEnabled` | `0` | NVIDIA DLSS/DLAA (RTX GPUs, needs `Vulkan`). Pick the mode with `DLSSModeX64` below |
 | `[Video]` | `InternalRenderScalePercent` | `0` | Renders the 3D scene at this percentage of your resolution (`0` = off, `100` = native, above 100 supersamples). Needs a restart. Campaign/Survival **and** Multiplayer. How high stays smooth depends on the map and mode |
 | `[Video]` | `MotionBlurEnabled` | `0` | Camera motion blur from any look input |
@@ -73,6 +76,7 @@ Unless noted, these apply to Campaign/Survival only. Multiplayer gets render sca
 | `[Video]` | `DLSSModeX64` | `3` | DLSS mode: `0` off, `1` Max Performance, `2` Balanced, `3` Max Quality, `4` Ultra Performance, `5` Ultra Quality, `6` DLAA. Above 100% render scale the mod switches to DLAA for that session |
 | `[Video]` | `LiveBlurStepCap` | `3` | The same blur-loop cap as `PauseBlurStepCap`, during gameplay. A quality/performance trade-off; raise it or set `0` if shadows look different |
 | `[Plugins]` | `Enabled` | `0` | Loads plugin DLLs from the `plugins` folder. The plugins that ship with the mod load regardless |
+| `[Plugins]` | `NcpCoreEnabled` / `NetcodeSecurityEnabled` | `1` / `1` | Turn the mod or the netcode fixes off separately. Needs a restart |
 | `[Plugins]` | `EmotesEnabled` | `1` | The emote wheel. Never loaded in Multiplayer. Needs a restart |
 
 **Aim assist does not exist** in this mod. It was permanently removed on the old 32-bit line after VAC-risk research, and there is no `[AimAssist]` section.

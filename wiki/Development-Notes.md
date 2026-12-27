@@ -13,7 +13,7 @@ The project uses a standard pre-alpha → alpha → beta → 1.0 progression, bu
 | Stage | What it means here |
 |---|---|
 | **Pre-alpha** | Core systems land one at a time. |
-| **Alpha** (current: `v0.0.7-x64`; LTS: `v0.0.6-x64`; `v0.0.1` to `v0.0.5-x64` archived) | Survival controller support is complete and live-confirmed; Campaign ships best-effort. Controller glyphs, native DualSense, the visual-enhancement suite, Vulkan with DLSS/DLAA, the plugin API and the netcode security fixes have all shipped on x64. Multiplayer has menu navigation only — Sprint, Hold Breath and movement are built but held back over a jitter bug. Still ahead: Multiplayer in-game controller support, the remaining prompt-text replacements, and the open items in [[Known Issues]]. Beta is `v0.4.0-x64`. |
+| **Alpha** (current: `v0.0.7-x64`; LTS: `v0.0.6-x64`; `v0.0.1` to `v0.0.5-x64` archived) | Survival controller support is complete and live-confirmed; Campaign is playable, and has to pass the same tests from `v0.0.8-x64`. Controller glyphs, native DualSense, the visual-enhancement suite, Vulkan with DLSS/DLAA, the plugin API and the netcode security fixes have all shipped on x64. Multiplayer has menu navigation only — Sprint, Hold Breath and movement are built but held back over a jitter bug. Still ahead: every Campaign mission checked, controller play in Multiplayer matches, and the open items in [[Known Issues]]. Beta is `v0.4.0-x64`. |
 | **Beta** | Should be practically feature-complete — remaining work is closing gaps and extending reach, not building brand-new core systems. |
 | **1.0 (final)** | Feature-complete against the project's full scope, stable, treated as a real release. |
 
@@ -43,8 +43,8 @@ Contributions are welcome. Ground rules, condensed (full detail in [`CONTRIBUTIN
 
 See [[Known Issues]] for the concrete list. The main threads are:
 
-- **Multiplayer in-game controller support** (movement, aiming, firing, killstreak controls), using the same input-remapping method as Campaign/Survival. Until beta (`v0.4.0-x64`), Multiplayer is allowed to trail Campaign/Survival by 2-4 releases.
-- **The remaining prompt-text replacements** (sentry placement, Campaign QTEs) and the open bugs.
-- **Rendering:** fixing the shared capture/redraw path that keeps SMAA parked, then temporal anti-aliasing and further DLSS work.
+- **The whole Campaign on a controller** (`v0.0.8-x64`): every mission from start to finish, held to the same testing as Survival.
+- **Controller play in Multiplayer matches**, using the same input-remapping method. Beyond that, Multiplayer gets Vulkan, the performance fixes and the netcode fixes; new features go into the Campaign, Special Ops and Survival game.
+- **Rendering:** finishing ray tracing, and the open bugs.
 
 Aim assist is not on this list. It was permanently removed on the old line after VAC-risk research, and that decision carries forward.

@@ -1,12 +1,17 @@
 # Patch Notes
 
 All notable changes to this project, per release. See `re_notes/` for the full
-vulnerability-research and reverse-engineering trail behind each entry, and
-`CLAUDE.md` (game install root) for the complete technical plan.
+vulnerability-research and reverse-engineering trail behind each entry.
 
 ---
 
 ## Unreleased
+
+---
+
+## v2 (2026-12-27)
+
+Ships with MW32011NCP `v0.0.7-x64`.
 
 ### What's New
 1. **First stage of an in-process firewall (v2).** In Multiplayer, the connection requests a hosting player answers

@@ -45,8 +45,10 @@ section — don't let them diverge.
 `.github/workflows/nexus-upload.yml`, which fires on every published GitHub
 Release, downloads that release's zip asset, and pushes it to Nexus as a new
 version of the existing file via Nexus's official `Nexus-Mods/upload-action`.
-This covers the FILE upload only — the page text fields above still need
-manually pasting into the Nexus web UI when they change.
+The version's changelog and the file's description go along with it
+(`tools/nexus_release.py`). The page's own text (summary, description, credits)
+cannot be set that way yet and still needs pasting into the Nexus web UI; the
+workflow says what differs.
 
 **Gotcha**: this workflow's trigger fires specifically on the transition
 into "published" — it does not fire when converting a release TO Draft, but

@@ -6,8 +6,7 @@ Copyright (c) 2026 Kye Savage
 permissive, no-charge, attribution-required terms below, plus one extra
 clause specific to that component's own responsible-disclosure
 obligations. `security/` merged into this repo 2026-09-12 as its own
-component with its own license file already in place; see
-`CLAUDE.md`'s 2026-09-12 Version Timeline entry for the full record.
+component with its own license file already in place.
 
 ## Who owns what: license tiers
 
@@ -88,8 +87,8 @@ still-unresolved question for retail `iw5mp.exe` itself.
 --------------------------------------------------------------------------------
 Third-party components
 
-This repository vendors the following third-party library, under its own
-license, unmodified in license terms:
+This repository and its releases contain the following third-party components,
+each under its own license, unmodified in license terms:
 
 - MinHook (`proxy_d3d9/third_party/minhook/`), including the bundled Hacker
   Disassembler Engine (HDE) 32/64 C — see
@@ -97,8 +96,20 @@ license, unmodified in license terms:
 - DXVK (`proxy_d3d9/third_party/dxvk/`), v3.1.1, a D3D9-to-Vulkan translation
   layer — Copyright (c) 2017 Philip Rebohle and contributors, zlib/libpng
   license, see `proxy_d3d9/third_party/dxvk/LICENSE.txt` for full terms.
-  Vendored as prebuilt official release binaries, unmodified, powering the
-  opt-in `[Video] GraphicsApi=Vulkan` mode.
+  The official v3.1.1 release binaries are vendored unmodified for reference.
+  Releases contain this project's own build of its fork (`dxvk/`, same
+  license), which powers the default `[Video] GraphicsApi=Vulkan` mode.
+- ncnn (`proxy_d3d9/third_party/ncnn/`), Copyright Tencent, BSD 3-Clause
+  license, and the Real-ESRGAN x4plus model
+  (`proxy_d3d9/third_party/realesrgan_models/`), Copyright Xintao Wang,
+  BSD 3-Clause license: the opt-in AI texture upscaling.
+- RenderDoc's `renderdoc_app.h` (`proxy_d3d9/third_party/renderdoc/`),
+  Copyright (c) 2015-2026 Baldur Karlsson, MIT license.
+- FidelityFX FSR 1.0 RCAS sharpening, ported from AMD's FidelityFX-FSR, MIT
+  license, notice preserved in `re_notes/shaders/fsr_rcas.hlsl`.
+- VI-MW3-Emotes (`emotes/`, shipped as `plugins\vi_emotes.dll`), a fork of
+  VI Emotes by skicarver522, MIT license, see `emotes/LICENSE`. It contains
+  no emotes, music or props.
 - NVIDIA Streamline SDK headers (`proxy_d3d9/third_party/streamline/`) —
   Copyright (c) 2023 NVIDIA Corporation, MIT license, see
   `proxy_d3d9/third_party/streamline/license.txt` for full terms.
@@ -149,7 +160,11 @@ license, unmodified in license terms:
   publicly available in that directory's own git history, per GPLv3's own
   copyleft requirement — this project's "no charging" clause (condition 3
   above) does not and cannot apply to this component, since GPLv3 does not
-  permit adding further distribution restrictions on top of it. Same
+  permit adding further distribution restrictions on top of it. Its
+  `Linker.exe` and `Unlinker.exe` ship in `tools\level_builder` from
+  `v0.0.7-x64`, with the GPLv3 text and a pointer to their source. The same
+  folder holds GSC Tool 1.4.10 by xensik (GPLv3), Python, NumPy and Pillow,
+  unchanged, each with its license in `tools\level_builder\licenses`. Same
   co-existing-license pattern this repository already uses for
   `security/`'s own separate `LICENSE` file.
 

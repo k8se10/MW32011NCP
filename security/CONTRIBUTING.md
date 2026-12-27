@@ -33,8 +33,7 @@ public/untrusted servers. Before opening a PR, please read this file in full.
 - **Stay strictly additive to normal play.** Legitimate multiplayer/co-op netcode
   traffic must keep working correctly after any fix — a patch that "closes" a
   vulnerability by breaking real gameplay traffic isn't acceptable.
-- **Follow the phased plan** (see `CLAUDE.md` at the game install root, or this
-  project's own `README.md` for the summary) — Phase 1 (patch the specific known
+- **Follow the phased plan** (see this project's own `README.md`) — Phase 1 (patch the specific known
   bugs) before Phase 2 (general hardening) before Phase 3 (GSC VM research). Open
   an issue first if you want to work out of order.
 - **Cite real sources.** If a fix is based on public vulnerability research (a CVE,

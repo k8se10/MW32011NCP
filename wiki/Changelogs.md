@@ -4,7 +4,7 @@ Condensed release history. Full, itemized detail lives in [`PATCHNOTES.md`](http
 
 ## v0.0.7-x64 — Alpha (2026-12-27) — Built into the game, current release
 
-Button icons and all of NCP's settings are drawn by the game itself, in its own text and its own Options menu (Options, NCP SETTINGS). New: an emote wheel with music and a party mode (hold B; not in Multiplayer), Vulkan in Multiplayer, a choice of graphics card, signed add-ons (how live events arrive), signed updates and Plugin API 2. Controls work from the first second of a level without a click. AI textures are kept in packs, and ray tracing is steadier (still off by default).
+The last mod release of 2026. Button icons and all of NCP's settings are drawn by the game itself, in its own text and its own Options menu (Options, NCP SETTINGS). New: an emote wheel with music and a party mode (hold B; not in Multiplayer), Vulkan in Multiplayer, a choice of graphics card, signed add-ons (how live events arrive), signed updates and Plugin API 2. Controls work from the first second of a level without a click. Vulkan needs much less memory, AI textures are kept in packs, and ray tracing is steadier (still off by default).
 
 ## v0.0.6-x64 — Alpha (2026-12-10) — Hotfix, LTS
 
@@ -20,7 +20,7 @@ Fixes the texture cache builder, which wrote its cache to `tools\texture_upscale
 
 ## v0.0.3-x64 — Alpha (2026-09-27)
 
-The biggest release yet: native Vulkan rendering by default in Campaign/Survival, opt-in NVIDIA DLSS/DLAA, major performance fixes, the small-room reverb fix, and controller menu navigation in Multiplayer. It never shipped the netcode security plugin (no x64 release did before `v0.0.4-x64`).
+Native Vulkan rendering by default in Campaign/Survival, opt-in NVIDIA DLSS/DLAA, major performance fixes, the small-room reverb fix, and controller menu navigation in Multiplayer. It never shipped the netcode security plugin (no x64 release did before `v0.0.4-x64`).
 
 ## v0.0.2-x64 — Alpha (2026-09-23) — archived
 

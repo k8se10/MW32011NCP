@@ -4,8 +4,8 @@ The full developer documentation is in [`plugin_api/`](plugin_api/README.md): th
 
 A plugin is a plain x64 DLL that `d3d9.dll` (the loader) loads from the `plugins` folder at startup. It gets:
 
-- **The whole game process:** hooks, memory read and write (including code pages), pattern scanning and executable memory. This is the *process API* (`mw3ncp_plugin_api.h`, version 2).
-- **The whole mod:** settings, controller state, key and bind input, on-screen messages and modals, per-frame and script-notify events, and the game addresses NCP has resolved. This is the *Core API* (`mw3ncp_core_api.h`, version 6).
+- **The whole game process:** hooks, memory read and write (including code pages), pattern scanning and executable memory. This is the *process API* (`mw3ncp_plugin_api.h`, version 3).
+- **The whole mod:** settings, controller state, key and bind input, on-screen messages and modals, per-frame and script-notify events, and the game addresses NCP has resolved. This is the *Core API* (`mw3ncp_core_api.h`, version 9).
 - **Each other:** a message bus and a shared blob store, so plugins can talk to each other and to the mod without knowing who else is loaded.
 
 The API only exists on x64. The x86 line is frozen and gets no updates.

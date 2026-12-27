@@ -4,7 +4,7 @@
 
 ## Requirements
 
-- **Windows, x64** (matching the game's own current binaries) — this project does not run on macOS/Linux directly.
+- **Windows, x64** (matching the game's own current binaries) — there is no macOS or Linux version. It can run through Proton; see [[Compatibility]].
 - **Retail Steam copy of Call of Duty: Modern Warfare 3 (2011)**. Campaign/Survival (`iw5sp.exe`) has full support; Multiplayer (`iw5mp.exe`) has partial support. See [[Compatibility]] for what is and isn't supported.
 - An XInput-compatible controller (any Xbox controller), or a DualSense, which is read natively. See [[Controller Setup]].
 
@@ -25,7 +25,7 @@ From `v0.0.5-x64` on, the game checks for updates when it starts and offers to i
 
 ## Uninstalling
 
-Delete `d3d9.dll` and the `plugins` folder from the install folder. Nothing else is modified — the base game files are never touched, so uninstalling is just removing those two.
+Delete `d3d9.dll`, `d3d9.pdb`, `NCPConfigurator.exe` and the `plugins`, `tools` and `custom_assets` folders from the install folder. The base game files are never touched. Optional: `mw3ncp_config.ini`, `mw3ncp_state.ini`, the logs, the `texture_upscale_cache` folder and `%LOCALAPPDATA%\MW32011NCP`.
 
 ## A Gotcha to Know About
 

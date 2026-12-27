@@ -97,7 +97,7 @@ The heavy graphics features start switched off. Run `NCPConfigurator.exe` to tur
 > **Not sure? Use x64.** It's about the game's version, not your PC. To check, start MW3 and find it in Task Manager: "(32 bit)" after its name means x86. The wrong one won't work and can stop the game from starting.
 
 <p align="center">
-<img src="assets/readme/updates.svg" width="100%" alt="How updates work. The mod reads the list of releases, asks before downloading, checks the size and SHA-256, swaps the files while you play, and loads the new version next time.">
+<img src="assets/readme/updates.svg" width="100%" alt="How updates work. The mod reads the list of releases, asks before downloading, checks the size and SHA-256, swaps the files while you wait in the main menu, and opens the game again on the new version.">
 </p>
 
 <details>
@@ -110,7 +110,7 @@ The heavy graphics features start switched off. Run `NCPConfigurator.exe` to tur
 | `plugins\mw32011nsp_security.dll` | The netcode security fixes |
 | `plugins\vi_emotes.dll` | The emote wheel (**B** on the keyboard). Campaign, Special Ops and Survival only |
 | `NCPConfigurator.exe` | The settings window, with graphics presets |
-| `tools\level_builder\` | Builds event levels from your own game files, so nothing of the game has to be downloaded (from the next release) |
+| `tools\level_builder\` | Builds event levels from your own game files, so nothing of the game has to be downloaded |
 | `tools\TextureCacheBuilder.exe` | Builds the AI texture cache with the game closed, which is much faster |
 | `custom_assets\` | The mod's menu background and logo, and softer wind-blown dust |
 | `d3d9.pdb`, `plugins\mw32011ncp.pdb` | Debug symbols, which make crash reports more useful |
@@ -133,7 +133,7 @@ The heavy graphics features start switched off. Run `NCPConfigurator.exe` to tur
 
 1. Close the game.
 2. Delete `d3d9.dll`, `d3d9.pdb`, `NCPConfigurator.exe`, and the `plugins`, `tools` and `custom_assets` folders. If you keep third-party plugins or your own texture replacements in those folders, move them out first.
-3. Optional: delete `mw3ncp_config.ini`, `mw3ncp_state.ini`, `proxy_d3d9.log`, `ncp_loader.log`, the `texture_upscale_cache` folder, and `%LOCALAPPDATA%\MW32011NCP` (the Vulkan and DLSS files the mod unpacks there).
+3. Optional: delete `mw3ncp_config.ini`, `mw3ncp_state.ini`, `proxy_d3d9.log`, `ncp_loader.log`, `ncp_level_build.log`, `iw5sp_d3d9.log`, the `texture_upscale_cache` folder, and `%LOCALAPPDATA%\MW32011NCP` (the Vulkan and DLSS files the mod unpacks there).
 
 The game is back to how it was. The mod never changes the game's programs or data files.
 
@@ -161,7 +161,7 @@ MW3 came to PC in 2011 with no controller support at all. There was no hidden se
 Then, on 3 September 2026, MW3 got its first real update in its history. Activision rebuilt it from 32-bit to 64-bit, and every address the mod relied on was wrong overnight. All of it had to be found again, in new programs, from scratch. The whole 32-bit line was archived the next day.
 
 <p align="center">
-<img src="assets/readme/scan.svg" width="100%" alt="The mod looks for 98 byte patterns in the running game. Six are shown, for movement, weapon switch, the pause menu, the blur loop, menus and echo. ?? marks bytes that can change between builds.">
+<img src="assets/readme/scan.svg" width="100%" alt="The mod looks for 117 byte patterns in the running game. Six are shown, for movement, weapon switch, the pause menu, the blur loop, menus and echo. ?? marks bytes that can change between builds.">
 </p>
 
 So NCP stopped trusting addresses. Each time the game starts, it finds the engine's functions by their shape. If a pattern matches nothing, or more than one place, the mod refuses to use it rather than guess.
@@ -205,7 +205,7 @@ The curve gives you slow, steady aim near the middle and full speed at the edge.
 | | Status in <a href="https://github.com/k8se10/MW32011NCP/releases/tag/v0.0.7-x64"><img src="https://img.shields.io/badge/v0.0.7--x64-b4e61e?style=flat-square" alt="v0.0.7-x64"></a> |
 |---|---|
 | **Survival** | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> Every core control, Predator Missile guidance included |
-| **Campaign** | <img src="https://img.shields.io/badge/Best_effort-ffb52e?style=flat-square" alt="Best effort"> Playable, but not held to the same testing as Survival |
+| **Campaign** | <img src="https://img.shields.io/badge/Best_effort-ffb52e?style=flat-square" alt="Best effort"> Playable, but not held to the same testing as Survival until `v0.0.8-x64` |
 | **Multiplayer** | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> Menu navigation only. In-game controls are <img src="https://img.shields.io/badge/Held_back-ff4b3e?style=flat-square" alt="Held back"> |
 | **Xbox pads and any XInput controller** | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> Plug in and play |
 | **DualSense** | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> Read natively over Bluetooth. USB isn't confirmed by a second tester yet |
@@ -229,12 +229,14 @@ The curve gives you slow, steady aim near the middle and full speed at the edge.
 | LB / RB | Tactical / Lethal |
 | D-pad | Action slots: killstreaks, attachments, squadmate call-in |
 | Start | Open/close the pause menu; skip cutscenes |
-| Back | Scoreboard (Multiplayer only; Campaign/Survival have none) |
+| Back | Opens the emote wheel once you have the emotes (hold, choose with the right stick) |
 | D-pad + A/B in menus | Menu navigation (main menu, pause, buy stations) |
 
 Full control map and stance details: [wiki Controller Setup](https://github.com/k8se10/MW32011NCP/wiki/Controller-Setup).
 
 </details>
+
+Everything below is also in the game, under **Options, NCP SETTINGS**.
 
 <details>
 <summary><b>How to change the button layout</b></summary>
@@ -364,8 +366,8 @@ Real-ESRGAN redraws the game's textures at 2x, 3x or 4x and keeps the results, s
 <details>
 <summary><b>How to switch the renderer (Vulkan or the game's own Direct3D 9)</b></summary>
 
-Vulkan is the default in Campaign/Survival and is needed for DLSS. The game's original Direct3D 9 renderer is still
-fully supported if Vulkan gives you trouble.
+Vulkan is the default and is needed for DLSS. The game's original Direct3D 9 renderer is still fully supported if
+Vulkan gives you trouble.
 
 1. In `[Video]`, set `GraphicsApi=Vulkan` or `GraphicsApi=LegacyD3D9`.
 2. Save and **restart the game**.
@@ -538,7 +540,7 @@ NCP checks the incoming data before the vulnerable code sees it. There's nothing
 A plugin is a normal 64-bit DLL. It can hook game functions, read and write memory and search for patterns. Since `v0.0.7-x64`, Plugin API 2 opens up the mod as well: settings, controller, on-screen messages, drawing in the 3D world, the loaded map, and a message bus so plugins can talk to each other.
 
 <p align="center">
-<img src="assets/readme/api.svg" width="100%" alt="The 63 functions in the Core API by version: 22 in version 1, then 5, 17, 2, 6, 5, 4 and 2 more.">
+<img src="assets/readme/api.svg" width="100%" alt="The 66 functions in the Core API by version: 22 in version 1, then 5, 17, 2, 6, 5, 4, 2 and 3 more.">
 </p>
 
 | Example | What it does |
@@ -602,7 +604,7 @@ Some of the best fixes aren't features. They're problems in the game itself, fou
 | **It reloads its fonts and text when nothing has changed**, costing 90 to 100 ms each time | The reload is skipped | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **A leftover "menu is open" flag swallows your controls** at the start of a level | The flag is cleared when the level starts | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **Two threads share a value with no lock**, for all 46 kinds of game asset | A lock was added around both | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
-| **There's a hard limit of 4,448 loaded images**, and the game closes with an error when it's passed | The pool is made larger when AI textures need it | <img src="https://img.shields.io/badge/Opt--in-4d9dff?style=flat-square" alt="Opt-in"> |
+| **There's a hard limit of 4,448 loaded images**, and the game closes with an error when it's passed | The pool is made larger when AI textures or event levels need it | <img src="https://img.shields.io/badge/Opt--in-4d9dff?style=flat-square" alt="Opt-in"> |
 
 The full trail, dead ends included, is public. <a href="re_notes/known_issues_x64.md"><img src="https://img.shields.io/badge/Known_issues_and_research-a78bfa?style=for-the-badge" alt="Known issues and research"></a> <a href="re_notes/x64_migration/renderer_end_to_end.md"><img src="https://img.shields.io/badge/Renderer_notes-0f1214?style=for-the-badge" alt="Renderer notes"></a> <a href="external_reviews/README.md"><img src="https://img.shields.io/badge/Independent_reviews-0f1214?style=for-the-badge" alt="Independent reviews"></a>
 
@@ -610,7 +612,7 @@ The full trail, dead ends included, is public. <a href="re_notes/known_issues_x6
 
 ## Status
 
-**Alpha.** Expect some bugs and unfinished features. **Survival is the best way to play**, and its controls gate every release. Campaign is best effort. Multiplayer and security work never hold a release back.
+**Alpha.** Expect some bugs and unfinished features. **Survival is the best way to play.** Campaign is playable, but not every mission has been checked; from `v0.0.8-x64` it has to pass the same tests as Survival. Multiplayer has menus on a controller, not matches yet.
 
 > [!WARNING]
 > **With every graphics feature on at once**, the game can take a long time to load a level and, rarely, lose the graphics card to a black screen. Use a lower preset, and restart the game if it happens.
@@ -623,7 +625,7 @@ The full trail, dead ends included, is public. <a href="re_notes/known_issues_x6
 | **Long waits at launch or level load, rare black screen, with every visual enhancement on** | <img src="https://img.shields.io/badge/Medium-ffb52e?style=flat-square" alt="Medium"> | The waits are normal, not a failure or freeze of the mod: the 2011 engine loads far more, and far larger, textures than it was built for and carries on by itself. Rarely the GPU is lost after heavy curved-surface tessellation and the screen goes black. **Use fewer enhancements** (`TextureRenderRes=1x`, `CurvedSurfaces=0`, or a lower preset); restart after a black screen. Mitigated: the full enhancement stack is reported running well with these fixes in; the rare GPU device loss is still unresolved, though the mod now tries to restart the renderer after one. [Issue #30](re_notes/known_issues_x64.md) |
 | Rare black screen or crash at launch or around a display-mode change | <img src="https://img.shields.io/badge/High-ff4b3e?style=flat-square" alt="High"> | **Restart the game, up to twice.** Saves and settings aren't affected. A root cause was fixed in `v0.0.4-x64`; report it if it still happens (`known_issues_x64.md` issue #12) |
 | Render scale above 100% can stutter on some maps and modes | <img src="https://img.shields.io/badge/Medium-ffb52e?style=flat-square" alt="Medium"> | See the [render scale caution](#graphics-and-performance) |
-| Pause-menu Back icon may flicker | <img src="https://img.shields.io/badge/Low-66727a?style=flat-square" alt="Low"> | Cosmetic; Back still works. A fix shipped in `v0.0.3-x64` but isn't confirmed yet |
+| Pause-menu Back icon may flicker | <img src="https://img.shields.io/badge/Low-66727a?style=flat-square" alt="Low"> | Only with the older icons (`[Bindings] EngineGlyphs=0`). Cosmetic; Back still works |
 | Button icons in prompts during a match | <img src="https://img.shields.io/badge/Low-66727a?style=flat-square" alt="Low"> | New: the game draws them itself. The menus are confirmed, prompts in a match only offline. `[Bindings] EngineGlyphs=0` brings the older icons back |
 | AC-130 gun switching (105/40/25mm) | <img src="https://img.shields.io/badge/Low-66727a?style=flat-square" alt="Low"> | The gunship script listens for the `weapnext` command, which Y sends through the game's own bind dispatcher (since `v0.0.5-x64`). Likely works; not yet confirmed in game |
 | SMAA anti-aliasing | <img src="https://img.shields.io/badge/Parked-66727a?style=flat-square" alt="Parked"> | Off by default; not good enough to ship yet |
@@ -644,9 +646,9 @@ The full trail, dead ends included, is public. <a href="re_notes/known_issues_x6
 - Campaign scripted button prompts (for example the "Dust to Dust" chopper jump).
 - Controller button icons for interact, pickup, swap, throwback, reload, mantle and menu hints.
 - Motion blur, render scale, Vulkan, DLSS/DLAA, frame pacing and the performance fixes.
+- The emote wheel, in-game updates, and signed add-ons from the offer to running after the restart.
 
-Not yet confirmed live: the Survival buy-station prompt icons, the plugin API's hook and memory access, DualSense
-gyro, FSR sharpening, forced shadows, keyboard/mouse safe mode. Full breakdown: [wiki Known Issues](https://github.com/k8se10/MW32011NCP/wiki/Known-Issues).
+Not yet confirmed live: the Survival buy-station prompt icons, DualSense gyro, FSR sharpening, forced shadows, keyboard/mouse safe mode. Full breakdown: [wiki Known Issues](https://github.com/k8se10/MW32011NCP/wiki/Known-Issues).
 
 </details>
 
@@ -683,9 +685,9 @@ Multiplayer is a separate program, `iw5mp.exe`, so every feature is found and ch
 | | Supported |
 |---|---|
 | **Game** | Call of Duty: Modern Warfare 3 (2011), Steam |
-| **Modes** | Survival (recommended), Campaign (best effort), Multiplayer (partial) |
+| **Modes** | Survival (recommended), Campaign, Special Ops, Multiplayer (partial) |
 | **Controllers** | Xbox 360, One and Series, any XInput pad, DualSense; DualShock 4 through Steam Input or DS4Windows |
-| **Steam Deck and Linux** | Players reported the 32-bit line working through Proton. The 64-bit line isn't tested there yet |
+| **Steam Deck and Linux** | Runs through Proton with the default `GraphicsApi=Vulkan`, but not regularly tested there. The game's own Direct3D 9 mode doesn't work there |
 | **Not supported** | Pirated or cracked copies, and Plutonium |
 
 <a href="https://github.com/k8se10/MW32011NCP/wiki/Compatibility"><img src="https://img.shields.io/badge/Mission_by_mission-0f1214?style=for-the-badge" alt="Mission by mission"></a> <a href="LTS_POLICY.md#support-scope"><img src="https://img.shields.io/badge/Support_policy-0f1214?style=for-the-badge" alt="Support policy"></a>
@@ -779,22 +781,22 @@ Check the [known gaps](#status-and-known-gaps) first: listed items are already b
 
 ## New in v0.0.7-x64
 
-This release modernises the game and expands it, and stays faithful to it: the new parts are drawn by the game itself, in its own menus and its own text.
+**The last mod release of 2026, and a massive one.** It modernises the game and expands it, and stays faithful to it: the new parts are drawn by the game itself, in its own menus and its own text.
 
 | New | Status |
 |---|---|
 | **Button icons inside the game's own text**, on every prompt and menu, in every language | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> in the menus, <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> in matches |
 | **All of NCP's settings in the game's own Options**, with sliders and a screen for the controller's buttons | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
 | **An emote wheel with music and a party mode.** Hold **B** on the keyboard; the emotes are a download you accept first | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
-| **Signed add-ons**, which is how live events reach you, and updates that must carry this project's signature | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
+| **Signed add-ons**, which is how live events reach you, and updates that must carry this project's signature | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **Vulkan in Multiplayer** | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **Choose which graphics card runs the game** | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
 | **Controls that work from the first second of a level**, without a click | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **Steadier ray tracing:** no more flicker on plants or skipped pixels (still off by default) | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **AI textures in packs**, instead of 18,000 loose files that stalled level loads | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
-| **Much less memory on Vulkan:** each texture is kept once instead of twice, which matters most in big levels and with AI textures | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
+| **Much less memory on Vulkan:** each texture is kept once instead of twice, which matters most in big levels and with AI textures | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **A try at recovering from a lost graphics card**, instead of a permanent black screen | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
-| **Plugin API 2:** the whole game and the whole mod, open to plugins | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
+| **Plugin API 2:** the whole game and the whole mod, open to plugins | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 
 Crouch no longer gets stuck, the Survival ready-up prompt stays when a teammate readies, and a rare crash during the intro video is fixed at its cause. Those three are checked in code and offline, not yet in a match.
 
@@ -859,13 +861,14 @@ Archived releases aren't offered or supported, so update if you're on one. Anyon
 
 ## How it works
 
-The game loads `d3d9.dll` from its own folder before the Windows one, so nothing needs injecting. That file is a small loader, and it starts the other parts. Each works without the other, and real Direct3D calls pass straight through.
+The game loads `d3d9.dll` from its own folder before the Windows one, so nothing needs injecting. That file is a small loader, and it starts the other parts. The mod and the security fixes each work without the other, and real Direct3D calls pass straight through.
 
 | Part | File in the game folder | Source | What it does |
 |---|---|---|---|
 | **Loader** | `d3d9.dll` | [`loader/`](loader/) | Loads the other parts, hosts the [plugin API](PLUGIN_API.md), checks [`versions.json`](versions.json) for updates |
 | **NCP** (the mod) | `plugins\mw32011ncp.dll` | [`proxy_d3d9/`](proxy_d3d9/) | Controller support, graphics features, button icons, `mw3ncp_config.ini`; picks Vulkan or Direct3D 9 |
 | **NSP** (netcode security) | `plugins\mw32011nsp_security.dll` | [`security/`](security/) | Patches the base game's netcode vulnerabilities in every mode |
+| **Emote wheel** | `plugins\vi_emotes.dll` | [`emotes/mw3/`](emotes/mw3/) | Emotes with music and a party mode. Needs NCP; never loaded in Multiplayer |
 
 <details>
 <summary><b>Design rules</b></summary>
@@ -890,7 +893,7 @@ The game loads `d3d9.dll` from its own folder before the Windows one, so nothing
 | [`security/`](security/) | Netcode security component (formerly the separate `MW32011NSP` repo, merged with its full history 2026-09-12) | Own [`security/LICENSE`](security/LICENSE), with one responsible-disclosure clause |
 | [`dxvk/`](dxvk/) | `MW32011DXVK`, this project's fork of DXVK for MW3 | zlib/libpng, see [`dxvk/README.md`](dxvk/README.md) |
 | [`emotes/`](emotes/) | VI-MW3-Emotes, the emote wheel for MW3 (shipped as `plugins\vi_emotes.dll`) and GTA VI (source only). Holds no emotes, music or props | **MIT**, see [`emotes/LICENSE`](emotes/LICENSE) |
-| [`tools/iw5oat/`](tools/iw5oat/) | Fork of OpenAssetTools for 64-bit MW3 zone files. Developer tooling only, never shipped to players | **GPLv3**, see [`tools/iw5oat/LICENSE`](tools/iw5oat/LICENSE) |
+| [`tools/iw5oat/`](tools/iw5oat/) | Fork of OpenAssetTools for 64-bit MW3 zone files. Two of its programs ship in `tools\level_builder\` | **GPLv3**, see [`tools/iw5oat/LICENSE`](tools/iw5oat/LICENSE) |
 | [`tools/ncp_mcp/`](tools/ncp_mcp/README.md) | `mw32011ncpmcp`, an MCP server for development: tiered permissions, confirmation tokens and the project rules enforced in code. Developer tooling only, never shipped to players | This repo's [`LICENSE`](LICENSE) |
 
 Technical deep dive: [wiki Technical Documentation](https://github.com/k8se10/MW32011NCP/wiki/Technical-Documentation),
@@ -946,7 +949,9 @@ This project is built in spare time and is free: no ads and no paid features. If
   texture upscaling.
 - **[OpenAssetTools](https://github.com/Laupetin/OpenAssetTools)** (`tools/iw5oat/`, GPLv3), based on
   [GuilhermeLobr's MW3 x64 fork](https://github.com/GuilhermeLobr/OpenAssetTools-X64-IW5-IW4x/tree/mw3-x64-support).
-  Developer tooling, merged with its full history.
+  Merged with its full history. `Linker.exe` and `Unlinker.exe` ship in `tools\level_builder\`.
+- **[GSC Tool](https://github.com/xensik/gsc-tool)** by xensik (GPLv3), and **Python**, **NumPy** and **Pillow** under
+  their own licences: also in `tools\level_builder\`, unchanged, with every licence in its `licenses` folder.
 
 **Emotes**
 

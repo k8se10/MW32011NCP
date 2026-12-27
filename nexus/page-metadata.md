@@ -23,10 +23,9 @@ most mature piece, just add the security-related ones alongside them.
 - Retail Steam copy of Call of Duty: Modern Warfare 3 (2011), current version
   (post the 2026-09-03 64-bit recompile)
 - Windows, x64
-- A real Xbox/PS/generic XInput-compatible controller
+- For controller play: an Xbox or other XInput controller, or a DualSense
 
-No other mods required. Does not modify any base game file on disk — the DLL
-is the entire install.
+No other mods required. Does not modify any base game file on disk.
 
 ## Permissions / credits
 Full ready-to-paste text is in `credits.md` (converted to `credits.bbcode.txt`
@@ -45,8 +44,8 @@ welcomed (see `CONTRIBUTING.md`).
 3. Check `proxy_d3d9.log` (appears in the same folder) if anything goes
    wrong.
 
-Uninstall: delete `d3d9.dll` and the `plugins` folder. Nothing else was
-touched.
+Uninstall: delete `d3d9.dll`, `d3d9.pdb`, `NCPConfigurator.exe` and the
+`plugins`, `tools` and `custom_assets` folders. Nothing else was touched.
 
 ## Main file
 

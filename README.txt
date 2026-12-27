@@ -8,18 +8,19 @@ the game's own real engine functions, not a keyboard/mouse emulation
 mapper), a visual/performance enhancement suite (render scale, motion blur,
 FSR sharpening, frame pacing, Vulkan rendering and optional NVIDIA
 DLSS/DLAA), and four fixes for real, exploitable vulnerabilities in MW3's
-own base-game netcode -- all built in and enabled by default, except DLSS,
-which is opt-in.
+own base-game netcode. Controller support, Vulkan and the netcode fixes are
+on from the start; the heavy graphics features start switched off.
 
 Survival's own controller support is Gameplay Complete: every core control
-is live-confirmed working, including Predator Missile guidance. Campaign
-ships best-effort (never a release gate, same as the prior 32-bit line).
+is live-confirmed working, including Predator Missile guidance. Campaign is
+playable, but not every mission has been checked; that is v0.0.8-x64.
 Multiplayer has controller menu navigation (D-pad + A/B, B back) but no
 in-game controller support yet; render scale and the performance fixes work
 there too.
 
 NEW IN v0.0.7-x64
 -----------------
+The last mod release of 2026, and a massive one.
 - Button icons are part of the game's own text (Campaign, Special Ops, Survival).
   [Bindings] EngineGlyphs=0 brings the older icons back.
 - All of NCP's settings are in the game: Options, NCP SETTINGS.
@@ -31,6 +32,7 @@ NEW IN v0.0.7-x64
 - Vulkan works in Multiplayer too, and you can choose the graphics card
   (PreferredGpuName).
 - Controls work at the start of a level without a click.
+- Much less memory with Vulkan: each texture is kept once instead of twice.
 - AI textures are kept in packs, which load faster. Ray tracing no longer
   flickers on plants; it is still unfinished and off by default.
 - Plugin API 2 for people who write plugins.
@@ -41,19 +43,9 @@ From v0.0.5-x64 and v0.0.6-x64: Vulkan with NVIDIA DLSS/DLAA at any render
 scale, AI texture upscaling (opt-in, TextureRenderRes), curved surfaces
 (preview), depth-aware dust (beta), and NCPConfigurator.exe with presets.
 
-Still here from v0.0.4-x64: no launch crashes from long log lines, the
-close-up shadow fix and the netcode security plugin. From v0.0.3-x64: Vulkan by default in Campaign/Survival
-(GraphicsApi=LegacyD3D9 to go back), major performance fixes, the small-room
-reverb fix and Multiplayer menu navigation.
-
-IMPORTANT -- render scale above 100%: this release fixed the main cause of
-render scale's disproportionate cost, but the safe ceiling is still not one
-fixed percentage -- it depends on the mode, the map and your hardware.
-Before this fix, 200% was clean in Campaign/Survival but stuttered in
-Multiplayer, and Multiplayer hasn't been re-measured since. Test any
-increase deliberately in the mode you actually play; if you see stutter,
-lower it back toward 100% rather than trusting a number that was safe
-somewhere else. Full detail in PATCHNOTES.md.
+IMPORTANT -- render scale above 100%: how high stays smooth depends on the
+mode, the map and your hardware. Raise it in steps and test the mode you
+actually play. If you see stutter, lower it back toward 100%.
 
 INSTALL
 -------
@@ -83,7 +75,8 @@ all of this off (no network access at all), set CheckForUpdates=0 under
 
 UNINSTALL
 ---------
-Delete d3d9.dll and the plugins folder (and mw3ncp_config.ini / mw3ncp_state.ini / proxy_d3d9*.log / ncp_loader.log
+Delete d3d9.dll, d3d9.pdb, NCPConfigurator.exe and the plugins, tools and
+custom_assets folders (and mw3ncp_config.ini / mw3ncp_state.ini and the logs
 if you want to remove your settings too). The Vulkan/DLSS runtime files the
 DLL extracts on launch live in %LOCALAPPDATA%\MW32011NCP\runtime_x64\ and
 can be deleted too. The base game files are never modified.

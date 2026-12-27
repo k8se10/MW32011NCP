@@ -17,7 +17,7 @@ Only the first one has been confirmed in game so far.
 
 ## Fixed in `v0.0.5-x64` and later
 
-These shipped in `v0.0.5-x64` and are carried by `v0.0.6-x64`. None of them have been live-tested.
+These shipped in `v0.0.5-x64` and are in every release since. They have not been checked one by one in game.
 
 | Problem in `v0.0.4-x64` | Fix |
 |---|---|
@@ -35,7 +35,7 @@ These shipped in `v0.0.5-x64` and are carried by `v0.0.6-x64`. None of them have
 | **Hangs with every visual enhancement on** | Normal long waits on map load as the 2011 engine works through a lot of data; not a mod freeze. See the README known gaps. |
 | **Button icons in prompts during a match** | New in `v0.0.7-x64`: the game draws them itself. The menus are confirmed, prompts in a match are only tested offline. `[Bindings] EngineGlyphs=0` brings the older icons back. |
 | **Rare black screen or crash around launch or a display-mode switch** | Not fully root-caused. If you hit a black screen, restart the game (up to twice). Your save and settings are not affected. |
-| **Pause-menu Back glyph flickers** | Cosmetic only; Back still works. |
+| **Pause-menu Back glyph flickers** | Only with the older icons (`EngineGlyphs=0`). Cosmetic; Back still works. |
 | **Main-menu glyph alignment** (GitHub issue #3, item 5) | Deferred to later work. |
 | **AC-130 gun switching (105mm/40mm/25mm)** | The gunship script switches guns on the `weapnext` command, which Y has sent through the game's own bind dispatcher since `v0.0.5-x64`. Likely works; not confirmed in game. |
 | **SMAA** | Built, but off and parked: even its plain capture-and-redraw path looked worse than off. |
@@ -52,8 +52,6 @@ These shipped in `v0.0.5-x64` and are carried by `v0.0.6-x64`. None of them have
 | Feature | Note |
 |---|---|
 | NCP's settings in the game's own Options | Sliders and the controller buttons screen, tested offline on the game's own menu files |
-| Signed add-ons and signed updates | Tested offline with real signed packages |
-| Plugin API | Loader, hook and memory access |
 | DualSense gyro aim | Preview; needs testing on real hardware |
 | FSR 1.0 sharpening | Runs without crashing; visual effect not yet confirmed |
 | `[Video] ForceHighQualityShadows` | Forced anisotropic filtering and forced lighting are confirmed working |

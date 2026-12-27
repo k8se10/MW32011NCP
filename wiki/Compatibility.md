@@ -16,7 +16,7 @@ This project is built and verified only against **retail Steam MW3**.
 | Client | SP/MP | Status |
 |---|---|---|
 | **Retail Steam (Windows)** | Both | ✅ Supported, the only verified target |
-| Retail Steam via Proton (Steam Deck/Linux) | SP/Survival | Players reported it working on the old 32-bit line, including on Steam Deck. Not yet tested on the x64 line. |
+| Retail Steam via Proton (Linux, Steam Deck) | SP/Survival | 🟡 Runs with the default `GraphicsApi=Vulkan`; the game's own Direct3D 9 mode does not work there. Not regularly tested, and the x64 line is not yet confirmed on a Steam Deck. |
 | Plutonium — Multiplayer | MP | ⚠️ **Do not use — see the warning below** |
 | Plutonium — Singleplayer | SP | Different binary from retail; not investigated |
 | AlterWare IW5-Mod | SP + Spec Ops | Not investigated |
@@ -31,7 +31,7 @@ This project is built and verified only against **retail Steam MW3**.
 | Mode | Status |
 |---|---|
 | **Survival** | ✅ Recommended. Every core control is live-confirmed, including Predator Missile guidance. |
-| **Campaign** | 🟡 Best-effort. Playable on controller; not held to Survival's live-test bar. |
+| **Campaign** | 🟡 Playable on controller. Not every mission has been checked; from `v0.0.8-x64` it has to pass the same tests as Survival. |
 | **Special Ops missions** | 🟡 Not tracked mission by mission. They run on the same binary as Campaign/Survival. |
 | **Multiplayer** | 🟡 Partial. Controller menu navigation, Vulkan (since `v0.0.7-x64`), render scale, the performance fixes and the netcode fixes. No controller movement, aiming, firing, Sprint or Hold Breath yet (built, held back over a jitter bug); DLSS, motion blur, FSR and the emote wheel are Campaign/Survival-only. |
 

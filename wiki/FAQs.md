@@ -36,7 +36,7 @@ Any XInput controller works, which covers every Xbox controller. DualSense (PS5)
 
 ### Does this work on Steam Deck / Linux?
 
-Players reported the old 32-bit line working through Proton, including on Steam Deck. The x64 line hasn't been tested there yet. See [[Compatibility]].
+It runs through Proton. Keep `GraphicsApi=Vulkan` (the default), because the game's own Direct3D 9 mode doesn't work there. It isn't regularly tested, and nobody has confirmed the x64 line on a Steam Deck yet; players did report the old 32-bit line working on one. See [[Compatibility]].
 
 ### Why doesn't [feature X] work yet?
 
@@ -44,7 +44,7 @@ Check [[Known Issues]] first. It lists what's confirmed working, what's built bu
 
 ### How does this actually work, technically?
 
-The game loads `d3d9.dll` from its own folder (standard Windows DLL search order). From `v0.0.5-x64` on the project is three parts: that `d3d9.dll` is a small loader, the mod itself (NCP) is `plugins\mw32011ncp.dll`, and the netcode security patches (NSP) are `plugins\mw32011nsp_security.dll`. The mod finds the game's internal input functions by signature scanning once at startup, hooks them, and feeds them from the controller on the game's own frame tick. See [[Technical Documentation]].
+The game loads `d3d9.dll` from its own folder (standard Windows DLL search order). That `d3d9.dll` is a small loader. The mod itself (NCP) is `plugins\mw32011ncp.dll`, the netcode security patches (NSP) are `plugins\mw32011nsp_security.dll`, and the emote wheel is `plugins\vi_emotes.dll`. The mod finds the game's internal input functions by signature scanning once at startup, hooks them, and feeds them from the controller on the game's own frame tick. See [[Technical Documentation]].
 
 ## Development
 

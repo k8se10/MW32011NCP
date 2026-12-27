@@ -10,8 +10,7 @@ tracked in this repo and will be silently overwritten by the next sync.
 This exists because this project got burned by exactly the failure mode
 it prevents: the wiki sat stuck at `v0.2.1` for weeks while the rest of the
 project moved on through several releases, purely because syncing it was a
-manual, easy-to-forget step with nothing tracking it (`CLAUDE.md`'s own
-"Keeping this file current" section, 2026-08-19). Version-controlling the
+manual, easy-to-forget step with nothing tracking it. Version-controlling the
 wiki's own content here, same as every other doc in this repo, closes that
 gap the same way `PATCHNOTES.md`'s own "update in the same pass" rule
 already does for release notes.

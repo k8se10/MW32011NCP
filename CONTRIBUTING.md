@@ -44,10 +44,10 @@ requirements — read that instead for anything under `security/`.
 - **`iw5sp.exe` (Campaign/Survival) and `iw5mp.exe` (Multiplayer) are
   separate efforts.** Don't assume a function or offset found in one binary
   carries over to the other — each needs its own independently-found
-  signature. Multiplayer work has not started; there's an open, unresolved
-  question about anti-cheat exposure from code injection on `iw5mp.exe` that
-  needs discussion before that work begins — raise an issue first rather
-  than opening a PR for MP injection.
+  signature. Multiplayer has menu navigation, Vulkan, render scale and the
+  performance and netcode fixes; controller play in matches is built but held
+  back. VAC is active there, so open an issue before you start on anything
+  for `iw5mp.exe` (see `re_notes/mp_vac_risk_assessment.md`).
 - **Verify live before calling anything done.** A hook that "should work" but
   hasn't been run against the actual game isn't done. PRs touching movement,
   look/aim, buttons, sprint, or menu navigation should describe what was
@@ -92,11 +92,13 @@ The MCP server in [`tools/ncp_mcp/`](tools/ncp_mcp/README.md) lets an assistant 
 - Both target binaries (`iw5sp.exe`, `iw5mp.exe`) are 64-bit — build the
   proxy DLL as **x64**.
 - Build via MSBuild from a Developer Command Prompt (or after running
-  `vcvarsall.bat`), Release|x64. Three projects make up a release:
+  `vcvarsall.bat`), Release|x64. These make up a release:
   `loader/ncp_loader.vcxproj` (`d3d9.dll`, the loader),
-  `proxy_d3d9/proxy_d3d9.vcxproj` (`plugins\mw32011ncp.dll`, the mod) and
+  `proxy_d3d9/proxy_d3d9.vcxproj` (`plugins\mw32011ncp.dll`, the mod),
   `security/tools/ncp_plugin_netcode_fixes/ncp_plugin_netcode_fixes.vcxproj`
-  (`plugins\mw32011nsp_security.dll`). `tools/package_release.ps1` then
+  (`plugins\mw32011nsp_security.dll`), `emotes/mw3/build.bat`
+  (`plugins\vi_emotes.dll`) and `configurator/ncp_configurator.vcxproj`.
+  `tools/package_release.ps1` then
   builds the release zip in the exact name and layout the in-game updater
   expects. Version statuses and required-update ranges go in
   `release_policy.json`; never edit `versions.json`, a workflow generates it.
