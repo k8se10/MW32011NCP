@@ -899,15 +899,16 @@ constexpr int kVariantCount = 4;
     "by using this mod you accept and acknowledge it.\n\n"
 
 constexpr const char* kWelcomeFeatureList =
-    "\x02" "\xE2\x9C\x94 NEW: Biggest graphics update, suite complete\n"
-    "\x02" "\xE2\x9C\x94 NEW: AI textures, curved surfaces, dust (beta)\n"
-    "\x02" "\xE2\x9C\x94 NEW: NCPConfigurator.exe settings and presets\n"
-    "\x02" "\xE2\x9C\x94 NEW: In-game updates and version status\n"
-    "\x02" "\xE2\x9C\x94 Vulkan renderer with NVIDIA DLSS/DLAA\n"
+    "\x02" "\xE2\x9C\x94 NEW: Button icons drawn by the game itself\n"
+    "\x02" "\xE2\x9C\x94 NEW: All NCP settings in the game's own Options\n"
+    "\x02" "\xE2\x9C\x94 NEW: Signed add-ons, ready for live events\n"
+    "\x02" "\xE2\x9C\x94 NEW: Vulkan in Multiplayer, pick your graphics card\n"
     "\x02" "\xE2\x9C\x94 Controller support, prompts, vibration, MP menus\n"
     "\x02" "\xE2\x9C\x94 Four netcode security fixes (every mode, MP included)\n"
-    "\x02" "\xE2\x9C\x94 Render scale, FSR and motion blur\n"
+    "\x02" "\xE2\x9C\x94 NVIDIA DLSS/DLAA, render scale, FSR, motion blur\n"
+    "\x02" "\xE2\x9C\x94 AI textures, curved surfaces, dust (beta)\n"
     "\x02" "\xE2\x9C\x94 Plugin API for sub-mods";
+    // v0.0.7-x64 (2026-12-27): 9 lines again. Ray tracing is not claimed (off, experimental).
     // v0.0.5-x64 (2026-12-10): still 9 lines, so the measured space budget above holds. Every NEW line is backed by
     // PATCHNOTES: the AI upscaler (opt-in, TextureRenderRes), curved surfaces (preview, off), dust (beta, off), the
     // configurator and the loader/updater. Ray tracing is deliberately NOT claimed (parked for v0.0.6-x64).
