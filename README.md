@@ -31,16 +31,18 @@
 > [!IMPORTANT]
 > ## NCP's first live event: New Year 2027
 >
-> See in the new year inside Modern Warfare 3. The event plays live, at midnight, in four time zones. What happens in it stays a surprise.
+> See in the new year inside Modern Warfare 3. The event plays live, over midnight, in four time zones. What happens in it stays a surprise.
 >
-> | Showing | Doors open | Midnight |
+> **Be there before it starts: the doors close when the event begins, a few minutes before midnight.**
+>
+> | Showing, 31 December | Doors open | Event starts, doors close |
 > |---|---|---|
-> | **Asia-Pacific** | 31 Dec, 11:30 pm AEDT (12:30 UTC) | 13:00 UTC |
-> | **Europe** | 31 Dec, 11:30 pm UK time (23:30 UTC) | 00:00 UTC |
-> | **Americas East** | 31 Dec, 11:30 pm ET (04:30 UTC, 1 Jan) | 05:00 UTC |
-> | **Americas West** | 31 Dec, 11:30 pm PT (07:30 UTC, 1 Jan) | 08:00 UTC |
+> | **Asia-Pacific** | 11:30 pm AEDT (12:30 UTC) | 11:54 pm AEDT (12:54 UTC) |
+> | **Europe** | 11:30 pm UK time (23:30 UTC) | 11:54 pm UK time (23:54 UTC) |
+> | **Americas East** | 11:30 pm ET (04:30 UTC, 1 Jan) | 11:54 pm ET (04:54 UTC, 1 Jan) |
+> | **Americas West** | 11:30 pm PT (07:30 UTC, 1 Jan) | 11:54 pm PT (07:54 UTC, 1 Jan) |
 >
-> **Missed it?** It is replayed every hour, on the hour, for three days from 1 January, 09:00 UTC.
+> **Missed it?** It is replayed every hour, on the hour, for three days from 1 January, 09:00 UTC. The doors to a replay open 15 minutes before it and close when it starts.
 >
 > **To join** you need `v0.0.7-x64`, which is not out yet, a Steam copy of the game and an internet connection. The event is free and a separate download, which the game offers you when it starts. It runs in the Campaign and Special Ops game, not in Multiplayer.
 >
