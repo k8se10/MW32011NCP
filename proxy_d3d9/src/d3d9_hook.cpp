@@ -954,6 +954,7 @@ void BuildWelcomeModalText(char* msg, size_t msgSize)
 
 bool ShowWelcomeModalIfNewVersion()
 {
+    if (SecondCopy::IsSmall()) return false; // nobody there to read it
     char path[MAX_PATH] = {};
     GetModuleFileNameA(nullptr, path, MAX_PATH);
     char* slash = strrchr(path, '\\');

@@ -65,7 +65,7 @@ bool GetRuntimeDirX64(char* outDir, size_t outDirSize)
 
     // The second copy of the game (second_copy.h) unpacks to a folder of its own: the first one has these files loaded, and
     // Windows lets nobody write to them then.
-    sprintf_s(outDir, outDirSize, "%s\\MW32011NCP\\%s\\", localAppData, SecondCopy::IsSecond() ? "runtime_x64_second" : "runtime_x64");
+    sprintf_s(outDir, outDirSize, "%s\\MW32011NCP\\runtime_x64%s\\", localAppData, SecondCopy::Tag());
 
     char parentDir[MAX_PATH];
     sprintf_s(parentDir, "%s\\MW32011NCP\\", localAppData);

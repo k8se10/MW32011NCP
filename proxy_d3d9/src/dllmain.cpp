@@ -453,7 +453,9 @@ void LogInit()
     GetModuleFileNameA(nullptr, path, MAX_PATH); // full path of the .exe that loaded us
     char* lastSlash = strrchr(path, '\\');
     if (lastSlash) *(lastSlash + 1) = '\0';
-    strcat_s(path, SecondCopy::IsSecond() ? "proxy_d3d9_second.log" : "proxy_d3d9.log");
+    strcat_s(path, "proxy_d3d9");
+    strcat_s(path, SecondCopy::Tag());
+    strcat_s(path, ".log");
     // Live-confirmed 2026-08-16 (real user's proxy_d3d9.log): "a" (append) mode meant
     // this file was NEVER trimmed -- it had grown to 2.6GB / 22.5M lines across every
     // launch since install, not just one session. Directly implicated in a real,
@@ -1368,7 +1370,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved)
         }
         if (g_modConfig.pluginsEnabled) {
             Log("proxy_d3d9: UNSECURED MODE -- [Plugins] Enabled=1, third-party plugins will be loaded (no vetting)");
-            ShowOverlayMessageUntilDismissed(kUnsecuredModeModalText, OverlayAnimStyle::Plain);
+            if (!SecondCopy::IsSmall()) ShowOverlayMessageUntilDismissed(kUnsecuredModeModalText, OverlayAnimStyle::Plain);
         }
 #if !defined(_M_X64) && !defined(_WIN64)
         LoadPlugins(); // 2026-08-25 -- see plugin_loader.h; no-op unless

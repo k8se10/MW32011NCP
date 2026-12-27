@@ -5,9 +5,14 @@
 //          there is none yet) and logs of its own, and it never installs updates. As on the consoles it plays on a
 //          copy of the main save, which is deleted when it closes (second_copy_x64.cpp). It believes that its window
 //          is always in front, and leaves the mouse alone, so the other copy can be played at the same time.
+//   -ncp3 to -ncp16  more guests, for testing with many players: like -ncp2, but nobody sits at them. No controller, no
+//          keyboard but what is sent to them, no notices, and small settings (mw3ncp_small.ini) shared by all of them.
 #pragma once
 #include <windows.h>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include "ncp_version.h"
 
 namespace SecondCopy {
 
@@ -19,7 +24,23 @@ inline bool Has(const char* flag)
     return false;
 }
 inline bool KeyboardOnly() { static const bool on = Has("-ncp1"); return on; }
-inline bool IsSecond() { static const bool on = Has("-ncp2"); return on; }
+inline int Number() // which copy this is: 2 to 16 for a guest, otherwise 1 (more than one guest: development builds only)
+{
+    static const int n = [] {
+        char flag[12];
+        for (int k = 2; k <= (kIsReleaseBuild ? 2 : 16); ++k) { sprintf_s(flag, "-ncp%d", k); if (Has(flag)) return k; }
+        return 1;
+    }();
+    return n;
+}
+inline bool IsSecond() { return Number() >= 2; } // any guest
+inline bool IsSmall() { return Number() >= 3; }  // one that nobody sits at
+inline const char* Tag() // for the names of files of its own: "", "_second", "_copy3"...
+{
+    static char tag[12];
+    if (!tag[0] && IsSecond()) { if (IsSmall()) sprintf_s(tag, "_copy%d", Number()); else strcpy_s(tag, "_second"); }
+    return tag;
+}
 
 // Single-player binary only. False: the save could not be set aside, so this copy must not run (why: for the player).
 bool BeginGuest(const char** why);
