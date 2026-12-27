@@ -133,3 +133,15 @@ already native-verified in `tools/iw5oat/src/Common/Game/IW5/IW5_Assets.h`.
 - **Cloned material** (section 4): image flags at +0x0B with 0x10 cleared, size at +0x14/+0x16, level count at +0x1A, name at +0x20; `samplerState` 0x72 for smooth scaling without repeat.
 - **`PLATFORM_NAVBAR_BUTTON_FOCUSED_SELECTBUTTON`** is the console select button beside the focused row. PC ships it as a blank; the menus still place it.
 - **Main screen:** the PC menu keeps an empty 18-unit strip between the cards and the description, where the consoles show "Select / Set as Default". Both strings still ship.
+
+## 7. Menus and quitting (found 2026-12-27)
+
+Addresses are for this build of `iw5sp.exe`; shipped code resolves by signature.
+
+- **There is no `quit` console command.** The menus' `uiScript quit` calls `Com_Quit_f` (`FUN_14023e490`) directly. The message loop (`FUN_1402eec10`) calls the same function when `GetMessage` returns 0, so posting `WM_QUIT` to the window's thread closes the game cleanly from anywhere.
+- **Select slot in popups:** a fixed `text` (item+0xF0), not a computed one (`textExp`, item+0x1B8) as on full screens; shown by `ui_swfPopupSelectionButtonVis`. 170 menus of `ui.ff` were checked: nearly every list has a slot, and rows that cannot be chosen show none.
+- **Popups have no "Back" of their own** in the PC files. The corner buttons are at horizontal and vertical alignment 3, 10 units from the right, text line at -1.667, scale 0.375.
+- **Where a line of text ends up:** for a rectangle of height h, y + (h + 48 * scale) / 2.
+- **Scrolling field (item type 0x15, `FUN_1402aa420`):** text with more lines than its rectangle holds waits, scrolls, fades and starts again. Its start time is the first int at item+0x190, so a copy needs data of its own. The text may change while it runs if the number of lines stays the same.
+- **Leftover console key:** the mission summary listens for key 1 (the consoles' A) through `execKeyInt`; PC only sends it by a mouse click on Continue (`uiscript simulateKeyPress 1`).
+- **A crash at exit** can come from static objects of our own DLL: ncnn destroys its Vulkan device after the driver has gone. The DLL now ends the process itself once the game has shut down.
