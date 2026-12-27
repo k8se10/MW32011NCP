@@ -1,5 +1,22 @@
 {
   "schema": 1,
-  "addons": [],
+  "addons": [
+    {
+      "id": "ncpcheck",
+      "name": "NCP add-on test",
+      "about": "Only for testing: says on screen that it works. It goes away by itself.",
+      "tag": "addon-ncpcheck-r1",
+      "revision": 1,
+      "ncp": [
+        "v0.0.7-x64"
+      ],
+      "until": 1798403400,
+      "leaves": [
+        "plugins\\ncpcheck\\ran.txt",
+        "plugins\\levels\\ncp_check.ff",
+        "plugins\\levels\\ncp_check.built"
+      ]
+    }
+  ],
   "remove": []
 }
