@@ -1,5 +1,5 @@
 MW32011NCP -- Native Community Patches for MW3 (2011)
-v0.0.6-x64
+v0.0.7-x64
 
 WHAT THIS IS
 ------------
@@ -18,32 +18,28 @@ Multiplayer has controller menu navigation (D-pad + A/B, B back) but no
 in-game controller support yet; render scale and the performance fixes work
 there too.
 
-NEW IN v0.0.6-x64: hotfix. tools\TextureCacheBuilder.exe now writes its cache to the game's
-texture_upscale_cache folder (it wrote to tools\texture_upscale_cache, which the mod never reads).
-Everything else is as in v0.0.5-x64 (major release: the graphics suite)
------------------------------------------------------
-This is the biggest graphical improvement so far and completes the graphical
-enhancement suite (polish continues). Ray-traced lighting is planned for
-v0.0.7-x64 and stays off.
-- Vulkan + NVIDIA DLSS/DLAA at any render scale (StreamlineEnabled=1 for DLSS).
-- AI texture upscaling (opt-in, TextureRenderRes=2x/3x/4x): Real-ESRGAN
-  upscales the game's textures and caches them; the cache fills as you play,
-  with parallel loading and a GPU limit so it doesn't hurt play. The first
-  loads with it on are slow while the cache fills; those waits are normal.
-- Curved surfaces (preview, off by default, CurvedSurfaces=1): GPU tessellation
-  rounds model and world edges. Campaign/Survival with Vulkan.
-- Depth-aware dust (beta, off by default, ModernizeSandstormFx=1): replaces
-  Dome's clipping sandstorm sprites with wind-driven dust that respects walls.
-- NCPConfigurator.exe: a settings window with a Visual Enhancements page and
-  Off/Light/Balanced/High/Ultra presets.
-- In-game updates and version status (new loader + plugins layout). Updating
-  FROM v0.0.4-x64 is a manual copy; from here on the game offers updates.
-- Controller buttons press the game's real binds, hold-Y ready-up survives
-  rebinding, no input leaking into menus, vibration only for controller play.
-- A large crash, freeze and stutter hardening pass. All diagnostics and
-  developer tools are now off by default ([Developer] keys).
-v0.0.6-x64 is the long-term support (LTS) release since 2026-12-20.
-Every earlier x64 release is archived.
+NEW IN v0.0.7-x64
+-----------------
+- Button icons are part of the game's own text (Campaign, Special Ops, Survival).
+  [Bindings] EngineGlyphs=0 brings the older icons back.
+- All of NCP's settings are in the game: Options, NCP SETTINGS.
+- An emote wheel with music and a party mode: hold B on the keyboard in a level.
+  The emotes are a separate download that it offers the first time. Not in
+  Multiplayer. [Plugins] EmotesEnabled=0 turns it off.
+- Signed add-ons: the game can offer add-ons made by this project, live events
+  among them. It always asks first.
+- Vulkan works in Multiplayer too, and you can choose the graphics card
+  (PreferredGpuName).
+- Controls work at the start of a level without a click.
+- AI textures are kept in packs, which load faster. Ray tracing no longer
+  flickers on plants; it is still unfinished and off by default.
+- Plugin API 2 for people who write plugins.
+Updating from v0.0.5-x64 or v0.0.6-x64: the game offers it when it starts.
+v0.0.6-x64 stays the long-term support (LTS) release. Upgrading is recommended.
+
+From v0.0.5-x64 and v0.0.6-x64: Vulkan with NVIDIA DLSS/DLAA at any render
+scale, AI texture upscaling (opt-in, TextureRenderRes), curved surfaces
+(preview), depth-aware dust (beta), and NCPConfigurator.exe with presets.
 
 Still here from v0.0.4-x64: no launch crashes from long log lines, the
 close-up shadow fix and the netcode security plugin. From v0.0.3-x64: Vulkan by default in Campaign/Survival

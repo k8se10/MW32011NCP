@@ -1,8 +1,8 @@
 # Known Issues
 
-A plain-language summary of the `-x64` line's status for players, current as of `v0.0.6-x64` (2026-12-10, plus fixes in the repo that are not released yet). The full reverse-engineering trail behind each item is in [`re_notes/known_issues_x64.md`](https://github.com/k8se10/MW32011NCP/blob/main/re_notes/known_issues_x64.md), and the main repo's [README](https://github.com/k8se10/MW32011NCP#readme) is the authoritative status page.
+A plain-language summary of the `-x64` line's status for players, current as of `v0.0.7-x64` (2026-12-27). The full reverse-engineering trail behind each item is in [`re_notes/known_issues_x64.md`](https://github.com/k8se10/MW32011NCP/blob/main/re_notes/known_issues_x64.md), and the main repo's [README](https://github.com/k8se10/MW32011NCP#readme) is the authoritative status page.
 
-## Fixed in the repo, not released yet (`v0.0.7-x64`)
+## Fixed in `v0.0.7-x64`
 
 Only the first one has been confirmed in game so far.
 
@@ -33,13 +33,11 @@ These shipped in `v0.0.5-x64` and are carried by `v0.0.6-x64`. None of them have
 |---|---|
 | **Stutter when the game compiles shaders or loads a map** | The first minute after entering a map can stutter, and a map you have not played yet with AI upscaling on can stutter more. Not caused by the upscaler; being investigated. |
 | **Hangs with every visual enhancement on** | Normal long waits on map load as the 2011 engine works through a lot of data; not a mod freeze. See the README known gaps. |
-| **Some prompts and menu screens still lack controller icons** | A full pass over every screen is planned for `v0.0.7-x64`. |
+| **Button icons in prompts during a match** | New in `v0.0.7-x64`: the game draws them itself. The menus are confirmed, prompts in a match are only tested offline. `[Bindings] EngineGlyphs=0` brings the older icons back. |
 | **Rare black screen or crash around launch or a display-mode switch** | Not fully root-caused. If you hit a black screen, restart the game (up to twice). Your save and settings are not affected. |
 | **Pause-menu Back glyph flickers** | Cosmetic only; Back still works. |
-| **Campaign QTE prompts still show keyboard text** | The controls themselves work; only the on-screen prompt text is the game's original. Buy-station and Survival ready-up prompts are already replaced. |
 | **Main-menu glyph alignment** (GitHub issue #3, item 5) | Deferred to later work. |
 | **AC-130 gun switching (105mm/40mm/25mm)** | The gunship script switches guns on the `weapnext` command, which Y has sent through the game's own bind dispatcher since `v0.0.5-x64`. Likely works; not confirmed in game. |
-| **Custom Options screen: 7 of 9 tabs show placeholder values** | Off by default and deliberately deferred. The Controller and Custom Binds tabs work; `mw3ncp_config.ini` covers every setting this mod controls. |
 | **SMAA** | Built, but off and parked: even its plain capture-and-redraw path looked worse than off. |
 | **AI texture upscaling** | Opt-in, off by default (`TextureRenderRes=1x`). First loads with it on are slow while the cache fills; `tools\TextureCacheBuilder.exe` can pre-build it with the game closed. |
 | **The "You are hurt, get to cover" warning text is missing** | This is a bug in Activision's own 2026-09-03 update. It is missing with this mod fully uninstalled too. |
@@ -53,6 +51,8 @@ These shipped in `v0.0.5-x64` and are carried by `v0.0.6-x64`. None of them have
 
 | Feature | Note |
 |---|---|
+| NCP's settings in the game's own Options | Sliders and the controller buttons screen, tested offline on the game's own menu files |
+| Signed add-ons and signed updates | Tested offline with real signed packages |
 | Plugin API | Loader, hook and memory access |
 | DualSense gyro aim | Preview; needs testing on real hardware |
 | FSR 1.0 sharpening | Runs without crashing; visual effect not yet confirmed |

@@ -8,8 +8,9 @@ reconstructed from a GitHub Releases page or inferred from patch notes.
 ## Current status
 
 **Current LTS: `v0.0.6-x64`** (released 2026-12-10, LTS since 2026-12-20).
-It is the first LTS of the `-x64` line, the latest release, and the only
-supported x64 release: every earlier one is archived.
+It is the first LTS of the `-x64` line. The latest release is `v0.0.7-x64`
+(2026-12-27). Those are the two x64 releases we take reports on; every release
+before `v0.0.6-x64` is archived.
 
 This is a direct decision by the maintainer, made ahead of the usual 4-week
 window (Promotion process below): everyday features are more solid in
@@ -17,12 +18,12 @@ window (Promotion process below): everyday features are more solid in
 between, such as tapping X swapping weapons instead of reloading, aiming
 dropping out after a weapon switch, and controller input reaching the game
 behind menus. It also has the in-game updater, so players on it are offered
-fixes.
+newer releases.
 
-**`v0.0.6-x64` stays the LTS when `v0.0.7-x64` comes out, and upgrading is still
-recommended.** The LTS is for players who want nothing to change: it gets fixes,
-not features. Some things will never be on it, live events among them, because
-they need parts of the mod that `v0.0.6-x64` does not have.
+**`v0.0.6-x64` stays the LTS now that `v0.0.7-x64` is out, and upgrading is still
+recommended.** The LTS is for players who want nothing to change: it is never
+updated, and problems in it are fixed in newer releases. We still take reports
+on it.
 
 One known issue remains: long waits at launch and level load, and a rare
 black screen, with **every** visual enhancement switched on at once
@@ -110,10 +111,10 @@ config schema still shifting. That's appropriate for an alpha, but it means
 most releases are not a good target for someone who just wants the mod to
 work reliably for a while without tracking every change.
 
-LTS releases are the answer to that: a small, deliberately-chosen subset of
-releases that get *extended* support — continued availability and, where a
-real regression is found, a backported fix — after the rest of that
-release's own minor line has moved on.
+An LTS release is the answer to that: one deliberately chosen release that never
+changes. It stays published and we keep taking reports on it after newer
+releases are out, when every other older release is archived. A problem found in
+it is fixed in the next release, never in the LTS itself.
 
 ## The rule
 
@@ -124,11 +125,11 @@ promotion process below.
 
 **Only one LTS is supported at a time, with a 4-week handover overlap.** When
 a new LTS is promoted, the previous LTS doesn't disappear immediately — it
-keeps receiving support for 4 more weeks alongside the new one, so anyone
+stays published, and we keep taking reports on it, for 4 more weeks, so anyone
 still on it has a real window to move over deliberately rather than being cut
 off the moment a new LTS is announced. At the end of that 4-week overlap,
-support for the previous LTS ends and it's archived; from that point on, only
-the current LTS and the active development line receive releases.
+support for the previous LTS ends and it's archived; from that point on, we
+take reports on the current LTS and on any other release that isn't archived.
 
 **A release doesn't become LTS on the day it ships.** A candidate has to hold
 up under real play for **4 weeks post-release** with no confirmed major
@@ -182,8 +183,8 @@ means, in one pass:
 4. Update [`release_policy.json`](release_policy.json) to match (`"status"`:
    `lts`, `lts-candidate`, `withdrawn`...). The versions-db workflow turns it
    into `versions.json`, which is what the game shows players as their
-   version's status, so an installed version picks up an LTS promotion
-   without being updated. A critical-fix release that must reach older
+   version's status, so an installed version shows an LTS promotion without
+   being changed. A critical-fix release that must reach older
    versions gets `"update": "required"` with `"requiredFor"` ranges there;
    keep an LTS line out of those ranges unless the fix applies to it, so it
    is never forced over.
@@ -197,7 +198,7 @@ this project treats any other doc left silently out of date.
 
 Normally a bug is fixed in the next release. A **fix plugin** is the exception, for emergencies: a small signed plugin
 that carries one fix to players between releases, offered by the in-game updater. The first version that can take them is
-`v0.0.7-x64`. `v0.0.6-x64` cannot, so a fix for that LTS is always a release of its own.
+`v0.0.7-x64`. It is never offered to an LTS release, which stays as it is.
 
 **When.** Only when all three are true: the game crashes, does not start, loses progress or leaves players open to
 attack; it affects a released version; and it cannot wait for the next release. Never for features, settings, looks or
@@ -229,15 +230,13 @@ These rules are built into the tools, not only written down:
 
 ## What LTS support actually means here
 
-- **Availability** — an LTS release stays published (GitHub Releases, Nexus)
-  for the duration of its support window, including the 4-week overlap after
-  a successor is promoted.
-- **Backported fixes** — a confirmed, severe regression found in the LTS
-  itself (not "missing a feature the current dev line has") gets a targeted
-  fix backported to it, rather than telling an LTS user to move to active
-  development to get it.
-- **No feature backports** — new features land in the active development
-  line only. LTS is a stability commitment, not a parallel release track.
-- **What ends after the support window** — availability and fix backports.
-  The release itself isn't deleted from history; it's archived (unpublished
-  from the active Releases list, kept accessible on request).
+- **It never changes.** An LTS release gets no updates of any kind: no features,
+  no fixes, no fix plugins. What was released is what it stays.
+- **We take reports on it.** Bug reports are accepted for the LTS and for any
+  release that isn't archived, and for nothing else. What they lead to is fixed
+  in the next release, so getting a fix means upgrading.
+- **It stays published** (GitHub Releases, Nexus) for as long as it is the LTS,
+  and for the 4-week overlap after a successor is promoted.
+- **What ends after that:** we stop taking reports on it, and it's archived
+  (unpublished from the active Releases list, kept accessible on request).
+  Nothing is deleted.

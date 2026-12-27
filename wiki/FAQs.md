@@ -28,7 +28,7 @@ Almost everyone needs the latest **`-x64`** release: MW3 on Steam has been a 64-
 
 ### Does this work with Multiplayer?
 
-**Partly.** Multiplayer has controller menu navigation, plus render scale, the performance fixes and the netcode security fixes. Controller movement, aiming, firing, Sprint and Hold Breath in a match are built but held back from every release so far over a movement jitter bug, so use keyboard/mouse for those. `iw5mp.exe` is a separate binary from Campaign/Survival and every Multiplayer feature is reverse-engineered for it separately.
+**Partly.** Multiplayer has controller menu navigation, plus Vulkan (since `v0.0.7-x64`), render scale, the performance fixes and the netcode security fixes. Controller movement, aiming, firing, Sprint and Hold Breath in a match are built but held back from every release so far over a movement jitter bug, so use keyboard/mouse for those. `iw5mp.exe` is a separate binary from Campaign/Survival and every Multiplayer feature is reverse-engineered for it separately.
 
 ### Does this support all controllers?
 
@@ -50,7 +50,7 @@ The game loads `d3d9.dll` from its own folder (standard Windows DLL search order
 
 ### When is the next release?
 
-There's no fixed date. Fixes waiting for the next release, `v0.0.7-x64` (a bug-fix and verification release), are listed in [[Known Issues]]. `v0.0.6-x64` is the current release and the long-term support (LTS) release. See [[Changelogs]] for what each release shipped.
+There's no fixed date. `v0.0.7-x64` is the current release and `v0.0.6-x64` is the long-term support (LTS) release. See [[Changelogs]] for what each release shipped.
 
 ### Can I contribute?
 

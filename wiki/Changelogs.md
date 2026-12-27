@@ -2,7 +2,11 @@
 
 Condensed release history. Full, itemized detail lives in [`PATCHNOTES.md`](https://github.com/k8se10/MW32011NCP/blob/main/PATCHNOTES.md) in the main repo.
 
-## v0.0.6-x64 — Alpha (2026-12-10) — Hotfix, current release, LTS
+## v0.0.7-x64 — Alpha (2026-12-27) — Built into the game, current release
+
+Button icons and all of NCP's settings are drawn by the game itself, in its own text and its own Options menu (Options, NCP SETTINGS). New: an emote wheel with music and a party mode (hold B; not in Multiplayer), Vulkan in Multiplayer, a choice of graphics card, signed add-ons (how live events arrive), signed updates and Plugin API 2. Controls work from the first second of a level without a click. AI textures are kept in packs, and ray tracing is steadier (still off by default).
+
+## v0.0.6-x64 — Alpha (2026-12-10) — Hotfix, LTS
 
 Fixes the texture cache builder, which wrote its cache to `tools\texture_upscale_cache\` (a folder the mod never reads) instead of the game folder. Everything in `v0.0.5-x64` is included, and `v0.0.5-x64` is archived. **Long-term support (LTS) release since 2026-12-20.**
 

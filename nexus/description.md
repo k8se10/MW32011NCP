@@ -11,7 +11,7 @@ and Multiplayer support (in active development). None of it works by faking
 keyboard/mouse input underneath a mapper — every piece hooks the game's own
 real internal engine functions directly.
 
-## ⚠ Alpha-stage software — `v0.0.6-x64` is out now
+## ⚠ Alpha-stage software — `v0.0.7-x64` is out now
 
 This project hooks directly into a live game process. Expect bugs, rough
 edges, and unfinished features. The `-x64` line was rebuilt from scratch
@@ -21,9 +21,13 @@ update, a hard architectural break for every tool built on the original
 Complete** (2026-09-22) — every core control, including Predator Missile
 guidance, is live-confirmed.
 
-**`v0.0.6-x64` is a hotfix**: `tools\TextureCacheBuilder.exe` wrote its cache to the wrong folder (one the mod never reads); it now uses the game folder. `v0.0.5-x64` is archived — update to `v0.0.6-x64` if you're on it.
+**NCP's first live event: New Year 2027.** See in the new year inside Modern Warfare 3, live over midnight in four time zones. What happens in it stays a surprise. The doors open at 11:30 pm on 31 December and close when the event begins at 11:54 pm (AEDT, UK time, ET and PT). Missed it? It is replayed every hour, on the hour, for three days from 1 January, 09:00 UTC. It needs `v0.0.7-x64` or later and is a free, separate download that the game offers. **Warning:** it contains flashing lights and is not suitable for people with photosensitive epilepsy.
 
-**New since `v0.0.4-x64` (the graphics suite, `v0.0.5-x64`/`v0.0.6-x64`):** Vulkan + DLSS/DLAA at any render scale, opt-in AI texture upscaling, curved surfaces (preview), depth-aware dust (beta) and the `NCPConfigurator.exe` settings window with presets, plus in-game updates and a large crash/freeze/stutter pass. Updating from `v0.0.4-x64` is a manual copy (new loader + plugins layout). `v0.0.6-x64` is the long-term support (LTS) release; `v0.0.4-x64` is archived.
+**New in `v0.0.7-x64`:** button icons and all of NCP's settings are now drawn by the game itself, inside its own text and its own Options menu (**Options, NCP SETTINGS**). There is an emote wheel with music and a party mode (hold **B** in a level; the emotes are a separate download it offers first; not in Multiplayer), Vulkan in Multiplayer, a choice of graphics card, signed add-ons, which is how live events will reach you, and Plugin API 2. Controls work from the first second of a level without a click, crouch no longer gets stuck, and a rare crash during the intro video is fixed. From `v0.0.5-x64` or `v0.0.6-x64`, the game offers the update when it starts.
+
+**`v0.0.6-x64` stays the long-term support (LTS) release**, for players who want nothing to change. Upgrading is recommended; live events will never come to the LTS.
+
+**New since `v0.0.4-x64` (the graphics suite, `v0.0.5-x64`/`v0.0.6-x64`):** Vulkan + DLSS/DLAA at any render scale, opt-in AI texture upscaling, curved surfaces (preview), depth-aware dust (beta) and the `NCPConfigurator.exe` settings window with presets, plus in-game updates and a large crash/freeze/stutter pass. Updating from `v0.0.4-x64` is a manual copy (new loader + plugins layout).
 
 **From `v0.0.4-x64` (stability release):** the launch-crash bug class
 behind the "game won't start" reports is fixed for good, close-up shadows
@@ -38,7 +42,7 @@ navigation in Multiplayer. (Also re-released due to very high demand: the frozen
 unsupported Legacy 32-bit build `v0.3.5-x86`, for the pre-2026-09-03 game
 only.)
 
-**Game won't start with `v0.0.3-x64`? Update to `v0.0.6-x64`, or reset your config:** rename
+**Game won't start with `v0.0.3-x64`? Update to `v0.0.7-x64`, or reset your config:** rename
 `mw3ncp_config.ini` in your MW3 folder (e.g. to `mw3ncp_config.backup.ini`,
 so you keep a backup) and launch. The mod writes a fresh default config and
 boots. The cause is a `sprintf_s` buffer overflow at launch: the mod's
@@ -108,10 +112,11 @@ in this mod's download as its own plugin, on by default, and also builds as
 a standalone DLL for anyone who wants the protection without the rest of
 this mod.
 
-**The download is three parts** (since `v0.0.5-x64`): a small loader
+**What's in the download:** a small loader
 (`d3d9.dll`) that the game loads, which also checks for updates; the mod
-itself (`plugins\mw32011ncp.dll`); and the netcode security plugin
-(`plugins\mw32011nsp_security.dll`). The mod and the security plugin each
+itself (`plugins\mw32011ncp.dll`); the netcode security plugin
+(`plugins\mw32011nsp_security.dll`); and, since `v0.0.7-x64`, the emote wheel
+(`plugins\vi_emotes.dll`, never loaded in Multiplayer). The mod and the security plugin each
 work without the other. Install by copying everything in the zip into the
 game folder.
 
@@ -124,11 +129,8 @@ squadmate call-in), pause menu open/close and native menu navigation,
 Predator Missile launch and guidance, DPV/Goalpost mortar/M2 turret aiming,
 cutscene skip, Campaign scripted button prompts, Survival ready-up (full
 on-screen glyph prompt) and the interact/pickup/swap/throwback/reload/mantle
-and buy-station prompts as controller button icons, plus vibration. The
-"needs a click at level start" bug is only hidden by a workaround in this release; the real fix is done and ships in the next one. Crouch/Prone has a known regression in `v0.0.6-x64`
-(can stop responding until another action is pressed; fixed in the repo, not yet released)
-and the Survival ready-up prompt can disappear for a teammate once they ready (holding Y still
-works).
+and buy-station prompts as controller button icons, plus vibration. Controls
+work from the first second of a level, without a click.
 
 **Graphics suite, confirmed live**: Vulkan rendering with NVIDIA DLSS/DLAA
 (at any render scale), internal render scale, motion blur, forced
@@ -137,7 +139,7 @@ anisotropic filtering and lighting, frame pacing, wait coalescing and the
 (`TextureRenderRes`, opt-in), depth-aware dust on Dome (beta, off by
 default), curved surfaces (preview, off by default) and the
 `NCPConfigurator.exe` settings window with presets. Ray-traced lighting is
-planned for `v0.0.7-x64` and stays off.
+experimental and off by default.
 
 **Recommendation:** with AI texture upscaling on (`TextureRenderRes` above `1x`) and a monitor above 1080p, don't run `InternalRenderScalePercent` above `100` unless your graphics card has 18 GB of VRAM or more. At 1440p, 150% with 4x textures uses about 18 GB; what doesn't fit spills into system RAM, and the slower handoffs show up as hitching.
 
@@ -146,18 +148,16 @@ x64, DualSense gyro-aim (preview), FSR sharpening, forced shadows, and
 keyboard/mouse safe mode (a toggle that disables all controller input while
 keeping the visual features).
 
-**Known gaps**: sentry placement and Campaign QTE prompts still show native
-keyboard text (the buttons work, only the prompt text isn't replaced);
-AC-130 gun switching has no native hook point; the Custom Options screen's
-vanilla-setting tabs are deferred (use `mw3ncp_config.ini` or the
-configurator); SMAA is parked and off; the pause-menu Back glyph can
+**Known gaps**: button icons in prompts during a match are new and only tested
+offline (`[Bindings] EngineGlyphs=0` brings the older ones back); AC-130 gun
+switching probably works but is not confirmed; SMAA is parked and off; the pause-menu Back glyph can
 flicker (cosmetic). With every visual enhancement on at once, expect long
 first-load waits and, rarely, a GPU device loss and black screen (restart
 the game). Full list: the Source link's `re_notes/known_issues_x64.md`.
 
 **Multiplayer** (`iw5mp.exe`) is a separate binary, reverse-engineered on its
-own. It currently has controller menu navigation, plus render scale, the
-performance fixes and the netcode fixes. Controller movement, aiming,
+own. It currently has controller menu navigation, plus Vulkan (new in
+`v0.0.7-x64`), render scale, the performance fixes and the netcode fixes. Controller movement, aiming,
 firing, Sprint and Hold Breath in a match are built but held back from
 every release so far over a movement jitter bug; use keyboard/mouse there
 for now. VAC is active on retail

@@ -34,6 +34,9 @@
     "v0.0.6-x64": {
       "status": "lts",
       "note": "LTS since 2026-12-20 by direct decision (LTS_POLICY.md). Known issue: hangs with every visual enhancement on (issue #30)."
+    },
+    "v0.0.7-x64": {
+      "note": "Latest, not an LTS candidate yet. v0.0.6-x64 stays the LTS; upgrading is recommended (LTS_POLICY.md)."
     }
   }
 }

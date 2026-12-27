@@ -46,7 +46,7 @@
 >
 > **Missed it?** It is replayed every hour, on the hour, for three days from 1 January, 09:00 UTC. The replays are the same for everybody, whatever your region. Their doors open 15 minutes before and close when they start.
 >
-> **To join** you need `v0.0.7-x64`, which is not out yet, a Steam copy of the game and an internet connection. The event is free and a separate download, which the game offers you when it starts. It runs in the Campaign and Special Ops game, not in Multiplayer.
+> **To join** you need `v0.0.7-x64` or later, a Steam copy of the game and an internet connection. The event is free and a separate download, which the game offers you when it starts. It runs in the Campaign and Special Ops game, not in Multiplayer.
 >
 > **Warning:** the event contains flashing lights and is not suitable for people with photosensitive epilepsy.
 
@@ -89,7 +89,7 @@ The heavy graphics features start switched off. Run `NCPConfigurator.exe` to tur
 
 | | **x64 (64-bit)** | **x86 (32-bit)** |
 |---|---|---|
-| **Release** | <a href="https://github.com/k8se10/MW32011NCP/releases/tag/v0.0.6-x64"><img src="https://img.shields.io/badge/v0.0.6--x64-b4e61e?style=flat-square" alt="v0.0.6-x64"></a> <a href="LTS_POLICY.md"><img src="https://img.shields.io/badge/LTS-4d9dff?style=flat-square" alt="LTS"></a> <img src="https://img.shields.io/badge/Latest-b4e61e?style=flat-square" alt="Latest"> | <a href="https://github.com/k8se10/MW32011NCP/releases/tag/v0.3.5"><img src="https://img.shields.io/badge/v0.3.5--x86-66727a?style=flat-square" alt="v0.3.5-x86"></a> <img src="https://img.shields.io/badge/Legacy%2C_frozen-66727a?style=flat-square" alt="Legacy, frozen"> |
+| **Release** | <a href="https://github.com/k8se10/MW32011NCP/releases/tag/v0.0.7-x64"><img src="https://img.shields.io/badge/v0.0.7--x64-b4e61e?style=flat-square" alt="v0.0.7-x64"></a> <img src="https://img.shields.io/badge/Latest-b4e61e?style=flat-square" alt="Latest"><br><a href="https://github.com/k8se10/MW32011NCP/releases/tag/v0.0.6-x64"><img src="https://img.shields.io/badge/v0.0.6--x64-4d9dff?style=flat-square" alt="v0.0.6-x64"></a> <a href="LTS_POLICY.md"><img src="https://img.shields.io/badge/LTS-4d9dff?style=flat-square" alt="LTS"></a> | <a href="https://github.com/k8se10/MW32011NCP/releases/tag/v0.3.5"><img src="https://img.shields.io/badge/v0.3.5--x86-66727a?style=flat-square" alt="v0.3.5-x86"></a> <img src="https://img.shields.io/badge/Legacy%2C_frozen-66727a?style=flat-square" alt="Legacy, frozen"> |
 | **For** | MW3 as Steam ships it today | Only a copy kept on the version from before 3 September 2026 |
 | **Support** | Yes, all development happens here | None. Provided as it is, and bug reports aren't investigated |
 
@@ -108,12 +108,13 @@ The heavy graphics features start switched off. Run `NCPConfigurator.exe` to tur
 | `d3d9.dll` | The loader. The game loads it, and it loads everything else |
 | `plugins\mw32011ncp.dll` | The mod |
 | `plugins\mw32011nsp_security.dll` | The netcode security fixes |
-| `plugins\vi_emotes.dll` | The emote wheel, from the next release. Campaign, Special Ops and Survival only |
+| `plugins\vi_emotes.dll` | The emote wheel (**B** on the keyboard). Campaign, Special Ops and Survival only |
 | `NCPConfigurator.exe` | The settings window, with graphics presets |
 | `tools\TextureCacheBuilder.exe` | Builds the AI texture cache with the game closed, which is much faster |
 | `custom_assets\` | The mod's menu background and logo, and softer wind-blown dust |
 | `d3d9.pdb`, `plugins\mw32011ncp.pdb` | Debug symbols, which make crash reports more useful |
-| `README.txt`, `PATCHNOTES.md`, `LICENSE` | For reading; the game doesn't need them |
+| `*.sig` | Signatures, so a changed plugin isn't trusted |
+| `README.txt`, `PATCHNOTES.md`, `LICENSE`, `LICENSE-VI-Emotes.txt` | For reading; the game doesn't need them |
 
 </details>
 
@@ -200,7 +201,7 @@ The curve gives you slow, steady aim near the middle and full speed at the edge.
 
 <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> means it has been seen working in the running game. <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> means it's built, but not yet seen working.
 
-| | Status in <a href="https://github.com/k8se10/MW32011NCP/releases/tag/v0.0.6-x64"><img src="https://img.shields.io/badge/v0.0.6--x64-b4e61e?style=flat-square" alt="v0.0.6-x64"></a> |
+| | Status in <a href="https://github.com/k8se10/MW32011NCP/releases/tag/v0.0.7-x64"><img src="https://img.shields.io/badge/v0.0.7--x64-b4e61e?style=flat-square" alt="v0.0.7-x64"></a> |
 |---|---|
 | **Survival** | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> Every core control, Predator Missile guidance included |
 | **Campaign** | <img src="https://img.shields.io/badge/Best_effort-ffb52e?style=flat-square" alt="Best effort"> Playable, but not held to the same testing as Survival |
@@ -272,7 +273,7 @@ Full control map and stance details: [wiki Controller Setup](https://github.com/
 1. In `[Bindings]`, set `GlyphStyleAuto=1` (default) to pick icons from the connected controller automatically.
 2. Or set `GlyphStyleAuto=0` and choose `GlyphStyle=Xbox360`, `XboxModern` or `PlayStation` yourself.
 3. Save. Auto-detection runs once per session, so restart the game after switching controllers.
-4. From v0.0.7-x64, single player draws the icons inside the game's own text. `EngineGlyphs=0` goes back to the older icons drawn on top.
+4. Since `v0.0.7-x64`, single player draws the icons inside the game's own text. `EngineGlyphs=0` goes back to the older icons drawn on top.
 
 </details>
 
@@ -353,8 +354,8 @@ Real-ESRGAN redraws the game's textures at 2x, 3x or 4x and keeps the results, s
 | Curved surfaces | `CurvedSurfaces` | `0` (off) | No | <img src="https://img.shields.io/badge/Preview-4d9dff?style=flat-square" alt="Preview"> |
 | Dust that respects walls (Dome) | `ModernizeSandstormFx` | `0` (off) | | <img src="https://img.shields.io/badge/Beta-4d9dff?style=flat-square" alt="Beta"> |
 | Ray-traced lighting | `RayTracing` | `0` (off) | | <img src="https://img.shields.io/badge/Experimental-ff6ac1?style=flat-square" alt="Experimental"> |
-| Choose the graphics card | `PreferredGpuName` | empty | Yes | <img src="https://img.shields.io/badge/Next_release-a78bfa?style=flat-square" alt="Next release"> |
-| Largest AI texture size | `MaxUpscaledTextureSize` | `0` (no limit) | Yes | <img src="https://img.shields.io/badge/Next_release-a78bfa?style=flat-square" alt="Next release"> |
+| Choose the graphics card | `PreferredGpuName` | empty | Yes | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
+| Largest AI texture size | `MaxUpscaledTextureSize` | `0` (no limit) | Yes | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
 
 > [!TIP]
 > **For the smoothest camera, turn V-Sync off**, in the game and in your graphics driver. Cap your frame rate with RivaTuner Statistics Server (RTSS) instead. This engine paces the camera visibly worse under V-Sync.
@@ -368,15 +369,12 @@ fully supported if Vulkan gives you trouble.
 1. In `[Video]`, set `GraphicsApi=Vulkan` or `GraphicsApi=LegacyD3D9`.
 2. Save and **restart the game**.
 
-In `v0.0.6-x64` and earlier, Multiplayer always uses `LegacyD3D9`, whatever this says. The next release lifts that: `GraphicsApi=Vulkan` will apply to Multiplayer too (DLSS, ray tracing and curved surfaces stay Campaign/Survival only).
+Since `v0.0.7-x64` this applies to Multiplayer too. DLSS, ray tracing and curved surfaces stay in Campaign, Special Ops and Survival.
 
 </details>
 
 <details>
-<summary><b>How to pick which GPU draws the game (next release)</b></summary>
-
-> [!NOTE]
-> This setting is on `main` and arrives in the next release. It isn't in `v0.0.6-x64`.
+<summary><b>How to pick which GPU draws the game</b></summary>
 
 If you have an integrated GPU alongside a dedicated one (a laptop, or an AMD iGPU with an NVIDIA card installed for
 other work), or several cards in a dev/AI rig, set `[Video] PreferredGpuName` to a short piece of that GPU's own
@@ -495,9 +493,9 @@ while loading, so it doesn't compete with the game). Building it the first time 
 waits at launch or level load — see the [known gaps](#status-and-known-gaps). `tools\TextureCacheBuilder.exe`
 (bundled in the zip) can pre-build the cache from the game's own archives with the game closed, which is much faster.
 
-**In the next release**, the cache moves from one file per texture to packs: `texture_upscale_cache\packs\upscale_NNNN.iwd`,
+The cache is kept in packs since `v0.0.7-x64`: `texture_upscale_cache\packs\upscale_NNNN.iwd`,
 ordinary zip files of up to 1,000 textures each, opened once per launch. Older caches are moved over in the background, or all
-at once by running `TextureCacheBuilder.exe` with the game closed. `MaxUpscaledTextureSize` arrives with it, to cap the
+at once by running `TextureCacheBuilder.exe` with the game closed. `MaxUpscaledTextureSize` caps the
 largest texture on a graphics card short of video memory.
 
 </details>
@@ -536,24 +534,24 @@ NCP checks the incoming data before the vulnerable code sees it. There's nothing
 <img src="assets/readme/launch.svg" width="100%" alt="The game loads d3d9.dll, the loader. The loader starts NCP from mw32011ncp.dll, NSP from mw32011nsp_security.dll, and any plugin you allow.">
 </p>
 
-A plugin is a normal 64-bit DLL. It can hook game functions, read and write memory and search for patterns. In the next release, Plugin API 2 opens up the mod as well: settings, controller, on-screen messages, drawing in the 3D world, the loaded map, and a message bus so plugins can talk to each other.
+A plugin is a normal 64-bit DLL. It can hook game functions, read and write memory and search for patterns. Since `v0.0.7-x64`, Plugin API 2 opens up the mod as well: settings, controller, on-screen messages, drawing in the 3D world, the loaded map, and a message bus so plugins can talk to each other.
 
 <p align="center">
-<img src="assets/readme/api.svg" width="100%" alt="The 61 functions in the Core API by version: 22 in version 1, then 5, 17, 2, 6, 5 and 4 more.">
+<img src="assets/readme/api.svg" width="100%" alt="The 63 functions in the Core API by version: 22 in version 1, then 5, 17, 2, 6, 5, 4 and 2 more.">
 </p>
 
-| Example | What it does | Release |
-|---|---|---|
-| [`hello_ncp`](plugin_api/examples/hello_ncp/) | A small starting point that uses both halves of the API | <img src="https://img.shields.io/badge/Next_release-a78bfa?style=flat-square" alt="Next release"> |
-| [`plugin_menu`](plugin_api/examples/plugin_menu/) | One in-game settings window (F8) that any plugin can add a page to | <img src="https://img.shields.io/badge/Next_release-a78bfa?style=flat-square" alt="Next release"> |
-| [`fun_effects`](plugin_api/examples/fun_effects/) | Ten screen effects, kill and wave celebrations, and a map viewer | <img src="https://img.shields.io/badge/Next_release-a78bfa?style=flat-square" alt="Next release"> |
+| Example | What it does |
+|---|---|
+| [`hello_ncp`](plugin_api/examples/hello_ncp/) | A small starting point that uses both halves of the API |
+| [`plugin_menu`](plugin_api/examples/plugin_menu/) | One in-game settings window (F8) that any plugin can add a page to |
+| [`fun_effects`](plugin_api/examples/fun_effects/) | Ten screen effects, kill and wave celebrations, and a map viewer |
 
-These examples are source code to build yourself, not part of the download. In the next release, turning on third-party plugins puts the mod in **UNSECURED MODE**, with a warning at every launch.
+These examples are source code to build yourself, not part of the download. Turning on third-party plugins puts the mod in **UNSECURED MODE**, with a warning at every launch.
 
 <details>
 <summary><b>How to use third-party plugins</b></summary>
 
-The mod itself ships first-party plugins: the netcode security plugin and, from the next release, the [emote wheel](emotes/mw3/README.md). They are signed with this project's own key (certificate in [`security/signing/`](security/signing/README.md)). The loader checks the signature, so they run in **secured mode** with no setup, and a tampered file is not trusted. From the next release, signed add-ons that come out between releases work the same way: the game asks before it downloads one.
+The mod itself ships first-party plugins: the netcode security plugin and the [emote wheel](emotes/mw3/README.md). They are signed with this project's own key (certificate in [`security/signing/`](security/signing/README.md)). The loader checks the signature, so they run in **secured mode** with no setup, and a tampered file is not trusted. Signed add-ons that come out between releases work the same way: the game asks before it downloads one.
 
 **Unsecured mode** is what you get when you turn on third-party plugins (`[Plugins] Enabled=1`). The loader then loads every DLL in `plugins\`, and each runs with full access to the game and to this mod. This project doesn't review or support them, and one that touches game memory can put your Steam account at risk. The mod warns you on every launch and marks the build watermark `UNSECURED MODE`. Only use plugins you trust.
 
@@ -575,14 +573,14 @@ the safety rules. [`PLUGIN_API.md`](PLUGIN_API.md) is the short version.
 ## Settings
 
 <p align="center">
-<img src="assets/readme/config.svg" width="100%" alt="All 130 settings in the file that v0.0.6-x64 writes, by section. Video has 49, Developer 32 and CustomBinds 12.">
+<img src="assets/readme/config.svg" width="100%" alt="All 146 settings in the file that v0.0.7-x64 writes, by section. Video has 53, Developer 37 and CustomBinds 12.">
 </p>
 
 <p align="center">
 <img src="assets/readme/settings.svg" width="100%" alt="The mod checks its settings file every second. Shown: the Default, Tactical, Lefty and TacticalLefty layouts moving Fire, Aim, Lethal, Tactical, Crouch, Sprint and Melee between buttons.">
 </p>
 
-Use `NCPConfigurator.exe`, or open `mw3ncp_config.ini` in Notepad. From the next release they are also in the game itself: Options, NCP SETTINGS. Every setting has a comment above it. Most apply about a second after you save, with the game running; the tables here say which need a restart. Leave `[Meta] ConfigVersion` alone.
+Change them in the game: **Options, NCP SETTINGS** (Campaign, Special Ops and Survival). Or use `NCPConfigurator.exe`, or open `mw3ncp_config.ini` in Notepad. Every setting has a comment above it. Most apply about a second after you save, with the game running; the tables here say which need a restart. Leave `[Meta] ConfigVersion` alone.
 
 <a href="https://github.com/k8se10/MW32011NCP/wiki/Configuration"><img src="https://img.shields.io/badge/Every_setting_explained-b4e61e?style=for-the-badge" alt="Every setting explained"></a>
 
@@ -601,7 +599,7 @@ Some of the best fixes aren't features. They're problems in the game itself, fou
 | **One blur loop does more work as the picture grows**, and dragged the whole game down | It's capped, for 3.3x the FPS in our hardest test | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **The game redraws parts of each frame for nothing**, which the 32-bit version never did | The wasted passes are skipped, for about 19 to 20% more FPS | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **It reloads its fonts and text when nothing has changed**, costing 90 to 100 ms each time | The reload is skipped | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
-| **A leftover "menu is open" flag swallows your controls** at the start of a level | The flag is cleared when the level starts | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> <img src="https://img.shields.io/badge/Next_release-a78bfa?style=flat-square" alt="Next release"> |
+| **A leftover "menu is open" flag swallows your controls** at the start of a level | The flag is cleared when the level starts | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **Two threads share a value with no lock**, for all 46 kinds of game asset | A lock was added around both | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
 | **There's a hard limit of 4,448 loaded images**, and the game closes with an error when it's passed | The pool is made larger when AI textures need it | <img src="https://img.shields.io/badge/Opt--in-4d9dff?style=flat-square" alt="Opt-in"> |
 
@@ -614,26 +612,22 @@ The full trail, dead ends included, is public. <a href="re_notes/known_issues_x6
 **Alpha.** Expect some bugs and unfinished features. **Survival is the best way to play**, and its controls gate every release. Campaign is best effort. Multiplayer and security work never hold a release back.
 
 > [!WARNING]
-> **With every graphics feature on at once**, `v0.0.6-x64` can take a long time to load a level and, rarely, lose the graphics card to a black screen. Use a lower preset, and restart the game if it happens.
+> **With every graphics feature on at once**, the game can take a long time to load a level and, rarely, lose the graphics card to a black screen. Use a lower preset, and restart the game if it happens.
 
 <details>
-<summary><b>Every known gap in <code>v0.0.6-x64</code></b></summary>
+<summary><b>Every known gap in <code>v0.0.7-x64</code></b></summary>
 
 | Known gap | Impact | Notes |
 |---|---|---|
-| **Long waits at launch or level load, rare black screen, with every visual enhancement on (`v0.0.6-x64`)** | <img src="https://img.shields.io/badge/Medium-ffb52e?style=flat-square" alt="Medium"> | The waits are normal, not a failure or freeze of the mod: the 2011 engine loads far more, and far larger, textures than it was built for and carries on by itself. Rarely the GPU is lost after heavy curved-surface tessellation and the screen goes black. **Use fewer enhancements** (`TextureRenderRes=1x`, `CurvedSurfaces=0`, or a lower preset); restart after a black screen. Mitigated: the full enhancement stack is reported running well with these fixes in; the rare GPU device loss is still unresolved. [Issue #30](re_notes/known_issues_x64.md) |
+| **Long waits at launch or level load, rare black screen, with every visual enhancement on** | <img src="https://img.shields.io/badge/Medium-ffb52e?style=flat-square" alt="Medium"> | The waits are normal, not a failure or freeze of the mod: the 2011 engine loads far more, and far larger, textures than it was built for and carries on by itself. Rarely the GPU is lost after heavy curved-surface tessellation and the screen goes black. **Use fewer enhancements** (`TextureRenderRes=1x`, `CurvedSurfaces=0`, or a lower preset); restart after a black screen. Mitigated: the full enhancement stack is reported running well with these fixes in; the rare GPU device loss is still unresolved, though the mod now tries to restart the renderer after one. [Issue #30](re_notes/known_issues_x64.md) |
 | Rare black screen or crash at launch or around a display-mode change | <img src="https://img.shields.io/badge/High-ff4b3e?style=flat-square" alt="High"> | **Restart the game, up to twice.** Saves and settings aren't affected. A root cause was fixed in `v0.0.4-x64`; report it if it still happens (`known_issues_x64.md` issue #12) |
-| **Controls can need a click at level start** (every x64 release up to `v0.0.6-x64`) | <img src="https://img.shields.io/badge/Medium-ffb52e?style=flat-square" alt="Medium"> | Hidden only by a workaround (a synthetic ESC press, controller sessions only). The real cause is fixed in the repo and live-confirmed, not yet released |
 | Render scale above 100% can stutter on some maps and modes | <img src="https://img.shields.io/badge/Medium-ffb52e?style=flat-square" alt="Medium"> | See the [render scale caution](#graphics-and-performance) |
-| **Crouch can stop responding until you press another action** (`v0.0.6-x64`) | <img src="https://img.shields.io/badge/Medium-ffb52e?style=flat-square" alt="Medium"> | A "this B press touched a menu" flag can stay set, so later crouch presses are ignored until an unrelated action (e.g. melee) clears it. A fix is in the repo, not yet released. [Issue #38](re_notes/known_issues_x64.md) |
-| Survival ready-up prompt disappears once a teammate readies | <img src="https://img.shields.io/badge/Low-66727a?style=flat-square" alt="Low"> | Holding Y still readies you; only the on-screen prompt for the other player vanishes. A fix is in the repo, not yet released. [Issue #37](re_notes/known_issues_x64.md) |
 | Pause-menu Back icon may flicker | <img src="https://img.shields.io/badge/Low-66727a?style=flat-square" alt="Low"> | Cosmetic; Back still works. A fix shipped in `v0.0.3-x64` but isn't confirmed yet |
-| Sentry placement and Campaign QTE prompts still show keyboard text | <img src="https://img.shields.io/badge/Low-66727a?style=flat-square" alt="Low"> | The buttons work; only the prompt text is native |
+| Button icons in prompts during a match | <img src="https://img.shields.io/badge/Low-66727a?style=flat-square" alt="Low"> | New: the game draws them itself. The menus are confirmed, prompts in a match only offline. `[Bindings] EngineGlyphs=0` brings the older icons back |
 | AC-130 gun switching (105/40/25mm) | <img src="https://img.shields.io/badge/Low-66727a?style=flat-square" alt="Low"> | The gunship script listens for the `weapnext` command, which Y sends through the game's own bind dispatcher (since `v0.0.5-x64`). Likely works; not yet confirmed in game |
-| Custom Options screen: 7 of 9 tabs don't save vanilla settings | <img src="https://img.shields.io/badge/Low-66727a?style=flat-square" alt="Low"> | Off by default and dropped: from the next release NCP's settings are an entry in the game's own Options |
 | SMAA anti-aliasing | <img src="https://img.shields.io/badge/Parked-66727a?style=flat-square" alt="Parked"> | Off by default; not good enough to ship yet |
 | AI texture upscaling | <img src="https://img.shields.io/badge/Opt--in-4d9dff?style=flat-square" alt="Opt-in"> | Off by default (`TextureRenderRes=1x`). First loads with it on are slow while the cache fills |
-| Ray-traced lighting | <img src="https://img.shields.io/badge/Opt--in-4d9dff?style=flat-square" alt="Opt-in"> | Settings, ambient occlusion and coloured bounce light exist (`[Video] RayTracing*`); off by default and unfinished in `v0.0.6-x64`. Fixes for its flicker and skipped pixels are in the repo, not yet released. Finishing it (sun shadows, reflections) is planned for `v0.0.7-x64` |
+| Ray-traced lighting | <img src="https://img.shields.io/badge/Opt--in-4d9dff?style=flat-square" alt="Opt-in"> | Settings, ambient occlusion and coloured bounce light exist (`[Video] RayTracing*`); off by default and unfinished. Its flicker and skipped pixels are fixed since `v0.0.7-x64`; sun shadows are experimental, reflections are still to come |
 
 </details>
 
@@ -641,8 +635,7 @@ The full trail, dead ends included, is public. <a href="re_notes/known_issues_x6
 <summary><b>What's confirmed working live (Campaign/Survival)</b></summary>
 
 - Analog movement and look; Fire, aim down sights, Reload, Melee, Lethal, Tactical, Jump, Interact, weapon switch,
-  crouch/prone, Sprint, Hold Breath, the D-pad action slots and the squadmate call-in. Crouch/prone has a known
-  regression in `v0.0.6-x64` — see the known gaps above.
+  crouch/prone, Sprint, Hold Breath, the D-pad action slots and the squadmate call-in.
 - Pause menu open/close, cutscene skip, and native menu navigation (main menu, pause, buy stations).
 - Survival ready-up, with its prompt replaced by a controller button icon.
 - Predator Missile launch and guidance; DPV (Hunter Killer), Goalpost mortar and M2 turret aiming; AC-130 zoom-aware
@@ -670,7 +663,7 @@ Multiplayer is a separate program, `iw5mp.exe`, so every feature is found and ch
 | Performance fixes | <img src="https://img.shields.io/badge/v0.0.3--x64-66727a?style=flat-square" alt="v0.0.3-x64"> | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | Render scale | <img src="https://img.shields.io/badge/v0.0.2--x64-66727a?style=flat-square" alt="v0.0.2-x64"> | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | Netcode fixes | <img src="https://img.shields.io/badge/v0.0.4--x64-66727a?style=flat-square" alt="v0.0.4-x64"> | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> Loading in live matches |
-| Vulkan renderer | | <img src="https://img.shields.io/badge/Next_release-a78bfa?style=flat-square" alt="Next release"> |
+| Vulkan renderer | <img src="https://img.shields.io/badge/v0.0.7--x64-66727a?style=flat-square" alt="v0.0.7-x64"> | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | Movement, aiming, firing and other in-game controls | | <img src="https://img.shields.io/badge/Held_back-ff4b3e?style=flat-square" alt="Held back"> Built, but movement stutters ([issues #41 and #42](re_notes/known_issues_x64.md)) |
 | DLSS, motion blur, sharpening, ray tracing, curved surfaces | | Campaign and Survival only |
 
@@ -709,9 +702,9 @@ Multiplayer is a separate program, `iw5mp.exe`, so every feature is found and ch
 <details>
 <summary><b>The game won't start</b></summary>
 
-- **Stay on `v0.0.6-x64` (the LTS) or upgrade?** Once `v0.0.7-x64` is out, upgrading is recommended. The LTS keeps getting fixes,
-  but no new features: live events, for example, will never come to it.
-- **On `v0.0.3-x64`?** Update to `v0.0.6-x64`, or [reset your settings](#reset-your-settings). `v0.0.3-x64` had a known
+- **Stay on `v0.0.6-x64` (the LTS) or upgrade?** Upgrading to `v0.0.7-x64` is recommended. The LTS never changes: we still take
+  reports on it, but every fix and every new feature, live events included, comes in newer releases.
+- **On `v0.0.3-x64`?** Update to `v0.0.7-x64`, or [reset your settings](#reset-your-settings). `v0.0.3-x64` had a known
   bug where a long config made the mod's startup log line overflow, which deliberately stops the game. `v0.0.4-x64`
   fixes it for good.
 - **Wrong download?** A `-x64` release only works on the current game, and `v0.3.5-x86` only on the old 32-bit game.
@@ -783,24 +776,31 @@ Check the [known gaps](#status-and-known-gaps) first: listed items are already b
 
 <a id="roadmap"></a>
 
-## Coming next
+## New in v0.0.7-x64
 
-On `main` now, for the next release:
+This release modernises the game and expands it, and stays faithful to it: the new parts are drawn by the game itself, in its own menus and its own text.
 
-| Change | Status |
+| New | Status |
 |---|---|
+| **Button icons inside the game's own text**, on every prompt and menu, in every language | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> in the menus, <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> in matches |
+| **All of NCP's settings in the game's own Options**, with sliders and a screen for the controller's buttons | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
+| **An emote wheel with music and a party mode.** Hold **B** on the keyboard; the emotes are a download you accept first | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
+| **Signed add-ons**, which is how live events reach you, and updates that must carry this project's signature | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
+| **Vulkan in Multiplayer** | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
+| **Choose which graphics card runs the game** | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
 | **Controls that work from the first second of a level**, without a click | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
-| **Steadier ray tracing:** the flicker on plants and the skipped pixels are fixed. Pixels missing their lighting fell from about half to under 5% | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
-| **Vulkan in Multiplayer**, and a choice of which graphics card runs the game | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
-| **Recovery from a lost graphics card**, instead of a permanent black screen | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
+| **Steadier ray tracing:** no more flicker on plants or skipped pixels (still off by default) | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **AI textures in packs**, instead of 18,000 loose files that stalled level loads | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
+| **A try at recovering from a lost graphics card**, instead of a permanent black screen | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
 | **Plugin API 2:** the whole game and the whole mod, open to plugins | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
-| **Signed updates:** the updater only installs a release carrying this project's signature | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
-| **Ray-traced sun shadows** | <img src="https://img.shields.io/badge/Experimental-ff6ac1?style=flat-square" alt="Experimental"> |
 
-After that: finished ray tracing, controller icons on every screen, and controller play in Multiplayer matches. Everything unreleased, with exactly what has been tested, is in the patch notes.
+Crouch no longer gets stuck, the Survival ready-up prompt stays when a teammate readies, and a rare crash during the intro video is fixed at its cause. Those three are checked in code and offline, not yet in a match.
 
-<a href="https://github.com/k8se10/MW32011NCP/blob/main/PATCHNOTES.md#unreleased"><img src="https://img.shields.io/badge/Unreleased_changes-a78bfa?style=for-the-badge" alt="Unreleased changes"></a>
+<a href="https://github.com/k8se10/MW32011NCP/blob/main/PATCHNOTES.md"><img src="https://img.shields.io/badge/All_changes_in_v0.0.7-a78bfa?style=for-the-badge" alt="All changes in v0.0.7"></a>
+
+### Coming next
+
+Finished ray tracing, and controller play in Multiplayer matches.
 
 <a id="opennr"></a>
 
@@ -816,7 +816,8 @@ After that: finished ray tracing, controller icons on every screen, and controll
 
 | Release | Date | Status | What it brought | Why it ended |
 |---|---|---|---|---|
-| <a href="https://github.com/k8se10/MW32011NCP/releases/tag/v0.0.6-x64"><img src="https://img.shields.io/badge/v0.0.6--x64-b4e61e?style=flat-square" alt="v0.0.6-x64"></a> | 10 Dec | <img src="https://img.shields.io/badge/Latest-b4e61e?style=flat-square" alt="Latest"> <img src="https://img.shields.io/badge/LTS-4d9dff?style=flat-square" alt="LTS"> | The texture cache builder writes to the right folder | Current |
+| <a href="https://github.com/k8se10/MW32011NCP/releases/tag/v0.0.7-x64"><img src="https://img.shields.io/badge/v0.0.7--x64-b4e61e?style=flat-square" alt="v0.0.7-x64"></a> | 27 Dec | <img src="https://img.shields.io/badge/Latest-b4e61e?style=flat-square" alt="Latest"> | Button icons and settings drawn by the game itself, the emote wheel, signed add-ons, Vulkan in Multiplayer | Current |
+| <a href="https://github.com/k8se10/MW32011NCP/releases/tag/v0.0.6-x64"><img src="https://img.shields.io/badge/v0.0.6--x64-4d9dff?style=flat-square" alt="v0.0.6-x64"></a> | 10 Dec | <a href="LTS_POLICY.md"><img src="https://img.shields.io/badge/LTS-4d9dff?style=flat-square" alt="LTS"></a> | The texture cache builder writes to the right folder | Current long-term support |
 | <a href="PATCHNOTES.md"><img src="https://img.shields.io/badge/v0.0.5--x64-66727a?style=flat-square" alt="v0.0.5-x64"></a> | 10 Dec | <img src="https://img.shields.io/badge/Archived-66727a?style=flat-square" alt="Archived"> | The graphics suite, the configurator, in-game updates, the loader and plugins layout | Replaced the same day by its hotfix |
 | <a href="PATCHNOTES.md"><img src="https://img.shields.io/badge/v0.0.4--x64-66727a?style=flat-square" alt="v0.0.4-x64"></a> | 7 Dec | <img src="https://img.shields.io/badge/Archived-66727a?style=flat-square" alt="Archived"> | Launch crashes and close-up shadows fixed, and the netcode fixes in the zip for the first time | Archived on 20 Dec, when v0.0.6 became the LTS |
 | <a href="PATCHNOTES.md"><img src="https://img.shields.io/badge/v0.0.3--x64-66727a?style=flat-square" alt="v0.0.3-x64"></a> | 27 Sept | <img src="https://img.shields.io/badge/Archived-66727a?style=flat-square" alt="Archived"> | Vulkan, DLSS, the 3.3x performance fix, the echo fix, Multiplayer menus | Archived on 15 Dec. Some settings files stopped the game from starting, and it never had the netcode fixes |

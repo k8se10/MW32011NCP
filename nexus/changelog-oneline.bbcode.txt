@@ -1,3 +1,5 @@
+[b]v0.0.7-x64[/b] (2026-12-27) — Button icons and all settings drawn by the game itself (Options, NCP SETTINGS), an emote wheel with music, Vulkan in Multiplayer, signed add-ons for live events, Plugin API 2, and controls that work at level start without a click. v0.0.6-x64 stays the LTS.
+
 [b]v0.0.6-x64[/b] (2026-12-10) — Hotfix: the texture cache builder now writes its cache to the game folder instead of tools\texture_upscale_cache. v0.0.5-x64 is archived. Long-term support (LTS) release since 2026-12-20.
 
 [b]v0.0.5-x64[/b] (2026-12-10) — Major release completing the graphics suite: Vulkan + DLSS/DLAA at any render scale, opt-in AI texture upscaling, curved surfaces (preview), depth-aware dust (beta), the NCPConfigurator.exe settings window with presets, in-game updates with version status, and a large crash/freeze/stutter hardening pass. Archived 2026-12-10.

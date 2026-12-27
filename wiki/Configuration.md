@@ -41,7 +41,8 @@ The player-facing keys. The file also contains developer diagnostics (mostly und
 | `[Vibration]` | `DamagePerPoint` / `DamageMaxIntensity` / `DamageDurationMs` | `0.12` / `1.0` / `280` | Damage rumble scaling, cap and length |
 | `[Gyro]` | `Enabled` | `0` | DualSense gyro aim (preview) |
 | `[Gyro]` | `Sensitivity` / `InvertPitch` / `InvertYaw` / `OnlyWhileAds` | `0.25` / `0` / `0` / `0` | Gyro tuning |
-| `[Options]` | `UseCustomOptionsScreen` | `0` | Replaces the game's Options screen with this mod's own. Only its Controller and Custom Binds tabs are functional |
+| `[Options]` | `NativeSettingsMenu` | `1` | NCP's settings inside the game's own Options menu (Options, NCP SETTINGS). Campaign, Special Ops and Survival |
+| `[Bindings]` | `EngineGlyphs` | `1` | The game draws the button icons inside its own text. `0` = the older icons on top |
 
 ### Video and performance
 
@@ -49,7 +50,7 @@ Unless noted, these apply to Campaign/Survival only. Multiplayer gets render sca
 
 | Section | Key | Default | What it does |
 |---|---|---|---|
-| `[Video]` | `GraphicsApi` | `Vulkan` | `Vulkan` renders through the bundled DXVK fork (needed for DLSS); `LegacyD3D9` is the game's own renderer. Multiplayer always uses `LegacyD3D9` |
+| `[Video]` | `GraphicsApi` | `Vulkan` | `Vulkan` renders through the bundled DXVK fork (needed for DLSS); `LegacyD3D9` is the game's own renderer. Applies to Multiplayer too since `v0.0.7-x64` |
 | `[Video]` | `StreamlineEnabled` | `0` | NVIDIA DLSS/DLAA (RTX GPUs, needs `Vulkan`). Pick the mode with `DLSSModeX64` below |
 | `[Video]` | `InternalRenderScalePercent` | `0` | Renders the 3D scene at this percentage of your resolution (`0` = off, `100` = native, above 100 supersamples). Needs a restart. Campaign/Survival **and** Multiplayer. How high stays smooth depends on the map and mode |
 | `[Video]` | `MotionBlurEnabled` | `0` | Camera motion blur from any look input |
@@ -71,7 +72,8 @@ Unless noted, these apply to Campaign/Survival only. Multiplayer gets render sca
 | `[Video]` | `CustomAssetOverrides` | `1` | Loads replacement textures from `custom_assets\` (this is how the mod's own main-menu art is applied) |
 | `[Video]` | `DLSSModeX64` | `3` | DLSS mode: `0` off, `1` Max Performance, `2` Balanced, `3` Max Quality, `4` Ultra Performance, `5` Ultra Quality, `6` DLAA. Above 100% render scale the mod switches to DLAA for that session |
 | `[Video]` | `LiveBlurStepCap` | `3` | The same blur-loop cap as `PauseBlurStepCap`, during gameplay. A quality/performance trade-off; raise it or set `0` if shadows look different |
-| `[Plugins]` | `Enabled` | `0` | Loads plugin DLLs from the `plugins` folder. The bundled netcode security plugin loads regardless |
+| `[Plugins]` | `Enabled` | `0` | Loads plugin DLLs from the `plugins` folder. The plugins that ship with the mod load regardless |
+| `[Plugins]` | `EmotesEnabled` | `1` | The emote wheel. Never loaded in Multiplayer. Needs a restart |
 
 **Aim assist does not exist** in this mod. It was permanently removed on the old 32-bit line after VAC-risk research, and there is no `[AimAssist]` section.
 
