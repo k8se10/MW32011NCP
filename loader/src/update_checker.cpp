@@ -65,6 +65,7 @@
 #include <utility>
 
 #include "loader_common.h"
+#include "restart_game.h"
 #include "ncp_version.h"
 
 // The running build's version. Overridable only so the updater can be exercised outside the game.
@@ -85,7 +86,9 @@ constexpr int kModalTag = 0x4E435055; // 'NCPU'
 constexpr int kAddonModalTag = 0x4E435041; // 'NCPA'
 constexpr int kStartModalTag = 0x4E435053; // 'NCPS'
 int g_modalTag = kModalTag; // whose modal the shared download code updates (one thread only)
-constexpr unsigned kFlagCancelable = 1u, kFlagBusy = 2u; // overlay_hud.h kModalFlag*
+constexpr unsigned kFlagCancelable = 1u, kFlagBusy = 2u, kFlagHold = 4u; // overlay_hud.h kModalFlag*
+unsigned g_working = kFlagBusy | kFlagHold | kFlagCancelable; // while something is downloaded: the player waits in the main menu, Esc / B puts it off
+bool g_putOff = false; // they did
 
 std::string Path(const char* rel) { return std::string(GameDir()) + rel; }
 std::string UpdateDir() { return Path("ncp_update\\"); }
@@ -596,6 +599,28 @@ int AskPlayer(const char* text)
     }
 }
 
+std::string Bar(int percent) { std::string b = "["; for (int i = 0; i < 25; ++i) b += i * 4 < percent ? '#' : '-'; return b + "]"; }
+const char* HowToStop() { return g_working & kFlagCancelable ? "Esc / B: not now" : "It takes a moment."; }
+bool PutOff() // asked for again and again while something is downloaded
+{
+    if (!g_putOff && (g_working & kFlagCancelable) && g_core.modalTakeChoice && g_core.modalTakeChoice(g_modalTag) == 2) { g_putOff = true; Log("[updater] put off by the player"); }
+    return g_putOff;
+}
+
+// Everything is in place: the game closes and opens again by itself. Returns only when that was not possible.
+#ifdef NCP_LOADER_TEST
+int g_restarts = 0;
+void Restart(const std::string&) { ++g_restarts; }
+#else
+void Restart(const std::string& what)
+{
+    ModalShowOrUpdate((what + "\n\nThe game closes and opens again now...").c_str(), kFlagBusy | kFlagHold);
+    Sleep(4000);
+    StartEndedNormally(); // (a start that ends early otherwise: the crash guard counts those)
+    restart_game::Now([](const char* s) { Log("%s", s); });
+}
+#endif
+
 int AskSuggested(const char* tag, const std::string& currentStatus)
 {
     char text[1024];
@@ -639,10 +664,11 @@ bool Download(const std::string& url, uint64_t expectedSize, const std::string& 
     for (int failed = 0; ok && total < expectedSize && failed < kTries;) {
         if (failed) {
             char text[512];
-            sprintf_s(text, "%s\n\nConnection lost at %d%%. Trying again...\n\nYou can keep playing.", headline, static_cast<int>(total * 100 / expectedSize));
-            ModalShowOrUpdate(text, kFlagBusy);
-            Sleep(failed > 4 ? 30000u : 1000u << failed);
+            sprintf_s(text, "%s\n\nConnection lost at %d%%. Trying again...\n\n%s", headline, static_cast<int>(total * 100 / expectedSize), HowToStop());
+            ModalShowOrUpdate(text, g_working);
+            for (DWORD left = failed > 4 ? 30000u : 1000u << failed; left && !PutOff(); left -= (std::min)(left, 250ul)) Sleep((std::min)(left, 250ul));
         }
+        if (PutOff()) { ok = false; break; }
         const uint64_t before = total;
         HttpHandles h;
         uint64_t len = 0;
@@ -672,9 +698,10 @@ bool Download(const std::string& url, uint64_t expectedSize, const std::string& 
                     lastPercent = percent;
                     lastUiMs = now;
                     char text[512];
-                    sprintf_s(text, "%s\n\nDownloading: %d%% (%llu / %llu MB)\n\nYou can keep playing.", headline, percent,
-                        total / (1024 * 1024), expectedSize / (1024 * 1024));
-                    ModalShowOrUpdate(text, kFlagBusy);
+                    if (PutOff()) { ok = false; break; }
+                    sprintf_s(text, "%s\n\nDownloading: %d%% (%llu / %llu MB)\n%s\n\n%s", headline, percent,
+                        total / (1024 * 1024), expectedSize / (1024 * 1024), Bar(percent).c_str(), HowToStop());
+                    ModalShowOrUpdate(text, g_working);
                 }
 #ifdef NCP_UPDATER_TEST_DROP_EVERY // loader/tests/download_test.cpp: the connection breaks after this many bytes
                 if (total < expectedSize && total - before >= NCP_UPDATER_TEST_DROP_EVERY) break;
@@ -801,8 +828,9 @@ bool FetchToStaging(const SignedAsset& asset, const char* headline)
 {
     g_whyNot.clear();
     char text[512];
-    sprintf_s(text, "%s\n\nDownloading: 0%%\n\nYou can keep playing.", headline);
-    ModalShowOrUpdate(text, kFlagBusy);
+    g_putOff = false;
+    sprintf_s(text, "%s\n\nDownloading: 0%%\n%s\n\n%s", headline, Bar(0).c_str(), HowToStop());
+    ModalShowOrUpdate(text, g_working);
 
     // The zip, the unpacked files and, while they are swapped, the old ones: three times its size, and some to spare.
     ULARGE_INTEGER space = {};
@@ -827,7 +855,7 @@ bool FetchToStaging(const SignedAsset& asset, const char* headline)
     }
     if (ok) {
         sprintf_s(text, "%s\n\nInstalling...", headline);
-        ModalShowOrUpdate(text, kFlagBusy);
+        ModalShowOrUpdate(text, kFlagBusy | kFlagHold);
         ok = Unpack(zip, StagedDir());
         if (!ok) Log("[updater] could not unpack the release zip");
     }
@@ -843,6 +871,7 @@ void WaitForGameWindow()
 {
     for (int i = 0; i < 360 && !FindGameWindow(); ++i) Sleep(500);
     Sleep(3000); // let the game's own startup modals (welcome, MP notice) queue first
+    while (g_core.atMainMenu && !g_core.atMainMenu()) Sleep(1000); // never in the middle of a match: it waits until they are back
 }
 
 // Status label for one versions.json entry: its "label" when present, else a fixed wording for its "status".
@@ -942,6 +971,7 @@ void CheckForNcpUpdate(const Version& current)
     if (required) {
         sprintf_s(headline, "CRITICAL MW32011NCP UPDATE\n\n%s fixes a critical problem in your version (v%s), so it is downloading now.",
             tag.c_str(), NCP_UPDATER_CURRENT_VERSION);
+        g_working = kFlagBusy | kFlagHold;
     } else {
         const int answer = AskSuggested(tag.c_str(), status);
         if (answer == 0) {
@@ -974,7 +1004,10 @@ void CheckForNcpUpdate(const Version& current)
     }
 
     if (ok) {
+        Restart("MW32011NCP " + tag + " is installed.");
         sprintf_s(text, "MW32011NCP %s is installed.\n\nRestart the game to start using it.\n\nA / Enter to continue:", tag.c_str());
+    } else if (g_putOff) {
+        return; // offered again at the next start
     } else {
         sprintf_s(text, "MW32011NCP %s could not be installed.\n\nThe game is unchanged. It will try again next time, or get it from\n%s\n\nA / Enter to continue:",
             tag.c_str(), kReleasesPage);
@@ -1093,6 +1126,24 @@ bool WriteRecord(const Addon& a)
     return ok;
 }
 
+std::string g_installed; // what this start brought
+bool g_levelsToBuild = false; // and whether something of it is still to be made out of the player's game files
+
+// After the last one: the game closes and opens again. With a level to build, the mod does that when it is built
+// (proxy_d3d9/src/level_build_x64.cpp): it takes over as soon as this notice is gone.
+void FinishAddons()
+{
+    if (g_installed.empty()) return;
+    if (g_levelsToBuild && g_core.modalClose) {
+        ModalShowOrUpdate((g_installed + "\n\nInstalled. Getting it ready...").c_str(), kFlagBusy | kFlagHold);
+        Sleep(1500);
+        g_core.modalClose(g_modalTag);
+        return;
+    }
+    Restart(g_installed + " is installed.");
+    ModalShowOrUpdate((g_installed + " is ready.\n\nRestart the game to use it.\n\nA / Enter to continue:").c_str(), 0);
+}
+
 void OfferAddon(const Addon& a)
 {
     const std::string state = StatePath(), skipKey = a.id + ".skipped", whenKey = a.id + ".skippedAt";
@@ -1105,11 +1156,21 @@ void OfferAddon(const Addon& a)
     SignedAsset asset;
     if (!FindSignedAsset(a.tag, a.tag + ".zip", asset)) return;
 
+    bool makesLevels = false; // its levels are built here, out of the player's game files: that takes tools\level_builder
+    for (const std::string& f : a.leaves) makesLevels = makesLevels || _strnicmp(f.c_str(), "plugins\\levels\\", 15) == 0;
+    if (makesLevels && !FileExists(Path("tools\\level_builder\\Linker.exe"))) { // (somebody who copied only part of the zip)
+        Log("[addons] %s needs tools\\level_builder, which is not there -- not offered", a.id.c_str());
+        WaitForGameWindow();
+        ModalShowOrUpdate((a.name + " cannot be installed yet: a part of MW32011NCP is missing (the folder tools\\level_builder).\n\nDownload MW32011NCP again from\n" + std::string(kReleasesPage) +
+            "\nand copy everything in the zip into the game's folder.\n\nA / Enter to continue:").c_str(), 0);
+        return;
+    }
+
     WaitForGameWindow();
     const std::string title = a.fix ? "MW32011NCP FIX " + Upper(a.id) + ": " + a.name : a.name;
     char text[1024];
     sprintf_s(text, "%s\n\n%s\n\nA %llu MB download from the makers of MW32011NCP.%s\n\n"
-        "A / Enter: download it (ready the next time you start the game)\n"
+        "A / Enter: download it (you wait here until it is ready)\n"
         "B / Esc: %s", title.c_str(), a.about.c_str(), (asset.size + 1024 * 1024 - 1) / (1024 * 1024),
         a.fix ? "\nIt goes away by itself once a newer version has it built in." : "", a.askAgainHours ? "not now" : "no thanks");
     const int answer = AskPlayer(text);
@@ -1124,14 +1185,18 @@ void OfferAddon(const Addon& a)
 
     bool ok = FetchToStaging(asset, title.c_str()) && AddonPackageOk(a.id) && WriteRecord(a);
     if (ok) {
+        std::vector<std::string> files;
+        ListFiles(StagedDir(), "", files);
+        for (const std::string& f : files) g_levelsToBuild = g_levelsToBuild || EndsWithI(f, "\\level.recipe");
         AppendLine(ReadyMarker(), a.tag); // if the install is interrupted, the next start finishes it
         ok = ApplyStaged();
     } else {
         RemoveTree(StagedDir());
     }
     Log("[addons] %s r%d %s", a.id.c_str(), a.revision, ok ? "installed" : "NOT installed");
-    if (ok) sprintf_s(text, "%s is ready.\n\nRestart the game to use it.\n\nA / Enter to continue:", title.c_str());
-    else sprintf_s(text, "%s could not be installed.\n\n%sYour game still works as before. It will be offered again next time.\n\nA / Enter to continue:", title.c_str(), g_whyNot.c_str());
+    if (ok) { g_installed += (g_installed.empty() ? "" : ", ") + title; return; } // FinishAddons goes on from here
+    if (g_putOff) { if (g_core.modalClose) g_core.modalClose(g_modalTag); return; } // offered again at the next start
+    sprintf_s(text, "%s could not be installed.\n\n%sYour game still works as before. It will be offered again next time.\n\nA / Enter to continue:", title.c_str(), g_whyNot.c_str());
     ModalShowOrUpdate(text, 0);
 }
 
@@ -1190,6 +1255,7 @@ DWORD WINAPI UpdateThreadProc(LPVOID)
     if (g_updatedThisRun) { Log("[addons] another NCP version starts next time -- add-ons are looked at then"); return 0; }
     g_modalTag = kAddonModalTag;
     CheckForAddons(current);
+    FinishAddons();
     return 0;
 }
 

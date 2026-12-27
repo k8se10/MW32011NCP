@@ -33,9 +33,9 @@
 >
 > See in the new year inside Modern Warfare 3. The event plays live, over midnight, in four time zones. What happens in it stays a surprise.
 >
-> **Be there before it starts: the doors close when the event begins, a few minutes before midnight.**
+> **Be there before midnight.** The event begins at 11:54 pm. You can still come in after that, until 11:59:59 pm; then the doors close.
 >
-> | Showing, 31 December | Doors open | Event starts, doors close |
+> | Showing, 31 December | Doors open | Event starts |
 > |---|---|---|
 > | **Asia-Pacific** | 11:30 pm AEDT (12:30 UTC) | 11:54 pm AEDT (12:54 UTC) |
 > | **Europe** | 11:30 pm UK time (23:30 UTC) | 11:54 pm UK time (23:54 UTC) |
@@ -44,7 +44,7 @@
 >
 > Once it begins, the whole event takes about 10 to 15 minutes. If your game crashes or you lose your connection, you can go back in from the menu while it is on.
 >
-> **Missed it?** It is replayed every hour, on the hour, for three days from 1 January, 09:00 UTC. The replays are the same for everybody, whatever your region. Their doors open 15 minutes before and close when they start.
+> **Missed it?** It is replayed every hour, on the hour, for three days from 1 January, 09:00 UTC. The replays are the same for everybody, whatever your region. Their doors open 15 minutes before, and you can still come in for the first five minutes.
 >
 > **To join** you need `v0.0.7-x64`, which is not out yet, a Steam copy of the game and an internet connection. The event is free and a separate download, which the game offers you when it starts. It runs in the Campaign and Special Ops game, not in Multiplayer.
 >
@@ -110,6 +110,7 @@ The heavy graphics features start switched off. Run `NCPConfigurator.exe` to tur
 | `plugins\mw32011nsp_security.dll` | The netcode security fixes |
 | `plugins\vi_emotes.dll` | The emote wheel, from the next release. Campaign, Special Ops and Survival only |
 | `NCPConfigurator.exe` | The settings window, with graphics presets |
+| `tools\level_builder\` | Builds event levels from your own game files, so nothing of the game has to be downloaded (from the next release) |
 | `tools\TextureCacheBuilder.exe` | Builds the AI texture cache with the game closed, which is much faster |
 | `custom_assets\` | The mod's menu background and logo, and softer wind-blown dust |
 | `d3d9.pdb`, `plugins\mw32011ncp.pdb` | Debug symbols, which make crash reports more useful |
@@ -120,7 +121,7 @@ The heavy graphics features start switched off. Run `NCPConfigurator.exe` to tur
 <details>
 <summary><b>Update</b></summary>
 
-**From `v0.0.5-x64` or later**, the game checks when it starts and offers the new version: **A** or **Enter** downloads it while you play, and it loads the next time you start. **B** or **Esc** skips it. The bottom-right corner shows your version's status. To turn all of this off, set `[General] CheckForUpdates=0`.
+**From `v0.0.5-x64` or later**, the game checks when it starts and offers the new version: **A** or **Enter** downloads it. From `v0.0.7-x64` on you wait in the main menu with a progress bar, then the game closes and opens again by itself; before that it downloaded while you played and loaded at the next start. **B** or **Esc** skips it. The bottom-right corner shows your version's status. To turn all of this off, set `[General] CheckForUpdates=0`.
 
 **From `v0.0.4-x64` or older**, or by hand: copy everything in the new zip over your game folder, and keep your `mw3ncp_config.ini`. Your settings carry forward, even when a setting is renamed.
 

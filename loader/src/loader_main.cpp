@@ -24,6 +24,7 @@
 #include <cstring>
 
 #include "loader_common.h"
+#include "restart_game.h"
 #include "ncp_version.h"
 #include "second_copy.h"
 #include "MinHook.h"
@@ -132,6 +133,7 @@ void LoadCore()
     g_core.modalClose = reinterpret_cast<void (*)(int)>(GetProcAddress(h, "NcpCore_ModalClose"));
     g_core.modalTakeChoice = reinterpret_cast<int (*)(int)>(GetProcAddress(h, "NcpCore_ModalTakeChoice"));
     g_core.modalIsShownOrQueued = reinterpret_cast<int (*)(int)>(GetProcAddress(h, "NcpCore_ModalIsShownOrQueued"));
+    g_core.atMainMenu = reinterpret_cast<int (*)()>(GetProcAddress(h, "NcpCore_AtMainMenu"));
     g_core.setVersionStatus = reinterpret_cast<void (*)(const char*)>(GetProcAddress(h, "NcpCore_SetVersionStatus"));
     g_core.getCoreApi = reinterpret_cast<const MW3NCP_CoreAPI* (*)()>(GetProcAddress(h, "NcpCore_GetCoreApi"));
     RegisterEventModule(h);
@@ -251,6 +253,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved)
     case DLL_PROCESS_ATTACH: {
         DisableThreadLibraryCalls(hModule);
         InitializeCriticalSection(&g_logLock);
+        restart_game::WaitForPrevious(); // opened again by itself: the old game goes first, and with it its hold on every file
         InitGameDir();
         char logPath[MAX_PATH];
         sprintf_s(logPath, "%sncp_loader%s.log", g_gameDir, SecondCopy::Tag());

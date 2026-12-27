@@ -22,6 +22,9 @@ All functions are plain C, never throw, and return 0 or NULL on bad input.
 |---|---|
 | `ConfigOverride(section, key, value)` | Lays your value over the player's own setting, in memory only. The settings file is never written for it. Returns 1 when taken |
 | `ConfigOverridesClear()` | Puts the player's own settings back now |
+| `StartLevelBuild(folder, levels, needMb)` | Builds levels out of the player's own game files with a recipe of yours, in the background ([level builder](../../tools/level_builder/README.md)). Signed add-ons need not call it: a `level.recipe` is enough |
+| `GetLevelBuild(&percent, text, size)` | How far it is, or what went wrong |
+| `CancelLevelBuild()` | Stops it |
 
 For a mode or level that needs other settings while it runs. Call it before you load your level or in it; settings NCP re-reads while the game runs take effect within a tick. NCP puts the player's own back by itself once they are in the main menu again after a level (left, over or disconnected), or when no level was reached within two minutes. After a crash there is nothing to undo: the next launch reads the file as the player left it.
 

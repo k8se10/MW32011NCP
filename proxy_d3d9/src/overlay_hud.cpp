@@ -41,6 +41,7 @@
 #include "mod_config.h"
 #include "overlay_hud.h"
 #include "com_hook.h"
+#include "level_build_x64.h"
 #include "engine_glyphs_x64.h"
 extern "C" void LogMaterialPoolSummaryOnMapChangeX64(); // analog_input_hooks_x64.cpp (x64 only)
 #include "controller_input.h"
@@ -1471,6 +1472,9 @@ void DrawTexturedQuad(void* device, DWORD elapsedMs)
 // Defined after DrawBlurredBackgroundRegion, whose blur-capture mechanism it
 // reuses -- see that function's own header comment for the full design.
 void DrawWarningModal(void* device, const char* text);
+} // namespace
+extern "C" void NcpSetPluginUiCaptureX64(int on); // d3d9_hook.cpp
+namespace {
 
 void DrawOverlayMessage(void* device)
 {
@@ -1511,7 +1515,7 @@ void DrawOverlayMessage(void* device)
     // Render-thread-only snapshot of the active modal's text, so drawing never reads g_overlayText while another
     // thread may be raising a modal.
     static char s_modalTextSnapshot[sizeof(g_overlayText)];
-    bool drawModal = false;
+    bool drawModal = false, hold = false;
     DWORD elapsed = 0;
     AcquireSRWLockExclusive(&g_overlayLock);
     if (!g_overlayActive) {
@@ -1524,14 +1528,14 @@ void DrawOverlayMessage(void* device)
         const bool cancelable = (g_overlayModalFlags & kModalFlagCancelable) != 0;
         if (!dismissPressed && !cancelPressed) {
             g_modalDismissArmed = true;
-        } else if (!busy && g_modalDismissArmed && elapsed > 200 && (dismissPressed || (cancelable && cancelPressed))) {
+        } else if (g_modalDismissArmed && elapsed > 200 && ((!busy && dismissPressed) || (cancelable && cancelPressed))) {
             // Armed (every dismiss input released at least once since this modal appeared) plus the original 200ms
             // guard, so the SAME press that raised the warning (e.g. clicking Apply) can't also instantly dismiss it.
             // The next queued modal, if any, takes over; otherwise the overlay closes. A busy modal (kModalFlagBusy)
             // ignores input; its owner closes or updates it. A tagged modal records which way it was closed.
             if (g_overlayModalTag != 0) {
                 g_modalChoiceTag = g_overlayModalTag;
-                g_modalChoice = dismissPressed ? static_cast<int>(ModalChoice::Confirm) : static_cast<int>(ModalChoice::Cancel);
+                g_modalChoice = dismissPressed && !busy ? static_cast<int>(ModalChoice::Confirm) : static_cast<int>(ModalChoice::Cancel);
             }
             g_overlayModalTag = 0;
             g_overlayModalFlags = 0;
@@ -1544,6 +1548,7 @@ void DrawOverlayMessage(void* device)
         }
         strcpy_s(s_modalTextSnapshot, g_overlayText);
         drawModal = true;
+        hold = (g_overlayModalFlags & kModalFlagHold) != 0;
     } else if (elapsed >= g_overlayDurationMs) {
         g_overlayActive = false;
         ReleaseSRWLockExclusive(&g_overlayLock);
@@ -1552,6 +1557,7 @@ void DrawOverlayMessage(void* device)
     ReleaseSRWLockExclusive(&g_overlayLock);
 
     if (drawModal) {
+        if (hold) NcpSetPluginUiCaptureX64(1); // renewed with every picture; it lapses by itself within a second
         DrawWarningModal(device, s_modalTextSnapshot);
         return;
     }
@@ -8487,6 +8493,10 @@ void DrawTextureCacheStatusBar(void* device)
 {
     uint32_t queued = 0, processed = 0, failed = 0;
     TextureUpscaleWorker::GetProgressSnapshot(&queued, &processed, &failed);
+    char levelText[160];
+    int levelPercent = 0;
+    const bool level = LevelBuild::Progress(levelText, sizeof(levelText), &levelPercent); // an add-on's level is being built: it has the line for itself
+    if (level) { queued = 100; processed = static_cast<uint32_t>(levelPercent < 100 ? levelPercent : 99); failed = 0; }
     if (queued == 0 || processed >= queued) return; // nothing queued yet, or
         // fully caught up -- the bar only shows while there's a real,
         // active backlog, same "inert unless there's something to say"
@@ -8504,8 +8514,10 @@ void DrawTextureCacheStatusBar(void* device)
     for (int i = 0; i < kBarSegments; ++i) barChars[i] = (i < filledSegments) ? '#' : '-';
     barChars[kBarSegments] = '\0';
 
-    char text[200];
-    if (failed > 0) {
+    char text[260];
+    if (level) {
+        sprintf_s(text, "[NCP] %s (%d%%) [%s]", levelText, percent, barChars);
+    } else if (failed > 0) {
         sprintf_s(text, "[NCP] Caching textures: %u/%u (%d%%) [%s] (%u failed)",
             processed, queued, percent, barChars, failed);
     } else {

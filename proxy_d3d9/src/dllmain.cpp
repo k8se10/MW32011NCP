@@ -33,6 +33,7 @@
 #include "frame_benchmark.h" // 2026-08-27 -- times LogFlushThreadProc's own real
     // fflush() cost (issue #96 follow-up, background-thread visibility gap)
 
+#include "level_build_x64.h"
 void InstallAnalogInputHooks(); // defined in analog_input_hooks.cpp -- Win32 only,
     // see that file's own __declspec(naked)/__asm blocks; not built for x64 at all
 void InstallAnalogInputHooksX64(); // defined in analog_input_hooks_x64.cpp -- 2026-09-03
@@ -1172,6 +1173,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved)
         if (detectedExe == GameExecutable::SP) {
             Log("proxy_d3d9 init OK — analog movement/look hooks installing.");
 #if defined(_M_X64) || defined(_WIN64)
+            LevelBuild::StartAuto(); // levels that installed add-ons bring a recipe for
             InstallAnalogInputHooksX64(); // 2026-09-03 x64 migration -- see
                 // analog_input_hooks_x64.cpp. Currently a single diagnostic hook only
                 // (issue #1, known_issues_x64.md) -- real gameplay hooks land here

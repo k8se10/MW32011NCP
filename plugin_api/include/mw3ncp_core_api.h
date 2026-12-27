@@ -50,7 +50,7 @@ extern "C" {
 // (GetPassView) and depth buffer sits behind the gun and is covered by the world wherever the world is nearer, like
 // real scene geometry. AcquireViewmodelMask gives the gun's shape as a texture, for effects drawn later (scene pass)
 // that must not cover the gun. Both share the core mod's one hook on that draw with ray tracing, on or off.
-#define MW3NCP_CORE_API_VERSION 8u
+#define MW3NCP_CORE_API_VERSION 9u
 
 // Which game executable NCP is running in.
 #define MW3NCP_GAME_UNKNOWN 0
@@ -166,6 +166,14 @@ typedef void (*MW3NCP_PluginMessageCallback)(const char* topic, const void* data
 // ReadMemory/WriteMemory the same way the core mod's own hooks do. Called every real tick while a level is live --
 // keep it fast, and never assume you are the only listener.
 typedef void (*MW3NCP_PmoveTickCallback)(int phase, unsigned long long playerStatePtr);
+
+typedef enum MW3NCP_LevelBuildState {
+    MW3NCP_LEVEL_NONE = 0,
+    MW3NCP_LEVEL_WAITING = 1, // another copy of the game is building
+    MW3NCP_LEVEL_BUILDING = 2,
+    MW3NCP_LEVEL_DONE = 3,
+    MW3NCP_LEVEL_FAILED = 4
+} MW3NCP_LevelBuildState;
 
 typedef struct MW3NCP_CoreAPI {
     unsigned int coreApiVersion; // MW3NCP_CORE_API_VERSION when the table was built
@@ -362,6 +370,23 @@ typedef struct MW3NCP_CoreAPI {
     // While any are in force NCP does not save its settings. ConfigGetInt/ConfigGetString return the value in force.
     int (*ConfigOverride)(const char* section, const char* key, const char* value);
     void (*ConfigOverridesClear)(void); // puts the player's own back now
+
+    // ---- Levels built on the player's PC (v9, single player) -------------------------------------------------------------
+    // A level made of the game's own maps, models or animations must not be shipped: it holds game content. Ship a recipe
+    // instead, and NCP builds the level out of the player's own files, in the background, while they play or after a restart.
+    // folder is below plugins\ ("my_level" for plugins\my_level) and holds recipe.py, a program for the Python that comes
+    // with NCP (NumPy and Pillow are there, nothing else is). It gets one argument, the path of a json file: "game", "zones"
+    // (the folder with the game's .ff files in the player's language), "tools" (Linker.exe, Unlinker.exe, raw\iw5), "recipe"
+    // (its own folder), "work" (scratch space, deleted afterwards), "out", "levels". It writes <level>.ff for every level
+    // into "out" and ends with 0. A line "NCP <percent> <what it is doing>" on its output is what GetLevelBuild tells.
+    // levels: names divided by ';', each begins with "ncp" or "so_ncp" (small letters, digits, _), none the game has itself.
+    // They end up in plugins\levels, where NCP opens them without any setting. needMb: free disk space it takes meanwhile.
+    // Returns 1 when it was started, 0 for a wrong name or while another one is being built. One runs at a time, for all
+    // copies of the game on the PC, below normal priority; it ends with the game and starts over when you ask again.
+    // tools/level_builder/README.md has an example. List the finished files as "leaves" of your add-on.
+    int (*StartLevelBuild)(const char* folder, const char* levels, unsigned int needMb);
+    int (*GetLevelBuild)(int* percent, char* text, unsigned int textSize); // an MW3NCP_LevelBuildState; text: what it does, or what went wrong
+    void (*CancelLevelBuild)(void);
 } MW3NCP_CoreAPI;
 
 #ifdef __cplusplus

@@ -39,7 +39,8 @@ GenericAssetRegistration::GenericAssetRegistration(const asset_type_t type, std:
 
 void GenericAssetRegistration::AddDependency(XAssetInfoGeneric* dependency)
 {
-    m_dependencies.emplace(dependency);
+    if (m_dependencies.emplace(dependency).second)
+        m_dependency_order.emplace_back(dependency);
 }
 
 void GenericAssetRegistration::AddScriptString(scr_string_t scriptString)
@@ -56,7 +57,7 @@ std::unique_ptr<XAssetInfoGeneric> GenericAssetRegistration::CreateXAssetInfo()
 {
     assert(m_asset);
 
-    std::vector<XAssetInfoGeneric*> dependencies(m_dependencies.begin(), m_dependencies.end());
+    std::vector<XAssetInfoGeneric*> dependencies(std::move(m_dependency_order));
     std::vector<scr_string_t> scriptStrings(m_used_script_strings.begin(), m_used_script_strings.end());
     std::vector<IndirectAssetReference> indirectAssetReferences(m_indirect_asset_references.begin(), m_indirect_asset_references.end());
 

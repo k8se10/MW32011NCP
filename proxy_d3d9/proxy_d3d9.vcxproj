@@ -347,6 +347,7 @@
     <ClCompile Include="src\core_loader_exports_x64.cpp" Condition="'$(Platform)'=='x64'" />
     <ClCompile Include="src\core_plugin_api_x64.cpp" Condition="'$(Platform)'=='x64'" />
     <ClCompile Include="src\config_overrides.cpp" />
+    <ClCompile Include="src\level_build_x64.cpp" Condition="'$(Platform)'=='x64'" />
     <ClCompile Include="src\engine_glyphs_x64.cpp" Condition="'$(Platform)'=='x64'" />
     <ClCompile Include="src\native_settings_x64.cpp" Condition="'$(Platform)'=='x64'" />
     <ClCompile Include="src\second_copy_x64.cpp" Condition="'$(Platform)'=='x64'" />
