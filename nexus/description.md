@@ -55,7 +55,7 @@ MW3's own network code has real, exploitable holes, in Multiplayer and in Spec O
 ## Known gaps
 
 - With every graphics feature on at once: long first loads and, rarely, a black screen. Restart the game and use a lower preset
-- Button icons in prompts during a match are new and not all checked in play. `[Bindings] EngineGlyphs=0` brings the older ones back
+- What is new in this version works, but has not been tested extensively yet. `[Bindings] EngineGlyphs=0` brings the older button icons back if one looks wrong
 - AC-130 gun switching probably works, but is not confirmed
 - Not yet confirmed: DualSense gyro aiming, FSR sharpening, forced shadows
 

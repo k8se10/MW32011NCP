@@ -357,7 +357,7 @@ Real-ESRGAN redraws the game's textures at 2x, 3x or 4x and keeps the results, s
 | Curved surfaces | `CurvedSurfaces` | `0` (off) | No | <img src="https://img.shields.io/badge/Preview-4d9dff?style=flat-square" alt="Preview"> |
 | Dust that respects walls (Dome) | `ModernizeSandstormFx` | `0` (off) | | <img src="https://img.shields.io/badge/Beta-4d9dff?style=flat-square" alt="Beta"> |
 | Ray-traced lighting | `RayTracing` | `0` (off) | | <img src="https://img.shields.io/badge/Experimental-ff6ac1?style=flat-square" alt="Experimental"> |
-| Choose the graphics card | `PreferredGpuName` | empty | Yes | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
+| Choose the graphics card | `PreferredGpuName` | empty | Yes | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | Largest AI texture size | `MaxUpscaledTextureSize` | `0` (no limit) | Yes | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
 
 > [!TIP]
@@ -626,7 +626,6 @@ The full trail, dead ends included, is public. <a href="re_notes/known_issues_x6
 | Rare black screen or crash at launch or around a display-mode change | <img src="https://img.shields.io/badge/High-ff4b3e?style=flat-square" alt="High"> | **Restart the game, up to twice.** Saves and settings aren't affected. A root cause was fixed in `v0.0.4-x64`; report it if it still happens (`known_issues_x64.md` issue #12) |
 | Render scale above 100% can stutter on some maps and modes | <img src="https://img.shields.io/badge/Medium-ffb52e?style=flat-square" alt="Medium"> | See the [render scale caution](#graphics-and-performance) |
 | Pause-menu Back icon may flicker | <img src="https://img.shields.io/badge/Low-66727a?style=flat-square" alt="Low"> | Only with the older icons (`[Bindings] EngineGlyphs=0`). Cosmetic; Back still works |
-| Button icons in prompts during a match | <img src="https://img.shields.io/badge/Low-66727a?style=flat-square" alt="Low"> | New: the game draws them itself. The menus are confirmed, prompts in a match only offline. `[Bindings] EngineGlyphs=0` brings the older icons back |
 | AC-130 gun switching (105/40/25mm) | <img src="https://img.shields.io/badge/Low-66727a?style=flat-square" alt="Low"> | The gunship script listens for the `weapnext` command, which Y sends through the game's own bind dispatcher (since `v0.0.5-x64`). Likely works; not yet confirmed in game |
 | SMAA anti-aliasing | <img src="https://img.shields.io/badge/Parked-66727a?style=flat-square" alt="Parked"> | Off by default; not good enough to ship yet |
 | AI texture upscaling | <img src="https://img.shields.io/badge/Opt--in-4d9dff?style=flat-square" alt="Opt-in"> | Off by default (`TextureRenderRes=1x`). First loads with it on are slow while the cache fills |
@@ -785,20 +784,22 @@ Check the [known gaps](#status-and-known-gaps) first: listed items are already b
 
 | New | Status |
 |---|---|
-| **Button icons inside the game's own text**, on every prompt and menu, in every language | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> in the menus, <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> in matches |
-| **All of NCP's settings in the game's own Options**, with sliders and a screen for the controller's buttons | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
+| **Button icons inside the game's own text**, on every prompt and menu, in every language | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
+| **All of NCP's settings in the game's own Options**, with sliders and a screen for the controller's buttons | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **An emote wheel with music and a party mode.** Hold **B** on the keyboard; the emotes are a download you accept first | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **Signed add-ons**, which is how live events reach you, and updates that must carry this project's signature | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **Vulkan in Multiplayer** | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
-| **Choose which graphics card runs the game** | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
+| **Choose which graphics card runs the game** | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **Controls that work from the first second of a level**, without a click | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **Steadier ray tracing:** no more flicker on plants or skipped pixels (still off by default) | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
-| **AI textures in packs**, instead of 18,000 loose files that stalled level loads | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
+| **AI textures in packs**, instead of 18,000 loose files that stalled level loads | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **Much less memory on Vulkan:** each texture is kept once instead of twice, which matters most in big levels and with AI textures | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
-| **A try at recovering from a lost graphics card**, instead of a permanent black screen | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
+| **A try at recovering from a lost graphics card**, instead of a permanent black screen | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **Plugin API 2:** the whole game and the whole mod, open to plugins | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 
-Crouch no longer gets stuck, the Survival ready-up prompt stays when a teammate readies, and a rare crash during the intro video is fixed at its cause. Those three are checked in code and offline, not yet in a match.
+Also: crouch no longer gets stuck, the Survival ready-up prompt stays when a teammate readies, and a rare crash during the intro video is fixed at its cause.
+
+Everything in this list has been seen working in the game, but not tested extensively yet. If something misbehaves, please [report it](https://github.com/k8se10/MW32011NCP/issues).
 
 <a href="https://github.com/k8se10/MW32011NCP/blob/main/PATCHNOTES.md"><img src="https://img.shields.io/badge/All_changes_in_v0.0.7-a78bfa?style=for-the-badge" alt="All changes in v0.0.7"></a>
 

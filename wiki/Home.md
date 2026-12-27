@@ -37,12 +37,12 @@ The main repo's [README](https://github.com/k8se10/MW32011NCP#readme) is authori
 - **Controller glyphs:** in-game hints, menu corner hints, highlighted-item glyph, custom cursor
 - **Visual and performance:** Vulkan rendering, NVIDIA DLSS/DLAA, internal render scale, motion blur (all look inputs), forced anisotropic filtering and lighting, frame pacing, the x64 performance fixes
 - **Vibration**, plus native DualSense stick input (Bluetooth confirmed)
+- **Built into the game:** button icons in the game's own text, NCP's settings in the game's own Options, choosing the graphics card
 - **Updates and add-ons:** the in-game updater, signed add-ons, the emote wheel and the plugin API it is built on
 
-`v0.0.7-x64` also fixes the click some levels needed before controls worked (confirmed in game), crouch getting stuck, and the ready-up prompt vanishing when a teammate readies (both not yet confirmed).
+`v0.0.7-x64` also fixes the click some levels needed before controls worked, crouch getting stuck, and the ready-up prompt vanishing when a teammate readies. What is new in it has been seen working in game, but not tested extensively yet.
 
 ### 🟡 Build-verified, not yet live-tested
-- NCP's settings in the game's own Options, button icons in prompts during a match (the menus are confirmed)
 - DualSense gyro aim, FSR sharpening, forced shadows
 
 ### 🟢 Opt-in

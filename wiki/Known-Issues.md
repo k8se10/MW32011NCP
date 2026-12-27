@@ -4,7 +4,7 @@ A plain-language summary of the `-x64` line's status for players, current as of 
 
 ## Fixed in `v0.0.7-x64`
 
-Only the first one has been confirmed in game so far.
+The first three have been seen working in game, but not tested extensively yet.
 
 | Problem in `v0.0.6-x64` | Fix |
 |---|---|
@@ -33,7 +33,6 @@ These shipped in `v0.0.5-x64` and are in every release since. They have not been
 |---|---|
 | **Stutter when the game compiles shaders or loads a map** | The first minute after entering a map can stutter, and a map you have not played yet with AI upscaling on can stutter more. Not caused by the upscaler; being investigated. |
 | **Hangs with every visual enhancement on** | Normal long waits on map load as the 2011 engine works through a lot of data; not a mod freeze. See the README known gaps. |
-| **Button icons in prompts during a match** | New in `v0.0.7-x64`: the game draws them itself. The menus are confirmed, prompts in a match are only tested offline. `[Bindings] EngineGlyphs=0` brings the older icons back. |
 | **Rare black screen or crash around launch or a display-mode switch** | Not fully root-caused. If you hit a black screen, restart the game (up to twice). Your save and settings are not affected. |
 | **Pause-menu Back glyph flickers** | Only with the older icons (`EngineGlyphs=0`). Cosmetic; Back still works. |
 | **Main-menu glyph alignment** (GitHub issue #3, item 5) | Deferred to later work. |
@@ -51,7 +50,6 @@ These shipped in `v0.0.5-x64` and are in every release since. They have not been
 
 | Feature | Note |
 |---|---|
-| NCP's settings in the game's own Options | Sliders and the controller buttons screen, tested offline on the game's own menu files |
 | DualSense gyro aim | Preview; needs testing on real hardware |
 | FSR 1.0 sharpening | Runs without crashing; visual effect not yet confirmed |
 | `[Video] ForceHighQualityShadows` | Forced anisotropic filtering and forced lighting are confirmed working |
