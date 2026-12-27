@@ -245,7 +245,10 @@ inline bool CanEmote()
            At<int>(game::g_ps, game::kPsGround) != 0x7ff;
 }
 
-inline float MusicVolume() { return kMusicGain * Get(Volume) / 100.0f * g_musicFade; }
+// A level made for an event (it brings vi_emotes_body with it) runs to its own music: there every emote is silent, the partner's and
+// the wheel's sounds too. The music keeps its place, unheard.
+inline std::atomic<bool> g_eventLevel{false};
+inline float MusicVolume() { return g_eventLevel ? 0.0f : kMusicGain * Get(Volume) / 100.0f * g_musicFade; }
 inline LoadedPtr g_playing; // whose music it is
 inline void StartMusic(const LoadedPtr& l, double at = 0)
 {
@@ -966,7 +969,7 @@ inline void SlowMotion(bool on)
     if (time < lastTime) partner = false; // another level
     lastTime = time;
     if ((At<game::u8>(game::Cent(1), game::kCentValid) & 1) || g_slot != 0 || g_link.partner) partner = true;
-    if (partner || (on && game::FindModel("vi_emotes_body"))) on = false;
+    if (partner || g_eventLevel) on = false;
     static bool active = false;
     static float before = 1.0f;
     if (on == active || !game::FindDvar || !game::SetDvarFloat) return;
@@ -1006,6 +1009,8 @@ inline void Tick()
 
     const int psTime = At<int>(game::g_ps, 0);
     if (psTime + 1000 < g_lastPsTime) ResetAll(); // another level, or a reloaded checkpoint
+    static bool looked = false; // once for every level, before anything is heard
+    if (!looked || psTime + 1000 < g_lastPsTime || dt > 3) { looked = true; g_eventLevel = game::FindModel("vi_emotes_body") != nullptr; }
     g_lastPsTime = psTime;
 
     std::vector<Command> commands;

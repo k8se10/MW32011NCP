@@ -56,7 +56,7 @@ bool Focused() { return GetForegroundWindow() == static_cast<HWND>(g_api->GetGam
 
 void Sound(const wchar_t* name)
 {
-    if (!Get(UiSounds)) return;
+    if (!Get(UiSounds) || emote::g_eventLevel) return;
     std::lock_guard<std::mutex> l(emote::g_audioLock);
     emote::g_audio.Sound(name, 0.5f);
 }
