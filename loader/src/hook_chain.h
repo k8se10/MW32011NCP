@@ -33,7 +33,7 @@ public:
         Link l;
         l.owner = owner;
         l.detour = detour;
-        l.next = NewStub(c->game);
+        l.next = NewStub(Top(*c)); // where it belongs from the start: a call still inside this plugin's last detour may use it at once
         if (!l.next) return MH_ERROR_MEMORY_ALLOC;
         if (outOriginal) *outOriginal = l.next; // before anything can call the detour
         c->links.push_back(l);
@@ -91,6 +91,12 @@ private:
 
     Chain* Find(void* target) { for (Chain& c : chains_) if (c.target == target) return &c; return nullptr; }
     static Link* FindLink(Chain& c, HMODULE owner) { for (Link& l : c.links) if (l.owner == owner) return &l; return nullptr; }
+
+    static void* Top(const Chain& c) // what the head leads to
+    {
+        for (size_t i = c.links.size(); i-- > 0;) if (c.links[i].on) return c.links[i].detour;
+        return c.game;
+    }
 
     // Oldest first: each one's "original" leads to the newest older one that is on, the head to the newest of all.
     static void Relink(Chain& c)

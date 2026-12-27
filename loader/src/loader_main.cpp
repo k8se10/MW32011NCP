@@ -253,7 +253,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved)
         InitializeCriticalSection(&g_logLock);
         InitGameDir();
         char logPath[MAX_PATH];
-        sprintf_s(logPath, "%s%s", g_gameDir, SecondCopy::IsSecond() ? "ncp_loader_second.log" : "ncp_loader.log");
+        sprintf_s(logPath, "%sncp_loader%s.log", g_gameDir, SecondCopy::Tag());
         g_logFile = _fsopen(logPath, "w", _SH_DENYWR);
         Log("MW32011NCP loader %s starting (%s)", kModVersionString, g_gameDir);
 

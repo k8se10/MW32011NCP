@@ -25,6 +25,8 @@ HWND (*g_window)() = nullptr;
 HWND(WINAPI* g_realGetForegroundWindow)() = nullptr;
 HWND(WINAPI* g_realGetActiveWindow)() = nullptr;
 HWND(WINAPI* g_realGetFocus)() = nullptr;
+SHORT(WINAPI* g_realGetAsyncKeyState)(int) = nullptr;
+SHORT WINAPI Hook_GetAsyncKeyState(int) { return 0; } // nobody sits at this copy: the keys pressed are for another one
 HWND WINAPI Hook_GetForegroundWindow() { HWND w = g_window(); return w ? w : g_realGetForegroundWindow(); }
 HWND WINAPI Hook_GetActiveWindow() { HWND w = g_window(); return w ? w : g_realGetActiveWindow(); }
 HWND WINAPI Hook_GetFocus() { HWND w = g_window(); return w ? w : g_realGetFocus(); }
@@ -62,11 +64,12 @@ bool SecondCopy::BeginGuest(const char** why)
     wchar_t exe[MAX_PATH] = {};
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     const std::filesystem::path game = std::filesystem::path(exe).parent_path();
-    const bool ok = g_save.Begin(game, why);
-    if (ok) WriteSettings(game / kGuestSaves / "config.cfg", WindowSettings(GetCommandLineA()));
-    if (ok) memcpy(name, kGuestSaves, strlen(kGuestSaves));
+    const std::string folder = GuestFolder(Number());
+    const bool ok = g_save.Begin(game, why, folder);
+    if (ok) WriteSettings(game / folder / "config.cfg", WindowSettings(GetCommandLineA()));
+    if (ok) memcpy(name, folder.c_str(), strlen(kSaves));
     VirtualProtect(name, strlen(kSaves), old, &old);
-    if (ok) LogFromController("[second-copy] a guest on a copy of the main save (folder ncpguest, deleted when this copy closes)");
+    if (ok) LogFromController("[second-copy] a guest on a copy of the main save (a folder of its own, deleted when this copy closes)");
     return ok;
 }
 
@@ -81,12 +84,14 @@ void SecondCopy::InstallAlwaysInFront(HWND (*gameWindow)())
         { "GetForegroundWindow", reinterpret_cast<void*>(&Hook_GetForegroundWindow), reinterpret_cast<void**>(&g_realGetForegroundWindow) },
         { "GetActiveWindow", reinterpret_cast<void*>(&Hook_GetActiveWindow), reinterpret_cast<void**>(&g_realGetActiveWindow) },
         { "GetFocus", reinterpret_cast<void*>(&Hook_GetFocus), reinterpret_cast<void**>(&g_realGetFocus) },
+        { "GetAsyncKeyState", reinterpret_cast<void*>(&Hook_GetAsyncKeyState), reinterpret_cast<void**>(&g_realGetAsyncKeyState) },
     };
     for (const auto& h : hooks) {
+        if (h.ours == reinterpret_cast<void*>(&Hook_GetAsyncKeyState) && !IsSmall()) continue;
         void* target = user32 ? reinterpret_cast<void*>(GetProcAddress(user32, h.name)) : nullptr;
         const bool ok = target && MH_CreateHook(target, h.ours, h.real) == MH_OK && MH_EnableHook(target) == MH_OK;
         char line[120];
-        sprintf_s(line, "[second-copy] %s: %s", h.name, ok ? "always our window" : "could not be hooked");
+        sprintf_s(line, "[second-copy] %s: %s", h.name, ok ? "answered for this copy" : "could not be hooked");
         LogFromController(line);
     }
 }

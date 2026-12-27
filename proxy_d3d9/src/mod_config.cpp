@@ -116,7 +116,7 @@ void GetConfigPath(char* outPath, size_t outPathSize)
         char first[MAX_PATH];
         strncpy_s(first, sizeof(first), outPath, _TRUNCATE);
         strcat_s(first, sizeof(first), "mw3ncp_config.ini");
-        strcat_s(outPath, outPathSize, "mw3ncp_second.ini");
+        strcat_s(outPath, outPathSize, SecondCopy::IsSmall() ? "mw3ncp_small.ini" : "mw3ncp_second.ini");
         static const BOOL s_seeded = CopyFileA(first, outPath, TRUE); // only when it has none yet
         static bool s_lightened = false;
         if (s_seeded && !s_lightened) { // both copies share one graphics card: this one starts without what fills its memory
@@ -124,6 +124,9 @@ void GetConfigPath(char* outPath, size_t outPathSize)
             for (const auto& light : { std::make_pair("RayTracing", "0"), std::make_pair("TextureRenderRes", "1x"), std::make_pair("CurvedSurfaces", "0"),
                                        std::make_pair("StreamlineEnabled", "0"), std::make_pair("InternalRenderScalePercent", "100") })
                 WritePrivateProfileStringA("Video", light.first, light.second, outPath);
+            if (SecondCopy::IsSmall()) // many of them side by side
+                for (const char* off : { "MotionBlurEnabled", "FsrSharpenEnabled", "ForceAnisotropicFiltering", "ForceHighQualityShadows", "ForceHighQualityLighting", "ModernizeSandstormFx" })
+                    WritePrivateProfileStringA("Video", off, "0", outPath);
         }
         return;
     }
@@ -1822,7 +1825,7 @@ void LoadModConfig()
     // this is a genuinely mod-wide toggle, not scoped to any single existing
     // section (Movement/Look/Bindings/etc).
     ReadBool(path, "General", "DisableControllerInput", g_modConfig.disableControllerInputX64);
-    if (SecondCopy::KeyboardOnly()) g_modConfig.disableControllerInputX64 = true; // the controller belongs to the other copy
+    if (SecondCopy::KeyboardOnly() || SecondCopy::IsSmall()) g_modConfig.disableControllerInputX64 = true; // the controller belongs to the other copy
     ReadBool(path, "General", "CheckForUpdates", g_modConfig.checkForUpdates);
     ReadBool(path, "General", "ModZones", g_modConfig.modZones);
     ReadBool(path, "Movement", "AutoMantleEnabled", g_modConfig.autoMantleEnabled);

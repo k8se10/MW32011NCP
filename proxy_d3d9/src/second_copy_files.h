@@ -18,10 +18,11 @@ namespace SecondCopy {
 constexpr const char* kSaves = "players2";      // the game's own folder
 constexpr const char* kGuestSaves = "ncpguest"; // as long as the other: it takes its place in the program
 static_assert(sizeof("players2") == sizeof("ncpguest"));
+inline std::string GuestFolder(int copy) { return copy <= 2 ? kGuestSaves : std::string("ncpgst") + static_cast<char>('0' + copy / 10) + static_cast<char>('0' + copy % 10); } // as long, too
 
 using Settings = std::vector<std::pair<std::string, std::string>>;
 
-// "+set r_mode 1280x720" and the like in a command line: the picture's and the window's settings (r_..., vid_...) only.
+// "+set r_mode 1280x720" and the like in a command line: the picture's, the window's and the sound's settings (r_..., vid_..., snd_...) and the frame rate only.
 inline Settings WindowSettings(const std::string& commandLine)
 {
     std::vector<std::string> words;
@@ -34,7 +35,7 @@ inline Settings WindowSettings(const std::string& commandLine)
     }
     Settings out;
     for (size_t i = 0; i + 2 < words.size(); ++i)
-        if (words[i] == "+set" && (words[i + 1].rfind("r_", 0) == 0 || words[i + 1].rfind("vid_", 0) == 0) &&
+        if (words[i] == "+set" && (words[i + 1].rfind("r_", 0) == 0 || words[i + 1].rfind("vid_", 0) == 0 || words[i + 1].rfind("snd_", 0) == 0 || words[i + 1] == "com_maxfps") &&
             words[i + 2].find_first_of("\"\r\n;") == std::string::npos) out.emplace_back(words[i + 1], words[i + 2]);
     return out;
 }
@@ -67,11 +68,11 @@ class GuestSave
 {
 public:
     // Copies <game>\players2 to <game>\ncpguest. A file in there that stays open says it is ours and in use.
-    bool Begin(const std::filesystem::path& game, const char** why)
+    bool Begin(const std::filesystem::path& game, const char** why, const std::string& name = kGuestSaves)
     {
         namespace fs = std::filesystem;
         std::error_code e;
-        const fs::path from = game / kSaves, to = game / kGuestSaves, mark = to / kMark;
+        const fs::path from = game / kSaves, to = game / name, mark = to / kMark;
         if (fs::exists(to, e)) { // left over from a crash, or in use, or not ours
             if (!fs::exists(mark, e)) return No(why, "There is a folder called ncpguest in the game folder that NCP did not make.");
             if (!DeleteFileW(mark.c_str())) return No(why, "A second copy of the game is already running.");
@@ -82,6 +83,7 @@ public:
         mark_ = CreateFileW(mark.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (mark_ == INVALID_HANDLE_VALUE) return No(why, "The folder for the guest's save cannot be written to.");
         folder_ = to;
+        name_ = name;
         if (fs::exists(from, e)) {
             fs::copy(from, to, fs::copy_options::recursive | fs::copy_options::skip_symlinks, e);
             if (e) { End(); return No(why, "The main save could not be copied for the guest."); }
@@ -94,12 +96,13 @@ public:
         CloseHandle(mark_);
         mark_ = INVALID_HANDLE_VALUE;
         std::error_code e;
-        if (folder_.filename() == kGuestSaves) std::filesystem::remove_all(folder_, e);
+        if (folder_.filename() == name_) std::filesystem::remove_all(folder_, e);
     }
 private:
     static bool No(const char** why, const char* text) { *why = text; return false; }
     static constexpr const wchar_t* kMark = L"made_by_ncp.txt";
     std::filesystem::path folder_;
+    std::string name_;
     HANDLE mark_ = INVALID_HANDLE_VALUE;
 };
 
