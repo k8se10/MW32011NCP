@@ -9743,6 +9743,9 @@ void RequestCustomHintOverlay(float x, float y, const char* prefixText, const ch
                                const char* assetName, bool centerOnScreen, bool flashIcon,
                                GameplayHintSlotId slotId, const char* topLineText, FontRole fontRole)
 {
+#if defined(_M_X64) || defined(_WIN64)
+    if (EngineGlyphs_ReplacesOverlayX64()) return; // the engine draws the game's prompts and menu buttons itself
+#endif
     GameplayHintSlot& slot = g_gameplayHintSlots[static_cast<int>(slotId)];
     strncpy_s(slot.prefixText, prefixText, _TRUNCATE);
     strncpy_s(slot.suffixText, suffixText, _TRUNCATE);
@@ -9772,6 +9775,9 @@ void AppendCustomHintSuffix(const char* extraText, GameplayHintSlotId slotId)
 void RequestMenuHintOverlay(float x, float y, const char* prefixText, const char* suffixText,
                              const char* assetName, DWORD color, bool isBackShortcut)
 {
+#if defined(_M_X64) || defined(_WIN64)
+    if (EngineGlyphs_ReplacesOverlayX64()) return; // the engine draws the game's prompts and menu buttons itself
+#endif
     // Live-reported 2026-08-01: on a modal popup (e.g. "Choose Game Mode" over
     // Special Ops), the UNDERLYING screen's own corner hint ("Friends") kept
     // showing instead of the modal's own ("Back") -- "the game doesnt show it

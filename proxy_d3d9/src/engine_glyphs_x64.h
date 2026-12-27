@@ -4,6 +4,9 @@
 // True while prompts are being written with engine icons: hooks installed, [Bindings] EngineGlyphs on, controller in use.
 bool EngineGlyphs_ActiveX64();
 
+// True whenever the engine draws the game's button icons, controller in use or not: the overlay draws none of them then.
+bool EngineGlyphs_ReplacesOverlayX64();
+
 // Resolves and hooks everything. All or nothing: if any part is missing, the old overlay icons stay in charge.
 void EngineGlyphs_InstallX64();
 
@@ -17,6 +20,12 @@ bool EngineGlyphs_WriteIconX64(const char* assetName, char* out, int outSize);
 // row itself. The overlay's copy stays away then.
 void EngineGlyphs_NoteTextX64(const char* text);
 bool EngineGlyphs_SelectDrawnRecentlyX64();
+
+// True for the text of the select button beside the focused row: an icon and nothing else.
+bool EngineGlyphs_IsSelectSlotX64(const char* text);
+
+// "Back" with its icon, in the game's language; null while no icons are shown. Valid until a few more texts are asked for.
+const char* EngineGlyphs_BackTextX64();
 
 // The line under the main screen's cards, as on the consoles: "(A) Select   (Y) Set as Default".
 bool EngineGlyphs_MainScreenHintX64(bool withDefault, char* out, int outSize);

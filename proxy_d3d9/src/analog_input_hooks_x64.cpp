@@ -4869,6 +4869,50 @@ bool GetFocusedMainCardX64(int* card, float* top, float* height)
     return false;
 }
 
+extern "C" bool IsSummaryTopmostX64()
+{
+    char name[32] = {};
+    return GetTopmostMenuNameX64(name, sizeof(name)) && strncmp(name, "popup_summary_so", 16) == 0;
+}
+
+// A popup with a list to choose from, and no "Back" of its own (the PC version has none in any of them). Told by its
+// texts: the select slot is a fixed text in popups, and "Back" would be a computed one. Looked at once per menu.
+bool IsPopupWithoutBackX64()
+{
+    constexpr ptrdiff_t kItemText = 240, kItemTextExp = 440, kStatementEntries = 8;
+    constexpr ptrdiff_t kEntryType = 8, kEntryString = 16;
+    static void* s_menu = nullptr;
+    static bool s_popup = false;
+    void* menuVoid = GetTopmostActiveMenuX64();
+    if (menuVoid == s_menu) return s_popup;
+    s_menu = menuVoid;
+    s_popup = false;
+    if (!menuVoid) return false;
+    const uintptr_t menu = reinterpret_cast<uintptr_t>(menuVoid);
+    __try {
+        const int count = *reinterpret_cast<int*>(menu + kMenuItemCountOffsetX64);
+        const uintptr_t items = *reinterpret_cast<uintptr_t*>(menu + kMenuItemArrayOffsetX64);
+        if (count <= 0 || count > 1000 || !LooksSaneX64(items)) return false;
+        bool slot = false;
+        for (int i = 0; i < count; ++i) {
+            const uintptr_t item = *reinterpret_cast<uintptr_t*>(items + static_cast<uintptr_t>(i) * 8);
+            if (!LooksSaneX64(item)) continue;
+            const uintptr_t text = *reinterpret_cast<uintptr_t*>(item + kItemText);
+            if (LooksSaneX64(text) && strcmp(reinterpret_cast<const char*>(text), "@PLATFORM_NAVBAR_BUTTON_FOCUSED_SELECTBUTTON") == 0) slot = true;
+            const uintptr_t exp = *reinterpret_cast<uintptr_t*>(item + kItemTextExp);
+            if (!LooksSaneX64(exp) || *reinterpret_cast<int*>(exp) < 1) continue;
+            const uintptr_t entry = *reinterpret_cast<uintptr_t*>(exp + kStatementEntries);
+            if (!LooksSaneX64(entry) || *reinterpret_cast<int*>(entry) != 1 || *reinterpret_cast<int*>(entry + kEntryType) != 2) continue;
+            const uintptr_t word = *reinterpret_cast<uintptr_t*>(entry + kEntryString);
+            if (LooksSaneX64(word) && strcmp(reinterpret_cast<const char*>(word), "@PLATFORM_BACK_SHORTCUT") == 0) return false;
+        }
+        s_popup = slot;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        s_popup = false;
+    }
+    return s_popup;
+}
+
 extern "C" bool IsMainScreenTopmostX64()
 {
     char name[32] = {};
@@ -5006,6 +5050,11 @@ extern "C" void InjectControllerMenuNavX64()
                     TryGetRealFocusedGroupAndIndexX64(focusGroup, sizeof(focusGroup), focusIndex, focusSiblings) &&
                     strcmp(focusGroup, "PAUSE_LIST") == 0 && focusIndex == 0;
                 if (s_selectSwallowedForResume) SendSyntheticEscX64();
+                else if (IsSummaryTopmostX64()) { // its Continue listens for the console's own A (key 1), whatever has the focus
+                    s_selectSwallowedForResume = true;
+                    ForwardKeyToMenuX64(1, 1);
+                    ForwardKeyToMenuX64(1, 0);
+                }
                 else ForwardKeyToMenuX64(kKeyEnterX64, 1);
             } else {
                 if (!s_selectSwallowedForResume) ForwardKeyToMenuX64(kKeyEnterX64, 0);
@@ -8786,13 +8835,39 @@ void DrawMainScreenHintX64(unsigned __int64 dcHandle, void* fontArg, float y, un
     float top = 0.0f, height = 0.0f;
     int card = 0;
     if (!GetFocusedMainCardX64(&card, &top, &height)) return;
-    // The description starts 32 below the cards; its lines are 18 apart. Only its first line counts.
-    if ((horz & 0xFF) != 2 || (vert & 0xFF) != 1 || y < top + height + 28.0f || y > top + height + 50.0f) return;
+    // The description starts 32 below the cards and is written 18 lower (50), its next line 18 below that. Only the first.
+    if ((horz & 0xFF) != 2 || (vert & 0xFF) != 1 || y < top + height + 42.0f || y > top + height + 58.0f) return;
     char line[160] = {};
     if (!EngineGlyphs_MainScreenHintX64(card >= 1 && card <= kDefaultMenuCardsX64, line, sizeof(line))) return;
     const float width = EngineGlyphs_TextUnitsX64(line, fontArg, scale);
     if (width <= 0.0f) return;
     g_realDrawTextX64(dcHandle, line, 0x7FFFFFFF, fontArg, -width * 0.5f, y - 24.5f, horz, vert, scale, colour, style);
+}
+
+// Which screens show the select button and which do not, for checking every menu: one line whenever another row has had the
+// focus for half a second. Development builds only.
+void LogSelectSlotX64()
+{
+    if (kIsReleaseBuild || !EngineGlyphs_ActiveX64()) return;
+    static DWORD s_looked = 0, s_since = 0;
+    static char s_item[128] = "", s_said[128] = "";
+    const DWORD now = GetTickCount();
+    if (now - s_looked < 50) return;
+    s_looked = now;
+    char item[128] = {};
+    if (!TryGetRealFocusedItemNameX64(item, sizeof(item))) return;
+    if (strcmp(item, s_item) != 0) {
+        strcpy_s(s_item, item);
+        s_since = now;
+        return;
+    }
+    if (now - s_since < 500 || strcmp(item, s_said) == 0) return;
+    strcpy_s(s_said, item);
+    char menu[96] = {}, line[300];
+    GetTopmostMenuNameX64(menu, sizeof(menu));
+    sprintf_s(line, "[engine-glyphs] menu \"%.90s\", row \"%.120s\": select button %s", menu, item,
+              EngineGlyphs_SelectDrawnRecentlyX64() ? "shown" : "NOT shown");
+    LogFromController(line);
 }
 
 void Hook_DrawTextX64(
@@ -8811,6 +8886,21 @@ void Hook_DrawTextX64(
     // overlay work below applies; only what other features learn from seeing a prompt is kept.
     if (text && LooksSaneX64(reinterpret_cast<uintptr_t>(text)) && EngineGlyphs_HasIconX64(text)) {
         EngineGlyphs_NoteTextX64(text);
+        if (IsMenuActiveX64_Exported() && IsPopupWithoutBackX64()) {
+            // The corner buttons of the screen under it are not to be used now. The popup says "Back" in their place, and
+            // at the screen's own spot for it: drawn along with the popup's select button, so on top.
+            const bool corner = (color1 & 0xFF) == 3 && (color2 & 0xFF) == 3;
+            if (corner) return;
+            if (EngineGlyphs_IsSelectSlotX64(text)) {
+                constexpr float kCornerScale = 0.375f, kCornerRight = 10.0f, kCornerY = -1.667f; // as in the game's menu files
+                char back[256] = {};
+                if (const char* words = EngineGlyphs_BackTextX64()) strncpy_s(back, words, _TRUNCATE);
+                const float width = back[0] ? EngineGlyphs_TextUnitsX64(back, fontArg, kCornerScale) : 0.0f;
+                if (width > 0.0f) {
+                    g_realDrawTextX64(dcHandle, back, 0x7FFFFFFF, fontArg, -kCornerRight - width, kCornerY, 3, 3, kCornerScale, colorVecPtr, extra);
+                }
+            }
+        }
         if (!IsMenuActiveX64_Exported() && g_getLocalizedStringX64) {
             const char* mantle = g_getLocalizedStringX64("PLATFORM_MANTLE");
             if (mantle && LooksSaneX64(reinterpret_cast<uintptr_t>(mantle)) &&
@@ -8822,6 +8912,11 @@ void Hook_DrawTextX64(
         return;
     }
     DrawMainScreenHintX64(dcHandle, fontArg, y, color1, color2, scale, colorVecPtr, extra);
+    if (EngineGlyphs_ReplacesOverlayX64() && !g_modConfig.hudFontIdLoggingX64) {
+        LogSelectSlotX64();
+        g_realDrawTextX64(dcHandle, text, maxChars, fontArg, x, y, color1, color2, scale, colorVecPtr, extra);
+        return;
+    }
 
     // Real glyph-icon substitution -- see this section's own header comment (part
     // (c), 2026-09-13) for the full design/scope. Gated exactly like x86's own

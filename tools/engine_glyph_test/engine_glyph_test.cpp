@@ -21,7 +21,9 @@ static IDirect3DDevice9* g_device;
 void LogFromController(const char* m) { printf("  log: %s\n", m); }
 void* GetLastKnownRenderDevice() { return g_device; }
 extern "C" bool ShouldDrawGlyphOverlay_Exported() { return g_overlay; }
+static bool g_summary = false;
 extern "C" bool IsMainScreenTopmostX64() { return g_mainScreen; }
+extern "C" bool IsSummaryTopmostX64() { return g_summary; }
 static bool Give(char* out, size_t size, const char* name) { strncpy_s(out, size, name, _TRUNCATE); return true; }
 bool TryGetMenuGlyphAssetNameForKeyName(const char* key, char* out, size_t size)
 {
@@ -63,7 +65,7 @@ static void Check(bool ok, const char* what) { ok ? ++g_passed : ++g_failed; pri
 static const std::map<std::string, const char*> kTexts{
     { "PLATFORM_BACK_SHORTCUT", "Back ^2ESC^7" }, { "PLATFORM_FRIENDS_SHORTCUT", "Freunde ^2F^7" }, { "PLATFORM_LEADERBOARDS_SHORTCUT", "Leaderboards ^2Right Mouse^7/^2F1^7" },
     { "PLATFORM_NAVBAR_BUTTON_FOCUSED_SELECTBUTTON", " " }, { "PLATFORM_RELOAD", "Reload" }, { "PLATFORM_MANTLE", "Press^3 &&1 ^7to  " }, { "PLATFORM_VEH_FIRE", "[Left Mouse] Fire" },
-    { "MENU_QUIT", "Quit" }, { "MENU_SELECT", "Select" }, { "MENU_SET_DEFAULT", "Set as Default" }, { "KEY_UNBOUND", "Unbound" } };
+    { "MENU_QUIT", "Quit" }, { "MENU_CONTINUE", "Continue" }, { "MENU_SELECT", "Select" }, { "MENU_SET_DEFAULT", "Set as Default" }, { "KEY_UNBOUND", "Unbound" } };
 static const char* FakeLocalize(const char* r) { const auto i = kTexts.find(r); return i == kTexts.end() ? r : i->second; }
 static alignas(16) unsigned char g_white[0x80], g_whiteTable[16], g_whiteImage[0x28];
 static void* FakeLookup(const char* name, int) { static const char* own = "ui_cursor"; if (strcmp(name, own)) return nullptr; const void* t = g_whiteTable; const void* i = g_whiteImage; memcpy(g_white, &own, 8); g_white[0x56] = 1; memcpy(g_white + 0x68, &t, 8); memcpy(g_whiteTable + 8, &i, 8); return g_white; }
@@ -98,6 +100,7 @@ int main(int argc, char** argv)
     Check(text("PLATFORM_VEH_FIRE") == icon("xbox360_rt") + " Fire", "Fire in a vehicle");
     Check(text("PLATFORM_MANTLE") == "Press^3 &&1 ^7to  ", "a text the game fills in itself is left alone");
     Check(text("MENU_QUIT") == "Quit", "Quit elsewhere stays"); g_mainScreen = true; Check(text("MENU_QUIT") == "Quit " + icon("xbox360_b"), "Quit on the main screen"); g_mainScreen = false;
+    Check(text("MENU_CONTINUE") == "Continue", "Continue elsewhere stays"); g_summary = true; Check(text("MENU_CONTINUE") == "Continue " + icon("xbox360_a"), "Continue on the summary"); g_summary = false;
     g_overlay = false; Check(text("PLATFORM_BACK_SHORTCUT") == "Back ^2ESC^7", "mouse and keyboard in use: untouched"); g_overlay = true;
     g_modConfig.engineGlyphs = false; Check(text("PLATFORM_BACK_SHORTCUT") == "Back ^2ESC^7", "switched off: untouched"); g_modConfig.engineGlyphs = true;
 

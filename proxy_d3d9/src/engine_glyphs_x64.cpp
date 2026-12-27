@@ -30,6 +30,7 @@ void LogFromController(const char* message);
 void* GetLastKnownRenderDevice();
 extern "C" bool ShouldDrawGlyphOverlay_Exported();
 extern "C" bool IsMainScreenTopmostX64();
+extern "C" bool IsSummaryTopmostX64();
 bool TryGetMenuGlyphAssetNameForKeyName(const char* keyName, char* outAssetName, size_t outSize);
 bool TryGetPickupGlyphAssetName(char* outAssetName, size_t outSize);
 extern "C" bool TryGetGlyphAssetNameForCommandX64(const char* command, char* outAssetName, size_t outSize);
@@ -325,9 +326,12 @@ const char* MenuKeyFor(const char* reference)
 const char* Hook_Localize(const char* reference)
 {
     const char* text = g_realLocalize(reference);
-    const bool quit = reference && strcmp(reference, "MENU_QUIT") == 0; // a corner button on the main screen, B's
-    if (!reference || !text || (!quit && strncmp(reference, "PLATFORM_", 9) != 0) || !EngineGlyphs_ActiveX64()) return text;
-    if (quit && !IsMainScreenTopmostX64()) return text;
+    // Two corner buttons whose words are used elsewhere too: B quits from the main screen, A goes on from the summary.
+    const bool quit = reference && strcmp(reference, "MENU_QUIT") == 0;
+    const bool goOn = reference && strcmp(reference, "MENU_CONTINUE") == 0;
+    const bool corner = quit || goOn;
+    if (!reference || !text || (!corner && strncmp(reference, "PLATFORM_", 9) != 0) || !EngineGlyphs_ActiveX64()) return text;
+    if (corner && !(quit ? IsMainScreenTopmostX64() : IsSummaryTopmostX64())) return text;
 
     char asset[32] = {};
     char icon[40] = {};
@@ -342,8 +346,8 @@ const char* Hook_Localize(const char* reference)
         ++s_turn;
         return out;
     }
-    if (quit) {
-        if (!TryGetMenuGlyphAssetNameForKeyName("ESC", asset, sizeof(asset)) || !EngineGlyphs_WriteIconX64(asset, icon, sizeof(icon))) return text;
+    if (corner) {
+        if (!TryGetMenuGlyphAssetNameForKeyName(quit ? "ESC" : "ENTER", asset, sizeof(asset)) || !EngineGlyphs_WriteIconX64(asset, icon, sizeof(icon))) return text;
         sprintf_s(out, sizeof(s_text[0]), "%s %s", text, icon);
         ++s_turn;
         return out;
@@ -469,8 +473,7 @@ bool EngineGlyphs_WriteIconX64(const char* assetName, char* out, int outSize)
 
 void EngineGlyphs_NoteTextX64(const char* text)
 {
-    // The select slot's text is the icon and nothing else.
-    if (strlen(text) == 2 + 5 + kNameLength && text[2] == '^' && text[3] == 1) {
+    if (EngineGlyphs_IsSelectSlotX64(text)) {
         const DWORD now = GetTickCount();
         InterlockedExchange(&g_selectDrawnMs, static_cast<LONG>(now ? now : 1)); // 0 is "never"
     }
@@ -480,6 +483,21 @@ bool EngineGlyphs_SelectDrawnRecentlyX64()
 {
     const DWORD at = static_cast<DWORD>(g_selectDrawnMs);
     return at != 0 && GetTickCount() - at < 250;
+}
+
+bool EngineGlyphs_ReplacesOverlayX64()
+{
+    return g_installed && g_modConfig.engineGlyphs;
+}
+
+bool EngineGlyphs_IsSelectSlotX64(const char* text)
+{
+    return strlen(text) == 2 + 5 + kNameLength && text[2] == '^' && text[3] == 1;
+}
+
+const char* EngineGlyphs_BackTextX64()
+{
+    return EngineGlyphs_ActiveX64() ? Hook_Localize("PLATFORM_BACK_SHORTCUT") : nullptr;
 }
 
 bool EngineGlyphs_MainScreenHintX64(bool withDefault, char* out, int outSize)
