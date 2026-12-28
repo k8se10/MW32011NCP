@@ -81,6 +81,7 @@ namespace
         std::unordered_set<int> dropPlaced, dropSurfaces, dropCollision, dropBrushes;
         float act[3]{0, 0, 0}, way = 1, fold = 0;
         bool stays = false; // it never leaves, so it is not there once more
+        int next = -1; // the part the show goes to from here ("next"): its props stand there once more while it leaves
         static constexpr float DRY = 1e9f;
         float sea = DRY;     // "sea": how high the water stands wherever there is no ground (its game keeps it apart from the map: a script brings it)
         std::string seaLook; // "sea_look": the material whose water it is
@@ -290,6 +291,7 @@ namespace
                 part.way = p.value("way", 1.0f);
                 part.fold = p.value("fold", 0.0f);
                 part.stays = p.value("stays", false);
+                part.next = p.value("next", -1);
                 part.sea = p.value("sea", part.sea);
                 part.seaLook = p.value("sea_look", std::string());
                 if (p.contains("act"))
@@ -2108,6 +2110,7 @@ namespace
         std::vector<GfxStaticModelInst> insts;
         std::vector<GfxStaticModelDrawInst> placed;
         std::vector<std::string> plainName;
+        std::vector<int> placedPart;
         unsigned allPlaced = 0;
         for (size_t k = 0; k < m_parts.size(); k++)
         {
@@ -2147,6 +2150,7 @@ namespace
                 placed.push_back(d);
                 insts.push_back(inst);
                 plainName.push_back(plain);
+                placedPart.push_back(static_cast<int>(k));
             }
             for (int c = 0; c < p.g->dpvsPlanes.cellCount; c++)
                 if (p.g->aabbTreeCounts[c])
@@ -2163,6 +2167,50 @@ namespace
                 all.erase(std::unique(all.begin(), all.end()), all.end());
             }
         }
+        // The props of a part that leaves stand in the next one once more, exactly where they are seen from there: a place each, and no corner of their own. They are out of sight
+        // (seen from one unit away) until the event's plugin says otherwise. The shader knows them by their size: everybody's is a whole number of 256ths, theirs lies half a step beside it.
+        if (m_look)
+        {
+            const auto whole = [](const float s) { return std::max(1.0f, std::round(s * 256)) / 256; };
+            const size_t own = placed.size();
+            for (size_t n = 0; n < own; n++)
+                placed[n].placement.scale = whole(placed[n].placement.scale);
+            unsigned again = 0;
+            for (size_t n = 0; n < own; n++)
+            {
+                const auto& from = m_parts[placedPart[n]];
+                if (from.next < 0 || from.next >= static_cast<int>(m_parts.size()) || from.stays)
+                    continue;
+                const auto& to = m_parts[from.next];
+                auto d = placed[n];
+                auto i = insts[n];
+                const float size = std::max({i.bounds.halfSize.x, i.bounds.halfSize.y, i.bounds.halfSize.z}), x = i.bounds.midPoint.x - from.act[0], y = i.bounds.midPoint.y - from.act[1];
+                if (size < std::max(16.0f, std::sqrt(x * x + y * y) * .008f)) // (a pebble far away)
+                    continue;
+                const float turn = from.way * to.way;
+                const auto over = [&](float& a, float& b, float& c)
+                {
+                    a = to.act[0] + turn * (a - from.act[0]);
+                    b = to.act[1] + turn * (b - from.act[1]);
+                    c = to.act[2] + (c - from.act[2]);
+                };
+                over(d.placement.origin[0], d.placement.origin[1], d.placement.origin[2]);
+                over(i.bounds.midPoint.x, i.bounds.midPoint.y, i.bounds.midPoint.z);
+                over(i.lightingOrigin[0], i.lightingOrigin[1], i.lightingOrigin[2]);
+                for (int c = 0; c < 3; c++)
+                    for (int a = 0; a < 2; a++)
+                        d.placement.axis[c][a] *= turn;
+                d.placement.scale += .5f / 256;
+                d.cullDist = 1;
+                cellModels[firstCell[from.next]].push_back(static_cast<int>(placed.size()));
+                placed.push_back(d);
+                insts.push_back(i);
+                plainName.push_back(plainName[n]);
+                placedPart.push_back(-1);
+                again++;
+            }
+            con::info("  props that stand in the next part once more: {}", again);
+        }
         // every part once more, as something that can be put down anywhere: the city that is leaving stands where the next one is while it comes apart
         std::vector<GfxBrushModel> ghosts;
         const auto p_stays = [&](const int k) { return m_parts[k].stays; };
@@ -2176,7 +2224,7 @@ namespace
             {
                 const auto& b = surfaceBounds[n].bounds;
                 const float x = std::max(0.0f, std::fabs(b.midPoint.x - m_parts[k].act[0]) - b.halfSize.x), y = std::max(0.0f, std::fabs(b.midPoint.y - m_parts[k].act[1]) - b.halfSize.y);
-                if (stagedPart[n] != k || p_stays(k) || x * x + y * y > 14000.0f * 14000.0f)
+                if (stagedPart[n] != k || p_stays(k) || x * x + y * y > (m_parts[k].next < 0 ? 14000.0f * 14000.0f : 30000.0f * 30000.0f)) // (the hills behind it are the same corners once more)
                     continue;
                 surfaces.push_back(surfaces[n]);
                 surfaceBounds.push_back(surfaceBounds[n]);
@@ -2184,7 +2232,7 @@ namespace
             }
             // and its larger props, which are the map's own while the city leaves: each turns over as one piece
             std::map<std::string, Group> props;
-            for (size_t n = 0; n < placed.size() && !m_parts[k].stays; n++)
+            for (size_t n = 0; n < placed.size() && !m_parts[k].stays && m_parts[k].next < 0; n++)
             {
                 const auto& d = placed[n];
                 const auto& b = insts[n].bounds;
