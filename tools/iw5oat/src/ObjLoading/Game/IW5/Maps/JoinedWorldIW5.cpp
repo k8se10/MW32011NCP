@@ -33,7 +33,9 @@
 //   "parts": [ { "world": "maps/mp/mp_a.d3dbsp", "move": [x, y, z] (multiples of 64), "seen": [x0, y0, x1, y1], "solid": [x0, y0, x1, y1],
 //                "night": { "light": 0.15, "tint": [r, g, b], "lamps": 1, "sky": part } (its baked daylight turned down; the sky of another part),
 //                "drop": { "materials": [parts of names], "models": [parts of names], "placed": [numbers of static models], "surfaces": [numbers],
-//                          "collision": [numbers of the collision's static models], "brushes": [numbers] }, "sun": n, "sky_scale": 1 } ],
+//                          "collision": [numbers of the collision's static models], "brushes": [numbers] }, "sun": n, "sky_scale": 1,
+//                "bring": [ [model, x, y, z, yaw, scale, solid] ] (things that stand about in any of the parts, put here as well; solid: how much of their height
+//                          holds a player, from the bottom, 0 to 1; best turned by whole quarters then) } ],
 //   "entities": file, "staged": folder of shaders (StagedLookIW5.h); every part then has "act": [x, y, z] (in the joined map), "way": 1 or -1 (which way round
 //   it lies), and "fold": how round it can roll itself up, in metres
 // }
@@ -81,6 +83,12 @@ namespace
         std::unordered_set<int> dropPlaced, dropSurfaces, dropCollision, dropBrushes;
         float act[3]{0, 0, 0}, way = 1, fold = 0;
         bool stays = false; // it never leaves, so it is not there once more
+        struct Brought // a thing out of any of the parts' maps that is put somewhere else ("bring")
+        {
+            std::string model;
+            float at[3]{}, yaw = 0, scale = 1, solid = 0; // solid: how much of its height holds a player, from the bottom; 0 nothing of it
+        };
+        std::vector<Brought> bring;
         int next = -1; // the part the show goes to from here ("next"): its props stand there once more while it leaves
         static constexpr float DRY = 1e9f;
         float sea = DRY;     // "sea": how high the water stands wherever there is no ground (its game keeps it apart from the map: a script brings it)
@@ -297,6 +305,17 @@ namespace
                 if (p.contains("act"))
                     for (int k = 0; k < 3; k++)
                         part.act[k] = p["act"][k].get<float>();
+                for (const auto& b : p.value("bring", json::array()))
+                {
+                    Part::Brought x;
+                    x.model = b[0].get<std::string>();
+                    for (int k = 0; k < 3; k++)
+                        x.at[k] = b[1 + k].get<float>();
+                    x.yaw = b[4].get<float>();
+                    x.scale = b[5].get<float>();
+                    x.solid = b[6].get<float>();
+                    part.bring.push_back(x);
+                }
                 part.skyScale = p.value("sky_scale", 1.0f);
                 part.top = p.value("top", 3000.0f);
                 part.props = p.value("props", 1e9f);
@@ -473,6 +492,20 @@ namespace
         std::map<std::pair<unsigned, unsigned>, std::vector<unsigned>> m_wide;
         std::string m_name;
         std::vector<Part> m_parts;
+
+        // One of the things of that name as its own map has it, and the part it is from
+        const GfxStaticModelDrawInst* Like(const std::string& model, const Part*& from) const
+        {
+            for (const auto& p : m_parts)
+                for (auto i = 0u; i < p.g->dpvs.smodelCount; i++)
+                    if (const auto& d = p.g->dpvs.smodelDrawInsts[i]; d.model && Clean(d.model->name) == model)
+                    {
+                        from = &p;
+                        return &d;
+                    }
+            return nullptr;
+        }
+
         std::string m_solid_file; // where to write what is solid in the end, for a tool that looks at it
         std::vector<ComPrimaryLight> m_lights;
         std::vector<std::vector<unsigned>> m_planeOf;
@@ -853,6 +886,20 @@ namespace
         }
         if (!out.empty())
             use(out);
+    }
+
+    // The room a thing takes where it is brought to
+    static Bounds Room(const Part::Brought& b, const XModel& m)
+    {
+        const float a = b.yaw * 0.0174532925f, c = std::fabs(std::cos(a)), s = std::fabs(std::sin(a)), co = std::cos(a), si = std::sin(a), *mid = m.bounds.midPoint.v, *half = m.bounds.halfSize.v;
+        Bounds r{};
+        r.midPoint.v[0] = b.at[0] + (mid[0] * co - mid[1] * si) * b.scale;
+        r.midPoint.v[1] = b.at[1] + (mid[0] * si + mid[1] * co) * b.scale;
+        r.midPoint.v[2] = b.at[2] + mid[2] * b.scale;
+        r.halfSize.v[0] = (half[0] * c + half[1] * s) * b.scale;
+        r.halfSize.v[1] = (half[0] * s + half[1] * c) * b.scale;
+        r.halfSize.v[2] = half[2] * b.scale;
+        return r;
     }
 
     // How far something may get from its place while the show moves it: what the engine leaves out it must not leave out too early
@@ -2160,6 +2207,56 @@ namespace
                         if (const auto n = p.newPlaced[root.smodelIndexes[i]]; n >= 0)
                             cellModels[firstCell[k] + p.Cell(c)].push_back(n);
                 }
+            unsigned brought = 0;
+            for (const auto& b : p.bring)
+            {
+                const Part* from = nullptr;
+                const auto* like = Like(b.model, from);
+                if (!like)
+                {
+                    con::warn("  nothing is called {} in these maps", b.model);
+                    continue;
+                }
+                auto d = *like;
+                const auto room = Room(b, *like->model);
+                d.model = m_look ? m_look->Of(like->model, *from->zone, context) : Ask<AssetXModel>(like->model->name, context, m_models);
+                if (!d.model)
+                    continue;
+                int beside = -1; // it is lit like what stands nearest to it
+                float least = 1e30f;
+                for (size_t n = 0; n < placed.size(); n++)
+                    if (placedPart[n] == static_cast<int>(k))
+                        if (const float x = placed[n].placement.origin[0] - b.at[0], y = placed[n].placement.origin[1] - b.at[1], z = placed[n].placement.origin[2] - b.at[2]; x * x + y * y + z * z < least)
+                        {
+                            least = x * x + y * y + z * z;
+                            beside = static_cast<int>(n);
+                        }
+                if (beside >= 0)
+                {
+                    d.reflectionProbeIndex = placed[beside].reflectionProbeIndex;
+                    d.primaryLightIndex = placed[beside].primaryLightIndex;
+                    d.groundLighting = placed[beside].groundLighting;
+                }
+                const float a = b.yaw * 0.0174532925f, co = std::cos(a), si = std::sin(a);
+                const float axis[3][3]{{co, si, 0}, {-si, co, 0}, {0, 0, 1}};
+                std::memcpy(d.placement.axis, axis, sizeof(axis));
+                std::memcpy(d.placement.origin, b.at, sizeof(b.at));
+                d.placement.scale = b.scale;
+                d.cullDist = std::max<unsigned short>(d.cullDist, 4000);
+                GfxStaticModelInst inst{};
+                inst.bounds = room;
+                inst.lightingOrigin[0] = room.midPoint.v[0];
+                inst.lightingOrigin[1] = room.midPoint.v[1];
+                inst.lightingOrigin[2] = room.midPoint.v[2] + room.halfSize.v[2] * .5f;
+                cellModels[firstCell[k] + p.Cell(0)].push_back(static_cast<int>(placed.size()));
+                placed.push_back(d);
+                insts.push_back(inst);
+                plainName.push_back(b.model);
+                placedPart.push_back(static_cast<int>(k));
+                brought++;
+            }
+            if (!p.bring.empty())
+                con::info("  brought: {} of {} things", brought, p.bring.size());
             if (p.open) // (a model reaches into several cells, and is one here)
             {
                 auto& all = cellModels[firstCell[k]];
@@ -3913,7 +4010,22 @@ namespace
             for (size_t i = 0; i < materials.size() && !stone; i++)
                 if (materials[i].contents & 1 && std::string_view(materials[i].name).find("concrete") != std::string_view::npos)
                     stone = static_cast<short>(i);
-            for (const auto& b : Ground(m_parts[k]))
+            auto boxes = Ground(m_parts[k]);
+            for (const auto& b : m_parts[k].bring)
+            {
+                const Part* from = nullptr;
+                if (const auto* like = b.solid > 0 ? Like(b.model, from) : nullptr)
+                {
+                    auto r = Room(b, *like->model);
+                    const float bottom = r.midPoint.v[2] - r.halfSize.v[2];
+                    r.halfSize.v[2] *= b.solid;
+                    r.midPoint.v[2] = bottom + r.halfSize.v[2];
+                    r.halfSize.v[0] *= .92f;
+                    r.halfSize.v[1] *= .92f;
+                    boxes.push_back(r);
+                }
+            }
+            for (const auto& b : boxes)
             {
                 cbrush_t x{};
                 for (auto& side : x.axialMaterialNum)
