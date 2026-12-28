@@ -8,7 +8,9 @@
 #include <cmath>
 #include "fx_common.h"
 #include "game.hpp"
+#ifndef VI_EMOTES_OTHER_SETTINGS // (a plugin that draws beams for others brings its own, see the live events)
 #include "settings.hpp"
+#endif
 
 namespace beam {
 
@@ -47,7 +49,8 @@ struct Shot {
     ULONGLONG at = 0;       // when this was written; old ones are not used
 };
 inline std::mutex g_lock;
-inline Shot g_shots[2];     // ours and the co-op partner's
+constexpr int kMost = 18;
+inline Shot g_shots[kMost]; // ours, the co-op partner's, and those of everybody else who is there (emote.hpp, "Friends")
 inline std::atomic<bool> g_any{false};
 
 inline Shot Look(int who)
@@ -58,6 +61,7 @@ inline Shot Look(int who)
     return s;
 }
 inline float Ramp(float t, float a, float b) { const float x = std::max(0.0f, std::min(1.0f, (t - a) / (b - a))); return x * x * (3 - 2 * x); }
+inline float Bump(float a, float t0, float t1, float t2) { return Ramp(a, t0, t1) * (1 - Ramp(a, t1, t2)); }
 
 // ---- Where it is (client frame) ----------------------------------------------------------------------------------------
 
@@ -68,8 +72,8 @@ inline void Follow(int who, const vip::Clip& clip, const vip::Rig& rig, const vi
     const float t = static_cast<float>(seconds < whole ? seconds : start + std::fmod(seconds - start, whole - start));
     Shot s;
     const vip::Q turn = game::YawQ(yaw);
-    static int lastDigit[2];
-    static V3 mark[2];
+    static int lastDigit[kMost];
+    static V3 mark[kMost];
     int digit = 0;
     float age = 0;
     for (int i = 0; i < 3; ++i)
@@ -503,7 +507,9 @@ inline void Emit(const Shot& s, int who, float dt)
     const auto add = [&](V3 p, V3 v, float life, float size, int kind) {
         if (g_bits.size() < 900) g_bits.push_back({ p, v, life, life, size, kind == 2 ? Random(-0.35f, 0.35f) : Random(0, 1.57f), kind, colors[rand() & 3] });
     };
-    static float lastAge[2] = { 9, 9 };
+    static float lastAge[kMost];
+    static const bool fresh = [] { for (float& a : lastAge) a = 9; return true; }();
+    (void)fresh;
     if (s.digit) { // the countdown's sparkle as it pops in, and the shards when its disc bursts
         if (lastAge[who] > s.age || lastAge[who] < 0.03f && s.age >= 0.03f)
             for (int i = 0; i < 8; ++i) add(s.mark + Scatter() * 4.0f, Scatter() * 30.0f, Random(0.2f, 0.4f), Random(0.6f, 1.2f), rand() % 2);
@@ -591,7 +597,7 @@ template <class Pass, class FullScreen> inline void DrawStage(IDirect3DDevice9* 
     V3 flat{ right.x, right.y, 0 };
     flat = vip::len(flat) > 0.1f ? vip::norm(flat) : V3{ 1, 0, 0 };
     const auto set = [&](float a, float b, float c, float d) { const float k[4] = { a, b, c, d }; dev->SetPixelShaderConstantF(6, k, 1); };
-    for (int k = 0; k < 2; ++k) {
+    for (int k = 0; k < kMost; ++k) {
         const Shot& s = shots[k];
         if (!s.stage) continue;
         const float t = s.clock;
@@ -683,7 +689,6 @@ template <class Pass, class FullScreen> inline void DrawStage(IDirect3DDevice9* 
 
 // The countdown's timeline for one number, from the frames of the original: pop in with a pink flash, a white disc that
 // turns teal and empties into a ring of bars, the number glowing alone, a pillar of light, a glitch, a collapse to a point.
-inline float Bump(float a, float t0, float t1, float t2) { return Ramp(a, t0, t1) * (1 - Ramp(a, t1, t2)); }
 inline void CountLook(int digit, float a, float* o)
 {
     const float alive = 1 - Ramp(a, 0.88f, 0.95f);
@@ -704,7 +709,7 @@ template <class Pass> inline void DrawCount(IDirect3DDevice9* dev, const MW3NCP_
     const V3 eye{ cam.origin[0], cam.origin[1], cam.origin[2] }, ahead{ cam.forward[0], cam.forward[1], cam.forward[2] },
         right{ cam.right[0], cam.right[1], cam.right[2] }, up{ cam.up[0], cam.up[1], cam.up[2] };
     const float w = static_cast<float>(g_frame.width), h = static_cast<float>(g_frame.height);
-    for (int k = 0; k < 2; ++k) {
+    for (int k = 0; k < kMost; ++k) {
         const Shot& s = shots[k];
         if (!s.digit) continue;
         const float depth = vip::dot(s.mark - eye, ahead);
@@ -750,9 +755,10 @@ inline void OnScene(void* devicePointer)
     const ULONGLONG tick = GetTickCount64();
     const float dt = std::min(0.05f, static_cast<float>(tick - before) * 0.001f);
     before = tick;
-    const Shot shots[2] = { Look(0), Look(1) };
+    Shot shots[kMost];
+    for (int i = 0; i < kMost; ++i) shots[i] = Look(i);
     const auto on = [](const Shot& s) { return s.power > 0.01f || s.charge > 0.01f || s.digit > 0 || s.stage; };
-    if (!on(shots[0]) && !on(shots[1]) && g_bits.empty()) return;
+    if (std::none_of(std::begin(shots), std::end(shots), on) && g_bits.empty()) return;
 
     auto* dev = static_cast<IDirect3DDevice9*>(devicePointer);
     MW3NCP_Camera cam = {};
@@ -777,7 +783,7 @@ inline void OnScene(void* devicePointer)
         g_gunPs = fx::CompilePs(g_api, dev, kShaders, "GunStencil");
     }
     if (!g_light || !g_beam || !g_bit || !g_count || !g_pillar || !g_floor || !g_star || !g_bars || !g_spot || !g_burst) return;
-    for (int i = 0; i < 2; ++i) if (on(shots[i])) Emit(shots[i], i, dt);
+    for (int i = 0; i < kMost; ++i) if (on(shots[i])) Emit(shots[i], i, dt);
     Layout(cam, dt);
     auto* depth = static_cast<IDirect3DTexture9*>(g_core->AcquireSceneDepthTexture());
     if (!depth) return;

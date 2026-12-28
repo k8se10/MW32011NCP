@@ -132,7 +132,7 @@ struct Partner {
 // What other players in the same level do (see "Friends" below).
 struct Me { unsigned emote; float since, yaw; unsigned walks; };
 struct FriendList { unsigned n; struct { unsigned short body, walks; unsigned emote; float since, yaw; } all[16]; };
-struct Friend { LoadedPtr emote; unsigned number = 0, missing = 0; double start = 0, seen = 0; float yaw = 0; std::shared_ptr<std::atomic<int>> done; };
+struct Friend { LoadedPtr emote; unsigned number = 0, missing = 0; int shot = 0; /* which of the beams is theirs */ double start = 0, seen = 0; float yaw = 0; std::shared_ptr<std::atomic<int>> done; };
 inline std::map<unsigned, Friend> g_friends; // by the body's entity number
 
 inline coop::Link g_link;
@@ -950,6 +950,11 @@ inline void PoseFriends(std::vector<game::Override>& out, float dt)
         o.yaw = p.yaw;
         o.done = p.done;
         out.push_back(o);
+        if (beam::IsBeam(l.emote.id) && !move) { // it is to be seen, but hurts nothing: whoever fires it does that in their own game
+            for (int s = 2; s < beam::kMost && !p.shot; ++s)
+                if (std::none_of(g_friends.begin(), g_friends.end(), [s](const auto& f) { return f.second.shot == s; })) p.shot = s;
+            if (p.shot) beam::Follow(p.shot, clip, skeleton->rig, *pose, o.origin, p.yaw, t);
+        }
     }
     for (auto i = g_friends.begin(); i != g_friends.end();) i = g_now - i->second.seen > 0.3 ? g_friends.erase(i) : std::next(i);
 }

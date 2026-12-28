@@ -568,6 +568,7 @@ extern "C" __declspec(dllexport) int MW3NCP_PluginInit(const MW3NCP_PluginAPI* a
     g_core->AddFrameCallback(&OnFrame);
     if (Get(BeamEffect)) g_core->RequestSceneAccess();
     g_core->AddScenePassCallback(&beam::OnScene);
+    if (g_core->coreApiVersion >= 2) { const int draws = 1; g_core->SharedBlobSet("vi_emotes.beams", &draws, sizeof(draws)); } // friends' beams are drawn here: nobody else has to
     // NCP 7+: switch on the gun mask, so the beam stays off the first-person gun and hands.
     if (g_core->coreApiVersion >= 7) if (void* m = g_core->AcquireViewmodelMask()) static_cast<IUnknown*>(m)->Release();
     g_core->AddDeviceResetCallback(&OnDeviceReset);

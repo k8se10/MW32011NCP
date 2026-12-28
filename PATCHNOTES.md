@@ -10,6 +10,9 @@ patch history is preserved in
 
 ## Unreleased
 
+### Fixed
+1. **`vi_emotes`: everybody's Miku Miku Beam can be seen.** The beam, its countdown and its show were only drawn for you and a co-op partner. When another plugin brings more players into the level, theirs are drawn now too, up to 16 at once. Build-verified, not tested in game yet.
+
 ### Documentation
 1. **The mod has its own community on Reddit:** [r/MW32011NCP](https://www.reddit.com/r/MW32011NCP/), for news, help and clips. Linked from the README, the wiki and the Nexus page.
 
