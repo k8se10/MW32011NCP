@@ -2220,16 +2220,70 @@ namespace
             std::memset(static_cast<void*>(&ghost), 0, sizeof(ghost));
             ghost.startSurfIndex = static_cast<unsigned short>(surfaces.size());
             bool any = false;
+            std::vector<unsigned> mine;
             for (unsigned n = 0; n < stationary; n++)
             {
                 const auto& b = surfaceBounds[n].bounds;
                 const float x = std::max(0.0f, std::fabs(b.midPoint.x - m_parts[k].act[0]) - b.halfSize.x), y = std::max(0.0f, std::fabs(b.midPoint.y - m_parts[k].act[1]) - b.halfSize.y);
                 if (stagedPart[n] != k || p_stays(k) || x * x + y * y > (m_parts[k].next < 0 ? 14000.0f * 14000.0f : 30000.0f * 30000.0f)) // (the hills behind it are the same corners once more)
                     continue;
-                surfaces.push_back(surfaces[n]);
-                surfaceBounds.push_back(surfaceBounds[n]);
+                mine.push_back(n);
                 Grow(ghost.bounds, b, any);
             }
+            // The engine keeps a list of all the surfaces of a thing that moves, and has room for some eight thousand in a whole picture, whatever moves in it: a city as it is cut up for
+            // standing about does not fit beside a full stage, and then is not drawn at all. So what is of one material and lit alike becomes one surface, as far as its numbers reach.
+            // (What our shaders draw with is the picture and the baked light. Which lamp and which reflection of the game's a surface had does not matter to them.)
+            const auto lit = [&](const unsigned n)
+            {
+                auto laf = surfaces[n].laf;
+                laf.fields.reflectionProbeIndex = 0;
+                laf.fields.primaryLightIndex = 0;
+                return laf;
+            };
+            std::ranges::sort(mine, [&](const unsigned a, const unsigned b)
+            {
+                const auto name = std::string_view(surfaces[a].material->info.name).compare(surfaces[b].material->info.name); // (by its name: the files must come out the same on every PC)
+                return name ? name < 0 : std::make_tuple(lit(a).packed, surfaces[a].tris.firstVertex, a) < std::make_tuple(lit(b).packed, surfaces[b].tris.firstVertex, b);
+            });
+            for (size_t at = 0; at < mine.size();)
+            {
+                auto f = surfaces[mine[at]];
+                f.laf = lit(mine[at]);
+                Bounds all = surfaceBounds[mine[at]].bounds;
+                bool some = true;
+                size_t triangles = f.tris.triCount, end = f.tris.firstVertex + f.tris.vertexCount;
+                auto to = at + 1;
+                for (; to < mine.size(); to++)
+                {
+                    const auto& o = surfaces[mine[to]];
+                    const auto until = std::max<size_t>(end, o.tris.firstVertex + o.tris.vertexCount);
+                    if (o.material != f.material || lit(mine[to]).packed != f.laf.packed || until - f.tris.firstVertex > 65535 || triangles + o.tris.triCount > 65535)
+                        break;
+                    end = until;
+                    triangles += o.tris.triCount;
+                    Grow(all, surfaceBounds[mine[to]].bounds, some);
+                }
+                if (to > at + 1)
+                {
+                    const auto base = static_cast<unsigned>(indices.size());
+                    for (auto x = at; x < to; x++)
+                    {
+                        const auto t = surfaces[mine[x]].tris;
+                        for (unsigned i = 0; i < t.triCount * 3u; i++)
+                        {
+                            const auto corner = static_cast<unsigned short>(indices[t.baseIndex + i] + (t.firstVertex - f.tris.firstVertex));
+                            indices.push_back(corner);
+                        }
+                    }
+                    f.tris.baseIndex = base;
+                    f.tris.triCount = static_cast<unsigned short>(triangles);
+                    f.tris.vertexCount = static_cast<unsigned short>(end - f.tris.firstVertex);
+                }
+                surfaces.push_back(f);
+                surfaceBounds.push_back({all});
+                at = to;
+            }
+            con::info("  part {} leaves: {} surfaces in {}", k, mine.size(), surfaces.size() - ghost.startSurfIndex);
             // and its larger props, which are the map's own while the city leaves: each turns over as one piece
             std::map<std::string, Group> props;
             for (size_t n = 0; n < placed.size() && !m_parts[k].stays && m_parts[k].next < 0; n++)
