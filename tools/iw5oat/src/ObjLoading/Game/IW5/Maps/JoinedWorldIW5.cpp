@@ -1,4 +1,5 @@
 #include "JoinedWorldIW5.h"
+#include "MendedWorldIW5.h"
 
 #include "Asset/AssetRegistration.h"
 #include "StagedLookIW5.h"
@@ -35,7 +36,8 @@
 //                "drop": { "materials": [parts of names], "models": [parts of names], "placed": [numbers of static models], "surfaces": [numbers],
 //                          "collision": [numbers of the collision's static models], "brushes": [numbers] }, "sun": n, "sky_scale": 1,
 //                "bring": [ [model, x, y, z, yaw, scale, solid] ] (things that stand about in any of the parts, put here as well; solid: how much of their height
-//                          holds a player, from the bottom, 0 to 1; best turned by whole quarters then) } ],
+//                          holds a player, from the bottom, 0 to 1; best turned by whole quarters then),
+//                "mend": { ... } (what is broken is repaired: MendedWorldIW5.h) } ],
 //   "entities": file, "staged": folder of shaders (StagedLookIW5.h); every part then has "act": [x, y, z] (in the joined map), "way": 1 or -1 (which way round
 //   it lies), and "fold": how round it can roll itself up, in metres
 // }
@@ -348,6 +350,13 @@ namespace
                     numbers("surfaces", part.dropSurfaces);
                     numbers("collision", part.dropCollision);
                     numbers("brushes", part.dropBrushes);
+                }
+                if (p.contains("mend"))
+                {
+                    std::string said;
+                    if (const auto* whole = mend::World(*part.g, part.dropSurfaces).Apply(p["mend"], part.dropSurfaces, [this](const size_t n) { return static_cast<void*>(m_memory.Alloc<char>(n)); }, said))
+                        part.g = whole;
+                    con::info("  {} mended: {}", world, said);
                 }
                 m_parts.push_back(std::move(part));
             }
