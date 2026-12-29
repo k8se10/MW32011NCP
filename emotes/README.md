@@ -112,7 +112,7 @@ Found something else? [Open an issue](https://github.com/k8se10/MW32011NCP/issue
 ## 📦 No emotes in this repository
 
 Dances, music, icons and props belong to other people, so none of them are here. They are downloaded from their authors'
-own releases, and checked before they are used. Emote music can be copyrighted: keep that in mind if you stream.
+own releases, and checked before they are used. Emote music can be copyrighted: if you stream, turn off "Licensed songs" (`LicensedSongs=0` in `vi_emotes.ini`).
 
 ## 🙏 Credits
 

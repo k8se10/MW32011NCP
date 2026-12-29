@@ -10,6 +10,9 @@ patch history is preserved in
 
 ## Unreleased
 
+### What's New
+1. **`vi_emotes`: licensed songs can be turned off.** About 470 of the emotes dance to a song that belongs to an artist, which can get a stream or video muted. `[Music] LicensedSongs=0` in `vi_emotes.ini`, or "Licensed songs" in the plugin menu, silences only those; the tunes made for the emotes and their sound effects stay. On by default.
+
 ### Fixed
 1. **`vi_emotes`: everybody's Miku Miku Beam can be seen.** ([Git issue #456](https://github.com/k8se10/MW32011NCP/issues/456)) The beam, its countdown and its show were only drawn for you and a co-op partner. When another plugin brings more players into the level, theirs are drawn now too, up to 16 at once. Build-verified, not tested in game yet.
 2. **AI textures: the pass through the game's own archives works on a PC that has no cache yet.** ([Git issue #457](https://github.com/k8se10/MW32011NCP/issues/457)) With `TextureRenderRes` on, it waited for *every known texture* to be cached before it queued more, which can't happen while it waits. Only textures the game happened to load were upscaled. It now waits for its own queue. `TextureCacheBuilder.exe` was not affected. An archive is also no longer ticked off when textures in it were turned away for lack of memory. Tested offline with made-up archives, not in game yet.

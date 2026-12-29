@@ -33,6 +33,8 @@ inline const char kIniDefaults[] =
     "ShowStatus=0\n"
     "[Music]\n"
     "Enabled=1\n"
+    "; Songs that belong to somebody else (about 470 of the emotes have one), for streams and videos: 0 = silent. The game's own tunes and noises stay\n"
+    "LicensedSongs=1\n"
     "; Percent, 0 to 200\n"
     "Volume=100\n"
     "; Party music comes from the dancers, is muffled by walls and echoes in rooms\n"
@@ -56,7 +58,7 @@ struct Setting {
 };
 enum {
     WheelKey, SyncKey, ResetKey, PadButton, PadTriggers, QuickTap, ExtraEmotes, Props, BeamEffect, BeamFireRate, BeamHitDamage, MoveCancels, LockRotation, CamDistance, SlowWheel,
-    ShowStatus, MusicOn, Volume, Spatial, UiSounds, AutoJoin, Radius, MaxDancers, CoopShare, kSettingCount
+    ShowStatus, MusicOn, LicensedSongs, Volume, Spatial, UiSounds, AutoJoin, Radius, MaxDancers, CoopShare, kSettingCount
 };
 inline Setting g_set[kSettingCount] = {
     { "Controls", "WheelKey", nullptr, 0, 'B', 1, 254, 1 },
@@ -76,6 +78,7 @@ inline Setting g_set[kSettingCount] = {
     { "Emotes", "SlowMotionWheel", "Slow motion while choosing", MW3NCP_UI_TOGGLE, 0, 0, 1, 1 },
     { "Emotes", "ShowStatus", "Show what is playing", MW3NCP_UI_TOGGLE, 0, 0, 1, 1 },
     { "Music", "Enabled", "Emote music", MW3NCP_UI_TOGGLE, 1, 0, 1, 1 },
+    { "Music", "LicensedSongs", "Licensed songs", MW3NCP_UI_TOGGLE, 1, 0, 1, 1 },
     { "Music", "Volume", "Music volume", MW3NCP_UI_SLIDER, 100, 0, 200, 25 },
     { "Music", "Spatial", "3D party music", MW3NCP_UI_TOGGLE, 1, 0, 1, 1 },
     { "Music", "WheelSounds", "Wheel sounds", MW3NCP_UI_TOGGLE, 1, 0, 1, 1 },

@@ -8,6 +8,7 @@
 #include "coop_link.hpp"
 #include "engine_sound.hpp"
 #include "game.hpp"
+#include "licensed.hpp"
 #include "loop_fix.hpp"
 #include "prop_engine.hpp"
 #include "settings.hpp"
@@ -260,6 +261,7 @@ inline std::atomic<bool> g_eventLevel{false};
 inline float MusicVolume() { return g_eventLevel ? 0.0f : kMusicGain * Get(Volume) / 100.0f * g_musicFade; }
 inline LoadedPtr g_playing; // whose music it is
 inline double g_musicAt = 0;  // when it began, on the clock of g_now
+inline bool Muted(const media::Emote& e) { return !Get(MusicOn) || (!Get(LicensedSongs) && licensed::Is(e.id)); }
 inline void StartMusic(const LoadedPtr& l, double at = 0)
 {
     g_playing = l;
@@ -267,7 +269,7 @@ inline void StartMusic(const LoadedPtr& l, double at = 0)
     g_musicAt = g_now - at;
     g_inEngine = esound::Look();
     std::lock_guard<std::mutex> a(g_audioLock);
-    if (g_inEngine || !Get(MusicOn)) g_audio.Stop(); // in the engine it begins with PlaceMusic, which knows where it comes from
+    if (g_inEngine || Muted(l->emote)) g_audio.Stop(); // in the engine it begins with PlaceMusic, which knows where it comes from
     else g_audio.Play(l->music, MusicVolume(), at);
 }
 inline void StopMusic()
@@ -1046,7 +1048,7 @@ inline float PartyMix(const Listener& ear, bool mapReady, float dt, audio::Place
 // In the engine the music comes from the nearest dancer, and the engine does the rest: distance, direction, walls, echo, the player's volume settings.
 inline void PlaceInEngine()
 {
-    if (!g_playing || !Get(MusicOn) || g_eventLevel) { g_engineMusic.Stop(); return; }
+    if (!g_playing || Muted(g_playing->emote) || g_eventLevel) { g_engineMusic.Stop(); return; }
     unsigned who = esound::kNobody; V3 where{}; bool heard = g_current != nullptr || !Get(Spatial);
     if (!g_current) {
         const V3 ear = Ears().at; float nearest = 1e9f, now = 1e9f; unsigned best = esound::kNobody; V3 there{}, here{};

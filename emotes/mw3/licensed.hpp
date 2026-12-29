@@ -1,0 +1,73 @@
+// The emotes whose song belongs to somebody else: by Fortnite's own mark, the one its "Licensed Audio" setting goes by (Audio.Metadata.MuteForStreamSafe on the emote's sound, read on
+// 29 December 2026), and a few it does not mark or that could not be looked up. Every other emote has a tune made for the game, or only noises.
+#pragma once
+#include <set>
+#include <string>
+
+namespace licensed {
+
+inline constexpr const char* kSongs[] = {
+    "6foot7foot", "aroundtheworld", "bigguy", "birdbrain", "byebyebye", "chaostheory", "clickclickflash", "crashsvictory", "cryforme", "dancemonkey", "dignified", "discosurfcurse", "distractiondance", "dootdoot",
+    "dracula", "esdeekid", "everybodylovesme", "fiestaflame", "fireball", "firework", "fn_100_pure_love_b759b153", "fn_12_to_12_d4571722", "fn_15_minutes_ec86a227", "fn_360_dc0c8b4a", "fn_6_foot_7_foot_a6ada89b",
+    "fn_a_bar_song_134fd315", "fn_a_tear_in_space_airlock_01140b63", "fn_agora_hills_b602f322", "fn_ain_t_it_fun_05e6d3a7", "fn_all_about_that_bass_e76b4ecb", "fn_all_i_want_for_christmas_is_you_c5e276da",
+    "fn_all_red_8a9696a2", "fn_ambitious_67e89635", "fn_aperture_d4f9c88f", "fn_apt_60fbedff", "fn_ask_me_00e47ead", "fn_atmosphere_eaa3403c", "fn_attraction_b1373f15", "fn_aura_transfer_05261e8b", "fn_bad_guy_e5dcd58f",
+    "fn_baile_inolvidable_1c68ebee", "fn_bangaranga_4fed7681", "fn_barbaras_rhabarberbar_8416b548", "fn_bazooka_562c6a99", "fn_bb_belt_c8e26db5", "fn_beautiful_things_a07993a4", "fn_bed_chem_e6ed0272",
+    "fn_beggin_e26e4368", "fn_bend_back_067d014b", "fn_bet_84e53f7a", "fn_bibbidiba_1788ea97", "fn_big_dawgs_9d473072", "fn_big_feeling_483bdf36", "fn_big_guy_from_the_spongebob_movie_search_for_squarepants_0f49c444",
+    "fn_bim_bam_boom_1d32a89b", "fn_birds_of_a_feather_fc46ca56", "fn_bittersweet_f0045e72", "fn_bizcochito_c4bfdbfe", "fn_black_beatles_c6849cb4", "fn_blah_blah_blah_acbbc36b", "fn_blanka_backflip_dcb41b85",
+    "fn_blinding_lights_8c857da0", "fn_bob_s_happy_dance_9461be84", "fn_bodies_fbc8c843", "fn_bonde_do_brunao_91af4f3c", "fn_boney_bounce_ce233766", "fn_boo_d_up_groove_e7b7502a", "fn_boom_boom_bass_b4651953",
+    "fn_bounce_wit_it_5904d66d", "fn_bouncy_9f1b8713", "fn_boy_s_a_liar_52853a35", "fn_bratty_e6be9b5a", "fn_brokenhearted_9a802646", "fn_buddy_holly_d9a33320", "fn_build_up_d208f760", "fn_burning_bridges_ce196db9",
+    "fn_bust_a_move_c717b9be", "fn_buzzin_bf0d71e9", "fn_caffeinated_671dd57c", "fn_cairo_e6cd79c5", "fn_california_love_ec048d3c", "fn_can_t_get_enough_133615dc", "fn_cannon_spike_ea31e279", "fn_carefree_0d16556c",
+    "fn_celebrate_me_cf8dc9e2", "fn_challenge_66e6b37b", "fn_chandelier_532f1078", "fn_chase_me_down_72d3c052", "fn_che_che_ffbc2eb2", "fn_chicken_wing_it_53dd5f5b", "fn_childlike_things_5d717386", "fn_cicada_1750b90c",
+    "fn_claim_the_throne_8487281b", "fn_classy_0bcafe4e", "fn_clicha_a84fc360", "fn_close_to_you_8580872f", "fn_coffin_e54e4587", "fn_coma_n_go_ac46de6e", "fn_come_baby_come_4cf50ce4",
+    "fn_come_inside_of_my_heart_3556e6e1", "fn_committed_832a54f4", "fn_company_jig_0aa57d65", "fn_congratulations_b2d0c29f", "fn_copines_295e6509", "fn_criminals_224a8054", "fn_crossbounce_71fc5473",
+    "fn_cry_for_me_92ea2472", "fn_culture_festival_dance_1763fb57", "fn_cupid_s_arrow_fb738bfb", "fn_da_dip_2d6fe720", "fn_dancery_730b8c8d", "fn_dancin_domino_47a9d556", "fn_dare_79375bca", "fn_dark_thoughts_45f379b5",
+    "fn_day_o_e6e99c6a", "fn_death_rockers_de60e481", "fn_deep_explorer_70fd0678", "fn_denial_is_a_river_9f8a6f94", "fn_desirable_29de96e4", "fn_destroy_me_69381cf6", "fn_die_with_a_smile_7fac973d",
+    "fn_diet_pepsi_424e4311", "fn_dimensional_2b91b019", "fn_dirtbike_challenge_b7b22ca8", "fn_do_your_own_thing_9dee62d7", "fn_dogghouse_sleigh_c7d15f37", "fn_don_t_start_now_a3d844d4", "fn_down_6ccfdb9f",
+    "fn_dragon_s_challenge_8013c2e9", "fn_dreamy_keys_5c7664d1", "fn_dust_your_boots_off_50f9414f", "fn_earthquake_0c344071", "fn_empty_out_your_pockets_96822306", "fn_entranced_30964fb9", "fn_evil_plan_d08959c5",
+    "fn_fame_is_a_gun_f754729f", "fn_fantasy_faceoff_cceac421", "fn_fashion_2f7adef9", "fn_fast_flex_b27d558d", "fn_fast_slow_disco_6f54470a", "fn_feel_it_20e5e060", "fn_feel_the_flow_d4e889c3",
+    "fn_feelin_royal_50624459", "fn_femininomenon_6668b1f7", "fn_flagpole_sitta_230f9e42", "fn_flash_kick_c58297e4", "fn_fly_to_tokyo_b0fabeba", "fn_forget_me_not_58fb4d64", "fn_freddy_s_coming_e7f4c941",
+    "fn_freedom_wheels_67de8d8b", "fn_futw_c29a8311", "fn_gabriela_bced4d6d", "fn_gangsta_walk_400709d9", "fn_geek_tima_da4c28a6", "fn_get_cooked_271e7767", "fn_get_gone_a2363708", "fn_get_h_o_t_9c44c2a1",
+    "fn_get_lucky_526aea2b", "fn_get_schwifty_276061f8", "fn_ggum_6317dc0e", "fn_glowstar_802c42d9", "fn_gnarly_762cd9f7", "fn_go_87b603dd", "fn_go_mufasa_b78b150b", "fn_go_with_the_flow_14d64010", "fn_goated_85ace012",
+    "fn_good_4_u_671c5496", "fn_good_guy_d3cae642", "fn_good_luck_babe_b12377d4", "fn_groove_destroyer_ccb32491", "fn_gunslinger_smokeshow_497da91e", "fn_haute_couture_2d7a35e3", "fn_havana_a5475ebe",
+    "fn_hear_me_now_b7225079", "fn_heart_of_a_king_a6505632", "fn_heartbreak_shuffle_8b73fc99", "fn_heel_click_breakdown_89b6dffd", "fn_helicopter_63d7e317", "fn_hell_again_e8891cc9", "fn_hello_morning_041ca409",
+    "fn_hey_now_3db8667c", "fn_hit_it_d7d11568", "fn_hooray_50d90875", "fn_humble_0f84b0ca", "fn_i_ain_t_afraid_0bc8e38b", "fn_i_lied_i_m_sorry_f1d237cb", "fn_i_m_diamond_fdc4909e", "fn_i_m_out_aa31fe20",
+    "fn_i_m_so_atl_72df3bdc", "fn_illegal_4184994e", "fn_illusive_4bb284d6", "fn_image_83e0bcc4", "fn_imperial_march_da90adbd", "fn_in_da_party_3467a2e0", "fn_in_ha_mood_321232e4", "fn_independence_d1f48087",
+    "fn_it_s_a_vibe_1a143d7a", "fn_it_s_dynamite_2b44d3e5", "fn_it_s_me_c1316caf", "fn_it_s_ok_i_m_ok_b27a36c4", "fn_it_s_true_26f22ae4", "fn_jake_bug_dance_293c5d6f", "fn_jiggle_jiggle_14f90e31",
+    "fn_jt_coming_64b9b443", "fn_jubi_slide_a8f10676", "fn_jump_23704ddd", "fn_just_a_girl_785cff78", "fn_just_dance_2_04dd6449", "fn_keep_me_satisfied_ad9cc8cb", "fn_kehlani_916d6162", "fn_kindness_punk_52fb617e",
+    "fn_la_chona_68c89238", "fn_larger_than_life_0c88d2f8", "fn_laser_scan_67fbc223", "fn_last_forever_f0f58c52", "fn_latata_70466d98", "fn_latch_ab439234", "fn_lazer_blast_9c0250e6", "fn_leave_the_door_open_401250f6",
+    "fn_leilt_elomr_3d7e148f", "fn_let_s_get_it_started_4c43568b", "fn_let_s_go_back_834d38b3", "fn_liar_9b4cbf02", "fn_lighter_61f43d61", "fn_lightning_kick_68cf0160", "fn_like_jennie_ce57aeaf",
+    "fn_lil_golf_cart_5cef357e", "fn_lil_mystery_machine_9be854e3", "fn_lil_shady_mobile_52ea1d2a", "fn_line_dancin_261f7684", "fn_live_from_haddonfield_f8cf8e77", "fn_lo_fi_headbang_43f24e44", "fn_lollipop_e58b137b",
+    "fn_look_at_me_e208bc1e", "fn_looking_good_7e230595", "fn_love_me_not_a4fe48b4", "fn_lover_girl_7de8b6e6", "fn_lucid_dreams_6b895abb", "fn_lush_life_04b170de", "fn_ma_ya_hi_7d30f48d", "fn_made_you_look_7940db98",
+    "fn_maggots_for_brains_981a757d", "fn_make_some_waves_58bbae6b", "fn_malamente_cap_1_augurio_8fafffdd", "fn_man_i_need_ea208269", "fn_manchild_9a579a03", "fn_mantra_5dbabb1a", "fn_maps_c8c9c020",
+    "fn_mask_off_6c365efb", "fn_masked_a773b620", "fn_master_of_puppets_0d282478", "fn_maximum_bounce_8193ce8e", "fn_me_rehaoso_6def12c8", "fn_me_you_0641adad", "fn_miku_live_b95ff097", "fn_mind_reader_b8969613",
+    "fn_mine_c4aa5616", "fn_mini_slayer_fistbump_894d2c1c", "fn_mona_lisa_567392d2", "fn_monster_mash_bda5dea9", "fn_move_adapted_39068066", "fn_moving_like_berney_e94e21c2", "fn_mr_brightside_195eccae",
+    "fn_music_box_mannequin_fdd117c8", "fn_my_world_b681ad2a", "fn_mystical_magical_ccb5fc39", "fn_neva_play_d362034a", "fn_new_woman_5d4eef45", "fn_night_out_36f08e4c", "fn_nightrave_ef5962ca", "fn_no_cure_5f2f0139",
+    "fn_no_money_b0c76cc3", "fn_no_tears_840c1284", "fn_nuthin_but_a_g_thang_d29a3511", "fn_oblivion_fcdea09b", "fn_oh_shhh_b9504003", "fn_oki_doki_39e4a4e3", "fn_omote_6cf5e857", "fn_on_the_run_5b392980",
+    "fn_onda_onda_ba97dfd6", "fn_options_caf5d1bb", "fn_opus_no_1_491b660e", "fn_out_west_0f7a46a2", "fn_outlaw_1a711bca", "fn_over_the_moon_c3327c4d", "fn_peaceful_hips_61ded813", "fn_peligrosa_99545def",
+    "fn_perfect_score_ac5ef3ee", "fn_piano_woman_b704b107", "fn_pink_pony_club_44e1f62c", "fn_pinky_up_ea1d722f", "fn_platformer_pace_80066f79", "fn_please_please_please_387fb871", "fn_pop_muzik_4854b9f3",
+    "fn_pump_me_up_b15109cc", "fn_pump_up_the_jam_7aa94fae", "fn_push_2_start_7aea696d", "fn_r_u_mine_ffeb49b3", "fn_rain_check_3cde8809", "fn_raise_the_cup_3ddc9c0c", "fn_ransom_731a9020", "fn_ratatata_e8af6848",
+    "fn_rather_lie_9e188a19", "fn_rebellious_6df7f450", "fn_redred_e4e30468", "fn_rhyme_dust_62126cd5", "fn_riches_53cc1ef5", "fn_riot_rowdy_pipe_n_8411fb38", "fn_roar_d42b65e3", "fn_roll_call_c22350a8",
+    "fn_rollie_dd5ead21", "fn_royals_e0d23914", "fn_run_it_down_0f140479", "fn_rushin_around_214831f3", "fn_sakura_s_victory_sway_4492dcc9", "fn_sand_walk_fc7c5278", "fn_sao_paulo_7c7de1d6", "fn_savage_fba46b63",
+    "fn_save_the_bird_ae7d3e11", "fn_saxophone_solo_db84c65b", "fn_say_so_4f93aa99", "fn_scouse_stepper_03af3462", "fn_scuba_juke_it_stankkk_13fbdd08", "fn_shake_ah_635910cf", "fn_shake_it_496bb30d",
+    "fn_shape_up_dad921ba", "fn_she_bugging_whatchu_gonna_do_5ef6a145", "fn_she_did_it_again_85778c9b", "fn_she_is_the_boss_a7622025", "fn_shimmy_wiggle_f5e52bad", "fn_shoryuken_f7ec60cd", "fn_shout_2c05709b",
+    "fn_show_ya_7061658a", "fn_side_step_b0d7cd52", "fn_skyward_eb2fb2bf", "fn_slide_stride_5446e9d1", "fn_smeeze_b890a101", "fn_smitten_61143114", "fn_smooth_operator_29ac0cde", "fn_smooth_slide_bfb761c5",
+    "fn_snapshot_swagger_0d034b98", "fn_snow_mix_ce68c892", "fn_soar_above_8decd9bb", "fn_socks_3cd790cf", "fn_somebody_that_i_used_to_know_b2f66e99", "fn_song_2_8dca4827", "fn_spicy_start_acddb058",
+    "fn_sprite_party_397a1bd7", "fn_stargazing_e7bb0cdc", "fn_starlit_6120adfb", "fn_start_you_up_04686429", "fn_starting_prance_6abacfc6", "fn_stateside_b39b5369", "fn_steady_ecdede43", "fn_still_into_you_7e354661",
+    "fn_stoic_aefde245", "fn_sucker_5632d1b3", "fn_sugar_on_my_tongue_f83470bb", "fn_super_dance_n_pose_29682f7e", "fn_supermarket_305b5e46", "fn_surf_s_up_88b3e3aa", "fn_surf_the_soundwaves_5853c137",
+    "fn_surfin_bird_2bcc4416", "fn_swag_shuffle_7a22e738", "fn_swag_surfin_62d569da", "fn_sweet_step_57ca590b", "fn_sweet_victory_c0e944e5", "fn_sweethearts_ce6b25d4", "fn_swing_my_way_ef43d85f", "fn_ta_ok_1d4e78e2",
+    "fn_take_it_slow_cfee2589", "fn_take_me_thru_dere_b59b54eb", "fn_take_on_me_121fa938", "fn_tangled_up_lokee_remix_38a20065", "fn_taste_d6a065f7", "fn_tbd_0701e5d2", "fn_texas_primadonna_f4bfe6ba",
+    "fn_that_s_so_true_8fea7654", "fn_the_crane_kick_4f903ddd", "fn_the_dance_laroi_2e9320f3", "fn_the_dogg_16464bec", "fn_the_flow_cee66808", "fn_the_largest_dbc2057f", "fn_the_look_3f2324ae",
+    "fn_the_pollo_dance_2df87bf5", "fn_the_rakai_emote_ec919c8c", "fn_the_renegade_72209828", "fn_the_rick_dance_185947f9", "fn_the_scarn_15042c4f", "fn_the_spark_268620a8", "fn_the_squabble_aa571f2e",
+    "fn_the_tylil_dance_50d3cd12", "fn_the_viper_251954ca", "fn_there_she_goes_aaa1125f", "fn_thought_i_was_dead_b107d331", "fn_tik_tok_0d37d2a2", "fn_timeless_520e5901", "fn_too_sweet_f8931ea6",
+    "fn_toony_stride_8c5d547d", "fn_toosie_slide_ed62a0d1", "fn_tootsee_8afee8b0", "fn_touch_b41e34fd", "fn_touching_the_sky_e5692895", "fn_tough_luck_98dc97e0", "fn_tow_truck_surfer_ed2b59b1",
+    "fn_tribulations_3745f4a8", "fn_triumphant_030bcd9c", "fn_two_2e6d8758", "fn_u_can_t_c_me_29375541", "fn_unstoppable_e1b05d55", "fn_upside_down_inside_out_bd5fdced", "fn_wake_me_up_930f4fbc", "fn_wake_up_deb87415",
+    "fn_wanna_see_me_0b3c5bc0", "fn_wednesday_s_dance_c6d9da1e", "fn_what_you_is_31f9fed2", "fn_what_you_saying_d59b7046", "fn_where_is_my_husband_42affcd4", "fn_whiplash_ae65477c", "fn_without_you_214697a3",
+    "fn_woke_up_bb70e0bb", "fn_woman_4ba627f5", "fn_wu_tang_is_forever_540b846e", "fn_x_1f77703e", "fn_xo_only_if_you_say_yes_b554fbf3", "fn_xo_tour_llif3_2d2846a7", "fn_yes_baby_dc79dc9c",
+    "fn_you_never_can_tell_ea4e7c70", "fn_you_should_see_me_in_a_crown_64013fa0", "gangnamstyle", "getgriddy", "getoutofyourmind", "hipsdontlie", "hotlinebling", "iamevilhomer", "iliketomoveit", "interstellarbass",
+    "itsme", "jabbaswitchway", "jellyfishjam", "jump", "jumparound", "laughofpower", "lildiplodoculus", "luxefit", "midnightsun", "mikumiku", "mikumikubeam", "moongazer", "musicboxmannequin", "nevergonna", "nitrofueled",
+    "pekorap", "pinkyup", "pointandstrut", "popularvibe", "rapmonster", "realslimshady", "redred", "ringer", "rollervibes", "scenario", "shebugging", "shediditagain", "skibidi", "snoopswalk", "socialclimber",
+    "stayafloat", "stuck", "summer", "themacarena", "tothebeat", "tunaktunaktun", "tvoff", "walkinpretty", "youreawinner",
+};
+inline bool Is(const std::string& id) { static const std::set<std::string> all(std::begin(kSongs), std::end(kSongs)); return all.count(id) != 0; }
+
+} // namespace licensed
