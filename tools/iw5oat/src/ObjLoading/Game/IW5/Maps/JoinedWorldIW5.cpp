@@ -85,6 +85,7 @@ namespace
         std::unordered_set<int> dropPlaced, dropSurfaces, dropCollision, dropBrushes;
         float act[3]{0, 0, 0}, way = 1, fold = 0;
         bool stays = false; // it never leaves, so it is not there once more
+        bool fine = false; // "fine": the ground far out is followed closely, because somebody gets there (trains)
         struct Brought // a thing out of any of the parts' maps that is put somewhere else ("bring")
         {
             std::string model;
@@ -302,6 +303,7 @@ namespace
                 part.way = p.value("way", 1.0f);
                 part.fold = p.value("fold", 0.0f);
                 part.stays = p.value("stays", false);
+                part.fine = p.value("fine", false);
                 part.next = p.value("next", -1);
                 part.sea = p.value("sea", part.sea);
                 part.seaLook = p.value("sea_look", std::string());
@@ -3104,8 +3106,17 @@ namespace
         {
         }
 
+        std::string from; // whose faces are being added; NCP_SIGHT="x y z" says what is seen there
+
         void Add(const float (*v)[3])
         {
+            static const char* const ask = std::getenv("NCP_SIGHT");
+            if (float q[3]; ask && std::sscanf(ask, "%f %f %f", q, q + 1, q + 2) == 3)
+            {
+                const float t[9]{v[0][0], v[0][1], v[0][2], v[1][0], v[1][1], v[1][2], v[2][0], v[2][1], v[2][2]};
+                if (const float d = Far2(t, q[0], q[1], q[2]); d < 400)
+                    con::info("  seen {:.1f} away: {} ({:.0f} {:.0f} {:.0f}) ({:.0f} {:.0f} {:.0f}) ({:.0f} {:.0f} {:.0f})", std::sqrt(d), from, t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8]);
+            }
             float lo[3], hi[3];
             for (int a = 0; a < 3; a++)
             {
@@ -3124,8 +3135,58 @@ namespace
                     for (int k = 0; k < 3; k++)
                         q[k] = v[0][k] + s * (v[1][k] - v[0][k]) + r * (v[2][k] - v[0][k]);
                     if (const auto i = At(q[0], q[1], Level(q[2])); i != NONE)
+                    {
                         m_seen[i] = true;
+                        if (auto& in = m_in[i]; in.empty() || in.back() != m_tris.size())
+                            in.push_back(static_cast<unsigned>(m_tris.size()));
+                    }
                 }
+            m_tris.push_back({v[0][0], v[0][1], v[0][2], v[1][0], v[1][1], v[1][2], v[2][0], v[2][1], v[2][2]});
+        }
+
+        // Is something to be seen this close (up to 16)? By the real distance to the faces: sixteen units more or less let every low heap of rubble pass that is no longer there
+        [[nodiscard]] bool Close(const float x, const float y, const float z, const float within) const
+        {
+            for (int k = Level(z - within); k <= Level(z + within); k++)
+                for (int j = -1; j <= 1; j++)
+                    for (int i = -1; i <= 1; i++)
+                        if (const auto at = At(x + static_cast<float>(i) * SIZE, y + static_cast<float>(j) * SIZE, k); at != NONE && m_seen[at])
+                            for (const auto t : m_in.at(at))
+                                if (Far2(m_tris[t].data(), x, y, z) <= within * within)
+                                    return true;
+            return false;
+        }
+
+        // does it stand up from a floor one sees, a step to a man's height under it, and nothing to be seen where it is?
+        [[nodiscard]] bool Bump(const float x, const float y, const float z) const
+        {
+            if (Close(x, y, z, 6))
+                return false;
+            for (float d = 8; d <= 64; d += 8)
+                if (Close(x, y, z - d, 4.5f))
+                    return true;
+            return false;
+        }
+
+        static float Far2(const float* t, const float x, const float y, const float z) // from a point to a triangle, squared
+        {
+            const float ab[3]{t[3] - t[0], t[4] - t[1], t[5] - t[2]}, ac[3]{t[6] - t[0], t[7] - t[1], t[8] - t[2]}, ap[3]{x - t[0], y - t[1], z - t[2]};
+            const auto dot = [](const float* a, const float* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+            const float aa = dot(ab, ab), bb = dot(ab, ac), cc = dot(ac, ac), d = dot(ab, ap), e = dot(ac, ap), det = aa * cc - bb * bb;
+            if (det > 1e-6f)
+                if (const float u = (cc * d - bb * e) / det, w = (aa * e - bb * d) / det; u >= 0 && w >= 0 && u + w <= 1)
+                {
+                    const float q[3]{ap[0] - u * ab[0] - w * ac[0], ap[1] - u * ab[1] - w * ac[1], ap[2] - u * ab[2] - w * ac[2]};
+                    return dot(q, q);
+                }
+            float best = 1e30f;
+            for (int i = 0; i < 3; i++)
+            {
+                const float *a = t + i * 3, *b = t + (i + 1) % 3 * 3, g[3]{b[0] - a[0], b[1] - a[1], b[2] - a[2]}, p[3]{x - a[0], y - a[1], z - a[2]};
+                const float l = dot(g, g), s = l > 1e-9f ? std::clamp(dot(g, p) / l, 0.0f, 1.0f) : 0.0f, q[3]{p[0] - s * g[0], p[1] - s * g[1], p[2] - s * g[2]};
+                best = std::min(best, dot(q, q));
+            }
+            return best;
         }
 
         [[nodiscard]] static int Level(const float z)
@@ -3171,10 +3232,13 @@ namespace
         Box m_box;
         int m_x, m_y, m_z;
         std::vector<bool> m_seen;
+        std::vector<std::array<float, 9>> m_tris;
+        std::unordered_map<size_t, std::vector<unsigned>> m_in; // which of them go through a cube
     };
 
     // Whatever holds a player up where nobody sees a thing goes: the walls round a battlefield, and what blocked things that are not there any more. What is
     // seen and has nothing solid afterwards gets that from Ground.
+    static constexpr int STOPS = 0x2810011; // what a player does not get through: walls, glass, clips for players, vehicles
     void Unseen(Part& p)
     {
         Sight sight(p.solid);
@@ -3187,6 +3251,7 @@ namespace
             const auto& b = g.dpvs.surfacesBounds[i].bounds;
             if (!p.solid.Touches(b) || p.dropSurfaces.contains(static_cast<int>(i)) || p.Omits(b) || name.find("sky") != std::string_view::npos || name.find("cloud") != std::string_view::npos || staged::Look::Nothing(f.material))
                 continue;
+            sight.from = std::string(name) + std::format(" face {}", i);
             for (unsigned t = 0; t < f.tris.triCount; t++)
             {
                 float v[3][3];
@@ -3222,6 +3287,7 @@ namespace
             const auto* model = GlobalAssetPool<XModel>::GetAssetByName(Clean(d.model->name));
             if (!model || !model->Asset()->lodInfo[0].modelSurfs)
                 continue;
+            sight.from = std::string(d.model->name) + std::format(" prop {}", i);
             const auto& lod = model->Asset()->lodInfo[0];
             const auto* surfs = lod.modelSurfs->surfs;
             if (!surfs)
@@ -3255,7 +3321,7 @@ namespace
         for (unsigned i = 0; i < c.info.numBrushes; i++)
         {
             const auto& b = c.info.brushBounds[i];
-            if (!(p.brushHolds[i] & 0x10001) || p.dropBrushes.contains(static_cast<int>(i)) || !p.solid.Touches(b) || b.midPoint.v[2] - b.halfSize.v[2] > Sight::HIGH || b.midPoint.v[2] + b.halfSize.v[2] < Sight::LOW)
+            if (!(p.brushHolds[i] & STOPS) || p.dropBrushes.contains(static_cast<int>(i)) || !p.solid.Touches(b) || b.midPoint.v[2] - b.halfSize.v[2] > Sight::HIGH || b.midPoint.v[2] + b.halfSize.v[2] < Sight::LOW)
                 continue;
             const auto& brush = c.info.brushes[i];
             const auto in = [&](const float* q)
@@ -3303,7 +3369,7 @@ namespace
                         if (!side || !sight.Walked(q[0], q[1], q[2]))
                             continue;
                         all++;
-                        seen += sight.Near(q[0], q[1], q[2]);
+                        seen += sight.Close(q[0], q[1], q[2], 14);
                     }
             if (!all)
                 continue;
@@ -3335,7 +3401,7 @@ namespace
                         v[j][a] = c.verts[c.triIndices[(c.partitions[i].firstTri + t) * 3 + j] + c.partitions[i].firstVertSegment * 1024u].v[a];
                 const float reach = std::max({std::hypot(v[1][0] - v[0][0], v[1][1] - v[0][1], v[1][2] - v[0][2]), std::hypot(v[2][0] - v[0][0], v[2][1] - v[0][1], v[2][2] - v[0][2]), 1.0f});
                 const int m = std::min(1200, static_cast<int>(reach / 10) + 2);
-                unsigned all = 0, seen = 0;
+                unsigned all = 0, seen = 0, bump = 0;
                 for (int a = 0; a <= m; a++)
                     for (int b = 0; a + b <= m; b++)
                     {
@@ -3347,8 +3413,11 @@ namespace
                             continue;
                         all++;
                         seen += sight.Near(q[0], q[1], q[2] - 8);
+                        bump += sight.Bump(q[0], q[1], q[2]);
                     }
-                if (all && seen * 100 < all * 45)
+                if (float q[3]; std::getenv("NCP_SIGHT") && std::sscanf(std::getenv("NCP_SIGHT"), "%f %f %f", q, q + 1, q + 2) == 3 && Sight::Far2(&v[0][0], q[0], q[1], q[2]) < 100)
+                    con::info("  solid there: piece {} triangle {} holds {:x}: {} looked at, {} near something, {} in the way", i, t, p.partitionHolds[i], all, seen, bump);
+                if (all && (seen * 100 < all * 45 || bump * 100 >= all * 30)) // (what is left of a heap that is gone lies on the floor: near it, and in the way)
                 {
                     off[t] = 1;
                     many++;
@@ -3362,7 +3431,7 @@ namespace
         };
         for (int i = 0; i < c.partitionCount; i++)
         {
-            if (!(p.partitionHolds[i] & 0x10001))
+            if (!(p.partitionHolds[i] & STOPS))
                 continue;
             unsigned all = 0, seen = 0;
             for (int t = 0; t < c.partitions[i].triCount; t++)
@@ -3396,7 +3465,6 @@ namespace
             else
                 shown(i);
         }
-        con::info("  bare: {} triangles where nothing is seen went from pieces that stay", bare);
         // Shapes made for bullets fit what is seen better than those made for feet, and where nobody was meant to walk they are all there is.
         unsigned firm = 0, triangles = 0;
         for (int i = 0; i < c.partitionCount; i++)
@@ -3429,6 +3497,9 @@ namespace
             }
             if (all && seen * 10 >= all * 8)
             {
+                shown(i); // (each of its triangles by itself as well: until 29 December what was shot at of heaps that are gone came back here, as something to run into)
+                if (p.dropPartitions.contains(i))
+                    continue;
                 p.firmPartitions.insert(i);
                 p.partitionHolds[i] |= 1;
                 firm++;
@@ -3436,11 +3507,13 @@ namespace
             }
         }
         // the engine asks what a tree is solid for once, at its root
+        std::unordered_set<int> along;
         for (unsigned l = 0; l < c.numLeafs; l++)
             for (int i = 0; i < c.leafs[l].collAabbCount; i++)
             {
                 const int root = c.leafs[l].firstCollAabbIndex + i;
                 unsigned some = 0, up = 0, off = 0;
+                std::vector<int> in;
                 const std::function<void(int)> down = [&](const int n)
                 {
                     const auto& t = c.aabbTrees[n];
@@ -3449,16 +3522,25 @@ namespace
                     if (!t.childCount)
                     {
                         some++;
+                        in.push_back(t.u.partitionIndex);
                         up += p.firmPartitions.contains(t.u.partitionIndex);
                         off += p.dropPartitions.contains(t.u.partitionIndex);
                     }
                 };
                 down(root);
                 if (up)
-                    p.rootFirm[root] = 1;
+                {
+                    p.rootFirm[root] = 1; // (which makes everything in it solid: what was only there for bullets and is not wanted must not come along)
+                    for (const int q : in)
+                        if (!p.firmPartitions.contains(q) && !(p.partitionHolds[q] & STOPS))
+                            along.insert(q);
+                }
                 else if (off && off == some)
                     p.rootFirm[root] = -1;
             }
+        p.dropPartitions.insert(along.begin(), along.end());
+        con::info("  along: {} pieces only for bullets lie in trees that hold a player now, and went", along.size());
+        con::info("  bare: {} triangles where nothing is seen went from pieces that stay", bare);
         con::info("  firm: {} pieces made for bullets ({} triangles) are what one sees, and hold a player now", firm, triangles);
         // brushes that hold nobody are of no use here
         for (unsigned i = 0; i < c.info.numBrushes; i++)
@@ -3484,8 +3566,9 @@ namespace
     // there is none, it goes on as high as beside it.
     void Outskirts(const Part& p, const double sense, std::vector<Bounds>& boxes)
     {
-        constexpr float SIZE = 135, NONE = 1e9f; // (the inner square is 80 of them wide)
-        constexpr int MOST = 170;
+        constexpr float NONE = 1e9f;
+        const float SIZE = p.fine ? 45.0f : 135.0f; // (the inner square is 80 of them wide, or 240)
+        const size_t MOST = p.fine ? 900 : 170;
         const auto out = [&](const float room)
         {
             return static_cast<int>(std::clamp(room, 0.0f, 9500.0f) / SIZE);
@@ -3499,6 +3582,7 @@ namespace
             return x >= left && x < left + wide && y >= below && y < below + deep;
         };
         std::vector<float> high(static_cast<size_t>(nx) * ny, NONE);
+        std::vector<char> sure(high.size());
         const auto& g = *p.g;
         for (auto i = 0u; i < g.dpvs.litOpaqueSurfsEnd; i++)
         {
@@ -3529,8 +3613,12 @@ namespace
                                 continue;
                             const float z = v[0][2] + u * a[2] + w * b[2];
                             auto& h = high[static_cast<size_t>(y) * nx + x];
-                            if (std::fabs(z - level) < 420 && (h == NONE || std::fabs(z - level) < std::fabs(h - level)))
+                            if (std::fabs(z - level) >= 420)
+                                continue;
+                            auto& by = sure[static_cast<size_t>(y) * nx + x]; // by its middle, if that is known: a garden at its edge does not lift the tracks
+                            if (h == NONE || (p.fine && !s && !by) || ((!p.fine || !s == static_cast<bool>(by)) && std::fabs(z - level) < std::fabs(h - level)))
                                 h = z;
+                            by |= !s;
                         }
             }
         }
@@ -3658,7 +3746,7 @@ namespace
         // what is solid: triangles, and brushes that hold a player
         const auto& c = *p.c;
         for (int i = 0; i < c.partitionCount; i++)
-            for (int t = 0; t < c.partitions[i].triCount && p.partitionHolds[i] & 0x10001 && !p.dropPartitions.contains(i); t++)
+            for (int t = 0; t < c.partitions[i].triCount && p.partitionHolds[i] & STOPS && !p.dropPartitions.contains(i); t++)
             {
                 if (const auto b = p.bareTriangles.find(i); b != p.bareTriangles.end() && b->second[t])
                     continue;
@@ -3687,7 +3775,7 @@ namespace
         for (unsigned i = 0; i < c.info.numBrushes; i++)
         {
             const auto& b = c.info.brushBounds[i];
-            if (!(p.brushHolds[i] & 0x10001) || p.dropBrushes.contains(static_cast<int>(i)) || !p.solid.Touches(b))
+            if (!(p.brushHolds[i] & STOPS) || p.dropBrushes.contains(static_cast<int>(i)) || !p.solid.Touches(b))
                 continue;
             int x0, x1, y0, y1;
             span(b.midPoint.v[0] - b.halfSize.v[0], b.midPoint.v[0] + b.halfSize.v[0], p.solid.x0, nx, x0, x1);
@@ -3842,6 +3930,8 @@ namespace
             f.erase(std::unique(f.begin(), f.end(), [](const float a, const float b) { return b - a < 10; }), f.end());
             for (const float z : f)
             {
+                if (std::ranges::any_of(f, [&](const float o) { return o > z + 10 && o < z + 44; }))
+                    continue; // (another floor so close over it: nobody fits in between)
                 all++;
                 p.floorSeen.push_back({p.solid.x0 + (static_cast<float>(at % nx) + 0.5f) * CELL, p.solid.y0 + (static_cast<float>(at / nx) + 0.5f) * CELL, z});
                 if (std::ranges::any_of(solid[at], [&](const Span& s) { return s.under && s.hi > z - 10 && s.lo < z + 4; }))
@@ -3882,7 +3972,11 @@ namespace
                 if (held(px, py, foot + 36, foot + 56))
                     continue;
                 bare++;
-                auto& m = fronts[{static_cast<int>(std::lround((foot - 8) / 4)), static_cast<int>(std::lround((foot + 168) / 4))}];
+                int top = static_cast<int>((foot + 44 - LOW) / BAND); // as high as it is to be seen, and no higher (until 29 December the edge of a platform was solid to far over one's head)
+                while (top + 1 < BANDS && (walls[at].test(top + 1) || (top + 2 < BANDS && walls[at].test(top + 2))) && LOW + static_cast<float>(top + 2) * BAND < foot + 168)
+                    top++;
+                const float over = std::min(foot + 168, LOW + static_cast<float>(top + 1) * BAND);
+                auto& m = fronts[{static_cast<int>(std::lround((foot - 8) / 4)), static_cast<int>(std::floor(over / 4))}];
                 m.resize(walls.size());
                 m[at] = 1;
             }
@@ -4475,7 +4569,8 @@ namespace
                 tooFar++;
             const auto start = triangles.size() / 3;
             const auto off = p.bareTriangles.find(old);
-            const auto goes = [&](const int t) { return off != p.bareTriangles.end() && off->second[t]; };
+            const bool none = p.dropPartitions.contains(static_cast<int>(old)); // (its tree may stay for what else is in it)
+            const auto goes = [&](const int t) { return none || (off != p.bareTriangles.end() && off->second[t]); };
             int stays = 0;
             for (int n = 0; n < q.triCount * 3; n++)
             {
@@ -4491,6 +4586,8 @@ namespace
             }
             const auto holds = [&](const CollisionBorder& b) // does an edge of what stays lie on that line?
             {
+                if (none)
+                    return false;
                 if (off == p.bareTriangles.end())
                     return true;
                 for (int t = 0; t < q.triCount; t++)
@@ -4960,15 +5057,21 @@ namespace
             }
             if (!m_solid_file.empty())
             {
-                std::ofstream out(m_solid_file, std::ios::binary);
+                std::ofstream out(m_solid_file, std::ios::binary), what(m_solid_file + ".what");
                 const auto put = [&](const auto& v)
                 {
                     out.write(reinterpret_cast<const char*>(&v), sizeof(v));
                 };
                 for (unsigned i = 0; i < w->info.numBrushes; i++)
-                    if (whole.brushHolds[i] & 0x10001)
+                    if (whole.brushHolds[i] & STOPS)
                     {
                         const auto& b = w->info.brushes[i];
+                        std::string kind = "?";
+                        for (const auto& row : w->info.brushes[i].axialMaterialNum)
+                            for (const auto m : row)
+                                if (m >= 0 && static_cast<unsigned>(m) < w->info.numMaterials)
+                                    kind = w->info.materials[m].name;
+                        what << std::format("{:x} {}\n", whole.brushHolds[i], kind);
                         put('B');
                         put(static_cast<int>(added.contains(static_cast<int>(i))));
                         put(w->info.brushBounds[i]);
@@ -4980,8 +5083,9 @@ namespace
                         }
                     }
                 for (int i = 0; i < w->partitionCount; i++)
-                    for (int t = 0; t < w->partitions[i].triCount && whole.partitionHolds[i] & 0x10001; t++)
+                    for (int t = 0; t < w->partitions[i].triCount && whole.partitionHolds[i] & STOPS; t++)
                     {
+                        what << std::format("{:x} piece{}\n", whole.partitionHolds[i], i);
                         put('T');
                         for (int j = 0; j < 3; j++)
                             put(w->verts[w->triIndices[(w->partitions[i].firstTri + t) * 3 + j] + w->partitions[i].firstVertSegment * 1024u]);
