@@ -5,7 +5,7 @@
 //
 // "mend": {
 //   "cut":   [ { "box": [x0, y0, z0, x1, y1, z1], "only": [parts of names], "skip": [parts of names] } ],
-//   "copy":  [ { "box": [...], "only", "skip", "to": [[a, b, c, d], [e, f, g, h], [i, j, k, l]] } ],     (where x, y, z goes: rows of a matrix; a mirror is allowed)
+//   "copy":  [ { "box": [...], "only", "skip", "to": [[a, b, c, d], [e, f, g, h], [i, j, k, l]] } ],     (where x, y, z goes: rows of a matrix; a mirror is allowed; "back": true: only to be seen from behind)
 //   "faces": [ { "like": part of a name, "near": [x, y, z], "v": [ [[x, y, z], ...], ... ], "both": false, "turn": 0 } ]
 // }     (each a flat polygon without inward corners, counter-clockwise for whoever looks at it; the picture goes on as it lies on the piece of that material nearest to "near",
 //        first of all one that faces the same way)
@@ -150,6 +150,7 @@ namespace mend
             for (const auto& c : j.value("copy", nlohmann::json::array()))
             {
                 const Filter f(c);
+                const bool back = c.value("back", false);
                 float m[3][4];
                 for (int r = 0; r < 3; r++)
                     for (int k = 0; k < 4; k++)
@@ -184,6 +185,17 @@ namespace mend
                             }
                             if (det < 0)
                                 std::reverse(p.begin(), p.end());
+                            if (back)
+                            {
+                                for (auto& v : p)
+                                {
+                                    auto o = Read(v.normal);
+                                    for (int r = 0; r < 3; r++)
+                                        o[r] = -o[r];
+                                    v.normal = Write(o);
+                                }
+                                std::reverse(p.begin(), p.end());
+                            }
                             if (c.contains("as")) // the same shape in another look
                             {
                                 Three x{};

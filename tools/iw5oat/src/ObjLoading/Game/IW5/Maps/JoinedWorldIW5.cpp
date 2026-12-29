@@ -85,6 +85,14 @@ namespace
         std::unordered_set<int> dropPlaced, dropSurfaces, dropCollision, dropBrushes;
         float act[3]{0, 0, 0}, way = 1, fold = 0;
         bool stays = false; // it never leaves, so it is not there once more
+        std::vector<Bounds> gaps, rest; // "gaps": boxes in which nothing is solid (a way made through a wall); what is left of the walls beside them
+        struct Lane
+        {
+            float at[3], f[2]; // the middle of it, on its floor; which way it goes
+        };
+
+        std::vector<Lane> lanes; // "lanes": where a vehicle that carries people goes: nothing solid is left inside it
+        float lane[3]{}; // half as long, half as wide, how high
         bool fine = false; // "fine": the ground far out is followed closely, because somebody gets there (trains)
         struct Brought // a thing out of any of the parts' maps that is put somewhere else ("bring")
         {
@@ -327,6 +335,23 @@ namespace
                 part.fold = p.value("fold", 0.0f);
                 part.stays = p.value("stays", false);
                 part.fine = p.value("fine", false);
+                if (p.contains("lanes"))
+                {
+                    for (int a = 0; a < 3; a++)
+                        part.lane[a] = p["lanes"]["size"][a].get<float>();
+                    for (const auto& w : p["lanes"]["at"])
+                        part.lanes.push_back({{w[0].get<float>(), w[1].get<float>(), w[2].get<float>()}, {w[3].get<float>(), w[4].get<float>()}});
+                }
+                for (const auto& b : p.value("gaps", json::array()))
+                {
+                    Bounds x{};
+                    for (int a = 0; a < 3; a++)
+                    {
+                        x.midPoint.v[a] = (b[a].get<float>() + b[a + 3].get<float>()) / 2;
+                        x.halfSize.v[a] = (b[a + 3].get<float>() - b[a].get<float>()) / 2;
+                    }
+                    part.gaps.push_back(x);
+                }
                 part.next = p.value("next", -1);
                 part.sea = p.value("sea", part.sea);
                 part.seaLook = p.value("sea_look", std::string());
@@ -3262,6 +3287,58 @@ namespace
     // Whatever holds a player up where nobody sees a thing goes: the walls round a battlefield, and what blocked things that are not there any more. What is
     // seen and has nothing solid afterwards gets that from Ground.
     static constexpr int STOPS = 0x2810011; // what a player does not get through: walls, glass, clips for players, vehicles
+    // Does a box reach into the way of a vehicle people ride in ("lanes")? 0 no; otherwise how high the vehicle's floor is there, at its lowest. moved: is the box where the part lies in the joined map?
+    static float InLane(const Part& p, const Bounds& b, const int moved)
+    {
+        float low = 0;
+        bool any = false;
+        for (const auto& l : p.lanes)
+        {
+            const float x = b.midPoint.v[0] - l.at[0] - (moved ? p.move[0] : 0), y = b.midPoint.v[1] - l.at[1] - (moved ? p.move[1] : 0), floor_ = l.at[2] + (moved ? p.move[2] : 0);
+            if (std::fabs(x) > 700 + b.halfSize.v[0] || std::fabs(y) > 700 + b.halfSize.v[1])
+                continue;
+            const float ahead = std::fabs(l.f[0]) * b.halfSize.v[0] + std::fabs(l.f[1]) * b.halfSize.v[1], aside = std::fabs(l.f[1]) * b.halfSize.v[0] + std::fabs(l.f[0]) * b.halfSize.v[1];
+            if (std::fabs(x * l.f[0] + y * l.f[1]) >= p.lane[0] + ahead || std::fabs(y * l.f[0] - x * l.f[1]) >= p.lane[1] + aside)
+                continue;
+            const float lo = b.midPoint.v[2] - b.halfSize.v[2], hi = b.midPoint.v[2] + b.halfSize.v[2];
+            if (hi <= floor_ + .5f || lo >= floor_ + p.lane[2])
+                continue;
+            low = any ? std::min(low, floor_) : floor_;
+            any = true;
+        }
+        return any ? (low == 0 ? .01f : low) : 0;
+    }
+
+    // Is any of a brush of the map inside a vehicle people ride in, anywhere on its way? By its real sides, not by the box round it: whole blocks of ground have one that reaches far
+    static bool BrushInLane(const Part& p, const clipMap_t& c, const unsigned i)
+    {
+        const auto& b = c.info.brushBounds[i];
+        if (InLane(p, b, 0) == 0)
+            return false;
+        for (const auto& l : p.lanes)
+        {
+            if (std::fabs(b.midPoint.v[0] - l.at[0]) > 700 + b.halfSize.v[0] || std::fabs(b.midPoint.v[1] - l.at[1]) > 700 + b.halfSize.v[1])
+                continue;
+            for (float s = -p.lane[0]; s <= p.lane[0]; s += 20)
+                for (float r = -p.lane[1]; r <= p.lane[1]; r += p.lane[1] / 4)
+                    for (float h = 3; h < p.lane[2]; h += 15)
+                    {
+                        const float q[3]{l.at[0] + l.f[0] * s - l.f[1] * r, l.at[1] + l.f[1] * s + l.f[0] * r, l.at[2] + h};
+                        bool in = true;
+                        for (int a = 0; a < 3 && in; a++)
+                            in = std::fabs(q[a] - b.midPoint.v[a]) < b.halfSize.v[a];
+                        for (int k = 0; k < c.info.brushes[i].numsides && in; k++)
+                        {
+                            const auto& o = *c.info.brushes[i].sides[k].plane;
+                            in = o.normal[0] * q[0] + o.normal[1] * q[1] + o.normal[2] * q[2] < o.dist;
+                        }
+                        if (in)
+                            return true;
+                    }
+        }
+        return false;
+    }
+
     void Unseen(Part& p)
     {
         Sight sight(p.solid);
@@ -3591,6 +3668,71 @@ namespace
                 s += std::format(" {} {}", v[i].first, v[i].second);
             return s;
         };
+        unsigned carved = 0, moved = 0;
+        for (unsigned i = 0; i < c.info.numBrushes && !p.lanes.empty(); i++)
+            if ((p.brushHolds[i] & STOPS) && !p.dropBrushes.contains(static_cast<int>(i)) && BrushInLane(p, c, i))
+            {
+                p.dropBrushes.insert(static_cast<int>(i));
+                moved++;
+            }
+        if (!p.lanes.empty())
+            con::info("  lanes: {} brushes of the map stood in them", moved);
+        for (const auto& gap : p.gaps)
+        {
+            const auto meets = [&](const float* mid, const float* half)
+            {
+                for (int a = 0; a < 3; a++)
+                    if (std::fabs(mid[a] - gap.midPoint.v[a]) >= half[a] + gap.halfSize.v[a] - .1f)
+                        return false;
+                return true;
+            };
+            for (unsigned i = 0; i < c.info.numBrushes; i++)
+            {
+                const auto& b = c.info.brushBounds[i];
+                if (!(p.brushHolds[i] & STOPS) || p.dropBrushes.contains(static_cast<int>(i)) || !meets(b.midPoint.v, b.halfSize.v))
+                    continue;
+                p.dropBrushes.insert(static_cast<int>(i));
+                carved++;
+                if (c.info.brushes[i].numsides) // (one that is not a plain box goes as a whole)
+                    continue;
+                const int along = b.halfSize.v[1] > b.halfSize.v[0];
+                for (const float side : {-1.0f, 1.0f}) // what stands before and behind the gap stays
+                {
+                    const float end = b.midPoint.v[along] + side * b.halfSize.v[along], edge = gap.midPoint.v[along] + side * gap.halfSize.v[along];
+                    if ((end - edge) * side < 2)
+                        continue;
+                    auto x = b;
+                    x.midPoint.v[along] = (end + edge) / 2;
+                    x.halfSize.v[along] = std::fabs(end - edge) / 2;
+                    p.rest.push_back(x);
+                }
+            }
+            for (int i = 0; i < c.partitionCount; i++)
+                for (int t = 0; t < c.partitions[i].triCount; t++)
+                {
+                    float lo[3]{1e9f, 1e9f, 1e9f}, hi[3]{-1e9f, -1e9f, -1e9f}, mid[3], half[3];
+                    for (int j = 0; j < 3; j++)
+                        for (int a = 0; a < 3; a++)
+                        {
+                            const float q = c.verts[c.triIndices[(c.partitions[i].firstTri + t) * 3 + j] + c.partitions[i].firstVertSegment * 1024u].v[a];
+                            lo[a] = std::min(lo[a], q);
+                            hi[a] = std::max(hi[a], q);
+                        }
+                    for (int a = 0; a < 3; a++)
+                    {
+                        mid[a] = (lo[a] + hi[a]) / 2;
+                        half[a] = (hi[a] - lo[a]) / 2 + .2f;
+                    }
+                    if (!meets(mid, half))
+                        continue;
+                    auto& off = p.bareTriangles[i];
+                    off.resize(c.partitions[i].triCount);
+                    off[t] = 1;
+                    carved++;
+                }
+        }
+        if (!p.gaps.empty())
+            con::info("  gaps: {} solid things were in the way, {} pieces of them stay beside it", carved, p.rest.size());
         con::info("  deep inside: {} brushes nobody can touch", deep);
         con::info("  unseen: {} brushes and {} pieces of triangles that held a player where nothing is seen ({} props looked at):{}; what is left of that:{}", gone, bits, props, list(kinds), list(stay));
     }
@@ -3864,7 +4006,7 @@ namespace
         seen([&](const float (*v)[3], const float n) // which way round their corners go: most of what lies flat near the ground is ground
             {
                 if (std::fabs(n) > 0.9f && std::fabs(v[0][2]) < 60)
-                    sense += (n > 0 ? 1 : -1) * std::fabs((v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) - (v[2][0] - v[0][0]) * (v[1][1] - v[0][1]));
+                    sense += (n > 0 ? 1 : -1) * std::fabs(static_cast<double>(v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) - static_cast<double>(v[2][0] - v[0][0]) * (v[1][1] - v[0][1]));
             });
         const auto both = [&](const auto& use)
         {
@@ -4063,6 +4205,31 @@ namespace
         const auto near_ = boxes.size();
         Outskirts(p, sense, boxes);
         con::info("  outskirts: {} boxes", boxes.size() - near_);
+        for (auto b : p.rest)
+        {
+            for (int a = 0; a < 3; a++)
+                b.midPoint.v[a] += p.move[a];
+            boxes.push_back(b);
+        }
+        if (!p.lanes.empty())
+        {
+            size_t lowered = 0, before = boxes.size();
+            std::erase_if(boxes,
+                          [&](Bounds& b)
+                          {
+                              const float floor_ = InLane(p, b, 1);
+                              if (floor_ == 0)
+                                  return false;
+                              const float foot = b.midPoint.v[2] - b.halfSize.v[2];
+                              if (floor_ - foot < 4)
+                                  return true;
+                              b.midPoint.v[2] = (floor_ + foot) / 2; // (what holds somebody up beside the rails stays, as high as the vehicle's floor)
+                              b.halfSize.v[2] = (floor_ - foot) / 2;
+                              lowered++;
+                              return false;
+                          });
+            con::info("  lanes: {} of our boxes taken out of them, {} made lower", before - boxes.size(), lowered);
+        }
         con::info("  ground: {} of {} places seen had nothing solid, {} pieces of wall; {} boxes", open, all, bare, boxes.size());
         return boxes;
     }

@@ -977,7 +977,7 @@ namespace
             xmodel.bounds.midPoint.x = boundsCenter.x();
             xmodel.bounds.midPoint.y = boundsCenter.y();
             xmodel.bounds.midPoint.z = boundsCenter.z();
-            xmodel.radius = halfSizeEigen.norm();
+            xmodel.radius = (boundsCenter.cwiseAbs() + halfSizeEigen).norm(); // around its origin, not around its middle: a model that hangs far off its origin was left out while still in sight
 #else
             const auto maxX = std::max(std::abs(minCoordinate.x), std::abs(maxCoordinate.x));
             const auto maxY = std::max(std::abs(minCoordinate.y), std::abs(maxCoordinate.y));
