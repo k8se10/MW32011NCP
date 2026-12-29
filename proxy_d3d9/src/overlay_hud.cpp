@@ -51,6 +51,7 @@ extern "C" void LogMaterialPoolSummaryOnMapChangeX64(); // analog_input_hooks_x6
 #include "texture_viewport_capture.h" // 2026-09-29, InstallSetTextureHook -- see its own header comment.
 #include "native_settings_x64.h"
 #include "texture_upscale_worker.h" // 2026-09-29, GetProgressSnapshot -- see DrawTextureCacheStatusBar.
+#include "texture_precache_orchestrator.h" // IsWorking, same place
 #include "vram_diag.h"
 #include "frame_benchmark.h"
 #if defined(_M_X64) || defined(_WIN64)
@@ -8513,6 +8514,8 @@ void DrawTextureCacheStatusBar(void* device)
     int levelPercent = 0;
     const bool level = LevelBuild::Progress(levelText, sizeof(levelText), &levelPercent); // an add-on's level is being built: it has the line for itself
     if (level) { queued = 100; processed = static_cast<uint32_t>(levelPercent < 100 ? levelPercent : 99); failed = 0; }
+    // Only while something is really being done (2026-12-29: it stood at 76% for good, counting textures that are never upscaled).
+    else if (TextureUpscaleWorker::Outstanding() == 0 && !TexturePrecacheOrchestrator::IsWorking()) return;
     if (queued == 0 || processed >= queued) return; // nothing queued yet, or
         // fully caught up -- the bar only shows while there's a real,
         // active backlog, same "inert unless there's something to say"

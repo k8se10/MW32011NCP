@@ -2460,6 +2460,7 @@ void CollectCarriedOverNameCallback(const char* name, void* userData)
 // opt-in gated by the caller.
 void PopulatePendingNamesFromCarriedOverX64()
 {
+    if (!TextureUpscaleCache::IsReady()) return; // what is cached can't be told yet
     if (g_pendingNamesPopulated && g_pendingNameHead != nullptr) return; // still
         // real work outstanding from the last population -- nothing to do yet.
     DWORD nowMs = GetTickCount();
@@ -2472,6 +2473,7 @@ void PopulatePendingNamesFromCarriedOverX64()
     TextureUpscaleWorker::ForEachCarriedOverName(CollectCarriedOverNameCallback, nullptr);
     int count = 0;
     for (PendingNameNode* n = g_pendingNameHead; n; n = n->next) ++count;
+    if (count == 0) return; // everything known is cached
     char buf[220];
     if (isRepopulate) {
         ++g_pendingNameRepopulateCount;
@@ -2523,6 +2525,7 @@ void PumpLevelImageNameResolveX64()
         // kMaxPerFrame GetFileAttributesA calls per frame instead of
         // thousands in one synchronous burst.
         if (TextureUpscaleCache::CacheEntryExists(node->name, g_modConfig.textureRenderRes)) {
+            TextureUpscaleWorker::ForgetKnownName(node->name); // so the next refresh only brings what is missing
             free(node);
             continue;
         }

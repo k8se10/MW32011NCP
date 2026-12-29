@@ -55,6 +55,15 @@ namespace TextureUpscaleCache
     // ~17,000 names and can't afford a real read per name).
     bool CacheEntryExists(const char* imageName, int scaleMultiplier);
 
+    // True once the texture packs are open. Until then CacheEntryExists answers "yes" for everything, so nothing may be
+    // counted or crossed off with it before this.
+    bool IsReady();
+
+    // True for the game's normal maps, effect sprites and cube maps whose NAME does not give them away. The file header
+    // does (TextureUpscaleIwi::ShouldEsrganSource), but a texture captured while it is being drawn has no header, and
+    // that way 114 of them had been upscaled as if they were photographs. Such a copy is never made and never served.
+    bool IsNeverUpscaled(const char* imageName);
+
     // Writes a complete, already-encoded .iwi buffer (as produced by
     // TextureUpscaleIwi::EncodeIwi8) to the cache under the same
     // name+scaleMultiplier key TryLoadCachedUpscaledIwi will later look up.

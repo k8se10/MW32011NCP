@@ -131,4 +131,14 @@ namespace TextureUpscaleWorker
     // lock-free InterlockedExchangeAdd(..., 0)-style snapshot, safe to call
     // every frame from the render thread.
     void GetProgressSnapshot(uint32_t* queued, uint32_t* processed, uint32_t* failed);
+
+    // Textures waiting in the queue or being worked on right now. This, not queued minus processed, says whether there is
+    // work: those two start from the list of every known texture, most of which this session may never ask for.
+    uint32_t Outstanding();
+
+    // Would this IWI file be upscaled at all? False for normal maps, effect sprites, cube maps and formats we can't read.
+    bool IsSourceUpscalable(const char* name, const uint8_t* iwiFileBytes, uint32_t iwiFileSize);
+
+    // Takes a name off the list ForEachCarriedOverName walks: it is cached, nobody has to look for it again.
+    void ForgetKnownName(const char* name);
 }

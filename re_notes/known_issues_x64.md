@@ -12815,3 +12815,22 @@ Next steps: map those callers and find which material or constant the pointer ca
 **Fix:** the warning counts as success and is logged once. Recorded work that is really dropped (evaluate error, failed end or submit) frees DLSS's resources so the next evaluate builds them again, at most 8 times a session. `Constants::reset` is set whenever DLSS did not run on the frame directly before.
 
 **Still true:** a level that needs more than the card has will stutter. `TextureRenderRes` is the biggest lever.
+
+## 53. AI texture cache: nothing finishes at the main menu, progress stuck at 76% (2026-12-29)
+
+**Status:** Partially Resolved (fixed and tested offline, not yet confirmed in game)
+
+**Symptom:** the game stood at the main menu for eight hours and the "Caching textures" line did not move.
+
+**What was going on:** on that PC there was nothing left to do. Checked against the headers of every image in `main\*.iwd`: 18,162 of 18,162 textures that should be upscaled were cached. The line compared 12,965 cached names with a bundled list of 17,008, of which 4,155 are never upscaled (3,979 normal maps by header flag, 2 by name, 137 mipless effect sprites, 36 cube maps, 1 duplicate). 1,328 names in the list were also written with `_` where the real name has `#`, `$` or `&`, so they never matched.
+
+**Found with it:**
+1. The in-game archive pass (`texture_precache_orchestrator.cpp`) used the same difference as its backlog and waits while that is above 120. Without a finished cache it never queued more than a texture or so. The PC above only had its cache because `TextureCacheBuilder.exe` had done the archives on 2026-12-11.
+2. `CacheEntryExists` answers yes to everything while the texture packs are still opening, so the first textures of a pass could be skipped and their archive marked done.
+3. The same happened to textures turned away by the memory limit.
+4. A viewport capture has no file header, so normal maps not named `_nml` (94) and wrapping mipless sprites (20) were upscaled against `ShouldEsrganSource`.
+5. The name pump put the whole list back every minute or so for as long as the game ran.
+
+**Fix:** `TextureUpscaleWorker::Outstanding()` counts what is really queued or in work; the pass and the progress line use it. `IsNeverUpscaled` (894 names, `texture_names_never.inc`) keeps those textures out of the queue and out of what is served. The bundled list was made again from the archives (18,162 names, real spelling). New `proxy_d3d9/tests/texture_precache_test.cpp` runs the real pass and worker on made-up archives; with the old counting it stops at 1 of 150.
+
+**To do with the next release:** the README's texture picture and its text still give the old list (17,008).

@@ -19,4 +19,7 @@ namespace TexturePrecacheOrchestrator
     // Starts the background fetch thread. A no-op unless TextureRenderRes > 1 and BulkTexturePrecache
     // is on (it follows TextureRenderRes), and idempotent: a second call this session does nothing.
     void EnsurePrecacheStarted();
+
+    // True while it still has archives to go through this session.
+    bool IsWorking();
 }

@@ -195,6 +195,7 @@ namespace
     volatile LONG g_totalProcessed = 0;
     volatile LONG g_totalFailed = 0;
     volatile LONG g_totalDropped = 0;
+    volatile LONG g_outstanding = 0; // queued or being worked on, see Outstanding()
 
     // Real "is a job actively being worked on right now" signal (2026-09-29,
     // for CheckAutoExitOnCacheCompleteIfDue below) -- distinct from the
@@ -409,6 +410,13 @@ namespace
         // QueueUpscaleJob's own `wasKnown` check (see that function's own
         // comment) prevents double-counting any of these names again once
         // they're actually queued this session.
+    }
+
+    // Run once by the worker threads, as soon as the texture packs are open and before the first job (2026-12-29: at start
+    // the packs may still be opening, and every name then counts as cached).
+    void CountKnownTextures()
+    {
+        EnterCriticalSection(&g_carriedOverLock);
         if (g_carriedOverHead) {
             int totalKnown = 0, alreadyCached = 0;
             int scale = g_modConfig.textureRenderRes;
@@ -416,8 +424,8 @@ namespace
                 ++totalKnown;
                 if (TextureUpscaleCache::CacheEntryExists(n->name, scale)) ++alreadyCached;
             }
-            InterlockedExchange(&g_totalQueued, totalKnown);
-            InterlockedExchange(&g_totalProcessed, alreadyCached);
+            InterlockedExchangeAdd(&g_totalQueued, totalKnown); // jobs may already be waiting
+            InterlockedExchangeAdd(&g_totalProcessed, alreadyCached);
             char buf[220];
             sprintf_s(buf, "[texture-upscale-continuity] real coverage baseline: %d/%d known textures "
                 "already cached at %dx (%.1f%%).",
@@ -425,6 +433,7 @@ namespace
                 totalKnown > 0 ? (100.0 * alreadyCached / totalKnown) : 0.0);
             LogFromController(buf);
         }
+        LeaveCriticalSection(&g_carriedOverLock);
     }
 
     // Called periodically (from WorkerThreadProc's own loop, never per-event)
@@ -855,6 +864,9 @@ namespace
     {
         // Background work: never compete with the game's own threads for CPU time (2026-12-10).
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+        while (!TextureUpscaleCache::IsReady()) Sleep(50);
+        static INIT_ONCE s_counted = INIT_ONCE_STATIC_INIT;
+        InitOnceExecuteOnce(&s_counted, [](PINIT_ONCE, PVOID, PVOID*) -> BOOL { CountKnownTextures(); return TRUE; }, nullptr, nullptr);
         for (;;) {
             PendingJob job{};
             bool have = false;
@@ -894,6 +906,7 @@ namespace
                     InterlockedIncrement(&g_totalFailed);
                 }
                 InterlockedIncrement(&g_totalProcessed);
+                InterlockedDecrement(&g_outstanding);
             } else {
                 Sleep(50); // idle poll -- new jobs are rare (once per new
                            // menu/HUD texture, deduped), not a hot loop
@@ -1067,6 +1080,7 @@ bool QueueUpscaleJob(const char* name, int format, uint32_t width, uint32_t heig
                       int sourceMipCount, const char* source, uint32_t sourceFlags)
 {
     if (!name || !compressedData || compressedSize == 0 || width == 0 || height == 0) return false;
+    if (TextureUpscaleCache::IsNeverUpscaled(name)) return false; // a capture without the file header can't tell
 
     // Real sanity cap (2026-09-29), live-reported: "if the requested
     // asset/texture isnt then called by the engine it will infinitely stall
@@ -1177,6 +1191,7 @@ bool QueueUpscaleJob(const char* name, int format, uint32_t width, uint32_t heig
     // reused below for the progress-counter decision too -- see that
     // comment for why.
     bool wasKnown = IsCarriedOver(name);
+    InterlockedIncrement(&g_outstanding);
     EnterCriticalSection(&g_pendingLock);
     if (wasKnown) {
         node->next = g_pendingHead;
@@ -1235,6 +1250,38 @@ bool QueueUpscaleJob(const char* name, int format, uint32_t width, uint32_t heig
         name, width, height, format, scaleMultiplier, source ? source : "unknown");
     LogFromController(buf);
     return true;
+}
+
+uint32_t Outstanding()
+{
+    const LONG n = InterlockedCompareExchange(&g_outstanding, 0, 0);
+    return n > 0 ? static_cast<uint32_t>(n) : 0;
+}
+
+void ForgetKnownName(const char* name)
+{
+    EnsureWorkerStarted(); // the lock exists only after this
+    RemoveCarriedOver(name);
+}
+
+bool IsSourceUpscalable(const char* name, const uint8_t* b, uint32_t size)
+{
+    constexpr uint32_t kIwiHeaderSize = 0x20;
+    if (!name || !b || size <= kIwiHeaderSize) return false;
+    if (b[0] != 'I' || b[1] != 'W' || b[2] != 'i' || b[3] != 8) return false;
+    uint32_t flags;
+    uint16_t dim[3];
+    memcpy(&flags, b + 0x04, 4);
+    memcpy(dim, b + 0x0A, 6);
+    const int8_t format = static_cast<int8_t>(b[0x08]);
+    TextureUpscaleDxt::BlockFormat block;
+    int bpp = 0;
+    uint64_t base = 0;
+    if (IwiFormatToBlockFormat(format, &block)) base = TextureUpscaleDxt::CompressedSize(dim[0], dim[1], block);
+    else if (RawBitmapBytesPerPixel(format, &bpp)) base = static_cast<uint64_t>(dim[0]) * dim[1] * bpp;
+    return dim[0] != 0 && dim[1] != 0 && dim[0] <= 4096 && dim[1] <= 4096 && base != 0 && size >= kIwiHeaderSize + base &&
+           TextureUpscaleIwi::IsUpscalableSource(flags, dim[2]) && TextureUpscaleIwi::ShouldEsrganSource(flags, name) &&
+           !TextureUpscaleCache::IsNeverUpscaled(name);
 }
 
 void ForEachCarriedOverName(void (*callback)(const char* name, void* userData), void* userData)

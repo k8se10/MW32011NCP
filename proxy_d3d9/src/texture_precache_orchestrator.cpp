@@ -15,15 +15,21 @@
 
 extern void LogFromController(const char* msg);       // defined in dllmain.cpp
 extern "C" bool TryGetClcStateX64(int* outValue);     // analog_input_hooks_x64.cpp
+extern bool IsMemorySafeToContinueX64();             // image_asset_pool_x64.cpp
 
 namespace TexturePrecacheOrchestrator
 {
 namespace
 {
     bool g_started = false;
+    volatile LONG g_working = 0;
+    int g_declined = 0; // textures of the current archive the worker would not take: the archive isn't done then
 
     // The worker queue holds every pending texture in memory, so never feed it faster than it drains.
     constexpr uint32_t kMaxBacklog = 120;
+#ifndef NCP_PRECACHE_SETTLE_MS // the offline test shortens it
+#define NCP_PRECACHE_SETTLE_MS 20000
+#endif
 
     void GetExeDir(char* out, size_t outSize)
     {
@@ -59,12 +65,9 @@ namespace
         }
     }
 
-    uint32_t Backlog()
-    {
-        uint32_t queued = 0, processed = 0, failed = 0;
-        TextureUpscaleWorker::GetProgressSnapshot(&queued, &processed, &failed);
-        return queued > processed ? queued - processed : 0;
-    }
+    // Only what is really queued. It used to be "known textures minus cached ones" (until 2026-12-29), which counts
+    // everything not even asked for yet, so on a PC without a cache it never fell below the limit and nothing was fetched.
+    uint32_t Backlog() { return TextureUpscaleWorker::Outstanding(); }
 
     void DeleteTree(const char* dir)
     {
@@ -140,7 +143,7 @@ namespace
 
             // Already cached or already in the queue: nothing to read.
             if (!TextureUpscaleCache::CacheEntryExists(assetName, scale) && !TextureUpscaleWorker::IsNameInFlight(assetName)) {
-                while (Backlog() > kMaxBacklog || !SafeToWorkNow()) Sleep(500);
+                while (Backlog() > kMaxBacklog || !SafeToWorkNow() || !IsMemorySafeToContinueX64()) Sleep(500);
 
                 FILE* f = nullptr;
                 if (fopen_s(&f, fullPath, "rb") == 0 && f) {
@@ -153,6 +156,9 @@ namespace
                             if (fread(buf, 1, static_cast<size_t>(size), f) == static_cast<size_t>(size) &&
                                 TextureUpscaleWorker::QueueUpscaleJobFromIwiFile(assetName, buf, static_cast<uint32_t>(size), scale, "archive")) {
                                 ++queuedCount;
+                            } else if (TextureUpscaleWorker::IsSourceUpscalable(assetName, buf, static_cast<uint32_t>(size)) &&
+                                       !TextureUpscaleWorker::IsNameInFlight(assetName)) {
+                                ++g_declined; // no memory just now, or no worker: try this archive again next time
                             }
                             free(buf);
                         }
@@ -172,7 +178,7 @@ namespace
 
         // Stay out of the boot sequence: this thread starts in DllMain, so the game must first sit at a
         // menu or in play, with no load, for 20 s.
-        WaitUntilSafe(20000);
+        WaitUntilSafe(NCP_PRECACHE_SETTLE_MS);
 
         char exeDir[MAX_PATH];
         GetExeDir(exeDir, sizeof(exeDir));
@@ -220,6 +226,8 @@ namespace
                   pending, static_cast<int>(archives.size()), scale);
         LogFromController(logBuf);
         if (pending == 0) return 0;
+        InterlockedExchange(&g_working, 1);
+        while (!TextureUpscaleCache::IsReady()) Sleep(50); // while the packs open, everything counts as cached
 
         int totalQueued = 0, index = 0;
         for (const WIN32_FIND_DATAA& a : archives) {
@@ -227,7 +235,7 @@ namespace
             const std::string key = IwdDoneKey(a, scale);
             if (std::find(done.begin(), done.end(), key) != done.end()) continue;
 
-            WaitUntilSafe(20000); // not right after a level load either
+            WaitUntilSafe(NCP_PRECACHE_SETTLE_MS); // not right after a level load either
             CreateDirectoryA(scratchRoot, nullptr);
             char iwdPath[MAX_PATH], tmpDir[MAX_PATH];
             sprintf_s(iwdPath, "%smain\\%s", exeDir, a.cFileName);
@@ -242,6 +250,7 @@ namespace
             }
             uint32_t q0 = 0, p0 = 0, failedBefore = 0;
             TextureUpscaleWorker::GetProgressSnapshot(&q0, &p0, &failedBefore);
+            g_declined = 0;
             const int queued = WalkAndQueueIwiFiles(tmpDir, scale);
             totalQueued += queued;
             DeleteTree(tmpDir);
@@ -253,7 +262,7 @@ namespace
             while (Backlog() > 0) Sleep(1000);
             uint32_t q1 = 0, p1 = 0, failedAfter = 0;
             TextureUpscaleWorker::GetProgressSnapshot(&q1, &p1, &failedAfter);
-            if (failedAfter == failedBefore) {
+            if (failedAfter == failedBefore && g_declined == 0) {
                 done.push_back(key);
                 FILE* f = nullptr;
                 if (fopen_s(&f, doneListPath, "ab") == 0 && f) {
@@ -263,12 +272,15 @@ namespace
             }
         }
         RemoveDirectoryA(scratchRoot); // only succeeds when empty
+        InterlockedExchange(&g_working, 0);
 
         sprintf_s(logBuf, "[texture-precache] list fetch pass finished: %d texture(s) queued this session", totalQueued);
         LogFromController(logBuf);
         return 0;
     }
 }
+
+bool IsWorking() { return InterlockedCompareExchange(&g_working, 0, 0) != 0; }
 
 void EnsurePrecacheStarted()
 {

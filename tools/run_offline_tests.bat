@@ -14,6 +14,11 @@ cl %CL_FLAGS% "%ROOT%\security\tests\firewall_logic_test.cpp" /Fe:firewall_test.
 cl %CL_FLAGS% /FI"%ROOT%\proxy_d3d9\src\ncp_safe_sprintf.h" "%ROOT%\proxy_d3d9\tests\texture_cache_test.cpp" "%ROOT%\proxy_d3d9\src\texture_upscale_cache.cpp" "%ROOT%\proxy_d3d9\src\texture_upscale_compress.cpp" "%ROOT%\proxy_d3d9\src\texture_upscale_iwi_writer.cpp" "%ROOT%\proxy_d3d9\src\texture_upscale_dxt_codec.cpp" /Fe:texture_cache_test.exe >build.log || goto :fail
 .\texture_cache_test.exe || goto :fail
 
+rem Its own folder: it makes a main\ and a texture_upscale_cache\ beside itself.
+if not exist precache mkdir precache
+cl %CL_FLAGS% /DNCP_PRECACHE_SETTLE_MS=1500 /FI"%ROOT%\proxy_d3d9\src\ncp_safe_sprintf.h" "%ROOT%\proxy_d3d9\tests\texture_precache_test.cpp" "%ROOT%\proxy_d3d9\src\texture_precache_orchestrator.cpp" "%ROOT%\proxy_d3d9\src\texture_upscale_worker.cpp" "%ROOT%\proxy_d3d9\src\texture_upscale_cache.cpp" "%ROOT%\proxy_d3d9\src\texture_upscale_compress.cpp" "%ROOT%\proxy_d3d9\src\texture_upscale_iwi_writer.cpp" "%ROOT%\proxy_d3d9\src\texture_upscale_dxt_codec.cpp" /Fe:precache\texture_precache_test.exe >build.log || goto :fail
+.\precache\texture_precache_test.exe || goto :fail
+
 cl %CL_FLAGS% /FI"%ROOT%\proxy_d3d9\src\ncp_safe_sprintf.h" "%ROOT%\proxy_d3d9\tests\config_overrides_test.cpp" "%ROOT%\proxy_d3d9\src\config_overrides.cpp" "%ROOT%\proxy_d3d9\src\mod_config.cpp" /Fe:config_overrides_test.exe >build.log || goto :fail
 .\config_overrides_test.exe || goto :fail
 

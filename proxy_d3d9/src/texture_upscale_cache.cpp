@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 #include <unordered_map>
+#include <unordered_set>
 #include <algorithm>
     // (2026-10-01) -- see that header's own comment for the full rationale.
 
@@ -736,9 +737,24 @@ static uint8_t* LoadLooseFile(const char* path, const char* imageName, uint32_t*
 // coverage count (texture_upscale_worker.cpp's LoadPendingManifest), which
 // needs to check up to ~17,000 names quickly without paying a real open+read
 // cost per name the way TryLoadCachedUpscaledIwi above does.
+bool IsNeverUpscaled(const char* imageName)
+{
+    static const std::unordered_set<std::string> names = {
+#include "texture_names_never.inc"
+    };
+    if (!imageName || !imageName[0]) return false;
+    char safeName[256];
+    SanitizeForFilename(imageName, safeName, sizeof(safeName));
+    for (char* c = safeName; *c; ++c) if (*c >= 'A' && *c <= 'Z') *c = static_cast<char>(*c + 32);
+    return names.count(safeName) != 0;
+}
+
+bool IsReady() { return EnsureCacheDir() && PacksReady(); }
+
 uint8_t* TryLoadCachedUpscaledIwi(const char* imageName, int scaleMultiplier, uint32_t* outSize)
 {
     if (outSize) *outSize = 0;
+    if (IsNeverUpscaled(imageName)) return nullptr; // also hides copies made before 2026-12-29
     if (!EnsureCacheDir()) return nullptr;
     char key[300];
     if (!BuildKey(imageName, scaleMultiplier, key, sizeof(key))) return nullptr;
@@ -750,7 +766,7 @@ uint8_t* TryLoadCachedUpscaledIwi(const char* imageName, int scaleMultiplier, ui
 
 bool CacheEntryExists(const char* imageName, int scaleMultiplier)
 {
-    if (!EnsureCacheDir()) return false;
+    if (!EnsureCacheDir() || IsNeverUpscaled(imageName)) return false;
     char key[300];
     if (!BuildKey(imageName, scaleMultiplier, key, sizeof(key))) return false;
     if (!PacksReady()) return true; // the packs open in the first moments after launch: never upscale anything twice
