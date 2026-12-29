@@ -269,7 +269,30 @@ namespace
             m_parts.clear();
             const auto j = json::parse(*file.m_stream);
             m_solid_file = j.value("solid_file", std::string());
-            m_pads = j.value("pads", std::vector<float>());
+            for (const auto& e : j.value("pads", nlohmann::json::array()))
+            {
+                auto& list = m_pads.emplace_back();
+                const auto box = [&](const float x0, const float y0, const float z0, const float x1, const float y1, const float z1)
+                {
+                    Bounds b{};
+                    const float lo[3]{x0, y0, z0}, hi[3]{x1, y1, z1};
+                    for (int a = 0; a < 3; a++)
+                    {
+                        b.midPoint.v[a] = (lo[a] + hi[a]) / 2;
+                        b.halfSize.v[a] = (hi[a] - lo[a]) / 2;
+                    }
+                    list.push_back(b);
+                };
+                if (e.is_number()) // a round slab, its top at nought: three boxes across one another
+                {
+                    const auto r = e.get<float>();
+                    for (const auto& [x, y] : {std::pair{.92f, .38f}, std::pair{.38f, .92f}, std::pair{.71f, .71f}})
+                        box(-r * x, -r * y, -16, r * x, r * y, 0);
+                }
+                else
+                    for (const auto& b : e)
+                        box(b[0].get<float>(), b[1].get<float>(), b[2].get<float>(), b[3].get<float>(), b[4].get<float>(), b[5].get<float>());
+            }
             if (j.contains("staged"))
                 m_look = std::make_unique<staged::Look>(m_memory, m_search_path, m_zone, j["staged"].get<std::string>());
             for (const auto& p : j.at("parts"))
@@ -526,7 +549,7 @@ namespace
         std::unordered_map<std::string, XModel*> m_models;
         std::unique_ptr<staged::Look> m_look;
         std::vector<Bounds> m_ghosts;
-        std::vector<float> m_pads; // "pads": how far from the middle to the rim, one for each round slab that is nothing but solid; a script moves them about ("*pad0")
+        std::vector<std::vector<Bounds>> m_pads; // "pads": how far from the middle to the rim, for a round slab, or a list of boxes ([x0, y0, z0, x1, y1, z1] each); nothing but solid; a script moves them about ("*pad0")
     };
 
     // ---------------------------------------------------------------- the light people and things stand in
@@ -2906,15 +2929,15 @@ namespace
             models.push_back(none);
         }
         models.insert(models.end(), ghosts.begin(), ghosts.end());
-        for (const auto r : m_pads) // (nothing to see)
+        for (const auto& boxes : m_pads) // (nothing to see)
         {
             GfxBrushModel none;
             std::memset(static_cast<void*>(&none), 0, sizeof(none));
-            none.bounds.halfSize.v[0] = none.bounds.halfSize.v[1] = r;
-            none.bounds.halfSize.v[2] = 8;
-            none.bounds.midPoint.v[2] = -8;
+            bool some = false;
+            for (const auto& b : boxes)
+                Grow(none.bounds, b, some);
             none.writable.bounds = none.bounds;
-            none.radius = r * 1.5f;
+            none.radius = std::hypot(std::fabs(none.bounds.midPoint.v[0]) + none.bounds.halfSize.v[0], std::fabs(none.bounds.midPoint.v[1]) + none.bounds.halfSize.v[1], std::fabs(none.bounds.midPoint.v[2]) + none.bounds.halfSize.v[2]);
             models.push_back(none);
         }
         w->modelCount = static_cast<int>(models.size());
@@ -3317,7 +3340,7 @@ namespace
         }
 
         std::map<std::string, unsigned> kinds, stay;
-        unsigned gone = 0, bits = 0;
+        unsigned gone = 0, bits = 0, deep = 0;
         for (unsigned i = 0; i < c.info.numBrushes; i++)
         {
             const auto& b = c.info.brushBounds[i];
@@ -3352,7 +3375,7 @@ namespace
                 n[a] = std::max(1, static_cast<int>((hi[a] - lo[a]) / 16) + 1);
                 step[a] = n[a] > 1 ? (hi[a] - lo[a]) / static_cast<float>(n[a] - 1) : 0;
             }
-            unsigned all = 0, seen = 0;
+            unsigned all = 0, seen = 0, bump = 0, touch = 0;
             for (int x = 0; x < n[0]; x++)
                 for (int y = 0; y < n[1]; y++)
                     for (int z = 0; z < n[2]; z++)
@@ -3360,6 +3383,7 @@ namespace
                         const float q[3]{n[0] > 1 ? lo[0] + step[0] * static_cast<float>(x) : b.midPoint.v[0], n[1] > 1 ? lo[1] + step[1] * static_cast<float>(y) : b.midPoint.v[1], n[2] > 1 ? lo[2] + step[2] * static_cast<float>(z) : b.midPoint.v[2]};
                         if (!in(q))
                             continue;
+                        touch += sight.Near(q[0], q[1], q[2]);
                         bool side = false; // only where somebody could run into it
                         for (const auto& [dx, dy] : {std::pair{14.0f, 0.0f}, {-14.0f, 0.0f}, {0.0f, 14.0f}, {0.0f, -14.0f}})
                         {
@@ -3370,16 +3394,24 @@ namespace
                             continue;
                         all++;
                         seen += sight.Close(q[0], q[1], q[2], 14);
+                        bump += sight.Bump(q[0], q[1], q[2]);
                     }
             if (!all)
+            {
+                if (!touch) // deep inside of something, where nobody gets and nothing is to be seen: there is only room for so many
+                {
+                    p.dropBrushes.insert(static_cast<int>(i));
+                    deep++;
+                }
                 continue;
+            }
             std::string kind = "?";
             for (const auto& row : brush.axialMaterialNum)
                 for (const auto m : row)
                     if (m >= 0 && static_cast<unsigned>(m) < c.info.numMaterials)
                         kind = c.info.materials[m].name;
             const bool clip = kind.find("clip") != std::string::npos || !(p.brushHolds[i] & 1);
-            if (static_cast<float>(seen) < static_cast<float>(all) * (clip ? .75f : .4f))
+            if (static_cast<float>(seen) < static_cast<float>(all) * (clip ? .75f : .4f) || (bump * 2 >= all && seen * 10 < all * 9)) // (or it only touches the floor it once stood on)
             {
                 p.dropBrushes.insert(static_cast<int>(i));
                 kinds[kind]++;
@@ -3559,6 +3591,7 @@ namespace
                 s += std::format(" {} {}", v[i].first, v[i].second);
             return s;
         };
+        con::info("  deep inside: {} brushes nobody can touch", deep);
         con::info("  unseen: {} brushes and {} pieces of triangles that held a player where nothing is seen ({} props looked at):{}; what is left of that:{}", gone, bits, props, list(kinds), list(stay));
     }
 
@@ -3708,6 +3741,7 @@ namespace
         constexpr int FINE = 2; // (walls: so many times finer, that nobody runs into one before they are there)
         const int wx = nx * FINE, wy = ny * FINE;
         std::vector<std::bitset<BANDS>> walls(solid.size() * FINE * FINE);
+        std::vector<unsigned char> reaches(walls.size() * BANDS); // how far up in each of its bands
         const float level = p.act[2] - p.move[2];
         const auto cell = [&](const int x, const int y)
         {
@@ -3870,7 +3904,11 @@ namespace
                                 q[k] = v[0][k] + s * (v[1][k] - v[0][k]) + r * (v[2][k] - v[0][k]);
                             const int x = static_cast<int>(std::floor((q[0] - p.solid.x0) / CELL * FINE)), y = static_cast<int>(std::floor((q[1] - p.solid.y0) / CELL * FINE)), z = static_cast<int>(std::floor((q[2] - LOW) / BAND));
                             if (x >= 0 && y >= 0 && x < wx && y < wy && z >= 0 && z < BANDS)
+                            {
                                 walls[static_cast<size_t>(y) * wx + x].set(z);
+                                auto& r_ = reaches[(static_cast<size_t>(y) * wx + x) * BANDS + z];
+                                r_ = std::max(r_, static_cast<unsigned char>(std::clamp(q[2] - LOW - static_cast<float>(z) * BAND, 1.0f, BAND)));
+                            }
                         }
                 }
             });
@@ -3914,7 +3952,8 @@ namespace
         std::map<std::pair<int, int>, std::vector<char>> todo; // bottom and top in units of 4
         const auto mark = [&](const size_t at, const float lo, const float hi)
         {
-            auto& m = todo[{static_cast<int>(std::lround(lo / 4)), static_cast<int>(std::lround(hi / 4))}];
+            const int top = static_cast<int>(std::lround(hi / 8)) * 2; // (by eights: every flat floor of these maps lies on one, and a slope is not a box for each hand's breadth)
+            auto& m = todo[{top - static_cast<int>(std::lround((hi - lo) / 4)), top}];
             m.resize(solid.size());
             m[at] = 1;
         };
@@ -3955,30 +3994,37 @@ namespace
                 const auto at = static_cast<size_t>(y) * wx + x;
                 if (walls[at].none())
                     continue;
-                float foot = 1e9f; // the ground beside it that is most like the street
+                std::vector<float> feet; // the ground beside it: all of it, a wall by a cutting has the street over it and the rails at its foot (until 29 December only what was most like the street)
                 for (int j = -1; j <= 1; j++)
                     for (int i = -1; i <= 1; i++)
                         for (const float z : floors[cell(x / FINE + i, y / FINE + j)])
-                            if (std::fabs(z - level) < std::fabs(foot - level))
-                                foot = z;
-                if (foot > HIGH - 160)
-                    continue;
-                int high = 0;
-                for (const float up_ : {28.0f, 44.0f, 60.0f})
-                    high += walls[at].test(std::clamp(static_cast<int>((foot + up_ - LOW) / BAND), 0, BANDS - 1));
-                if (high < 2)
-                    continue;
-                const float px = p.solid.x0 + (static_cast<float>(x) + .5f) * CELL / FINE, py = p.solid.y0 + (static_cast<float>(y) + .5f) * CELL / FINE;
-                if (held(px, py, foot + 36, foot + 56))
-                    continue;
-                bare++;
-                int top = static_cast<int>((foot + 44 - LOW) / BAND); // as high as it is to be seen, and no higher (until 29 December the edge of a platform was solid to far over one's head)
-                while (top + 1 < BANDS && (walls[at].test(top + 1) || (top + 2 < BANDS && walls[at].test(top + 2))) && LOW + static_cast<float>(top + 2) * BAND < foot + 168)
-                    top++;
-                const float over = std::min(foot + 168, LOW + static_cast<float>(top + 1) * BAND);
-                auto& m = fronts[{static_cast<int>(std::lround((foot - 8) / 4)), static_cast<int>(std::floor(over / 4))}];
-                m.resize(walls.size());
-                m[at] = 1;
+                            if (std::ranges::none_of(feet, [&](const float o) { return std::fabs(o - z) < 10; }))
+                                feet.push_back(z);
+                for (const float foot : feet)
+                {
+                    if (foot > HIGH - 160)
+                        continue;
+                    int high = 0;
+                    for (const float up_ : {28.0f, 44.0f, 60.0f})
+                        high += walls[at].test(std::clamp(static_cast<int>((foot + up_ - LOW) / BAND), 0, BANDS - 1));
+                    if (high < 2)
+                        continue;
+                    const float px = p.solid.x0 + (static_cast<float>(x) + .5f) * CELL / FINE, py = p.solid.y0 + (static_cast<float>(y) + .5f) * CELL / FINE;
+                    if (held(px, py, foot + 36, foot + 56))
+                        continue;
+                    bare++;
+                    int top = static_cast<int>((foot + 44 - LOW) / BAND); // as high as it is to be seen, and no higher (until 29 December the edge of a platform was solid to far over one's head)
+                    while (top + 1 < BANDS && (walls[at].test(top + 1) || (top + 2 < BANDS && walls[at].test(top + 2))) && LOW + static_cast<float>(top + 2) * BAND < foot + 168)
+                        top++;
+                    while (top > 0 && !walls[at].test(top))
+                        top--;
+                    const float over = LOW + static_cast<float>(top) * BAND + reaches[at * BANDS + top];
+                    // what one could look or climb over ends where it is seen to; what is far over one's head may end a little lower, and so be one with what stands beside it (there is only room for so many)
+                    const bool tall = over > foot + 168;
+                    auto& m = fronts[{static_cast<int>(std::floor((foot - 8) / 32)) * 8, tall ? static_cast<int>(std::floor((foot + 168) / 32)) * 8 : static_cast<int>(std::floor((over + 1) / 4))}];
+                    m.resize(walls.size());
+                    m[at] = 1;
+                }
             }
         std::vector<Bounds> boxes;
         const auto join = [&](auto& list, const int across, const int up_, const float size)
@@ -4199,19 +4245,14 @@ namespace
                 brushContents.push_back(0x8000001);
             }
         }
-        // round slabs, their top at nought: three boxes across one another each
+        // what a script moves about
         std::vector<std::vector<int>> padOf;
-        for (const auto r : m_pads)
+        for (const auto& boxes : m_pads)
         {
             auto& list = padOf.emplace_back();
             const auto like = added.empty() ? 0 : *added.begin();
-            for (const auto& [x, y] : {std::pair{.92f, .38f}, std::pair{.38f, .92f}, std::pair{.71f, .71f}})
+            for (const auto& b : boxes)
             {
-                Bounds b{};
-                b.midPoint.v[2] = -8;
-                b.halfSize.v[0] = r * x;
-                b.halfSize.v[1] = r * y;
-                b.halfSize.v[2] = 8;
                 list.push_back(static_cast<int>(brushes.size()));
                 const auto same = brushes[like];
                 brushes.push_back(same);
