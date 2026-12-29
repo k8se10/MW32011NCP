@@ -35,7 +35,7 @@ public:
     bool On() const { return piece_ != nullptr; }
     unsigned Entity() const { return entity_; }
     // at: seconds into the emote. entity: who it comes from, or kNobody for plain stereo. False: the engine did not take it
-    bool Play(std::shared_ptr<audio::Music> m, float volume, double at, unsigned entity, vip::V3 where)
+    bool Play(std::shared_ptr<audio::Music> m, float volume, double at, unsigned entity, vip::V3 where, float whole = 157.0f, float gone = 1770.0f) // whole within the one, gone at the other (inches)
     {
         Stop(); if (!m || (!m->hasIntro && !m->hasLoop) || !Look()) return false;
         const bool space = entity != kNobody; const int channel = space ? Channel("norestrict", true) : Channel("norestrict2d", false); u8 *slot = game::FindAsset(kAssetSound, "mouse_click"), *list = slot ? At<u8*>(slot, 8) : nullptr, *like = list ? At<u8*>(list, 8) : nullptr; if (channel < 0 || !like) return false;
@@ -47,7 +47,7 @@ public:
         Put(p->loaded, 0x00, kName); Put(p->loaded, 0x08, static_cast<unsigned short>(1)); Put(p->loaded, 0x0A, first.format.nChannels); Put(p->loaded, 0x0C, first.format.nSamplesPerSec); Put(p->loaded, 0x10, first.format.nAvgBytesPerSec); Put(p->loaded, 0x14, first.format.nBlockAlign); Put(p->loaded, 0x16, first.format.wBitsPerSample); Put(p->loaded, 0x20, first.size); Put(p->loaded, 0x38, first.data);
         p->file[0] = 1; p->file[1] = 1; Put(p->file, 8, static_cast<void*>(p->loaded));
         u8* a = p->alias; memcpy(a, like, kAlias); Put(a, 0x00, kName); for (int o : { 0x08, 0x10, 0x18 }) Put(a, o, static_cast<void*>(nullptr)); Put(a, 0x28, static_cast<void*>(p->file)); Put(a, 0x34, 1.0f); Put(a, 0x38, 1.0f); Put(a, 0x40, 1.0f); Put(a, 0x44, 1.0f);
-        Put(a, 0x48, 157.0f); Put(a, 0x4C, 1770.0f); Put(a, 0x50, -1e9f); Put(a, 0x54, 1 | 1 << 7 | channel << 9); Put(a, 0x70, 0); // whole within 4 metres, gone at 45, no delay
+        Put(a, 0x48, whole); Put(a, 0x4C, gone); Put(a, 0x50, -1e9f); Put(a, 0x54, 1 | 1 << 7 | channel << 9); Put(a, 0x70, 0); // (as it is: whole within 4 metres, gone at 45), no delay
         if (u8* c = game::FindAsset(kAssetCurve, "$default")) if (u8* curve = At<u8*>(c, 8)) Put(a, 0x78, curve);
 
         const float zero[3] = {}; int voice = -1; g_play(a, a, 0, 1, 1, entity, space ? &where.x : zero, &voice, 0, 0, 1, 1, 0);
