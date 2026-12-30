@@ -207,12 +207,12 @@ this project treats any other doc left silently out of date.
 
 ## Archiving
 
-A release is archived because of a critical problem in it, never just because it is old. Archiving sets it to Draft on
-GitHub; nothing is deleted. We announce it in advance where that is possible.
+Older releases are archived over time, usually because they had big problems that a newer one fixes. Archiving sets a
+release to Draft on GitHub; nothing is deleted. We announce it in advance where that is possible.
 
-**From then on updating is required.** Whoever is still on an archived version that can update itself (`v0.0.5-x64` and
-later) gets the latest release without being asked. Until the archival it is a question like any other. An LTS release is
-never forced to update. Releases archived before 30 December 2026 predate this rule.
+**With a critical problem, updating is then required.** Whoever is still on such a version gets the latest release without
+being asked, from the day it is archived; the notice says so and names the problem. For every other archived version the
+update stays a question. An LTS release is never forced to update.
 
 ## Fix plugins (FP1, FP2...)
 

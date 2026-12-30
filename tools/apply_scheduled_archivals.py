@@ -6,8 +6,8 @@ For every version in release_policy.json with "archiveOn": "YYYY-MM-DD" on or be
      refuses to touch the newest published x64 release;
   2. replace the text between <!-- scheduled-archival:VERSION:start --> and
      <!-- scheduled-archival:VERSION:end --> in README.md and LTS_POLICY.md with an "archived" notice;
-  3. remove "archiveOn" from the policy entry (so this runs once), and set "mustUpdate": a version is only ever
-     archived because of a critical problem, so whoever is on it has to update (gen_versions_db.py does the rest).
+  3. remove "archiveOn" from the policy entry (so this runs once). With "mustUpdate" in it, updating is required for
+     that version from now on (gen_versions_db.py does that).
 The workflow then regenerates versions.json and commits the changed files.
 
 Archiving to Draft never fires the Nexus upload workflow (it only runs on "published").
@@ -121,8 +121,6 @@ def main():
     failed = False
     for version, entry in due.items():
         date = entry["archiveOn"]
-        if entry.get("status") != "lts":
-            entry.setdefault("mustUpdate", True)
         rel = by_tag.get(version)
         if rel is None:
             print(f"{version}: no GitHub release with this tag, skipped", file=sys.stderr)
