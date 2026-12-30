@@ -62,6 +62,11 @@
 >
 > On the night, start the game early and be in the main menu when your doors open at 11:30 pm.
 
+<!-- time-away:start -->
+> [!NOTE]
+> **After the New Year events: a quieter time.** Once they have wrapped up, I'll probably take some time away from NCP to focus on other things, as I normally do after a big stretch. NCP keeps working as it is. Please keep [reporting problems](https://github.com/k8se10/MW32011NCP/issues); answers and new releases will just take longer.
+<!-- time-away:end -->
+
 <p align="center">
 <img src="showcases/v0.0.5/all-enhancements-1.png" width="49%" alt="Survival on Wall Street with every graphics enhancement on">
 <img src="showcases/v0.0.5/all-enhancements-2.png" width="49%" alt="A second view of Survival on Wall Street with every graphics enhancement on">

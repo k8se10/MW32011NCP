@@ -50,7 +50,7 @@ The game loads `d3d9.dll` from its own folder (standard Windows DLL search order
 
 ### When is the next release?
 
-There's no fixed date. `v0.0.8-x64` is the current release and `v0.0.6-x64` is the long-term support (LTS) release. See [[Changelogs]] for what each release shipped.
+There's no fixed date, and after the New Year events things will probably be quieter for a while. `v0.0.8-x64` is the current release and `v0.0.6-x64` is the long-term support (LTS) release. See [[Changelogs]] for what each release shipped.
 
 ### Can I contribute?
 
