@@ -51,6 +51,17 @@
 >
 > **Warning:** the event contains flashing lights and is not suitable for people with photosensitive epilepsy.
 
+> [!TIP]
+> ## Get ready before the day
+> Don't leave it until 11:50 pm. Getting everything ready takes a while, and midnight doesn't wait.
+>
+> 1. **Update to `v0.0.8-x64`** as soon as it is out. The game offers it when it starts.
+> 2. **Get the event** (about 345 MB). The game offers it the next time it starts, in Campaign and Special Ops.
+> 3. **Leave the game in the main menu** while your PC builds the event's level. It takes a few minutes, longer on an older PC, and needs 6 GB of free space. When it is done the game closes and opens again by itself, and you're ready.
+> 4. **Want to dance?** Get emotes, too: the standard pack is 600 MB, the large one 3.4 GB. The event works without them.
+>
+> On the night, start the game early and be in the main menu when your doors open at 11:30 pm.
+
 <p align="center">
 <img src="showcases/v0.0.5/all-enhancements-1.png" width="49%" alt="Survival on Wall Street with every graphics enhancement on">
 <img src="showcases/v0.0.5/all-enhancements-2.png" width="49%" alt="A second view of Survival on Wall Street with every graphics enhancement on">
