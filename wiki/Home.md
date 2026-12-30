@@ -1,5 +1,5 @@
 > [!IMPORTANT]
-> **NCP's first live event is New Year 2027**, live over midnight in four time zones, with replays for three days. Times and how to join: [README](https://github.com/k8se10/MW32011NCP#live-event). It needs `v0.0.7-x64` or later. **Warning:** it contains flashing lights and is not suitable for people with photosensitive epilepsy.
+> **NCP's first live event is New Year 2027**, live over midnight in four time zones, with replays for three days. Times and how to join: [README](https://github.com/k8se10/MW32011NCP#live-event). It needs `v0.0.8-x64` or later, which comes out before it; `v0.0.7-x64` can't join. **Warning:** it contains flashing lights and is not suitable for people with photosensitive epilepsy.
 
 # MW32011NCP — Native Community Patches for MW3 (2011)
 

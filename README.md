@@ -47,7 +47,7 @@
 >
 > **Missed it?** It is replayed every hour, on the hour, for three days from 1 January, 09:00 UTC. The replays are the same for everybody, whatever your region. Their doors open 15 minutes before, and you can still come in for the first five minutes.
 >
-> **To join** you need `v0.0.7-x64` or later, a Steam copy of the game and an internet connection. The event is free and a separate download, which the game offers you when it starts. It runs in the Campaign and Special Ops game, not in Multiplayer.
+> **To join** you need `v0.0.8-x64` or later, a Steam copy of the game and an internet connection. `v0.0.8-x64` comes out before the event, and the game offers it to you when it starts; `v0.0.7-x64` and older can't join. The event itself is free and a separate download of about 345 MB, offered the same way. Your PC then builds the event's level out of your own game files, which takes a few minutes, so get it ready before the evening. It runs in the Campaign and Special Ops game, not in Multiplayer.
 >
 > **Warning:** the event contains flashing lights and is not suitable for people with photosensitive epilepsy.
 
