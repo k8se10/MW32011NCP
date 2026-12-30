@@ -176,6 +176,12 @@ void MediaTick()
         g_list = media::LoadCatalog(g_extraOn);
         g_page = 0;
         g_slot = -1;
+        if (const int left = media::g_unreadable; left > 0) {
+            char s[160];
+            sprintf_s(s, "VI Emotes: %d emotes need a newer version of MW32011NCP and are left out", left);
+            g_api->Log((std::string("[vi_emotes] ") + s).c_str());
+            g_core->ShowToast(s, 7000);
+        }
     }
     if (state == media::kWorking) Toast("VI Emotes: getting the emotes...");
     if (state == media::kDone && g_lastMediaState != -1) Toast("VI Emotes: " + std::to_string(g_list.size()) + " emotes ready. Hold " + KeyName(Get(WheelKey)) + ".");

@@ -75,6 +75,19 @@ inline bool SafeId(const std::string& id) // it becomes part of a path
     return safe;
 }
 
+// Whether this version can read a clip (vian_clip.hpp: formats 2 to 4). The newest VI Emotes release is taken as it comes, and
+// its 2.0 brought a new format: 120 of 157 emotes stood in the wheel and did nothing. What cannot be read is left out instead.
+inline std::atomic<int> g_unreadable{0};
+inline bool Readable(const std::wstring& pose)
+{
+    unsigned head[2] = {};
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, pose.c_str(), L"rb") != 0 || !f) return false;
+    const bool whole = fread(head, 4, 2, f) == 2;
+    fclose(f);
+    return whole && head[0] == 0x4E414956 /* VIAN */ && head[1] >= 2 && head[1] <= 4;
+}
+
 // A release's own emote list: one "{ id = "...", label = "...", move = true, ... }" line per emote.
 inline void ReadCatalog(const std::wstring& file, bool extra, std::vector<Emote>& list)
 {
@@ -104,6 +117,7 @@ inline void ReadCatalog(const std::wstring& file, bool extra, std::vector<Emote>
         e.extra = extra;
         e.id = field("id");
         if (!SafeId(e.id) || !Exists(Pose(e))) continue;
+        if (!extra && !Readable(Pose(e))) { ++g_unreadable; continue; } // (the extra pack is a fixed version)
         e.label = field("label");
         e.loops = field("loops") != "false";
         e.movePose = field("move_pose");
@@ -135,6 +149,7 @@ inline bool HaveExtra() { return Exists(ExtraList(1)); }
 inline std::vector<Emote> LoadCatalog(bool withExtra)
 {
     std::vector<Emote> list, more;
+    g_unreadable = 0;
     ReadCatalog(Root() + L"\\scripts\\lib\\vi_emotes_rdr.luau", false, list);
     for (int part = 1; withExtra && part <= 9; ++part) ReadCatalog(ExtraList(part), true, more);
     const auto byId = [](const Emote& a, const Emote& b) { return a.id < b.id; };
