@@ -39,7 +39,7 @@ STATUS_LABELS = {
     "legacy": "Legacy",
 }
 VERSION_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(-x64|-x86)?$")
-POLICY_KEYS = {"status", "label", "note", "update", "requiredFor", "archiveOn"}
+POLICY_KEYS = {"status", "label", "note", "update", "requiredFor", "archiveOn", "mustUpdate"}
 
 
 def fetch_releases(repo, token):
@@ -87,6 +87,10 @@ def main():
                     errors.append(f"policy {ver}: bad range '{r}'")
         if "archiveOn" in entry and not re.match(r"^\d{4}-\d{2}-\d{2}$", str(entry["archiveOn"])):
             errors.append(f"policy {ver}: archiveOn must be YYYY-MM-DD")
+        if entry.get("mustUpdate") not in (None, True, False):
+            errors.append(f"policy {ver}: mustUpdate must be true or false")
+        if entry.get("mustUpdate") and entry.get("status") == "lts":
+            errors.append(f"policy {ver}: an LTS version is never forced to update")
         if entry.get("update") == "required" and not entry.get("requiredFor"):
             print(f"warning: {ver} is 'required' with no requiredFor -- it applies to nobody", file=sys.stderr)
     if errors:
@@ -129,6 +133,13 @@ def main():
         if entries[ver].pop("archiveOn", None) and entries[ver]["status"] != "archived":
             if "label" in entry:
                 entries[ver].pop("label")
+
+    # mustUpdate: once such a version is archived, whichever release is the latest is required for it. Not before, and
+    # never for an LTS (checked above): versions outside requiredFor keep the normal question.
+    forced = [v for v, e in entries.items() if e.pop("mustUpdate", False) and e["status"] == "archived"]
+    if forced:
+        entries[latest]["update"] = "required"
+        entries[latest]["requiredFor"] = sorted(set(entries[latest].get("requiredFor", [])) | set(forced))
 
     versions = []
     for ver in sorted(entries, key=version_key, reverse=True):

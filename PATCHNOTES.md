@@ -10,6 +10,9 @@ patch history is preserved in
 
 ## Unreleased
 
+### Documentation
+1. **`v0.0.7-x64` will be archived on 6 January 2027, and updating is required from then on.** Everything in it is in `v0.0.8-x64`, which repairs what did not work with the default settings. Until that date the update is a question like any other; afterwards the game downloads it without asking. The LTS, `v0.0.6-x64`, is never forced to update. New for this: `mustUpdate` in `release_policy.json`, which takes effect when a version is archived and carries over to later releases.
+
 ---
 
 ## v0.0.8-x64 — Alpha (2026-12-30) — Everything from v0.0.7 works for everybody

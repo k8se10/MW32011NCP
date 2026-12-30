@@ -89,6 +89,11 @@
 <img src="assets/readme/install.svg" width="100%" alt="Copy everything in the zip into your game folder, next to iw5sp.exe: d3d9.dll, plugins, NCPConfigurator.exe, tools and custom_assets.">
 </p>
 
+<!-- scheduled-archival:v0.0.7-x64:start -->
+> [!WARNING]
+> **On `v0.0.7-x64`? Update to `v0.0.8-x64` now.** `v0.0.7-x64` will be archived on 6 January 2027. From then on updating is required: the game downloads the newest version when it starts, without asking first. If you'd rather have nothing change, use the LTS, `v0.0.6-x64`; it is never forced to update.
+<!-- scheduled-archival:v0.0.7-x64:end -->
+
 <!-- nexus-review:start -->
 > [!NOTE]
 > **The newest releases are in review on Nexus Mods** and may not be there to download yet. Get them [here on GitHub](https://github.com/k8se10/MW32011NCP/releases/latest), or let the game update itself if you have `v0.0.5-x64` or later. It's the same file.

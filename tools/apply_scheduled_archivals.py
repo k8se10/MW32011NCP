@@ -54,7 +54,17 @@ def vkey(tag):
     return tuple(int(x) for x in m.groups())
 
 
-def notice(version, date, latest, doc):
+def notice(version, date, latest, doc, forced=False):
+    if forced and doc == "README.md":
+        return (f"> [!NOTE]\n"
+                f"> **`{version}` was archived on {date}** and is no longer offered or supported. If you're still on\n"
+                f"> it, the game updates itself to the\n"
+                f"> [latest release](https://github.com/k8se10/MW32011NCP/releases/latest) when it starts.\n")
+    if forced:
+        return (f"**`{version}` was archived on {date}** (announced in advance, carried out by the\n"
+                f"`scheduled-archival` workflow): set to Draft on GitHub, nothing deleted. For players on\n"
+                f"it the [latest release](https://github.com/k8se10/MW32011NCP/releases/latest) is a required\n"
+                f"update: the game downloads it without asking.\n")
     if doc == "README.md":
         return (f"> [!NOTE]\n"
                 f"> **`{version}` was archived on {date}** and is no longer offered or supported. If you're still on\n"
@@ -128,7 +138,7 @@ def main():
             print(f"{version}: set to Draft (archived)")
         for doc in DOC_FILES:
             if os.path.exists(doc):
-                rewrite_block(doc, version, notice(version, date, latest, doc), args.dry_run)
+                rewrite_block(doc, version, notice(version, date, latest, doc, bool(entry.get("mustUpdate"))), args.dry_run)
         entry.pop("archiveOn")
         entry["note"] = f"Archived on {date} by the scheduled-archival workflow"
 

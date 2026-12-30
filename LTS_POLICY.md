@@ -25,6 +25,15 @@ recommended.** The LTS is for players who want nothing to change: it is never
 updated, and problems in it are fixed in newer releases. We still take reports
 on it.
 
+<!-- scheduled-archival:v0.0.7-x64:start -->
+**`v0.0.7-x64` is deprecated (announced 2026-12-30) and will be archived on
+2027-01-06**: set to Draft on GitHub, nothing deleted. From that date the
+latest release is a required update for players on it: the game downloads it
+without asking. The `scheduled-archival` workflow does both automatically
+(`archiveOn` and `mustUpdate` in `release_policy.json`). An LTS release is
+never forced to update.
+<!-- scheduled-archival:v0.0.7-x64:end -->
+
 One known issue remains: long waits at launch and level load, and a rare
 black screen, with **every** visual enhancement switched on at once
 (`re_notes/known_issues_x64.md` issue #30). The heavy visual features are off
