@@ -11,7 +11,7 @@ patch history is preserved in
 ## Unreleased
 
 ### Documentation
-1. **`v0.0.7-x64` will be archived on 6 January 2027, and updating is required from then on.** The reason is a critical problem: with the default settings, live events and other add-ons don't run in it, and the emote wheel doesn't open. `v0.0.8-x64` repairs that and has everything else in it. How archiving works is now written down in `LTS_POLICY.md`, "Archiving". Until that date the update is a question like any other; afterwards the game downloads it without asking. The LTS, `v0.0.6-x64`, is never forced to update. New for this: `mustUpdate` in `release_policy.json`, which takes effect when a version is archived and carries over to later releases.
+1. **`v0.0.7-x64` will be archived on 6 January 2027, and updating is required from then on.** The reason is a critical problem: with the default settings, live events and other add-ons don't run in it, and the emote wheel doesn't open. `v0.0.8-x64` repairs that and has everything else in it. For `v0.0.5-x64`, archived on 10 December because its texture tool wrote to the wrong folder, the update is required as of now. How archiving works is written down in `LTS_POLICY.md`, "Archiving". Until that date the update is a question like any other; afterwards the game downloads it without asking. The LTS, `v0.0.6-x64`, is never forced to update. New for this: `mustUpdate` in `release_policy.json`, which takes effect when a version is archived and carries over to later releases.
 
 ---
 
