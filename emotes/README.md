@@ -81,7 +81,7 @@ fork is maintained on its own from here on.
 
 **Modern Warfare 3**
 
-1. Install [NCP](../README.md#install) `v0.0.7-x64` or later. The emote wheel is in the download.
+1. Install [NCP](../README.md#install) `v0.0.8-x64` or later (`v0.0.7-x64` has the wheel too, but only opens it with render scale on). The emote wheel is in the download.
 2. Hold **B** on the keyboard in a level and accept the emote download. After that, **Back/View** on a controller opens the
    wheel too.
 

@@ -10,6 +10,12 @@ patch history is preserved in
 
 ## Unreleased
 
+---
+
+## v0.0.8-x64 — Alpha (2026-12-30) — Everything from v0.0.7 works for everybody
+
+**Summary:** A hotfix. With the game's default settings, `v0.0.7-x64` never opened the emote wheel and never ran add-ons: the engine draws at 1280x720 by itself, and NCP only called plugins when it drew at your screen's full size. That is fixed, the ready-up prompt in Survival is back, emotes from a fresh download all play, and a controller that reconnects is found again. You are now asked which emote packs you want, and a download that was cut off carries on. **This is the version the New Year 2027 live event needs.** `v0.0.6-x64` stays the long-term support release; upgrading is recommended.
+
 ### What's New
 1. **`vi_emotes`: licensed songs can be turned off.** About 470 of the emotes dance to a song that belongs to an artist, which can get a stream or video muted. `[Music] LicensedSongs=0` in `vi_emotes.ini`, or "Licensed songs" in the plugin menu, silences only those; the tunes made for the emotes and their sound effects stay. On by default.
 2. **Downloads run to the end.** An update or add-on is always asked for first, and "no" stays an answer. Once you say yes you wait in the main menu until it is there, and the game opens again by itself; one stray Esc no longer throws it away. If there is no connection for about two minutes, or something fails, you can play on. The LTS version can still put an update off.

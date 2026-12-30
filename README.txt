@@ -1,5 +1,5 @@
 MW32011NCP -- Native Community Patches for MW3 (2011)
-v0.0.7-x64
+v0.0.8-x64
 
 WHAT THIS IS
 ------------
@@ -13,14 +13,23 @@ on from the start; the heavy graphics features start switched off.
 
 Survival's own controller support is Gameplay Complete: every core control
 is live-confirmed working, including Predator Missile guidance. Campaign is
-playable, but not every mission has been checked; that is v0.0.8-x64.
+playable, but not every mission has been checked; that is v0.0.9-x64.
 Multiplayer has controller menu navigation (D-pad + A/B, B back) but no
 in-game controller support yet; render scale and the performance fixes work
 there too.
 
-NEW IN v0.0.7-x64
------------------
-The last mod release of 2026, and a massive one.
+NEW IN v0.0.8-x64 (hotfix)
+--------------------------
+- The emote wheel and add-ons work with any graphics settings. In v0.0.7-x64
+  they only did with render scale on.
+- The ready-up prompt in Survival is back.
+- Notices only listen while the game is in front.
+- A controller that reconnects is found again without a restart.
+- Characters keep all their parts in full scenes.
+- Updates and add-ons run to the end once you said yes.
+
+FROM v0.0.7-x64, the last feature release of 2026
+-------------------------------------------------
 - Button icons are part of the game's own text (Campaign, Special Ops, Survival).
   [Bindings] EngineGlyphs=0 brings the older icons back.
 - All of NCP's settings are in the game: Options, NCP SETTINGS.
@@ -36,7 +45,7 @@ The last mod release of 2026, and a massive one.
 - AI textures are kept in packs, which load faster. Ray tracing no longer
   flickers on plants; it is still unfinished and off by default.
 - Plugin API 2 for people who write plugins.
-Updating from v0.0.5-x64 or v0.0.6-x64: the game offers it when it starts.
+Updating from v0.0.5-x64 or later: the game offers it when it starts.
 v0.0.6-x64 stays the long-term support (LTS) release. Upgrading is recommended.
 
 From v0.0.5-x64 and v0.0.6-x64: Vulkan with NVIDIA DLSS/DLAA at any render
@@ -65,7 +74,7 @@ UPDATES
 -------
 When the game starts, the mod checks GitHub for a newer release. If there is
 one, it asks: A / Enter downloads it, B / Esc skips that version. You wait in
-the main menu with a progress bar; then the game closes and opens again by
+the main menu until it is done; then the game closes and opens again by
 itself. Your config is never replaced. Signed add-ons from this project are
 offered the same way. A release that fixes something critical
 for your exact version downloads without asking. A line above the bottom-right

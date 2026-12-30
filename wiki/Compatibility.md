@@ -31,7 +31,7 @@ This project is built and verified only against **retail Steam MW3**.
 | Mode | Status |
 |---|---|
 | **Survival** | ✅ Recommended. Every core control is live-confirmed, including Predator Missile guidance. |
-| **Campaign** | 🟡 Playable on controller. Not every mission has been checked; from `v0.0.8-x64` it has to pass the same tests as Survival. |
+| **Campaign** | 🟡 Playable on controller. Not every mission has been checked; from `v0.0.9-x64` it has to pass the same tests as Survival. |
 | **Special Ops missions** | 🟡 Not tracked mission by mission. They run on the same binary as Campaign/Survival. |
 | **Multiplayer** | 🟡 Partial. Controller menu navigation, Vulkan (since `v0.0.7-x64`), render scale, the performance fixes and the netcode fixes. No controller movement, aiming, firing, Sprint or Hold Breath yet (built, held back over a jitter bug); DLSS, motion blur, FSR and the emote wheel are Campaign/Survival-only. |
 

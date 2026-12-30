@@ -3,9 +3,13 @@
 Condensed from `PATCHNOTES.md` in the source repo — see there for the full,
 itemized detail behind each entry.
 
+## v0.0.8-x64 — Alpha (2026-12-30) — Hotfix for v0.0.7-x64
+
+The hotfix for `v0.0.7-x64`. Plugins were only called with render scale on, so with default settings the emote wheel never opened and add-ons never ran; they work with any settings now. All emotes play after a fresh download again (VI Emotes 2.0 changed its file format), the ready-up prompt in Survival is back, notices only listen while the game is in front, a controller that reconnects is found again without a restart, a closed menu no longer keeps the controls, and characters keep all their parts in full scenes. Updates and add-ons run to the end once you said yes. You are asked which emote packs you want, with their sizes, and a download that was cut off carries on. `v0.0.6-x64` stays the LTS.
+
 ## v0.0.7-x64 — Alpha (2026-12-27) — Built into the game
 
-The last mod release of 2026, and a massive one. Button icons and all of NCP's settings are now drawn by the game itself, inside its own text and its own Options menu (**Options, NCP SETTINGS**). There is an emote wheel with music and a party mode (hold **B** in a level; the emotes are a separate download it offers first; not in Multiplayer), Vulkan in Multiplayer, a choice of graphics card, signed add-ons, which is how live events will reach you, and Plugin API 2. Controls work from the first second of a level without a click, crouch no longer gets stuck, and a rare crash during the intro video is fixed. From `v0.0.5-x64` or `v0.0.6-x64`, the game offers the update when it starts.
+The last feature release of 2026, and a massive one. Button icons and all of NCP's settings are now drawn by the game itself, inside its own text and its own Options menu (**Options, NCP SETTINGS**). There is an emote wheel with music and a party mode (hold **B** in a level; the emotes are a separate download it offers first; not in Multiplayer), Vulkan in Multiplayer, a choice of graphics card, signed add-ons, which is how live events will reach you, and Plugin API 2. Controls work from the first second of a level without a click, crouch no longer gets stuck, and a rare crash during the intro video is fixed. From `v0.0.5-x64` or `v0.0.6-x64`, the game offers the update when it starts.
 
 Also: much less memory on Vulkan, AI textures in packs that load faster, steadier ray tracing (still off by default), fix plugins for emergencies (FP1, FP2...), and Set as Default on the main screen. `v0.0.6-x64` stays the LTS.
 

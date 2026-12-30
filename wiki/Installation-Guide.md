@@ -10,7 +10,7 @@
 
 ## Installation Steps
 
-> **`v0.0.7-x64` is in review on Nexus Mods** and can't be downloaded there yet. Use the [GitHub Releases page](https://github.com/k8se10/MW32011NCP/releases/latest), or the in-game update from `v0.0.5-x64` or `v0.0.6-x64`. It's the same file.
+> **The newest releases are in review on Nexus Mods** and may not be there to download yet. Use the [GitHub Releases page](https://github.com/k8se10/MW32011NCP/releases/latest), or the in-game update from `v0.0.5-x64` or later. It's the same file.
 
 1. Download the release zip that matches **your game's generation** from the [GitHub Releases page](https://github.com/k8se10/MW32011NCP/releases). Nearly everyone needs the latest **`-x64`** release: MW3 on Steam has been a 64-bit game since its 2026-09-03 update. The **`v0.3.5-x86`** Legacy build is only for a copy kept on the old pre-update 32-bit version. That's about the game's version, not your PC. To check, start the game and look in Task Manager's Processes tab. If MW3's name ends in "(32 bit)" you need x86, otherwise x64. A mismatched `d3d9.dll` won't work and can stop the game from starting.
 2. Copy **everything in the zip** into your MW3 install folder — the same folder that contains `iw5sp.exe` (e.g. `...\SteamLibrary\steamapps\common\Call of Duty Modern Warfare 3\`).

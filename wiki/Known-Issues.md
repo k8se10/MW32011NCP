@@ -1,6 +1,20 @@
 # Known Issues
 
-A plain-language summary of the `-x64` line's status for players, current as of `v0.0.7-x64` (2026-12-27). The full reverse-engineering trail behind each item is in [`re_notes/known_issues_x64.md`](https://github.com/k8se10/MW32011NCP/blob/main/re_notes/known_issues_x64.md), and the main repo's [README](https://github.com/k8se10/MW32011NCP#readme) is the authoritative status page.
+A plain-language summary of the `-x64` line's status for players, current as of `v0.0.8-x64` (2026-12-30). The full reverse-engineering trail behind each item is in [`re_notes/known_issues_x64.md`](https://github.com/k8se10/MW32011NCP/blob/main/re_notes/known_issues_x64.md), and the main repo's [README](https://github.com/k8se10/MW32011NCP#readme) is the authoritative status page.
+
+## Fixed in `v0.0.8-x64`
+
+The first one is confirmed in game; the others are built and waiting for that.
+
+| Problem in `v0.0.7-x64` | Fix |
+|---|---|
+| The emote wheel does not open and add-ons never run, unless render scale is on | Plugins are now called at whatever size the game draws. The engine itself never draws more than 1280x720 |
+| Most emotes do nothing after a fresh download | The new file format of VI Emotes 2.0 can be read |
+| No ready-up prompt in Survival on a controller | It is the game's own line again, with the button icon |
+| Keys and clicks meant for another window answer NCP's notices | Notices only listen while the game is in front |
+| A controller that loses its connection needs a restart of the game | Picked up again within about two seconds, also under another number |
+| No control on a controller after some menus close | The engine's leftover "a menu has input" flag is cleared |
+| Parts of characters missing in very full scenes | Room for more animated models and map pieces |
 
 ## Fixed in `v0.0.7-x64`
 

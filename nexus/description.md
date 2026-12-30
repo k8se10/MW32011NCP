@@ -4,9 +4,19 @@
 
 Real controller support, modern graphics and netcode fixes for **Call of Duty: Modern Warfare 3 (2011)** on PC, built into the game's own engine. Not a key mapper and not an overlay: every part works inside the game itself.
 
-**v0.0.7-x64 is in review here on Nexus and can't be downloaded from this page yet.** Get it from [GitHub](https://github.com/k8se10/MW32011NCP/releases/latest), or start the game: `v0.0.5-x64` and `v0.0.6-x64` offer the update by themselves. It's the same file.
+**The newest releases are in review here on Nexus and may not be on this page yet.** Get them from [GitHub](https://github.com/k8se10/MW32011NCP/releases/latest), or start the game: `v0.0.5-x64` and later offer the update by themselves. It's the same file.
 
-## New in v0.0.7-x64: the last mod release of 2026
+## New in v0.0.8-x64
+
+The hotfix for v0.0.7-x64, so that everything in it works for everybody.
+
+- **The emote wheel and add-ons work with any graphics settings.** In `v0.0.7-x64` they only did with render scale on
+- **All emotes play** after a fresh download again
+- **The ready-up prompt in Survival is back**
+- **A controller that reconnects** is found again without a restart
+- **Characters keep all their parts** in full scenes
+
+## From v0.0.7-x64: the last feature release of 2026
 
 A massive one. It modernises the game, expands it, and stays faithful to it.
 
@@ -19,20 +29,20 @@ A massive one. It modernises the game, expands it, and stays faithful to it.
 - **Controls that work from the first second of a level**, without a click
 - **Plugin API 2** for people who make their own mods
 
-From `v0.0.5-x64` or `v0.0.6-x64`, the game offers the update when it starts. `v0.0.6-x64` stays the long-term support (LTS) release for players who want nothing to change; upgrading is recommended.
+From `v0.0.5-x64` or later, the game offers the update when it starts. `v0.0.6-x64` stays the long-term support (LTS) release for players who want nothing to change; upgrading is recommended.
 
 ## NCP's first live event: New Year 2027
 
 See in the new year inside Modern Warfare 3, live over midnight in four time zones. What happens in it stays a surprise. The doors open at 11:30 pm on 31 December, the event begins at 11:54 pm, and you can still come in until 11:59:59 pm (AEDT, UK time, ET and PT). Missed it? It is replayed every hour, on the hour, for three days from 1 January, 09:00 UTC.
 
-It needs `v0.0.7-x64` or later and is a free, separate download that the game offers. **Warning:** it contains flashing lights and is not suitable for people with photosensitive epilepsy.
+It needs `v0.0.8-x64` or later and is a free, separate download that the game offers. **Warning:** it contains flashing lights and is not suitable for people with photosensitive epilepsy.
 
 ## Controller
 
 MW3 came to PC with no controller support at all. NCP feeds your sticks and buttons straight into the game's own movement, aim and button code, so analog stays analog and it feels like the consoles.
 
 - **Survival: complete.** Every core control is confirmed in play, Predator Missile guidance included
-- **Campaign: playable**, but not every mission has been checked yet. That is the goal of `v0.0.8-x64`
+- **Campaign: playable**, but not every mission has been checked yet. That is the goal of `v0.0.9-x64`
 - **Multiplayer: menus only.** Controls in a match are built but held back over a movement stutter; use keyboard and mouse there for now
 - Any Xbox or XInput controller, and DualSense without extra software. Vibration, button layouts, and Xbox or PlayStation icons
 

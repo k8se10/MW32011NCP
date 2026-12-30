@@ -8,7 +8,7 @@ All functions are plain C, never throw, and return 0 or NULL on bad input.
 
 | Function | Returns |
 |---|---|
-| `GetVersion()` | NCP's version string, for example `0.0.6-x64`. |
+| `GetVersion()` | NCP's version string, for example `0.0.8-x64`. |
 | `IsReleaseBuild()` | 1 for an official release build, 0 for a developer build. |
 | `GetGameExecutable()` | `MW3NCP_GAME_SP` (1, `iw5sp.exe`), `MW3NCP_GAME_MP` (2, `iw5mp.exe`) or `MW3NCP_GAME_UNKNOWN` (0). Gate anything that only makes sense in one of them. |
 
