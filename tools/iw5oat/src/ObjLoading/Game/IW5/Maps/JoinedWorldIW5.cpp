@@ -1228,6 +1228,14 @@ namespace
                 }
         }
 
+        for (const auto& b : p.gaps) // a way made through a wall: what hangs over it is no roof whose side is missing
+            for (size_t i = 0; i < size; i++)
+            {
+                const float x = p.solid.x0 + (static_cast<float>(i % nx) + .5f) * CELL, y = p.solid.y0 + (static_cast<float>(i / nx) + .5f) * CELL;
+                if (std::fabs(x - b.midPoint.v[0]) < b.halfSize.v[0] + CELL && std::fabs(y - b.midPoint.v[1]) < b.halfSize.v[1] + CELL)
+                    roof[i] = NONE;
+            }
+
         // houses: roofs that hang together
         std::vector<int> house(size, -1);
         std::vector<Best> look;
