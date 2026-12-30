@@ -239,30 +239,14 @@ bool IsTaggedModalShownOrQueued(int tag);
 // this SPECIFIC modal by exact text match, without a second, separate
 // notify-me-when-shown callback -- both files reference the one real string.
 constexpr const char* kCacheBuildNoticeText =
-    "\x03" "Texture Cache Building\n\n"
-    "\x01" "\xE2\x9A\xA0 A large number of textures are queued for one-time AI "
-    "upscaling in the background. This can cause noticeable hitching while it runs.\n\n"
-    "\x02" "\xE2\x9C\x94 Pausing (or sitting at a menu) is recommended -- it lets the "
-    "cache catch up with less impact on your framerate. If this stays on screen for "
-    "15 seconds during active gameplay, the game will pause automatically.\n\n"
-    "This is a genuine ONE-TIME process, per texture: once a texture is cached, it's "
-    "served instantly forever after, this session and every future one.\n\n"
-    "\x01" "\xE2\x9A\xA0 A texture already loaded this session won't visually update "
-    "until you restart the level or the game -- once the cache finishes building, "
-    "restart to see the results.\n\n"
-    // Real, direct instruction (2026-09-29): "also update the modal to show
-    // caching is extremely slow(we also need more parralellism - caching rn
-    // is over 15s per texture which for over 1000 textures is wild)" -- an
-    // honest expectation-setting line, not a vague "please wait": at this
-    // real measured rate, a session queuing 1000+ textures (not an
-    // exaggeration -- 1813 real textures were queued in a single Dome
-    // playthrough this same session) can take HOURS to fully drain, even
-    // with the background worker running multiple threads.
-    "\x01" "\xE2\x9A\xA0 This is genuinely slow -- roughly 15+ seconds per texture. "
-    "With over a thousand textures in a typical level, expect this to take a long "
-    "time (potentially hours) to fully finish. It keeps working across every future "
-    "session too, so it's fine to leave it running in the background.\n\n"
-    "Enter / Space / Click to continue:";
+    "\x03" "Improving textures\n\n"
+    "\x01" "\xE2\x9A\xA0 Many textures are waiting to be redrawn by AI in the background. The game can stutter while that "
+    "runs, and for a whole game it takes hours. It goes on in every session, so there is no need to wait for it.\n\n"
+    "\x02" "\xE2\x9C\x94 It is quickest in a menu or while paused. If this notice stays up for 15 seconds in a level, the "
+    "game pauses by itself.\n\n"
+    "\x02" "\xE2\x9C\x94 Each texture is only done once and is there at once from then on. What is on screen now changes "
+    "the next time the level is loaded.\n\n"
+    "A / Enter / Click to continue:";
 
 // STRICTLY A TESTING AID (2026-07-31, [Overlay] TestCycleAllVariants in
 // mw3ncp_config.ini, default off). Call every tick (analog_input_hooks.cpp's

@@ -59,8 +59,8 @@ int wmain(int argc, wchar_t** argv)
                 const V3 v = p.pos[d] - p.pos[a];
                 worstLen = fmaxf(worstLen, fabsf(len(v) - len(rig.Bind().pos[d] - rig.Bind().pos[a])));
                 for (size_t e = 0; e < c.entries.size(); ++e)
-                    if (c.entries[e].tag == joaat(s.clip))
-                        worstDir = fmaxf(worstDir, acosf(fminf(1.0f, dot(norm(v), rotate(bind.basis, rotate(q[e], {1, 0, 0}))))) * 57.3f);
+                    if (c.entries[e].tag == joaat(s.clip) && !(c.version >= 4 && len(c.entries[e].dir) < 0.5f)) // (format 4 gives fingers no direction)
+                        worstDir = fmaxf(worstDir, acosf(fminf(1.0f, dot(norm(v), rotate(bind.basis, rotate(q[e], c.version >= 4 ? c.entries[e].dir : V3{1, 0, 0}))))) * 57.3f);
             }
             for (const char* n : {"j_ankle_le", "j_ankle_ri", "j_ball_le", "j_ball_ri"}) {
                 const int i = rig.Find(n);

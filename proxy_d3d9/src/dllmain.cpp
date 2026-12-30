@@ -1040,31 +1040,21 @@ FORWARD_STUB(PSGPSampleTexture)
 constexpr const char* kMultiplayerModalText =
     "\x03" "Multiplayer\n\n"
 #if defined(_M_X64) || defined(_WIN64)
-    // Corrected 2026-12-12 (known_issues_x64.md issue #41): this used to claim "menu
-    // navigation, Sprint and Hold Breath work" -- the install call for the MP Sprint/Hold
-    // Breath/movement hooks (InstallMpAnchorAndSprintHooksX64) has been commented out since
-    // 2026-09-27 (held back over a movement-jitter bug, issue #42) and was never restored
-    // in any shipped release, so that claim was never backed by a running code path. Only
-    // menu navigation actually installs under iw5mp.exe today.
-    "\x01" "\xE2\x9A\xA0 Controller support here is partial: menu navigation works, but "
-    "in-game movement, aiming, Sprint, Hold Breath and most other actions still need "
-    "keyboard/mouse.\n\n"
+    // Only menu navigation is installed under iw5mp.exe (known_issues_x64.md issues #41 and #42).
+    "\x01" "\xE2\x9A\xA0 On a controller only the menus work here for now. Moving, aiming and everything else in a "
+    "match still needs keyboard and mouse.\n\n"
+    "\x02" "\xE2\x9C\x94 The netcode security fixes protect this mode too.\n\n"
+    "\x02" "\xE2\x9C\x94 Vulkan, render scale and the performance fixes work here.\n\n"
+    "\x02" "\xE2\x9C\x94 Emotes, live events and DLSS are for Campaign, Special Ops and Survival.\n\n"
 #else
     "\x01" "\xE2\x9A\xA0 No gameplay functionality yet -- controller input and "
     "menu navigation are not supported in Multiplayer. Use keyboard/mouse.\n\n"
 #endif
-    "\x02" "\xE2\x9C\x94 The netcode security fixes are active and protect this "
-    "mode too.\n\n"
-#if defined(_M_X64) || defined(_WIN64)
-    "\x02" "\xE2\x9C\x94 Render scale (InternalRenderScalePercent) and the "
-    "performance fixes are also active here.\n\n"
-#endif
-    // VAC risk notice (v0.0.3-x64, direct instruction) -- same wording as
-    // MW3NCP_VAC_RISK_NOTICE in d3d9_hook.cpp; keep the two in step.
+    // Same wording as MW3NCP_VAC_RISK_NOTICE in d3d9_hook.cpp; keep the two in step.
     "\x01" "\xE2\x9A\xA0 Online play is subject to VAC. No user of this mod has ever "
     "reported a ban, but the risk exists: by using this mod you accept and "
     "acknowledge it.\n\n"
-    "Enter / Space / Click to continue:";
+    "A / Enter / Click to continue:";
 
 // UNSECURED MODE (2026-12-11): [Plugins] Enabled=1 lets third-party plugin DLLs run with full access to the game
 // process and to this mod. Shown on every launch, in both executables, until dismissed. The watermark carries
@@ -1072,14 +1062,14 @@ constexpr const char* kMultiplayerModalText =
 // way and is first-party.
 constexpr const char* kUnsecuredModeModalText =
     "\x03" "UNSECURED MODE\n\n"
-    "\x01" "\xE2\x9A\xA0 Plugins are enabled ([Plugins] Enabled=1 in mw3ncp_config.ini). Any DLL in the plugins "
-    "folder runs with full access to the game and to this mod, and this project does not vet or support them. "
-    "A plugin can read and change game memory, hook the game, send input and see your settings.\n\n"
-    "\x01" "\xE2\x9A\xA0 That is outside what this mod does on its own, and a plugin that touches game memory "
-    "can put your Steam account at risk of a VAC ban, online or not. Only keep plugins you wrote or trust "
-    "completely.\n\n"
-    "\x02" "\xE2\x9C\x94 To go back to the normal mode, set Enabled=0 under [Plugins].\n\n"
-    "Enter / Space / Click to continue:";
+    "\x01" "\xE2\x9A\xA0 Plugins from others are switched on. Every DLL in the plugins folder runs with full access to the "
+    "game and to this mod. We do not check or support them. A plugin can read and change the game's memory, send input "
+    "and see your settings.\n\n"
+    "\x01" "\xE2\x9A\xA0 A plugin that touches the game's memory can put your Steam account at risk of a VAC ban, online or "
+    "not. Only keep plugins you wrote yourself or trust completely.\n\n"
+    "\x02" "\xE2\x9C\x94 NCP's own parts and signed add-ons do not need this. To switch it off: Options > NCP SETTINGS > "
+    "General > Plugins from others, then restart the game.\n\n"
+    "A / Enter / Click to continue:";
 
 extern "C" void QueueUnsecuredModeModalPreview()
 {

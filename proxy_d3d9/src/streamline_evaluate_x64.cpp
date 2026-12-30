@@ -807,8 +807,8 @@ constexpr const char* kDlssSwitchedToDlaaModalText =
     "upscaling.\n\n"
     "Bloom and depth of field are not applied to the DLSS image above 100% "
     "render scale yet.\n\n"
-    "Your DLSSModeX64 setting in mw3ncp_config.ini is unchanged.\n\n"
-    "Enter / Space / Click to continue:";
+    "Your DLSS setting itself is not changed.\n\n"
+    "A / Enter / Click to continue:";
 
 // TESTING AID (v0.0.3-x64, [Overlay] TestShowAllModals) -- previews the real DLSS DLAA-override
 // modal without needing an actual render-scale-above-100%-with-DLSS-on condition. extern "C",

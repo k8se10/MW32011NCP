@@ -1,4 +1,4 @@
-// Ported from VI Emotes v1.2.1 (poseplug/src/pose_core.hpp), MIT licence, Copyright (c) 2026 VI Emotes
+// Ported from VI Emotes v1.2.1, format 4 from v2.0.1 (poseplug/src/pose_core.hpp), MIT licence, Copyright (c) 2026 VI Emotes
 // Contributors -- see LICENSE-VI-Emotes.txt. Clip format, sampling and maths, unchanged; the retarget half is
 // replaced by iw5_rig.hpp, which targets the MW3 skeleton.
 #pragma once
@@ -135,7 +135,9 @@ struct Entry {
     int32_t parent_entry = -1;
     int32_t child_entry = -1;
     uint32_t flags = 0;
-    V3 dir; // v2: T-pose direction to the child in S space (x right, y forward, z up); v3: the bone's own axis
+    V3 dir; // v2: T-pose direction to the child in S space (x right, y forward, z up); v3: the bone's own axis;
+            // v4: where the bone points at rest (to child_entry), in the clip's own space
+    V3 palm; // v4: hands and fingers: which way the palm faces at rest, else zero
 };
 
 struct Clip {
@@ -170,13 +172,13 @@ struct Clip {
         char magic[4]{};
         uint32_t nb = 0, loopv = 0;
         if (std::fread(magic, 1, 4, f) == 4 && std::memcmp(magic, "VIAN", 4) == 0 &&
-            std::fread(&version, 4, 1, f) == 1 && (version == 2 || version == 3) && std::fread(&fps, 4, 1, f) == 1 &&
+            std::fread(&version, 4, 1, f) == 1 && version >= 2 && version <= 4 && std::fread(&fps, 4, 1, f) == 1 &&
             std::fread(&frames, 4, 1, f) == 1 && std::fread(&nb, 4, 1, f) == 1 &&
             std::fread(&loopv, 4, 1, f) == 1 && nb > 0 && nb < 256 && frames > 0 && frames < 100000 &&
             fps > 1 && fps < 240) {
             loop = loopv != 0;
             ok = true;
-            if (version == 3)
+            if (version >= 3)
                 ok = std::fread(&loop_start, 4, 1, f) == 1 && std::fread(&flags, 4, 1, f) == 1 && loop_start < frames;
             entries.resize(nb);
             float fr[9];
@@ -186,13 +188,20 @@ struct Clip {
                 if (!ok)
                     break;
                 float d[3];
-                if (std::fread(&e.tag, 4, 1, f) != 1 || (version == 3 && std::fread(&e.alt_tag, 4, 1, f) != 1) ||
+                if (std::fread(&e.tag, 4, 1, f) != 1 || (version >= 3 && std::fread(&e.alt_tag, 4, 1, f) != 1) ||
                     std::fread(&e.parent_entry, 4, 1, f) != 1 || std::fread(&e.child_entry, 4, 1, f) != 1 ||
                     std::fread(&e.flags, 4, 1, f) != 1 || std::fread(d, 4, 3, f) != 3) {
                     ok = false;
                     break;
                 }
                 e.dir = {d[0], d[1], d[2]};
+                if (version >= 4) {
+                    if (std::fread(d, 4, 3, f) != 3) {
+                        ok = false;
+                        break;
+                    }
+                    e.palm = {d[0], d[1], d[2]};
+                }
                 if (e.parent_entry >= static_cast<int32_t>(nb) || e.child_entry >= static_cast<int32_t>(nb))
                     ok = false;
             }
@@ -203,7 +212,7 @@ struct Clip {
         }
         std::fclose(f);
         if (!ok) {
-            err = "not a VI Emotes pose file (version 2 or 3)";
+            err = "not a VI Emotes pose file (version 2, 3 or 4)";
             return false;
         }
         close_loop();

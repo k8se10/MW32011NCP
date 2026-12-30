@@ -1673,7 +1673,7 @@ void ShowConfigIssuesModalIfAny()
     // UntilDismissed itself truncates safely (strncpy_s/_TRUNCATE) if this ever drifts out of sync, so a
     // mismatch degrades to a truncated modal, never a buffer overrun.
     char msg[2048];
-    int written = sprintf_s(msg, "\x03" "mw3ncp_config.ini -- %d value(s) corrected on load\n\n",
+    int written = sprintf_s(msg, "\x03" "Your settings: %d corrected\n\n",
                              g_configIssueTotal);
     int shown = 0;
     for (int i = 0; i < g_configIssueCount; ++i) {
@@ -1693,8 +1693,8 @@ void ShowConfigIssuesModalIfAny()
             strcat_s(msg, more);
         }
     }
-    strcat_s(msg, "\nEach corrected value falls back to the setting shown above -- edit "
-                  "mw3ncp_config.ini to change it.\n\nEnter / Space / Click to continue:");
+    strcat_s(msg, "\nmw3ncp_config.ini held values that are not allowed. What is used instead stands "
+                  "on the right.\n\nA / Enter / Click to continue:");
     ShowOverlayMessageUntilDismissed(msg, OverlayAnimStyle::Plain);
 }
 
@@ -1704,11 +1704,11 @@ void QueueSampleConfigIssuesModalPreview()
     // NoteConfigIssue would have produced, without touching g_configIssues/g_configIssueTotal at all.
     char msg[2048];
     sprintf_s(msg,
-        "\x03" "mw3ncp_config.ini -- 2 value(s) corrected on load\n\n"
+        "\x03" "Your settings: 2 corrected\n\n"
         "\x01" "[Video] StreamlineEnabled=true -> 0 (off) (use 1 for on, 0 for off)\n"
         "\x01" "[Experimental] DLSSModeX64=9 -> 3 (must be 0 to 6)\n\n"
-        "Each corrected value falls back to the setting shown above -- edit "
-        "mw3ncp_config.ini to change it.\n\nEnter / Space / Click to continue:");
+        "mw3ncp_config.ini held values that are not allowed. What is used instead stands "
+        "on the right.\n\nA / Enter / Click to continue:");
     ShowOverlayMessageUntilDismissed(msg, OverlayAnimStyle::Plain);
 }
 

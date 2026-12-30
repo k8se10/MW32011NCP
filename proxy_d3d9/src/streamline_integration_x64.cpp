@@ -289,10 +289,9 @@ void ShowDlssUnsupportedModalX64(const char* reason)
     char modalBuf[512];
     sprintf_s(modalBuf,
         "\x03" "DLSS is not available\n\n"
-        "\x01" "\xE2\x9A\xA0 %s (StreamlineEnabled=1 in mw3ncp_config.ini). The rest of "
-        "Vulkan/DXVK rendering is unaffected -- only DLSS/DLAA itself is disabled for this "
-        "session.\n\n"
-        "Enter / Space / Click to continue:", reason);
+        "\x01" "\xE2\x9A\xA0 It is switched on, but %s.\n\n"
+        "Everything else runs as usual, without DLSS for this session.\n\n"
+        "A / Enter / Click to continue:", reason);
     ShowOverlayMessageUntilDismissed(modalBuf, OverlayAnimStyle::Plain);
 }
 

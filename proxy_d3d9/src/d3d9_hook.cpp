@@ -900,15 +900,16 @@ constexpr int kVariantCount = 4;
     "by using this mod you accept and acknowledge it.\n\n"
 
 constexpr const char* kWelcomeFeatureList =
-    "\x02" "\xE2\x9C\x94 NEW: Button icons drawn by the game itself\n"
-    "\x02" "\xE2\x9C\x94 NEW: All NCP settings in the game's own Options\n"
-    "\x02" "\xE2\x9C\x94 NEW: Emote wheel with music: hold B in a level\n"
-    "\x02" "\xE2\x9C\x94 NEW: Signed add-ons, ready for live events\n"
-    "\x02" "\xE2\x9C\x94 NEW: Vulkan in Multiplayer, pick your graphics card\n"
-    "\x02" "\xE2\x9C\x94 Controller support, prompts, vibration, MP menus\n"
-    "\x02" "\xE2\x9C\x94 Four netcode security fixes (every mode, MP included)\n"
-    "\x02" "\xE2\x9C\x94 NVIDIA DLSS/DLAA, render scale, FSR, motion blur\n"
+    "\x02" "\xE2\x9C\x94 FIXED: Emote wheel and add-ons with any settings\n"
+    "\x02" "\xE2\x9C\x94 FIXED: The ready-up prompt in Survival is back\n"
+    "\x02" "\xE2\x9C\x94 FIXED: A controller that reconnects is found again\n"
+    "\x02" "\xE2\x9C\x94 Ready for live events, from the main menu\n"
+    "\x02" "\xE2\x9C\x94 Controller support with the game's own button icons\n"
+    "\x02" "\xE2\x9C\x94 Emote wheel with music: hold B in a level\n"
+    "\x02" "\xE2\x9C\x94 Four netcode security fixes, in every mode\n"
+    "\x02" "\xE2\x9C\x94 Vulkan, DLSS/DLAA, render scale, FSR, motion blur\n"
     "\x02" "\xE2\x9C\x94 AI textures, curved surfaces, dust, plugins";
+    // v0.0.8-x64 (2026-12-30): a hotfix, so what it repairs comes first. Still 9 lines.
     // v0.0.7-x64 (2026-12-27): 9 lines again. Ray tracing is not claimed (off, experimental).
     // v0.0.5-x64 (2026-12-10): still 9 lines, so the measured space budget above holds. Every NEW line is backed by
     // PATCHNOTES: the AI upscaler (opt-in, TextureRenderRes), curved surfaces (preview, off), dust (beta, off), the
@@ -941,15 +942,11 @@ void BuildWelcomeModalText(char* msg, size_t msgSize)
     sprintf_s(msg, msgSize,
               "\x03" "Thanks for downloading MW32011NCP (Native Community Patches) v%s.\n\n"
               "\x03" "This version includes:\n%s\n\n"
-              // Corrected 2026-12-12 (known_issues_x64.md issue #41): previously claimed MP
-              // coverage included Sprint and Hold Breath -- that install call has been
-              // commented out since 2026-09-27 and was never restored in any shipped
-              // release, so it was never true. Only menu navigation actually runs in MP.
-              "\x01" "\xE2\x9A\xA0 EARLY RELEASE: expect hidden bugs and unfinished or unported features. Survival is the"
-              " recommended mode. Campaign controller support is incomplete; in Multiplayer it covers menu navigation"
-              " only. DLSS is Campaign/Survival only.\n\n"
+              "\x01" "\xE2\x9A\xA0 EARLY RELEASE: expect bugs and unfinished parts. On a controller Survival is complete,"
+              " the Campaign is not finished yet, and in Multiplayer only the menus work. DLSS is for Campaign, Special"
+              " Ops and Survival.\n\n"
               MW3NCP_VAC_RISK_NOTICE
-              "Settings live in mw3ncp_config.ini.\n\nEnter / Space / Click to continue:",
+              "Settings: Options > NCP SETTINGS in the game.\n\nA / Enter / Click to continue:",
               kModVersionString, kWelcomeFeatureList);
 }
 

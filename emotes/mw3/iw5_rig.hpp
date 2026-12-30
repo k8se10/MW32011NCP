@@ -122,6 +122,7 @@ public:
             out.fix[b] = qnorm(mul(ToStandard(e.tag), fix_[b]));
             if (e.flags & kBindDelta) out.fix[b] = qnorm(mul(clip.body, out.fix[b]));
         }
+        if (clip.version >= 4) FitRest(clip, out);
         float lowest = 1e9f;
         Pose p;
         const uint32_t step = clip.anatomical() && (clip.flags & kClipGround) ? 1 : clip.frames / 400 + 1;
@@ -147,6 +148,58 @@ public:
     }
 
 private:
+    // Format 4 (VI Emotes 2.0): a rotation is the turn away from how the dancer stood at rest. So every bone of ours is first
+    // put the way the dancer's was: turned the shortest way until it points along `dir`, and hands and fingers about their
+    // own length until the palms face alike. Bones without a direction (hips, spine, head) stay as they are at rest, or
+    // follow the bone they hang from. Then the clip's turns go on top. After upstream's own retargeting to GTA's skeleton.
+    void FitRest(const Clip& clip, Binding& out) const
+    {
+        const size_t ne = clip.entries.size();
+        std::vector<int> bone(ne, -1);
+        for (size_t b = 0; b < bones_.size(); ++b)
+            if (out.entry[b] >= 0) bone[out.entry[b]] = static_cast<int>(b); // (hips drive two bones: the last one, "pelvis")
+        V3 palm[2];
+        int hand[2] = {-1, -1};
+        for (int side = 0; side < 2; ++side) {
+            const std::string s = side ? "_ri" : "_le";
+            const int index = Find(("j_index" + s + "_1").c_str()), pinky = Find(("j_pinky" + s + "_1").c_str());
+            const int mid = Find(("j_mid" + s + "_1").c_str()), wrist = Find(("j_wrist" + s).c_str());
+            hand[side] = wrist;
+            if (index >= 0 && pinky >= 0 && mid >= 0 && wrist >= 0)
+                palm[side] = norm(cross(bind_.pos[index] - bind_.pos[pinky], bind_.pos[mid] - bind_.pos[wrist]));
+        }
+        const auto under = [this](int b, int top) {
+            for (; b >= 0; b = bones_[b].parent) if (b == top) return true;
+            return false;
+        };
+        std::vector<Q> turn(ne);
+        for (size_t e = 0; e < ne; ++e) {
+            const Entry& en = clip.entries[e];
+            const uint32_t mode = en.flags & kModeMask;
+            const int parent = en.parent_entry, b = bone[e];
+            if (mode == kAlignParent || b < 0) { // (parents come first in the file)
+                if (parent >= 0 && parent < static_cast<int>(e)) turn[e] = turn[parent];
+                if (b < 0) continue;
+            } else if (mode == kAlignAxis && len(en.dir) > 0.5f) {
+                int child = en.child_entry;
+                for (int guard = 0; child >= 0 && guard < 64 && (bone[child] < 0 || bone[child] == b); ++guard) child = clip.entries[child].child_entry;
+                if (child >= 0 && len(bind_.pos[bone[child]] - bind_.pos[b]) > 1e-3f) {
+                    const V3 to = norm(rotate(out.basis, en.dir));
+                    turn[e] = from_to(norm(bind_.pos[bone[child]] - bind_.pos[b]), to);
+                    const int side = hand[0] >= 0 && under(b, hand[0]) ? 0 : hand[1] >= 0 && under(b, hand[1]) ? 1 : -1;
+                    if (side >= 0 && len(en.palm) > 0.5f && len(palm[side]) > 0.5f) {
+                        const V3 n = rotate(turn[e], palm[side]), m = rotate(out.basis, en.palm);
+                        const V3 p = n - to * dot(n, to), r = m - to * dot(m, to);
+                        if (len(p) > 1e-4f && len(r) > 1e-4f)
+                            turn[e] = qnorm(mul(AxisAngle(to, std::atan2(dot(cross(norm(p), norm(r)), to), dot(norm(p), norm(r)))), turn[e]));
+                    }
+                }
+            }
+        }
+        for (size_t b = 0; b < bones_.size(); ++b)
+            if (out.entry[b] >= 0) out.fix[b] = qnorm(mul(conj(out.basis), mul(turn[out.entry[b]], bind_.rot[b])));
+    }
+
     // From an anatomical clip's bone axes to a standard clip's. The right side mirrors the left.
     static Q ToStandard(uint32_t tag)
     {
