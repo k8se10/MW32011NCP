@@ -25,7 +25,7 @@ Multiplayer, so it is never loaded there.
 them with music. They are off by default and are a separate download: 2.4 GB, or 3.4 GB with their props (3.6 GB
 once installed). The download needs about as much free space again while it installs.
 
-- The wheel offers them right after the standard emotes, and once more later if you only have those. You can also turn on
+- The wheel offers them right after the standard emotes, and again a week after a no. You can also turn on
   **Extra emotes** in the plugin menu (F8), or set `[Emotes] ExtraEmotes=1`. The download is the full pack (`fortnite-full-1.2.0`) and its finger fix (`fortnite-fingers-1.3.1`), both
   fixed versions checked against their SHA-256. A dropped connection, or closing the game, carries on where it stopped.
 - **Props** (`[Emotes] Props=1`, on by default) adds the props pack, `VI-Emotes-Props-Update-1.4.0.zip` of
