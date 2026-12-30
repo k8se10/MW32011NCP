@@ -14,10 +14,11 @@
 # Usage: powershell -NoProfile -File tools\package_addon.ps1 -Id example -Name "Example" -About "One line." -Dll path\example.dll
 #          -Ncp "v0.0.7-x64.." -Game sp|mp|both [-Revision 1] [-Content folder -ContentTo "example"] [-Exclude "cache","notes*"]
 #          [-Until "2027-01-05T12:00:00Z"] [-OutDir folder]
-#          [-AskAgainHours 24] [-Leaves "plugins\example\save.txt"]
+#          [-AskAgainHours 24] [-Leaves "plugins\example\save.txt"] [-OfferEmotes]
 # -Game: sp is Campaign, Spec Ops and Survival. It is offered in that game only, and the other one never loads it.
 # -Until is when it expires: from then on it is not offered, and the game deletes it from the disk, with all its files, at its
-# next start. -Leaves names files the add-on writes by itself, so that they go with it.
+# next start. -Leaves names files the add-on writes by itself, so that they go with it. -OfferEmotes: whoever takes it is
+# asked whether they want the emote packs they do not have yet, too (NCP v0.0.8 on; older versions ignore it).
 #
 # Fix plugins (emergencies only, LTS_POLICY.md "Fix plugins"): -Fix 1 instead of -Id makes FP1. -Ncp must name the last
 # version it is for, and re_notes\fix_plugins\FP1.md must exist with every test ticked (copy TEMPLATE.md). There is no
@@ -41,6 +42,7 @@ param(
     [Parameter(Mandatory)][ValidateSet("sp", "mp", "both")][string]$Game,
     [string]$Until = "",
     [int]$AskAgainHours = 0,
+    [switch]$OfferEmotes,
     [string[]]$Leaves = @(),
     [string]$FixNotes = "",
     [string]$OutDir = ""
@@ -110,6 +112,7 @@ try {
     if ($Until) { $entry.until = [DateTimeOffset]::Parse($Until, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AssumeUniversal).ToUnixTimeSeconds() }
     if ($Fix) { $entry.kind = "fix" }
     if ($AskAgainHours) { $entry.askAgainHours = $AskAgainHours }
+    if ($OfferEmotes) { $entry.emotes = $true }
     if ($Leaves) { $entry.leaves = @($Leaves) }
     $json = $entry | ConvertTo-Json
     [System.IO.File]::WriteAllText((Join-Path (Resolve-Path $OutDir) "$tag.json"), $json)

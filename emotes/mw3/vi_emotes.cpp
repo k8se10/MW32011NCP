@@ -127,19 +127,21 @@ void JumpLetter(int by)
 void AskForEmotes()
 {
     g_core->ModalShow(kModalTag,
-        "\x03VI EMOTES\n\nNo emotes are installed yet.\n\n"
-        "Enter / A: download the latest VI Emotes release from GitHub (about 550 MB).\n"
-        "Esc / B: not now. You can also put the release zip in the game's plugins\\vi_emotes folder and restart.\n\n"
-        "The emotes, icons and music come from the VI Emotes project, not from NCP.", MW3NCP_MODAL_CANCELABLE);
+        "\x03" "EMOTES: STANDARD PACK\n\nNo emotes are installed yet. There are two packs. This is the standard one: over 150 emotes with their music.\n\n"
+        "Download: 600 MB. Installed: 600 MB.\n\n"
+        "Enter / A: yes, download it (you are asked about the large pack next)\n"
+        "Esc / B: not now\n\n"
+        "It comes from the VI Emotes project on GitHub, not from NCP. You can also put its zip in the game's plugins\\vi_emotes folder and restart.", MW3NCP_MODAL_CANCELABLE);
 }
 
 void AskForExtra()
 {
     g_core->ModalShow(kExtraModalTag,
-        "\x03" "EXTRA EMOTES\n\nMore than 1,100 more emotes, as a separate download, with the things they hold.\n\n"
-        "Enter / A: download them from GitHub. 3.4 GB to download and 3.6 GB installed; about 5.5 GB of free space is needed while it runs.\n"
-        "Esc / B: not now. You can also put the zips in the game's plugins\\vi_emotes folder and restart.\n\n"
-        "They are a fan-made release by CheesyPoofs346, not part of NCP or of VI Emotes itself.", MW3NCP_MODAL_CANCELABLE);
+        "\x03" "EMOTES: LARGE PACK\n\nDo you want the large pack too? More than 1,100 more emotes, with the things they hold.\n\n"
+        "Download: 3.4 GB. Installed: 3.6 GB (5.5 GB of free space is needed while it downloads).\n\n"
+        "Enter / A: yes, download it too. You can play on, and it goes on by itself the next time you start the game.\n"
+        "Esc / B: no thanks\n\n"
+        "It is a fan-made release by CheesyPoofs346 on GitHub, not part of NCP or of VI Emotes itself.", MW3NCP_MODAL_CANCELABLE);
 }
 
 void AskForProps()
@@ -151,19 +153,49 @@ void AskForProps()
         "They are part of the same fan-made release by CheesyPoofs346.", MW3NCP_MODAL_CANCELABLE);
 }
 
+// A no to the large pack is kept for a week, so the wheel does not ask every time it is opened.
+bool MayAskForExtra()
+{
+    if (g_extraOn || media::HaveExtra() || (media::Wanted() & media::kWantExtra) || emote::g_eventLevel) return false;
+    return static_cast<unsigned>(time(nullptr)) - GetPrivateProfileIntW(L"Emotes", L"LargeAsked", 0, media::StateFile().c_str()) > 7u * 24 * 3600;
+}
+void AskedForExtra() { WritePrivateProfileStringW(L"Emotes", L"LargeAsked", std::to_wstring(static_cast<unsigned>(time(nullptr))).c_str(), media::StateFile().c_str()); }
+
+// Fetches what is wanted, one pack after the other. After a failure it tries again in a minute.
+void FetchTick(double now)
+{
+    static double next = 0, after = 0;
+    media::g_hold = emote::g_eventLevel && g_core->GetMapState() == 2;
+    if (now < next || media::g_state == media::kWorking) return;
+    next = now + 2;
+    static int before = media::kIdle;
+    if (const int s = media::g_state; s != before) { before = s; after = s == media::kFailed ? now + 60 : 0; }
+    if (now < after) return;
+    int want = media::Wanted();
+    if (!want) return;
+    if ((want & media::kWantStandard) && media::HaveStandard()) media::SetWanted(want &= ~media::kWantStandard);
+    if ((want & media::kWantExtra) && media::detail::ExtraComplete()) media::SetWanted(want &= ~media::kWantExtra);
+    if (want & media::kWantExtra) { if (!Get(ExtraEmotes)) Save(ExtraEmotes, 1); g_extraOn = true; }
+    if (want) { before = media::kWorking; media::StartDownload(!(want & media::kWantStandard)); }
+}
+
 void MediaTick()
 {
+    FetchTick(RealTime());
     media::detail::g_wantProps = Get(Props) != 0;
     const int propsChoice = g_core->ModalTakeChoice(kPropsModalTag);
     if (propsChoice == MW3NCP_MODAL_CHOICE_CONFIRMED) media::StartDownload(true);
     if (propsChoice == MW3NCP_MODAL_CHOICE_CANCELLED) Save(Props, 0);
     const bool wantProps = Get(Props) && Get(ExtraEmotes) && media::g_state != media::kWorking;
-    if (wantProps && !g_propsAsked && media::HaveExtra() && !media::detail::ExtraComplete()) AskForProps();
+    if (wantProps && !g_propsAsked && media::HaveExtra() && !media::detail::ExtraComplete() && !(media::Wanted() & media::kWantExtra)) AskForProps();
     if (wantProps || !Get(Props)) g_propsAsked = wantProps;
-    if (g_core->ModalTakeChoice(kModalTag) == MW3NCP_MODAL_CHOICE_CONFIRMED) media::StartDownload(false);
+    if (g_core->ModalTakeChoice(kModalTag) == MW3NCP_MODAL_CHOICE_CONFIRMED) {
+        media::SetWanted(media::Wanted() | media::kWantStandard);
+        if (!media::HaveExtra()) AskForExtra();
+    }
     const int extraChoice = g_core->ModalTakeChoice(kExtraModalTag);
-    if (extraChoice == MW3NCP_MODAL_CHOICE_CONFIRMED) media::StartDownload(true);
-    if (extraChoice == MW3NCP_MODAL_CHOICE_CANCELLED) Save(ExtraEmotes, 0);
+    if (extraChoice == MW3NCP_MODAL_CHOICE_CONFIRMED) media::SetWanted(media::Wanted() | media::kWantExtra);
+    if (extraChoice == MW3NCP_MODAL_CHOICE_CANCELLED) { Save(ExtraEmotes, 0); AskedForExtra(); }
     const bool extraOn = Get(ExtraEmotes) != 0;
     if (extraOn != g_extraOn && media::g_state != media::kWorking) {
         g_extraOn = extraOn;
@@ -197,6 +229,12 @@ void Open(WORD pad)
         g_cancelled = true;
         if (media::g_state == media::kWorking) Toast("The emotes are still on their way");
         else AskForEmotes();
+        return;
+    }
+    if (media::g_state != media::kWorking && MayAskForExtra()) { // only the standard pack is here
+        g_cancelled = true;
+        AskedForExtra();
+        AskForExtra();
         return;
     }
     g_open = true;
@@ -484,7 +522,7 @@ void OnQuery(const char*, const void*, unsigned int, const char*)
     Add(s, "bindkey", "Wheel key: " + KeyName(Get(WheelKey)), MW3NCP_UI_BUTTON);
     Add(s, "bindpad", std::string("Wheel button: ") + PadName(Get(PadButton)), MW3NCP_UI_BUTTON);
     for (const Setting& x : g_set) if (x.label) Add(s, x.key, x.label, x.type, x.value, x.minimum, x.maximum, x.step);
-    Add(s, "download", "Download the latest emotes (550 MB)", MW3NCP_UI_BUTTON);
+    Add(s, "download", "Download the latest emotes (600 MB)", MW3NCP_UI_BUTTON);
     Add(s, "extra", "Download the extra emotes (3.4 GB)", MW3NCP_UI_BUTTON);
     Add(s, "import", "Import zips from plugins\\vi_emotes", MW3NCP_UI_BUTTON);
     g_core->PluginMessagePublish(MW3NCP_UI_SECTION, &s, sizeof(s));

@@ -15,7 +15,7 @@ Multiplayer, so it is never loaded there.
 1. Install NCP. The wheel is `plugins\vi_emotes.dll`, signed by the project, so it needs no setup. To turn it off, set
    `[Plugins] EmotesEnabled=0` in `mw3ncp_config.ini`.
 2. Get the emotes. They are **not** part of NCP. Either:
-   - hold **B** on the keyboard in a level and accept the download (latest VI Emotes release, about 550 MB, checked against GitHub's
+   - hold **B** on the keyboard in a level and accept the download (latest VI Emotes release, about 600 MB, checked against GitHub's
      SHA-256), or
    - put the release zip, or its unpacked `scripts` folder, in `<game>\plugins\vi_emotes\` and restart.
 
@@ -25,9 +25,9 @@ Multiplayer, so it is never loaded there.
 them with music. They are off by default and are a separate download: 2.4 GB, or 3.4 GB with their props (3.6 GB
 once installed). The download needs about as much free space again while it installs.
 
-- Turn on **Extra emotes** in the plugin menu (F8), or set `[Emotes] ExtraEmotes=1`. If they are not installed yet, a
-  window offers the download: the full pack (`fortnite-full-1.2.0`) and its finger fix (`fortnite-fingers-1.3.1`), both
-  fixed versions checked against their SHA-256. A dropped connection carries on where it stopped.
+- The wheel offers them right after the standard emotes, and once more later if you only have those. You can also turn on
+  **Extra emotes** in the plugin menu (F8), or set `[Emotes] ExtraEmotes=1`. The download is the full pack (`fortnite-full-1.2.0`) and its finger fix (`fortnite-fingers-1.3.1`), both
+  fixed versions checked against their SHA-256. A dropped connection, or closing the game, carries on where it stopped.
 - **Props** (`[Emotes] Props=1`, on by default) adds the props pack, `VI-Emotes-Props-Update-1.4.0.zip` of
   `fortnite-props-1.4.0`: the guitars, karts, thrones and so on of 357 emotes. The plugin turns them into Modern Warfare 3
   models as you play, so they are lit and shadowed like the rest of the level. Nothing is converted or bundled beforehand.

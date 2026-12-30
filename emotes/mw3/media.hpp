@@ -31,6 +31,7 @@ inline std::atomic<int> g_state{kIdle};
 inline std::atomic<int> g_percent{0};
 inline std::atomic<bool> g_cancel{false};
 inline char g_message[256] = ""; // written by the worker before it changes g_state
+inline std::atomic<bool> g_hold{false}; // the extra emotes wait: somebody plays with others just now, and the line is theirs
 
 inline std::wstring Root() // <game>\plugins\vi_emotes
 {
@@ -252,23 +253,41 @@ inline bool RoomFor(unsigned long long bytes)
 
 struct Package { const char *url, *sha256; unsigned long long size; Kind kind; }; // sha256: "" when GitHub gave none
 
-// Downloads to DownloadFile() and checks it, carrying on after a dropped connection. Says why itself when it fails.
-// before, all: bytes of the whole job, for the percentage.
+// Which package the begun download belongs to, in a file beside it.
+inline std::wstring DownloadOf() { return Root() + L"\\download.of"; }
+inline std::string KeyOf(const Package& p) { return std::string(p.sha256[0] ? p.sha256 : p.url) + " " + std::to_string(p.size); }
+inline void DropDownload() { DeleteFileW(DownloadFile().c_str()); DeleteFileW(DownloadOf().c_str()); }
+
+// Downloads to DownloadFile() and checks it, carrying on after a dropped connection, and where it stopped when the game
+// was closed meanwhile. Says why itself when it fails. before, all: bytes of the whole job, for the percentage.
 inline bool Fetch(const Package& p, unsigned long long before, unsigned long long all)
 {
     FILE* f = nullptr;
-    if (_wfopen_s(&f, DownloadFile().c_str(), L"wb") || !f) { Finish(kFailed, "The emote download could not be saved."); return false; }
     Sha256 hash;
-    std::vector<char> buf(1 << 18);
+    std::vector<char> buf(1 << 18), of;
     unsigned long long total = 0;
     bool saved = true;
+    const std::string key = KeyOf(p);
+    if (ReadFileTo(DownloadOf(), of) && std::string(of.begin(), of.end()) == key && !_wfopen_s(&f, DownloadFile().c_str(), L"r+b") && f) {
+        size_t n = 0;
+        while (!g_cancel && total <= p.size && (n = fread(buf.data(), 1, buf.size(), f)) > 0) { hash.Add(buf.data(), static_cast<DWORD>(n)); total += n; }
+        if (total > p.size) { fclose(f); DropDownload(); Finish(kFailed, "The emote download was incomplete or damaged. Try again."); return false; }
+        if (!g_cancel) _fseeki64(f, 0, SEEK_END); // (reading and writing in turn wants this in between)
+        g_percent = static_cast<int>((before + total) * 100 / all);
+    } else {
+        FILE* k = nullptr;
+        if (!_wfopen_s(&k, DownloadOf().c_str(), L"wb") && k) { fwrite(key.data(), 1, key.size(), k); fclose(k); }
+        if (_wfopen_s(&f, DownloadFile().c_str(), L"wb") || !f) { Finish(kFailed, "The emote download could not be saved."); return false; }
+    }
+    const auto held = [&p] { return g_hold && p.kind != kStandard && !g_cancel; };
     for (int failures = 0; saved && !g_cancel && total < p.size && failures < 5;) {
         if (failures) Sleep(2000);
+        while (held()) Sleep(500);
         const unsigned long long start = total;
         Http http;
         DWORD got = 0;
         if (http.Get(Wide(p.url), total))
-            while (saved && !g_cancel && total < p.size && WinHttpReadData(http.request, buf.data(), static_cast<DWORD>(buf.size()), &got) && got) {
+            while (saved && !g_cancel && !held() && total < p.size && WinHttpReadData(http.request, buf.data(), static_cast<DWORD>(buf.size()), &got) && got) {
                 saved = fwrite(buf.data(), 1, got, f) == got;
                 hash.Add(buf.data(), got);
                 total += got;
@@ -278,8 +297,9 @@ inline bool Fetch(const Package& p, unsigned long long before, unsigned long lon
     }
     saved = fclose(f) == 0 && saved;
     if (saved && total == p.size && (!p.sha256[0] || hash.Hex() == p.sha256)) return true;
-    DeleteFileW(DownloadFile().c_str());
-    Finish(kFailed, g_cancel ? "Emote download stopped." : "The emote download was incomplete or damaged. Try again.");
+    const bool part = saved && total < p.size; // what is there is good, and the next try goes on from it
+    if (!part) DropDownload();
+    Finish(kFailed, g_cancel ? "Emote download stopped." : part ? "The emote download was interrupted. It goes on later." : "The emote download was incomplete or damaged. Try again.");
     return false;
 }
 
@@ -314,7 +334,7 @@ inline void Download()
     if (!RoomFor(size * 5 / 2)) return;
     if (!Fetch({ url.c_str(), digest.c_str(), size, kStandard }, 0, size)) return;
     const bool ok = Unpack(DownloadFile(), kStandard);
-    DeleteFileW(DownloadFile().c_str());
+    DropDownload();
     Finish(ok ? kDone : kFailed, ok ? "Emotes installed." : "The downloaded emotes could not be unpacked.");
 }
 
@@ -351,7 +371,7 @@ inline void DownloadExtra()
         if (!Wanted(p)) continue;
         if (!Fetch(p, before, total)) return;
         const bool ok = Unpack(DownloadFile(), p.kind);
-        DeleteFileW(DownloadFile().c_str());
+        DropDownload();
         if (!ok) return Finish(kFailed, "The extra emotes could not be unpacked.");
         MarkDone(p);
         before += p.size;
@@ -387,6 +407,14 @@ inline void StartDownload(bool extra)
 {
     if (Begin()) std::thread(extra ? detail::DownloadExtra : detail::Download).detach();
 }
+
+// What the player has said yes to and does not have yet: it is fetched one after the other, and gone on with at the next
+// start of the game. NCP's loader writes the same note when a live event is installed (update_checker.cpp AskAboutEmotes).
+enum Want { kWantStandard = 1, kWantExtra = 2 };
+inline std::wstring StateFile() { return Root().substr(0, Root().find_last_of(L'\\')) + L"\\..\\mw3ncp_state.ini"; }
+inline int Wanted() { return static_cast<int>(GetPrivateProfileIntW(L"Emotes", L"Fetch", 0, StateFile().c_str())) & 3; }
+inline void SetWanted(int what) { WritePrivateProfileStringW(L"Emotes", L"Fetch", what ? std::to_wstring(what).c_str() : nullptr, StateFile().c_str()); }
+inline bool HaveStandard() { return Exists(Root() + L"\\scripts\\lib\\vi_emotes_rdr.luau") && Exists(Data() + L"\\poses"); }
 
 // Unpacks the zips the player put in the folder. Returns false when there are none (or they were already imported).
 inline bool StartImport(bool again)

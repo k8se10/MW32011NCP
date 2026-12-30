@@ -35,6 +35,7 @@
 //   not offered, and wherever it is installed it is deleted from the disk, with all its files, at the next start of the
 //   game before anything loads. leaves: files it writes by itself below plugins\, deleted along with it. askAgainHours: a player
 //   who said no is asked again after this long, for things that are over soon; absent: never again for that revision.
+//   emotes: true (v0.0.8 on): whoever says yes is also asked whether they want the emote packs they do not have yet.
 // The player is always asked. The package is <tag>.zip plus <tag>.zip.sig on that GitHub release and goes through the
 // same size, digest and signature checks and the same install as an update. It may only hold plugins\<id>.dll, its .sig
 // (the loader loads it by that signature, see plugin_host.cpp) and files in subfolders of plugins\. Installed and
@@ -1049,6 +1050,7 @@ struct Addon {
     bool fix = false;
     std::vector<std::string> leaves;
     int revision = 0, askAgainHours = 0;
+    bool emotes = false; // it is more fun with emotes: whoever takes it is asked about those, too
     int64_t until = 0;
     std::vector<std::string> ncp;
 };
@@ -1086,6 +1088,7 @@ bool ParseAddon(const JVal& v, Addon& out)
     if (!game || game->type != JVal::Str || !KnownGame(game->str)) return false;
     out.game = game->str;
     if (const JVal* again = v.Get("askAgainHours"); again && again->type == JVal::Num && again->num >= 1 && again->num <= 8760) out.askAgainHours = static_cast<int>(again->num);
+    if (const JVal* emotes = v.Get("emotes"); emotes && emotes->type == JVal::Bool) out.emotes = emotes->num != 0;
     for (const JVal& r : ncp->arr) if (r.type == JVal::Str) out.ncp.push_back(r.str);
     if (const JVal* leaves = v.Get("leaves"); leaves && leaves->type == JVal::Arr) for (const JVal& f : leaves->arr) {
         if (f.type != JVal::Str || f.str.size() > 200 || !MayDelete(f.str) || f.str.find_first_of("*?\r\n") != std::string::npos) return false;
@@ -1164,6 +1167,32 @@ void FinishAddons()
     ModalShowOrUpdate((g_installed + " is ready.\n\nRestart the game to use it.\n\nA / Enter to continue:").c_str(), 0);
 }
 
+// Whoever says yes to a live event can have the emotes for it, too: two packs, with their sizes. Only what is wanted is
+// noted here; the emote wheel fetches it in the background (emotes/mw3/media.hpp Wanted) and goes on after a restart.
+void AskAboutEmotes()
+{
+    const std::string state = StatePath(), config = Path("mw3ncp_config.ini"), folder = "plugins\\vi_emotes\\";
+    if (!FileExists(Path("plugins\\vi_emotes.dll")) || !GetPrivateProfileIntA("Plugins", "EmotesEnabled", 1, config.c_str())) return;
+    const int had = static_cast<int>(GetPrivateProfileIntA("Emotes", "Fetch", 0, state.c_str())) & 3;
+    const bool small_ = (had & 1) || FileExists(Path((folder + "scripts\\lib\\vi_emotes_rdr.luau").c_str()));
+    const bool large = (had & 2) || FileExists(Path((folder + "extra\\scripts\\lib\\vi_emotes_rdr_part1.luau").c_str()));
+    int want = had;
+    if (!small_) {
+        if (AskPlayer("EMOTES: STANDARD PACK\n\nDo you want emotes for it? Over 150 of them, with their music, on a wheel.\n\n"
+            "Download: 600 MB. Installed: 600 MB.\n\n"
+            "A / Enter: yes, download them in the background\nB / Esc: no thanks\n\n"
+            "They come from the VI Emotes project on GitHub, not from MW32011NCP. You can get them later, too: open the emote wheel.") != 1) return;
+        want |= 1;
+    }
+    if (!large && AskPlayer("EMOTES: LARGE PACK\n\nDo you want the large pack too? More than 1,100 more emotes, with the things they hold.\n\n"
+            "Download: 3.4 GB. Installed: 3.6 GB (5.5 GB of free space is needed while it downloads).\n\n"
+            "A / Enter: yes, download it too\nB / Esc: no thanks\n\n"
+            "It is a fan-made release by CheesyPoofs346 on GitHub, not part of MW32011NCP. It takes a while; it goes on by itself the next time you play.") == 1) want |= 2;
+    if (want == had) return;
+    WritePrivateProfileStringA("Emotes", "Fetch", std::to_string(want).c_str(), state.c_str());
+    Log("[addons] emotes wanted: %s", want == 3 ? "both packs" : want == 1 ? "the standard pack" : "the large pack");
+}
+
 void OfferAddon(const Addon& a)
 {
     const std::string state = StatePath(), skipKey = a.id + ".skipped", whenKey = a.id + ".skippedAt";
@@ -1202,6 +1231,7 @@ void OfferAddon(const Addon& a)
         Log("[addons] player skipped %s r%d", a.id.c_str(), a.revision);
     }
     if (answer != 1) return;
+    if (a.emotes) AskAboutEmotes();
 
     g_working = kToTheEnd;
     bool ok = FetchToStaging(asset, title.c_str()) && AddonPackageOk(a.id) && WriteRecord(a);

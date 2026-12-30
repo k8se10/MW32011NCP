@@ -27,7 +27,8 @@ int g_answer = 1, g_asked = 0, g_failed = 0;
 std::string g_modal;
 void Show(int, const char* t, unsigned f) { g_modal = t; if (f == kFlagCancelable) ++g_asked; }
 int Update(int, const char* t, unsigned) { g_modal = t; return 1; }
-int Take(int) { return g_answer; }
+std::string g_noTo; // a question with this in it is answered with no
+int Take(int) { return !g_noTo.empty() && g_modal.find(g_noTo) != std::string::npos ? 2 : g_answer; }
 int Shown(int) { return 1; }
 
 } // namespace
@@ -176,6 +177,21 @@ int main(int argc, char** argv)
     HANDLE busy = CreateFileA(dll.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr); FinishPendingUpdateWork(); PrepareAddons(); LoadPlugins();
     Check(FileExists(dll) && FileExists(Path("plugins\\dummy_addon.addon")) && !GetModuleHandleA("dummy_addon.dll"), "expired but held open: still there, not loaded"); CloseHandle(busy);
     TerminateHooksForTest(); PrepareAddons(); Check(!FileExists(dll) && !FileExists(Path("plugins\\dummy_addon.addon")), "and deleted at the start after that"); quiet();
+
+    // --- A live event: whoever takes it is asked about the emote packs they do not have ---
+    {
+        const std::string ev = With(two, "\"revision\"", "\"emotes\": true, \"revision\""), st = StatePath(); const auto clean = [&] { TerminateHooksForTest(); DeleteFileA(dll.c_str()); DeleteFileA((dll + ".sig").c_str()); DeleteFileA(Path("plugins\\dummy_addon.addon").c_str()); WritePrivateProfileStringA("Addons", nullptr, nullptr, st.c_str()); };
+        const auto wanted = [&] { return static_cast<int>(GetPrivateProfileIntA("Emotes", "Fetch", 0, st.c_str())); }; const auto forget = [&] { WritePrivateProfileStringA("Emotes", nullptr, nullptr, st.c_str()); }; Check(!ev.empty(), "an entry with emotes");
+        List(ev); clean(); Run(1); Check(g_asked == 1 && !wanted() && FileExists(dll), "emotes: without the emote plugin nobody is asked about them");
+        Write(Path("plugins\\vi_emotes.dll"), "x"); clean(); Run(1); Check(g_asked == 3 && wanted() == 3 && FileExists(dll), "emotes: asked about both packs, both wanted, and the event is installed");
+        clean(); Run(1); Check(g_asked == 1 && wanted() == 3, "emotes: not asked again about what is on its way"); forget();
+        g_noTo = "LARGE PACK"; clean(); Run(1); Check(g_asked == 3 && wanted() == 1 && FileExists(dll), "emotes: only the standard pack"); forget();
+        g_noTo = "STANDARD PACK"; clean(); Run(1); Check(g_asked == 2 && !wanted() && FileExists(dll), "emotes: none, and the event is installed all the same");
+        for (const char* d : { "plugins\\vi_emotes", "plugins\\vi_emotes\\scripts", "plugins\\vi_emotes\\scripts\\lib" }) CreateDirectoryA(Path(d).c_str(), nullptr); Write(Path("plugins\\vi_emotes\\scripts\\lib\\vi_emotes_rdr.luau"), "x");
+        g_noTo.clear(); clean(); Run(1); Check(g_asked == 2 && wanted() == 2, "emotes: with the standard pack here, only the large one is asked about"); forget();
+        Write(Path("mw3ncp_config.ini"), "[Plugins]\r\nEnabled=0\r\nEmotesEnabled=0\r\n"); clean(); Run(1); Check(g_asked == 1 && !wanted(), "emotes: turned off, so nobody is asked"); Write(Path("mw3ncp_config.ini"), "[Plugins]\r\nEnabled=0\r\n");
+        List(two); clean(); Run(1); Check(g_asked == 1 && !wanted(), "emotes: an add-on that does not say so does not ask"); clean(); DeleteFileA(Path("plugins\\vi_emotes.dll").c_str()); quiet();
+    }
 
     // --- An add-on that crashes the game while it starts ---
     List(fix); WritePrivateProfileStringA("Addons", nullptr, nullptr, StatePath().c_str()); Run(1); WritePrivateProfileStringA("Addons", "UnfinishedStarts", "0", StatePath().c_str());
