@@ -808,8 +808,8 @@ Check the [known gaps](#status-and-known-gaps) first: listed items are already b
 | **A controller that reconnects in another slot** is found again without a restart | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
 | **A closed menu no longer keeps the controls** | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
 | **Characters keep all their parts in full scenes:** there is room for more animated models at once | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
-| **You are asked which emote packs you want** (standard, 600 MB; large, 3.4 GB), and a download that was cut off carries on where it stopped | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
-| **Updates and add-ons run to the end** once you said yes, then the game opens again by itself | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
+| **You are asked which emote packs you want** (standard, 600 MB; large, 3.4 GB), and a download that was cut off carries on where it stopped | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
+| **Updates and add-ons run to the end** once you said yes, then the game opens again by itself | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 
 <a href="https://github.com/k8se10/MW32011NCP/blob/main/PATCHNOTES.md"><img src="https://img.shields.io/badge/All_changes_in_v0.0.8-a78bfa?style=for-the-badge" alt="All changes in v0.0.8"></a>
 
