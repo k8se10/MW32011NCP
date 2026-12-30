@@ -37,6 +37,21 @@
 #include "../third_party/streamline/include/sl_matrix_helpers.h"
 #include "overlay_hud.h" // GetLastKnownRenderDevice/GetRealScreenSize
 
+extern "C" bool PluginMovesWithCameraX64(); // core_plugin_api_x64.cpp
+
+// A plugin shows something that moves along with the camera (one's own body, the inside of a vehicle that carries one).
+// DLSS is told how the camera moved and takes such a thing for one that stands in the world: it smears, and seems to come
+// after. So while there is one and the camera moves, what was before does not count. Standing still nothing changes.
+static void MovesWithCameraX64(sl::Constants& c)
+{
+    static sl::float3 s_at{}, s_way{};
+    const float went = fabsf(c.cameraPos.x - s_at.x) + fabsf(c.cameraPos.y - s_at.y) + fabsf(c.cameraPos.z - s_at.z);
+    const float turned = fabsf(c.cameraFwd.x - s_way.x) + fabsf(c.cameraFwd.y - s_way.y) + fabsf(c.cameraFwd.z - s_way.z);
+    s_at = c.cameraPos;
+    s_way = c.cameraFwd;
+    if (PluginMovesWithCameraX64() && (went >= 0.05f || turned >= 0.0015f)) c.reset = sl::Boolean::eTrue;
+}
+
 extern void LogFromController(const char* msg); // dllmain.cpp
 extern "C" bool IsStreamlineInitializedX64(); // streamline_integration_x64.cpp,
     // 2026-09-26 -- see its own comment for the full rationale. MSVC (unlike
@@ -464,6 +479,7 @@ void UpdateStreamlineCameraMatricesX64(const float pos[3], const float fwd[3],
 
     // [Developer] DlssTestNoHistory: throw away DLSS's history every frame, to tell a temporal artifact (history,
     // motion vectors, missing jitter) from one in this frame's own inputs.
+    MovesWithCameraX64(constants);
     if (g_modConfig.dlssTestNoHistory) constants.reset = sl::Boolean::eTrue;
     bool ok = StreamlineSetConstantsX64(constants);
     if (heartbeat) {
@@ -699,6 +715,7 @@ void UpdateStreamlineCameraFromEngineViewX64(void* engineState)
 
     // [Developer] DlssTestNoHistory: throw away DLSS's history every frame, to tell a temporal artifact (history,
     // motion vectors, missing jitter) from one in this frame's own inputs.
+    MovesWithCameraX64(constants);
     if (g_modConfig.dlssTestNoHistory) constants.reset = sl::Boolean::eTrue;
     bool ok = StreamlineSetConstantsX64(constants);
     if (heartbeat) {

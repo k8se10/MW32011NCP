@@ -5319,6 +5319,28 @@ extern "C" void ForceReleaseStuckKbuttonsX64()
         g_gateWindowSetTicksX64 = 0;
     }
 
+    // The same bit, left behind by a menu that was closed from a script or a menu row instead of by the player. No menu is
+    // open (the engine's own count says so) and the engine still routes input to one: the next key on the keyboard takes it
+    // back, a controller has none to press, and could not move. Taken back here once that has been so for a quarter of a
+    // second. First seen and fixed by a plugin (2026-12-29). Only trusted once bit and count have been seen to go together.
+    if (g_menuActiveGateFlag) {
+        static bool s_seenTogether = false;
+        static DWORD s_leftSinceMs = 0;
+        static int s_told = 0;
+        const bool menuHasInput = (*g_menuActiveGateFlag & 0x10u) != 0;
+        const int openMenus = GetMenuStackDepthX64();
+        if (menuHasInput && openMenus > 0 && openMenus <= 16) s_seenTogether = true;
+        if (!menuHasInput || openMenus != 0 || !s_seenTogether) {
+            s_leftSinceMs = 0;
+        } else if (s_leftSinceMs == 0) {
+            s_leftSinceMs = nowMs ? nowMs : 1;
+        } else if (nowMs - s_leftSinceMs >= 250) {
+            *g_menuActiveGateFlag &= ~0x10u;
+            s_leftSinceMs = 0;
+            if (s_told++ < 20) LogFromController("[x64-gate-window] a closed menu still had the input: taken back");
+        }
+    }
+
     switch (g_autoUnstickState) {
         case AutoUnstickState::Idle:
             if (!g_autoUnstickDoneForThisLevel && pmoveLiveNow) {
@@ -9963,6 +9985,36 @@ char g_readyUpSuffixX64[96] = "";   // "to ready up: NN" tail of the native text
 
 void __fastcall Hook_HudElemTextDrawX64(uint32_t clientNum, const char* text, void* elem, void* layout)
 {
+    // The engine draws the button's icon inside this very text itself (engine_glyphs_x64.cpp), and our own overlay stays out
+    // of it. Hiding the game's text here as well left no ready-up prompt at all in v0.0.7. Only the word is put right: on a
+    // controller the button is held, not pressed.
+    if (EngineGlyphs_ReplacesOverlayX64()) {
+        if (text && LooksSaneX64(reinterpret_cast<uintptr_t>(text))) {
+            static char s_held[256]; // the game's main thread only
+            bool ours = false;
+            __try {
+                if (strstr(text, "to ready up")) {
+                    InterlockedExchange(&g_hudElemReadyTextSeenTickX64, static_cast<LONG>(GetTickCount()));
+                    const char* press = EngineGlyphs_HasIconX64(text) ? strstr(text, "Press ") : nullptr;
+                    if (press && strlen(text) < sizeof(s_held)) {
+                        strcpy_s(s_held, text);
+                        memcpy(s_held + (press - text), "Hold", 4);
+                        memmove(s_held + (press - text) + 4, s_held + (press - text) + 5, strlen(s_held + (press - text) + 5) + 1);
+                        ours = true;
+                    }
+                }
+            } __except (EXCEPTION_EXECUTE_HANDLER) {
+                ours = false;
+            }
+            if (ours) {
+                g_realHudElemTextDrawX64(clientNum, s_held, elem, layout);
+                return;
+            }
+        }
+        g_realHudElemTextDrawX64(clientNum, text, elem, layout);
+        return;
+    }
+
     bool suppress = false;
     if (text && LooksSaneX64(reinterpret_cast<uintptr_t>(text))) {
         __try {

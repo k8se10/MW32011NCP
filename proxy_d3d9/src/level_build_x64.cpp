@@ -289,12 +289,18 @@ DWORD WINAPI Auto(LPVOID)
         char text[300];
         int percent = 0;
         bool putOff = false;
+        // Whoever installed it wanted it, so it runs to its end and one stray Esc does not throw it away (since v0.0.8). Only
+        // when nothing has moved for ten minutes can it be stopped: nobody is ever locked out of the game by it.
+        int lastPercent = -1;
+        ULONGLONG movedMs = GetTickCount64();
         LevelBuild::State s;
         while ((s = LevelBuild::Get(&percent, text, sizeof(text))) == LevelBuild::kWaiting || s == LevelBuild::kRunning) {
-            Show(w.name + "\n\nGetting it ready from your own game files. This happens once and takes a few minutes.\n\n" + text + ": " + std::to_string(percent) + "%\n" + Bar(percent) + "\n\nEsc / B: not now",
-                kModalFlagBusy | kModalFlagHold | kModalFlagCancelable);
+            if (percent != lastPercent) { lastPercent = percent; movedMs = GetTickCount64(); }
+            const bool stuck = GetTickCount64() - movedMs > 10 * 60 * 1000;
+            Show(w.name + "\n\nGetting it ready from your own game files. This happens once and takes a few minutes.\n\n" + text + ": " + std::to_string(percent) + "%\n" + Bar(percent) + (stuck ? "\n\nNothing has moved for a while. Esc / B: stop it, it starts again with the game" : "\n\nThe game goes on by itself when it is done."),
+                kModalFlagBusy | kModalFlagHold | (stuck ? kModalFlagCancelable : 0));
             Sleep(250);
-            if (TakeTaggedModalChoice(kLevelModal) == ModalChoice::Cancel) { putOff = true; LevelBuild::Cancel(); }
+            if (TakeTaggedModalChoice(kLevelModal) == ModalChoice::Cancel && stuck) { putOff = true; LevelBuild::Cancel(); }
         }
         { std::lock_guard<std::mutex> l(g_lock); g_name.clear(); }
         if (s == LevelBuild::kDone) {

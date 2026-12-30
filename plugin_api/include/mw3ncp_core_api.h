@@ -50,7 +50,9 @@ extern "C" {
 // (GetPassView) and depth buffer sits behind the gun and is covered by the world wherever the world is nearer, like
 // real scene geometry. AcquireViewmodelMask gives the gun's shape as a texture, for effects drawn later (scene pass)
 // that must not cover the gun. Both share the core mod's one hook on that draw with ray tracing, on or off.
-#define MW3NCP_CORE_API_VERSION 9u
+// v10 (2026-12-30): SetMovesWithCamera. And frame callbacks come whatever size the game draws at: v0.0.7 only called them
+// while the back buffer was the render target, which without render scale is never the case.
+#define MW3NCP_CORE_API_VERSION 10u
 
 // Which game executable NCP is running in.
 #define MW3NCP_GAME_UNKNOWN 0
@@ -387,6 +389,13 @@ typedef struct MW3NCP_CoreAPI {
     int (*StartLevelBuild)(const char* folder, const char* levels, unsigned int needMb);
     int (*GetLevelBuild)(int* percent, char* text, unsigned int textSize); // an MW3NCP_LevelBuildState; text: what it does, or what went wrong
     void (*CancelLevelBuild)(void);
+
+    // ---- DLSS (v10) ----------------------------------------------------------------------------------------------
+    // Say 1 while you show something that moves along with the camera (the player's own body, the inside of a vehicle that
+    // carries them), and 0 when it is gone. DLSS builds each picture out of the ones before and takes such a thing for one
+    // that stands in the world, so it smears. While it is 1 and the camera moves, older pictures are not used. It costs
+    // some smoothness of edges, so say it only while the thing is really seen. No effect without DLSS.
+    void (*SetMovesWithCamera)(int on);
 } MW3NCP_CoreAPI;
 
 #ifdef __cplusplus

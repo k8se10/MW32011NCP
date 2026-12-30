@@ -4,6 +4,7 @@
 // the NcpCore_GetCoreApi export at the bottom of this file. Everything that needs the hook file's internals goes
 // through the small NcpBridge_* functions defined at the end of analog_input_hooks_x64.cpp.
 
+#include <atomic>
 #include <windows.h>
 #include <cstdio>
 #include <cstring>
@@ -246,6 +247,9 @@ int Core_StartLevelBuild(const char* folder, const char* levels, unsigned int ne
 }
 int Core_GetLevelBuild(int* percent, char* text, unsigned int textSize) { return static_cast<int>(LevelBuild::Get(percent, text, textSize)); }
 void Core_CancelLevelBuild() { LevelBuild::Cancel(); }
+
+std::atomic<bool> g_movesWithCamera{ false };
+void Core_SetMovesWithCamera(int on) { g_movesWithCamera = on != 0; }
 
 // ---- live state ----
 int Core_GetControllerState(MW3NCP_ControllerState* out)
@@ -645,6 +649,7 @@ MW3NCP_CoreAPI g_coreApi = {
     &Core_StartLevelBuild,
     &Core_GetLevelBuild,
     &Core_CancelLevelBuild,
+    &Core_SetMovesWithCamera,
 };
 
 } // namespace
@@ -673,6 +678,8 @@ void OnNspEventForPlayer(const char* /*topic*/, const void* data, unsigned int s
     ShowOverlayMessage(text, 6000);
     LogFromController(text);
 }
+
+extern "C" bool PluginMovesWithCameraX64() { return g_movesWithCamera; }
 
 extern "C" __declspec(dllexport) const MW3NCP_CoreAPI* NcpCore_GetCoreApi()
 {

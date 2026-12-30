@@ -1504,6 +1504,7 @@ void DrawOverlayMessage(void* device)
     // under it), and only while a dismiss-required modal is up, matching the original per-frame cost.
     bool dismissPressed = false;
     bool cancelPressed = false;
+    bool inFront = true;
     if (g_overlayRequiresDismiss) {
         // Real dismiss input, checked every frame this message is up. This is a
         // CONTROLLER project first -- the original pass here only checked keyboard/
@@ -1530,6 +1531,17 @@ void DrawOverlayMessage(void* device)
         // read so holding it through a dismissal can't skip the next modal (see g_modalDismissArmed).
         constexpr unsigned short kXInputGamepadB = 0x2000;
         cancelPressed = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0 || (xiButtons & kXInputGamepadB) != 0;
+
+        // Those are read whatever window is in front. Somebody who types, clicks or plays something else on another screen
+        // must not answer a notice of the game (2026-12-30: a level build was called off that way). And whoever comes back
+        // to the game with a click or a key held down has to let go of it first.
+        DWORD frontProcess = 0;
+        const HWND front = GetForegroundWindow();
+        if (front) GetWindowThreadProcessId(front, &frontProcess);
+        if (front && frontProcess != GetCurrentProcessId()) {
+            dismissPressed = cancelPressed = false;
+            inFront = false;
+        }
     }
 
     // Render-thread-only snapshot of the active modal's text, so drawing never reads g_overlayText while another
@@ -1546,7 +1558,9 @@ void DrawOverlayMessage(void* device)
     if (g_overlayRequiresDismiss) {
         const bool busy = (g_overlayModalFlags & kModalFlagBusy) != 0;
         const bool cancelable = (g_overlayModalFlags & kModalFlagCancelable) != 0;
-        if (!dismissPressed && !cancelPressed) {
+        if (!inFront) {
+            g_modalDismissArmed = false;
+        } else if (!dismissPressed && !cancelPressed) {
             g_modalDismissArmed = true;
         } else if (g_modalDismissArmed && elapsed > 200 && ((!busy && dismissPressed) || (cancelable && cancelPressed))) {
             // Armed (every dismiss input released at least once since this modal appeared) plus the original 200ms
@@ -1882,6 +1896,7 @@ void PrewarmGlyphIconTextures(void* device)
 // EndScenes (heavy, and it showed as flicker). Hint drawing and request-consumption now happen only on the visible
 // pass; requests made during offscreen passes simply wait for it. Fails open after 30 consecutive non-matching
 // EndScenes so a size mismatch can never hide the overlay permanently.
+static bool g_scenePassIsFinal = false; // this EndScene holds the finished picture (IsPluginFramePass, asked once per scene)
 bool IsVisiblePresentationPass(void* device)
 {
     typedef HRESULT(WINAPI* GetBackBuffer_t)(void* This, UINT iSwapChain, UINT iBackBuffer, DWORD Type, void** ppBackBuffer);
@@ -1904,6 +1919,10 @@ bool IsVisiblePresentationPass(void* device)
     if (rt) reinterpret_cast<Release_t>((*reinterpret_cast<void***>(rt))[kSurfaceReleaseVtableIndex])(rt);
     if (bb) reinterpret_cast<Release_t>((*reinterpret_cast<void***>(bb))[kSurfaceReleaseVtableIndex])(bb);
     if (same) { s_consecutiveMismatch = 0; return true; }
+#if defined(_M_X64) || defined(_WIN64)
+    // Without render scale the whole picture is drawn smaller than the screen and enlarged afterwards: then it is that one.
+    if (g_scenePassIsFinal) return true;
+#endif
     return ++s_consecutiveMismatch >= 30;
 }
 
@@ -2815,6 +2834,52 @@ bool IsRenderingToBackBuffer(void* device)
     if (bb) reinterpret_cast<Release_t>((*reinterpret_cast<void***>(bb))[kSurfaceReleaseVtableIndex])(bb);
     return same;
 }
+
+#if defined(_M_X64) || defined(_WIN64)
+// Whether plugins get their frame callback on this EndScene: the pass that holds the finished picture.
+// That is the back buffer when render scale is on. Without it the engine never draws more than 1280x720: it draws the
+// whole frame, menus included, into a target of that size and enlarges it afterwards, so no scene ever ends on the back
+// buffer of a larger screen. Until v0.0.8 plugins were then never called at all (the emote wheel, live events).
+// So once no scene has ended on the back buffer for a while, the largest target with the screen's own proportions counts.
+// The blur and tint targets are square (2048x2048) or smaller.
+bool IsPluginFramePass(void* device)
+{
+    static int s_elsewhere = 0;          // scenes that ended somewhere else, since the last one on the back buffer
+    static UINT s_largest = 0, s_next = 0; // the widest such target of the last stretch, and of the one going on
+    static int s_stretch = 0;
+    if (IsRenderingToBackBuffer(device)) { s_elsewhere = 0; s_largest = s_next = 0; s_stretch = 0; return true; }
+
+    typedef HRESULT(WINAPI* GetBackBuffer_t)(void* This, UINT iSwapChain, UINT iBackBuffer, DWORD Type, void** ppBackBuffer);
+    void** deviceVtbl = *reinterpret_cast<void***>(device);
+    void* rt = nullptr;
+    void* bb = nullptr;
+    SurfaceDesc rd{}, bd{};
+    const auto describe = [](void* surface, SurfaceDesc& out) {
+        return SUCCEEDED(reinterpret_cast<SurfaceGetDesc_t>((*reinterpret_cast<void***>(surface))[kSurfaceGetDescVtableIndex])(surface, &out));
+    };
+    bool known = SUCCEEDED(reinterpret_cast<GetRenderTarget_t>(deviceVtbl[kGetRenderTargetVtableIndex])(device, 0, &rt)) && rt && describe(rt, rd);
+    known = SUCCEEDED(reinterpret_cast<GetBackBuffer_t>(deviceVtbl[18])(device, 0, 0, 0, &bb)) && bb && describe(bb, bd) && known;
+    if (rt) reinterpret_cast<Release_t>((*reinterpret_cast<void***>(rt))[kSurfaceReleaseVtableIndex])(rt);
+    if (bb) reinterpret_cast<Release_t>((*reinterpret_cast<void***>(bb))[kSurfaceReleaseVtableIndex])(bb);
+    if (!known || !rd.Height || !bd.Height) return false;
+
+    const float target = static_cast<float>(rd.Width) / static_cast<float>(rd.Height), screen = static_cast<float>(bd.Width) / static_cast<float>(bd.Height);
+    const bool shaped = target > screen * 0.97f && target < screen * 1.03f;
+    if (shaped && rd.Width > s_next) s_next = rd.Width;
+    if (++s_stretch >= 60) { s_largest = s_next; s_next = 0; s_stretch = 0; }
+    if (++s_elsewhere < 60) return false;
+    // Nothing of the screen's proportions either: every scene is as good as another. Plugins are never left out altogether.
+    const bool ours = s_largest ? shaped && rd.Width >= s_largest : true;
+    static UINT s_told = 0;
+    if (ours && s_told != rd.Width) {
+        s_told = rd.Width;
+        char b[160];
+        sprintf_s(b, "[plugin-api] the game draws at its own %lux%lu for a %lux%lu screen: plugins are called there", rd.Width, rd.Height, bd.Width, bd.Height);
+        LogFromController(b);
+    }
+    return ours;
+}
+#endif
 
 // Consumes and draws every menu-hint slot accumulated so far THIS FRAME (see the big
 // comment above g_menuHintSlots for why menu hints need N slots, unlike the single
@@ -8576,6 +8641,9 @@ HRESULT WINAPI Hook_EndScene(void* device)
 {
     RtDiagOnFrameEndX64(); // developer-only counters, inert unless dump_shaders.txt exists
     PollDeviceRecoveryX64(device); // lost GPU device -> vid_restart
+#if defined(_M_X64) || defined(_WIN64)
+    g_scenePassIsFinal = IsPluginFramePass(device); // once per scene: it counts them
+#endif
     // Set inside the map-change-detection block below, consumed AFTER the
     // real g_origEndScene call further down this same function -- declared
     // here at function scope (not nested) so both sites can see it. See the
@@ -9122,7 +9190,7 @@ HRESULT WINAPI Hook_EndScene(void* device)
 
 #if defined(_M_X64) || defined(_WIN64)
     // Plugin frame callbacks, after NCP's own overlay. Not on the offscreen blur/tint passes, which also end scenes.
-    if (IsRenderingToBackBuffer(device)) NcpPluginRaiseFrameX64(device);
+    if (g_scenePassIsFinal) NcpPluginRaiseFrameX64(device);
 #endif
     HRESULT gpuSyncHr = g_origEndScene(device);
 

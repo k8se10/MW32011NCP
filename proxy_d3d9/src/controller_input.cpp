@@ -560,7 +560,7 @@ DWORD WINAPI XInputPollThreadProc(LPVOID)
                     g_lockedSource = LockedInputSource::XInput;
                     g_lockedXInputSlot = slot;
                     char buf[96];
-                    sprintf_s(buf, "[xinput] locked onto XInput slot %d for this session -- a slot change now needs a restart", slot);
+                    sprintf_s(buf, "[xinput] using the controller in slot %d", slot);
                     LogFromController(buf);
                     // Glyph-style auto-detect (2026-08-25) -- resolved ONCE here, at the
                     // same point the input SOURCE itself locks for the session, not on a
@@ -606,14 +606,34 @@ DWORD WINAPI XInputPollThreadProc(LPVOID)
             XINPUT_STATE state{};
             bool connected = g_XInputGetState &&
                 g_XInputGetState(static_cast<DWORD>(g_lockedXInputSlot), &state) == ERROR_SUCCESS;
+            static DWORD s_goneSinceMs = 0, s_lastLookMs = 0;
             if (connected) {
+                s_goneSinceMs = 0;
                 ApplyXInputStateToCache(g_lockedXInputSlot, state);
             } else {
-                // Same slot unplugged -- report disconnected but keep polling
-                // THIS slot every tick (no fallback, no rescan) so a replug
-                // into the SAME slot resumes working with no restart, matching
-                // "same slot is fine" from the user's own request.
+                // Same slot unplugged -- report disconnected and keep polling THIS slot
+                // every tick, so a replug into it resumes at once.
                 ApplyDisconnectedToCache(false);
+                // A wireless controller that lost its connection often comes back in another slot, and until v0.0.8
+                // that needed a restart of the game. Gone for two seconds: the others are looked at, once a second,
+                // and the first one with a controller is taken over. While ours is there no other slot is ever read.
+                const DWORD now = GetTickCount();
+                if (s_goneSinceMs == 0) s_goneSinceMs = now ? now : 1;
+                if (g_XInputGetState && now - s_goneSinceMs >= 2000 && now - s_lastLookMs >= 1000) {
+                    s_lastLookMs = now;
+                    for (int slot = 0; slot < 4; ++slot) {
+                        if (slot == g_lockedXInputSlot || g_XInputGetState(static_cast<DWORD>(slot), &state) != ERROR_SUCCESS) continue;
+                        char buf[96];
+                        sprintf_s(buf, "[xinput] the controller came back in slot %d (was %d)", slot, g_lockedXInputSlot);
+                        LogFromController(buf);
+                        g_lockedXInputSlot = slot;
+                        g_activeXInputSlot = slot;
+                        s_goneSinceMs = 0;
+                        connected = true;
+                        ApplyXInputStateToCache(slot, state);
+                        break;
+                    }
+                }
             }
             NotifyControllerConnectionChange(connected);
         } else { // LockedInputSource::DualSense

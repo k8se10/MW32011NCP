@@ -88,7 +88,11 @@ constexpr int kAddonModalTag = 0x4E435041; // 'NCPA'
 constexpr int kStartModalTag = 0x4E435053; // 'NCPS'
 int g_modalTag = kModalTag; // whose modal the shared download code updates (one thread only)
 constexpr unsigned kFlagCancelable = 1u, kFlagBusy = 2u, kFlagHold = 4u; // overlay_hud.h kModalFlag*
-unsigned g_working = kFlagBusy | kFlagHold | kFlagCancelable; // while something is downloaded: the player waits in the main menu, Esc / B puts it off
+// While something is downloaded the player waits in the main menu. Nobody has to download anything: that is asked first, and
+// "no" is always an answer. Whoever says yes has it to the end (since v0.0.8; one stray Esc threw it all away before). Only an
+// LTS version lets its player put an update off meanwhile. No connection for two minutes ends it as well, and they can play.
+constexpr unsigned kToTheEnd = kFlagBusy | kFlagHold;
+unsigned g_working = kToTheEnd;
 bool g_putOff = false; // they did
 
 std::string Path(const char* rel) { return std::string(GameDir()) + rel; }
@@ -620,7 +624,7 @@ int AskPlayer(const char* text)
 }
 
 std::string Bar(int percent) { std::string b = "["; for (int i = 0; i < 25; ++i) b += i * 4 < percent ? '#' : '-'; return b + "]"; }
-const char* HowToStop() { return g_working & kFlagCancelable ? "Esc / B: not now" : "It takes a moment."; }
+const char* HowToStop() { return g_working & kFlagCancelable ? "Esc / B: not now" : "The game goes on by itself when it is done."; }
 bool PutOff() // asked for again and again while something is downloaded
 {
     if (!g_putOff && (g_working & kFlagCancelable) && g_core.modalTakeChoice && g_core.modalTakeChoice(g_modalTag) == 2) { g_putOff = true; Log("[updater] put off by the player"); }
@@ -648,7 +652,7 @@ int AskSuggested(const char* tag, const std::string& currentStatus)
     if (!currentStatus.empty()) yours += " (" + currentStatus + ")";
     sprintf_s(text,
         "MW32011NCP UPDATE AVAILABLE\n\n%s is out. You have %s.\nWhat's new: %s\n\n"
-        "A / Enter: download and install it (ready the next time you start the game)\n"
+        "A / Enter: download and install it (you wait here, then the game opens again by itself)\n"
         "B / Esc: skip this version", tag, yours.c_str(), kReleasesPage);
     return AskPlayer(text);
 }
@@ -991,7 +995,7 @@ void CheckForNcpUpdate(const Version& current)
     if (required) {
         sprintf_s(headline, "CRITICAL MW32011NCP UPDATE\n\n%s fixes a critical problem in your version (v%s), so it is downloading now.",
             tag.c_str(), NCP_UPDATER_CURRENT_VERSION);
-        g_working = kFlagBusy | kFlagHold;
+        g_working = kToTheEnd;
     } else {
         const int answer = AskSuggested(tag.c_str(), status);
         if (answer == 0) {
@@ -1001,6 +1005,9 @@ void CheckForNcpUpdate(const Version& current)
         }
         if (answer < 0) return;
         sprintf_s(headline, "MW32011NCP %s", tag.c_str());
+        const JVal* mine = findEntry(current);
+        const JVal* line = mine ? mine->Get("status") : nullptr;
+        if (line && line->type == JVal::Str && line->str == "lts") g_working = kToTheEnd | kFlagCancelable;
     }
 
     char text[512];
@@ -1196,6 +1203,7 @@ void OfferAddon(const Addon& a)
     }
     if (answer != 1) return;
 
+    g_working = kToTheEnd;
     bool ok = FetchToStaging(asset, title.c_str()) && AddonPackageOk(a.id) && WriteRecord(a);
     if (ok) {
         std::vector<std::string> files;

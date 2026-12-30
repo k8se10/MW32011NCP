@@ -21,7 +21,7 @@ The mod does ship first-party plugins of its own (the netcode security plugin an
 | Path | What it is |
 |---|---|
 | [`include/mw3ncp_plugin_api.h`](include/mw3ncp_plugin_api.h) | The process-level ABI (API version 3). Hooks, memory, scanning, `GetCoreApi()`. |
-| [`include/mw3ncp_core_api.h`](include/mw3ncp_core_api.h) | The NCP-level ABI (Core API version 9). Config, controller, input, UI, events, plugin bus and blobs, drawing in the world and behind the gun, the loaded map, temporary settings, level building. |
+| [`include/mw3ncp_core_api.h`](include/mw3ncp_core_api.h) | The NCP-level ABI (Core API version 10). Config, controller, input, UI, events, plugin bus and blobs, drawing in the world and behind the gun, the loaded map, temporary settings, level building. |
 | [`include/mw3ncp_nsp_events.h`](include/mw3ncp_nsp_events.h) | The messages and blob the security plugin publishes on the bus. |
 | [`docs/getting-started.md`](docs/getting-started.md) | Build and run your first plugin. |
 | [`docs/process-api.md`](docs/process-api.md) | Reference for the process-level functions. |
@@ -72,5 +72,6 @@ The structs only grow at the end, so a plugin built against an older header keep
 | Core API 7 | 2026-12-21 | `AddViewmodelPassCallback`, `RemoveViewmodelPassCallback`, `GetPassView`, `AcquireViewmodelMask` (draw behind the first-person gun; single player) |
 | Core API 8 | 2026-12-27 | `ConfigOverride`, `ConfigOverridesClear` (temporary settings, in memory only) |
 | Core API 9 | 2026-12-27 | `StartLevelBuild`, `GetLevelBuild`, `CancelLevelBuild` (levels built from the player's own game files) |
+| Core API 10 | 2026-12-30 | `SetMovesWithCamera` (DLSS). Frame callbacks now come at any size the game draws at; v0.0.7 only called them with render scale on |
 
 Plugin API 2 and the Core API are x64 only (the x86 line is frozen and gets no updates).
