@@ -17,7 +17,7 @@
       "tag": "v0.0.7-x64",
       "released": "2026-12-27",
       "status": "supported",
-      "note": "Followed by the v0.0.8-x64 hotfix. Supported.",
+      "note": "Deprecated 2026-12-30, archived automatically on 2027-01-06 (scheduled-archival workflow); from then on updating is required",
       "label": "Supported"
     },
     {
