@@ -86,6 +86,7 @@ namespace
         float act[3]{0, 0, 0}, way = 1, fold = 0;
         bool stays = false; // it never leaves, so it is not there once more
         std::vector<Bounds> gaps, rest; // "gaps": boxes in which nothing is solid (a way made through a wall); what is left of the walls beside them
+        std::vector<Bounds> entered; // "entered": boxes in which no side is put up for a house: it is open there on purpose
         struct Lane
         {
             float at[3], f[2]; // the middle of it, on its floor; which way it goes
@@ -351,6 +352,16 @@ namespace
                         x.halfSize.v[a] = (b[a + 3].get<float>() - b[a].get<float>()) / 2;
                     }
                     part.gaps.push_back(x);
+                }
+                for (const auto& b : p.value("entered", json::array()))
+                {
+                    Bounds x{};
+                    for (int a = 0; a < 3; a++)
+                    {
+                        x.midPoint.v[a] = (b[a].get<float>() + b[a + 3].get<float>()) / 2;
+                        x.halfSize.v[a] = (b[a + 3].get<float>() - b[a].get<float>()) / 2;
+                    }
+                    part.entered.push_back(x);
                 }
                 part.next = p.value("next", -1);
                 part.sea = p.value("sea", part.sea);
@@ -1445,6 +1456,9 @@ namespace
                     b.from -= 6;
                     b.surface = look[h].surface;
                     b.triangle = look[h].triangle;
+                    if (std::ranges::any_of(p.entered,
+                                            [&](const Bounds& x) { return std::fabs((b.a[0] + b.b[0]) / 2 - x.midPoint.v[0]) < x.halfSize.v[0] && std::fabs((b.a[1] + b.b[1]) / 2 - x.midPoint.v[1]) < x.halfSize.v[1]; }))
+                        continue;
                     p.backs.push_back(b);
                 }
             }
