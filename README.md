@@ -47,7 +47,7 @@
 >
 > **Missed it?** It is replayed every hour, on the hour, for three days from 1 January, 09:00 UTC. The replays are the same for everybody, whatever your region. Their doors open 15 minutes before, and you can still come in for the first five minutes.
 >
-> **To join** you need `v0.0.8-x64` or later, a Steam copy of the game and an internet connection. `v0.0.8-x64` comes out before the event, and the game offers it to you when it starts; `v0.0.7-x64` and older can't join. The event itself is free and a separate download of about 345 MB, offered the same way. Your PC then builds the event's level out of your own game files, which takes a few minutes, so get it ready before the evening. It runs in the Campaign and Special Ops game, not in Multiplayer.
+> **To join** you need `v0.0.8-x64` or later, a Steam copy of the game and an internet connection. The game offers `v0.0.8-x64` when it starts; `v0.0.7-x64` and older can't join. The event itself is free and a separate download of about 345 MB, offered the same way. Your PC then builds the event's level out of your own game files, which takes a few minutes, so get it ready before the evening. It runs in the Campaign and Special Ops game, not in Multiplayer.
 >
 > **Warning:** the event contains flashing lights and is not suitable for people with photosensitive epilepsy.
 
@@ -55,7 +55,7 @@
 > ## Get ready before the day
 > Don't leave it until 11:50 pm. Getting everything ready takes a while, and midnight doesn't wait.
 >
-> 1. **Update to `v0.0.8-x64`** as soon as it is out. The game offers it when it starts.
+> 1. **Update to `v0.0.8-x64`** now. The game offers it when it starts.
 > 2. **Get the event** (about 345 MB). The game offers it the next time it starts, in Campaign and Special Ops.
 > 3. **Leave the game in the main menu** while your PC builds the event's level. It takes a few minutes, longer on an older PC, and needs 6 GB of free space. When it is done the game closes and opens again by itself, and you're ready.
 > 4. **Want to dance?** Get emotes, too: the standard pack is 600 MB, the large one 3.4 GB. The event works without them.
