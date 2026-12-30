@@ -1,5 +1,29 @@
 {
   "schema": 1,
-  "addons": [],
+  "addons": [
+    {
+      "id": "newyear27",
+      "name": "Happy New Year 2027",
+      "about": "NCP's first live event. A free download of about 345 MB; your PC then builds the level out of your own game files, which takes a few minutes. Contains flashing lights.",
+      "tag": "addon-newyear27-r1",
+      "revision": 1,
+      "ncp": [
+        "v0.0.8-x64.."
+      ],
+      "game": "sp",
+      "until": 1799055000,
+      "askAgainHours": 24,
+      "emotes": true,
+      "leaves": [
+        "plugins\\newyear27.ini",
+        "plugins\\live_events\\checkin.txt",
+        "plugins\\live_events\\chat.txt",
+        "plugins\\live_events\\newyear27\\my_visit.ini",
+        "plugins\\levels\\ncp27.ff",
+        "plugins\\levels\\so_ncp_ncp27.ff",
+        "plugins\\levels\\ncp27.built"
+      ]
+    }
+  ],
   "remove": []
 }
