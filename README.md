@@ -91,7 +91,7 @@
 
 <!-- scheduled-archival:v0.0.7-x64:start -->
 > [!WARNING]
-> **On `v0.0.7-x64`? Update to `v0.0.8-x64` now.** `v0.0.7-x64` will be archived on 6 January 2027. From then on updating is required: the game downloads the newest version when it starts, without asking first. If you'd rather have nothing change, use the LTS, `v0.0.6-x64`; it is never forced to update.
+> **On `v0.0.7-x64`? Update to `v0.0.8-x64` now.** `v0.0.7-x64` has a critical problem: with the default settings, live events and other add-ons don't run in it, and the emote wheel doesn't open. It will be archived on 6 January 2027, and from then on updating is required: the game downloads the newest version when it starts, without asking first. If you'd rather have nothing change, use the LTS, `v0.0.6-x64`; it is never forced to update.
 <!-- scheduled-archival:v0.0.7-x64:end -->
 
 <!-- nexus-review:start -->

@@ -27,7 +27,9 @@ on it.
 
 <!-- scheduled-archival:v0.0.7-x64:start -->
 **`v0.0.7-x64` is deprecated (announced 2026-12-30) and will be archived on
-2027-01-06**: set to Draft on GitHub, nothing deleted. From that date the
+2027-01-06**: set to Draft on GitHub, nothing deleted. The reason: with the
+default settings, live events and other add-ons don't run in it, and the emote
+wheel doesn't open. From that date the
 latest release is a required update for players on it: the game downloads it
 without asking. The `scheduled-archival` workflow does both automatically
 (`archiveOn` and `mustUpdate` in `release_policy.json`). An LTS release is
@@ -202,6 +204,15 @@ A stale LTS status is worse than no status — a reader has no way to tell the
 difference between "this hasn't changed" and "this was never updated," so
 treat any promotion that lands without this file being touched the same way
 this project treats any other doc left silently out of date.
+
+## Archiving
+
+A release is archived because of a critical problem in it, never just because it is old. Archiving sets it to Draft on
+GitHub; nothing is deleted. We announce it in advance where that is possible.
+
+**From then on updating is required.** Whoever is still on an archived version that can update itself (`v0.0.5-x64` and
+later) gets the latest release without being asked. Until the archival it is a question like any other. An LTS release is
+never forced to update. Releases archived before 30 December 2026 predate this rule.
 
 ## Fix plugins (FP1, FP2...)
 

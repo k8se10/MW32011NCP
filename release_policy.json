@@ -16,7 +16,7 @@
     "               to Draft (archived), rewrites the README.md / LTS_POLICY.md notice between its",
     "               <!-- scheduled-archival:VERSION:start/end --> markers, and removes this key. Never on the latest release.",
     "  mustUpdate:  true: once this version is archived, the latest release is a required update for it, now and for every",
-    "               later release. Not before, and never for an LTS."
+    "               later release. Not before, and never for an LTS. A scheduled archival sets it by itself (LTS_POLICY.md)."
   ],
   "versions": {
     "v0.0.3-x64": {
