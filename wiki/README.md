@@ -40,6 +40,4 @@ first — they're the highest-drift pages, since they describe current state
 directly rather than fairly stable reference material (Configuration,
 Controller-Setup, Troubleshooting, FAQs change far less often). Cross-check
 against `README.md`'s own status section and `PATCHNOTES.md`'s current
-in-progress version heading before writing a wiki update, the same way
-`nexus/README.md`'s own "Keeping the page in sync" section already does for
-the Nexus mod-page copy.
+in-progress version heading before writing a wiki update.
