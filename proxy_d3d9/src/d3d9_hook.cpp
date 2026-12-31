@@ -341,7 +341,7 @@ BOOL WINAPI Hook_SetCursorPos(int x, int y)
 {
     g_gameCursorTarget = { x, y };
     g_haveGameCursorTarget = true;
-    if (PluginUiCapture() || SecondCopy::IsSecond()) return TRUE; // (the mouse belongs to the other copy)
+    if (PluginUiCapture() || !SecondCopy::MouseIsOurs()) return TRUE; // (the mouse is with the other copy)
     return g_origSetCursorPos ? g_origSetCursorPos(x, y) : FALSE;
 }
 
@@ -353,7 +353,12 @@ bool g_getCursorPosHookInstalled = false;
 
 BOOL WINAPI Hook_GetCursorPos(LPPOINT lpPoint)
 {
-    if ((PluginUiCapture() || SecondCopy::IsSecond()) && (g_haveGameCursorTarget || g_haveLastRealCursorPos)) {
+    static bool s_mouseWasOurs = true;
+    const bool mouseIsOurs = SecondCopy::MouseIsOurs();
+    if (mouseIsOurs && !s_mouseWasOurs && g_haveGameCursorTarget && g_origSetCursorPos)
+        g_origSetCursorPos(g_gameCursorTarget.x, g_gameCursorTarget.y); // back in front: from where the game left it, or the view would jump
+    s_mouseWasOurs = mouseIsOurs;
+    if ((PluginUiCapture() || !mouseIsOurs) && (g_haveGameCursorTarget || g_haveLastRealCursorPos)) {
         if (lpPoint) *lpPoint = g_haveGameCursorTarget ? g_gameCursorTarget : g_lastRealCursorPos;
         return TRUE;
     }
@@ -427,7 +432,7 @@ bool g_mouseCaptureHooksInstalled = false;
 
 HWND WINAPI Hook_SetCapture(HWND hWnd)
 {
-    if (SwallowMouseClicksActive() || PluginUiCapture() || SecondCopy::IsSecond()) {
+    if (SwallowMouseClicksActive() || PluginUiCapture() || !SecondCopy::MouseIsOurs()) {
         return nullptr; // never grant the real game mouse capture while editing
     }
     if (!g_origSetCapture) return nullptr;
@@ -436,7 +441,7 @@ HWND WINAPI Hook_SetCapture(HWND hWnd)
 
 BOOL WINAPI Hook_ClipCursor(const RECT* lpRect)
 {
-    if (SecondCopy::IsSecond()) return TRUE; // not even freed: the other copy may be holding it
+    if (!SecondCopy::MouseIsOurs()) return TRUE; // not even freed: the other copy may be holding it
     if (SwallowMouseClicksActive() || PluginUiCapture()) {
         // Force the cursor free regardless of what the real game asked to clip to --
         // if it's already confined from before editing started, this releases it;
@@ -587,7 +592,16 @@ LRESULT CALLBACK HookWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     // The second copy of the game never hears that another window is in front, or it would stop playing (second_copy.h).
     if (SecondCopy::IsSecond() && (msg == WM_KILLFOCUS || (msg == WM_ACTIVATEAPP && wParam == FALSE) ||
-                                   (msg == WM_ACTIVATE && LOWORD(wParam) == WA_INACTIVE))) return 0;
+                                   (msg == WM_ACTIVATE && LOWORD(wParam) == WA_INACTIVE))) {
+        // But nobody holds its keys any more, and it would never hear them let go.
+        if (msg == WM_KILLFOCUS && g_origWndProc) {
+            for (int vk = VK_BACK; vk < 0xFF; ++vk)
+                if (GetKeyState(vk) & 0x8000) CallWindowProcA(g_origWndProc, hwnd, WM_KEYUP, vk, (MapVirtualKeyA(vk, MAPVK_VK_TO_VSC) << 16) | 0xC0000001);
+            const UINT ups[] = { WM_LBUTTONUP, WM_RBUTTONUP, WM_MBUTTONUP };
+            for (const UINT up : ups) CallWindowProcA(g_origWndProc, hwnd, up, 0, 0);
+        }
+        return 0;
+    }
     if (g_keybindCaptureActive) {
         const char* keyName = nullptr;
         if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) {

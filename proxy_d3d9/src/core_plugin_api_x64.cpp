@@ -256,6 +256,7 @@ int Core_GetControllerState(MW3NCP_ControllerState* out)
 {
     if (!out) return 0;
     memset(out, 0, sizeof(*out));
+    if (g_modConfig.disableControllerInputX64) return 0; // the player gave it no controller, or it belongs to the other copy (second_copy.h)
     if (!Controller_IsConnected()) return 0;
     out->connected = 1;
     unsigned short buttons = 0;

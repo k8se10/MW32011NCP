@@ -324,6 +324,20 @@ static BOOL EnumerateThreads(PFROZEN_THREADS pThreads)
     return succeeded;
 }
 
+// MW32011NCP: closes a thread's handle without going through CloseHandle. NCP hooks that one itself (iwd_read_cache_x64.cpp),
+// and its hook takes a lock which one of the threads frozen here may be holding: the game then stood still for good while
+// it started (2026-12-31). Looked up before the first thread is frozen, as looking it up takes a lock as well.
+typedef LONG (NTAPI *NtClose_t)(HANDLE);
+static NtClose_t g_pNtClose = NULL;
+
+static VOID CloseThread(HANDLE hThread)
+{
+    if (g_pNtClose != NULL)
+        g_pNtClose(hThread);
+    else
+        CloseHandle(hThread);
+}
+
 //-------------------------------------------------------------------------
 static MH_STATUS Freeze(PFROZEN_THREADS pThreads, UINT pos, UINT action)
 {
@@ -332,6 +346,8 @@ static MH_STATUS Freeze(PFROZEN_THREADS pThreads, UINT pos, UINT action)
     pThreads->pItems   = NULL;
     pThreads->capacity = 0;
     pThreads->size     = 0;
+    if (g_pNtClose == NULL)
+        g_pNtClose = (NtClose_t)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtClose");
     if (!EnumerateThreads(pThreads))
     {
         status = MH_ERROR_MEMORY_ALLOC;
@@ -351,7 +367,7 @@ static MH_STATUS Freeze(PFROZEN_THREADS pThreads, UINT pos, UINT action)
                     suspended = TRUE;
                     ProcessThreadIPs(hThread, pos, action);
                 }
-                CloseHandle(hThread);
+                CloseThread(hThread);
             }
 
             if (!suspended)
@@ -380,7 +396,7 @@ static VOID Unfreeze(PFROZEN_THREADS pThreads)
                 if (hThread != NULL)
                 {
                     ResumeThread(hThread);
-                    CloseHandle(hThread);
+                    CloseThread(hThread);
                 }
             }
         }

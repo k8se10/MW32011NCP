@@ -197,7 +197,7 @@ typedef struct MW3NCP_CoreAPI {
     int (*ConfigSetString)(const char* section, const char* key, const char* value);
 
     // ---- Live state -------------------------------------------------------------------------------------------
-    int (*GetControllerState)(MW3NCP_ControllerState* out); // 1 when out was filled (a controller is connected)
+    int (*GetControllerState)(MW3NCP_ControllerState* out); // 1 when out was filled (a controller is connected, and the player lets NCP use it)
     int (*IsMenuActive)(void);       // 1 while a menu has the game's input
     int (*IsGameplayPaused)(void);   // 1 while the gameplay tick has stopped (pause menu open)
     int (*IsInSurvivalMode)(void);   // 1 on a Survival map (SP only)

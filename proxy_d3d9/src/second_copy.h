@@ -4,7 +4,8 @@
 //   -ncp2  the copy for the controller, a guest: settings of its own (mw3ncp_second.ini, a copy of the player's when
 //          there is none yet) and logs of its own, and it never installs updates. As on the consoles it plays on a
 //          copy of the main save, which is deleted when it closes (second_copy_x64.cpp). It believes that its window
-//          is always in front, and leaves the mouse alone, so the other copy can be played at the same time.
+//          is always in front, so it goes on beside the other copy. Mouse and keyboard are its own while its window
+//          really is in front (click it), and the other copy's while it isn't.
 //   -ncp3 to -ncp16  more guests, for testing with many players: like -ncp2, but nobody sits at them. No controller, no
 //          keyboard but what is sent to them, no notices, and small settings (mw3ncp_small.ini) shared by all of them.
 #pragma once
@@ -46,5 +47,6 @@ inline const char* Tag() // for the names of files of its own: "", "_second", "_
 bool BeginGuest(const char** why);
 void EndGuest(); // deletes the copied save
 void InstallAlwaysInFront(HWND (*gameWindow)());
+bool MouseIsOurs(); // whichever copy's window is really in front has mouse and keyboard; the first copy is asked nothing
 
 } // namespace SecondCopy
