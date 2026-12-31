@@ -61,6 +61,7 @@ void InstallImageScratchPoolWideningHookX64(); // defined in analog_input_hooks_
     // pool a 4x-upscaled substituted texture can exceed (FUN_1401ba830).
 void InstallPendingImagePassHookX64(); // analog_input_hooks_x64.cpp -- issue #25
 void InstallMaterialPoolDiagHookX64(); // analog_input_hooks_x64.cpp, issue #27 diagnostic
+void InstallEngineErrorLogX64(); // engine_errors_x64.cpp -- what the engine says when it gives up
 void RaiseEngineLimitsX64(); // engine_limits_x64.cpp -- room for more animated models and more of the map in one picture
 void InstallImagePoolExpandHookX64(); // defined in analog_input_hooks_x64.cpp --
     // 2026-09-29, real native 4448-image pool expansion. REPLACES the removed
@@ -1211,6 +1212,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved)
                 // only 4449) plus the image-decode lock. Needs the trigger resolved
                 // first (consistency check). Inert unless the pump or the pool
                 // expansion is on.
+            InstallEngineErrorLogX64();
             RaiseEngineLimitsX64(); // before the renderer makes its buffers
             InstallMaterialPoolDiagHookX64();
             InstallImagePoolExpandHookX64(); // 2026-09-29, real 4448-image pool
