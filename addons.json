@@ -2,32 +2,9 @@
   "schema": 1,
   "addons": [
     {
-      "id": "newyear27",
-      "name": "Happy New Year 2027",
-      "about": "NCP's first live event. A free download of about 345 MB; your PC then builds the level out of your own game files, which takes a few minutes. Contains flashing lights.",
-      "tag": "addon-newyear27-r1",
-      "revision": 1,
-      "ncp": [
-        "v0.0.8-x64.."
-      ],
-      "game": "sp",
-      "until": 1799055000,
-      "askAgainHours": 24,
-      "emotes": true,
-      "leaves": [
-        "plugins\\newyear27.ini",
-        "plugins\\live_events\\checkin.txt",
-        "plugins\\live_events\\chat.txt",
-        "plugins\\live_events\\newyear27\\my_visit.ini",
-        "plugins\\levels\\ncp27.ff",
-        "plugins\\levels\\so_ncp_ncp27.ff",
-        "plugins\\levels\\ncp27.built"
-      ]
-    },
-    {
       "id": "hangout27",
-      "name": "Introduction to Live Events",
-      "about": "A place to be between live events: meet people, chat, try things, learn how it works. Your PC builds it in about three minutes. If you do not have the Happy New Year 2027 event yet, it is downloaded with it (345 MB).",
+      "name": "Live event, hangout and chat",
+      "about": "The New Year 2027 live event, a place to meet before it, and the text chat, in one go. What you have already stays. If you do not have the event yet, 345 MB are downloaded while your PC gets it ready. Contains flashing lights.",
       "tag": "addon-hangout27-r1",
       "revision": 1,
       "ncp": [
@@ -43,23 +20,8 @@
         "plugins\\levels\\ncphang.ff",
         "plugins\\levels\\so_ncp_ncphang.ff",
         "plugins\\levels\\ncphang.built"
-      ]
-    },
-    {
-      "id": "chat27",
-      "name": "Live Events Chat",
-      "about": "This update is what makes the text chat work in the live event and the hangout. Press T to write to the people in your lobby. Swearing is fine, hate gets cut out. /mute and /report help with people, /chat off turns it off.",
-      "tag": "addon-chat27-r1",
-      "revision": 1,
-      "ncp": [
-        "v0.0.8-x64.."
       ],
-      "game": "sp",
-      "until": 1799366400,
-      "askAgainHours": 24,
-      "leaves": [
-        "plugins\\live_events\\chat.txt"
-      ]
+      "emotes": true
     }
   ],
   "remove": []
