@@ -63,16 +63,25 @@ def draw(now):
                   "replay": "The replay starts in", "hangout": "The hangout opens again in", "": "It closes for good in"}[kind]
         body += text(40, 92, coming, 25, INK, 500, 760)
         n = left(goal, now)
-        rows = [span(n - k) for k in range(min(n, AHEAD) + 1)]
+        rows = [span(n - k) if n - k else "now" for k in range(min(n, AHEAD) + 1)]
         strip = "".join(text(40, 174 + k * 96, r, 84, COLOUR.get(kind, INK), 800) for k, r in enumerate(rows))
         body += f'<clipPath id="c"><rect x="0" y="102" width="820" height="92"/></clipPath><g clip-path="url(#c)"><g class="k">{strip}</g></g>'
         if len(rows) > 1:                                                                   # one row a minute: the strip moves up by itself
             steps = len(rows) - 1
             css = f".k{{animation:k {steps * 60}s steps({steps}) forwards}}@keyframes k{{to{{transform:translateY(-{steps * 96}px)}}}}"
         until = next((t + after for n_, t, before, after in SHOWINGS if t - before <= now < t + after), None)
-        side = [(f"At {clock(goal)}", INK)] + ([(f"Come in until {until:%H:%M} UTC", INK)] if until else []) + [(f"Counted at {now:%H:%M} UTC", MID)]
+        side = [(f"At {clock(goal)}", INK)] + ([(f"Come in until {until:%H:%M} UTC", INK)] if until and what == "doors" else []) + [(f"Counted at {now:%H:%M} UTC", MID)]
         for k, (line, colour) in enumerate(side):
             body += text(1160, 58 + k * 34, line, 23, colour, 500, 400, 'text-anchor="end"')
+        # From the start on, until the doors close: a red warning that breathes once a second (never faster: flashing can harm). It comes and goes by itself, also in a picture
+        # that was drawn a few minutes earlier, and names the time, because a picture can be that old
+        for _, t, before, after in SHOWINGS:
+            if t - 11 * MIN < now < t + after:
+                on_, off = (t - now).total_seconds(), (t + after - now).total_seconds()
+                css += (f".w{{opacity:0;animation:s .01s {on_:.0f}s forwards,h .01s {off:.0f}s forwards}}@keyframes s{{to{{opacity:1}}}}@keyframes h{{to{{opacity:0}}}}"
+                        ".p{animation:p 1s ease-in-out infinite alternate}@keyframes p{from{opacity:1}to{opacity:.45}}@media (prefers-reduced-motion:reduce){.p{animation:none}}")
+                body += (f'<g class="w"><g class="p"><rect x="822" y="138" width="338" height="60" rx="8" fill="{RED}"/></g>' + text(991, 163, f"DOORS CLOSE AT {t + after:%H:%M} UTC", 21, BG, 800, 320, 'text-anchor="middle"')
+                         + text(991, 187, "Last chance to come in", 19, BG, 500, 320, 'text-anchor="middle"') + "</g>")
         said = f"{what} {which}, then {kind or 'the end'} in {rows[0]}"
         for k, (t, w, n_) in enumerate(phases):                                             # the phase that is on, and the next three
             x, on = 40 + k * 283, k == 0
@@ -97,11 +106,14 @@ def main():
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--now")
     args = ap.parse_args()
-    svg, said = draw(at(args.now) if args.now else dt.datetime.now(UTC))
+    now = at(args.now) if args.now else dt.datetime.now(UTC)
+    svg, said = draw(now)
     if build.cut:
         raise SystemExit(f"these words do not fit: {build.cut}")
     args.out.write_text(svg, encoding="utf-8", newline="\n")
     print(f"{args.out.name}, {len(svg) // 1024} KB: {said}")
+    turns = [p[0] for p in PHASES] + [t + after for _, t, _, after in SHOWINGS]             # drawn again every five minutes, and whenever something changes
+    print("wait", int(min([300 - now.timestamp() % 300] + [(t - now).total_seconds() for t in turns if t > now])) + 2)
 
 
 if __name__ == "__main__":

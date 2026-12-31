@@ -37,12 +37,12 @@ jobs:
 
       - run: pip install fonttools==4.63.0 brotli==1.2.0
 
-      - name: Draw and publish, every five minutes
+      - name: Draw and publish, every five minutes and at every change
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           remote="https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git"
-          for i in $(seq 1 34); do
+          i=0; while [ $SECONDS -lt 10200 ]; do i=$((i+1))
             dir="$RUNNER_TEMP/count$i"; mkdir -p "$dir"
             said=$(python3 tools/readme_timeline/countdown.py --out "$dir/countdown.svg"); echo "$said"
             git -C "$dir" init -q -b readme-countdown
@@ -51,6 +51,6 @@ jobs:
             git -C "$dir" add countdown.svg
             git -C "$dir" commit -q -m "chore: the countdown to the live event"
             git -C "$dir" push -q --force "$remote" readme-countdown || echo "not published this time"
-            case "$said" in *": over") echo "the event is over"; exit 0;; esac
-            sleep $(( 300 - $(date +%s) % 300 + 2 ))
+            case "$said" in *": over"*) echo "the event is over"; exit 0;; esac
+            sleep "$(echo "$said" | sed -n "s/^wait //p")"
           done
