@@ -49,12 +49,8 @@ Uninstall: delete `d3d9.dll`, `d3d9.pdb`, `NCPConfigurator.exe` and the
 
 ## Main file
 
-**`v0.0.8-x64` is live as of 2026-12-30** (`v0.0.6-x64` stays the LTS) — the same release zip built for GitHub Releases
-(`d3d9.dll`, the `plugins` folder with `mw32011ncp.dll`,
-`mw32011nsp_security.dll` and `vi_emotes.dll`, `NCPConfigurator.exe`, `tools`, `custom_assets`,
-`LICENSE`, `PATCHNOTES.md`, `README.txt`), uploaded here rather than maintaining a separate Nexus-only
-archive. The `nexus-upload.yml` GitHub Actions workflow pushes future
-releases here automatically whenever a GitHub Release is published.
+**`v0.0.6-x64`, the LTS, and nothing else.** Nexus is sunset since 2026-12-31 (see `README.md` here): newer releases are on GitHub only, and
+`v0.0.7-x64` and `v0.0.8-x64` are not offered there. The file is the same zip as on GitHub Releases. The automatic upload is switched off.
 
 ## Things to double check before every Nexus update
 - Nexus's own "Adult content"/"Contains mature content" flags — this project

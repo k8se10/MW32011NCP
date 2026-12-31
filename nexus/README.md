@@ -1,8 +1,17 @@
 # Nexus Mods page source
 
-This folder is the **single source of truth** for this project's Nexus Mods
-page — maintained alongside `README.md`/`PATCHNOTES.md` so the Nexus listing
-can't quietly drift out of sync with what the project actually does.
+> [!CAUTION]
+> ## Nexus is sunset
+> **Since 31 December 2026, no new version is uploaded to Nexus Mods.** Don't add releases, changelogs or features to that page any more.
+>
+> - **Nexus keeps one file: the LTS, `v0.0.6-x64`.** People can simply use it, and update from inside the game whenever they want to. The LTS is on GitHub, too.
+> - **Everything newer is on [GitHub](https://github.com/k8se10/MW32011NCP/releases) only**, or comes through the updater in the game.
+> - **The automatic upload is switched off** (`.github/workflows/nexus-upload.yml`). Leave it off: it would put the next release in the LTS's place as the main file.
+> - **Bug reports go to [GitHub Issues](https://github.com/k8se10/MW32011NCP/issues).**
+>
+> The page itself stays up, so that everybody who looks for the mod there finds the way.
+
+This folder holds the text of that page. The notice posted there on 31 December 2026 is `lts-only-announcement.bbcode.txt`.
 
 ## Markdown is the source of truth; BBCode is a mirror
 
@@ -34,46 +43,12 @@ is direct and mechanical:
 | `page-metadata.md` | Category / tags / requirements / install-instructions fields | Plain Markdown, internal reference only — Nexus has no single free-text field for most of this, it's separate form fields/dropdowns when actually creating the page. |
 | `zip-description.txt` | The per-file "Description" box on the Files tab | Plain text, edit directly. Describes what's IN that specific archive — update whenever a new archive is uploaded. |
 
-## Keeping the page in sync
+## When this folder still changes
 
-When a release changes what's confirmed-live / build-verified-only / not
-yet implemented, update `description.md` (then mirror to
-`description.bbcode.txt`) in the same pass as `README.md`'s own status
-section — don't let them diverge.
+Only in two cases:
 
-**The actual file upload to Nexus is automated** — see
-`.github/workflows/nexus-upload.yml`, which fires on every published GitHub
-Release, downloads that release's zip asset, and pushes it to Nexus as a new
-version of the existing file via Nexus's official `Nexus-Mods/upload-action`.
-The version's changelog and the file's description go along with it
-(`tools/nexus_release.py`). The page's own text (summary, description, credits)
-cannot be set that way yet and still needs pasting into the Nexus web UI; the
-workflow says what differs.
+1. **Another release becomes the LTS.** Upload its zip by hand as the main file, archive the old one, and put the new version into
+   `description.md`, `summary.txt` and `zip-description.txt` (mirror `description.md` to `description.bbcode.txt`).
+2. **Something on the page is wrong**, a link for example.
 
-**Gotcha**: this workflow's trigger fires specifically on the transition
-into "published" — it does not fire when converting a release TO Draft, but
-it WILL fire again if an archived release is ever un-drafted later,
-automatically re-uploading that build to Nexus as a new file version. Before
-un-drafting any archived release, either disable this workflow first or plan
-to immediately delete the resulting Nexus file version it creates. Since
-2026-12-07 the workflow on `main` only runs for `-x64` tags, but a release
-event uses the workflow file at the TAGGED commit, so old x86 tags still
-carry the unguarded version. Disabling the workflow first is still required.
-(This was done for the `v0.3.5-x86` Legacy re-release. On Nexus, the
-original `v0.3.5-x86` file, archived since 2026-09-04, was un-archived by
-the maintainer on 2026-12-07 instead of being re-uploaded. Keep it as an
-old-version file, never the main file.)
-
-## Update checklist for every release
-
-1. Re-check every status claim in `description.md` against `README.md`'s
-   current feature-status table — don't let a feature stay listed as working
-   if it regressed, and don't forget to move a newly-confirmed feature up.
-   Mirror the change to `description.bbcode.txt`.
-2. Add the new version's headline entry to `changelog.md` (mirror to
-   `changelog.bbcode.txt`) AND its one-line equivalent to
-   `changelog-oneline.bbcode.txt`.
-3. Bump the version number in `zip-description.txt` to match the
-   newly-uploaded archive.
-4. If the summary's claims change enough to need it, re-check `summary.txt`
-   is still accurate and still under 350 characters.
+The changelog files end with `v0.0.8-x64` and are not continued. Every change is in [PATCHNOTES.md](../PATCHNOTES.md).

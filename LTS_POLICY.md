@@ -256,7 +256,8 @@ These rules are built into the tools, not only written down:
 - **We take reports on it.** Bug reports are accepted for the LTS and for any
   release that isn't archived, and for nothing else. What they lead to is fixed
   in the next release, so getting a fix means upgrading.
-- **It stays published** (GitHub Releases, Nexus) for as long as it is the LTS,
+- **It stays published** (GitHub Releases, and Nexus, which has been sunset since
+  2026-12-31 and keeps only the LTS) for as long as it is the LTS,
   and for the 4-week overlap after a successor is promoted.
 - **What ends after that:** we stop taking reports on it, and it's archived
   (unpublished from the active Releases list, kept accessible on request).

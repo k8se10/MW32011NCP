@@ -1,0 +1,46 @@
+[center][size=6][b]New versions of MW32011NCP are now on GitHub[/b][/size][/center]
+
+[center][size=5][b][url=https://github.com/k8se10/MW32011NCP/releases/latest]DOWNLOAD THE LATEST VERSION[/url][/b][/size][/center]
+
+From today, this page only offers the long-term support (LTS) version, [b]v0.0.6-x64[/b]. Every other version comes from GitHub, or from the updater in the game.
+
+[b]The mod is not going away.[/b] It is more active than ever, it stays free, and only the place you get new versions from changes.
+
+[size=4][b]Why[/b][/size]
+
+Nexus checks every upload automatically, and that check has been holding back our newest releases. We understand why: the mod comes with its own tools, and a scanner can't tell what they are for. But a fix is no use to you while it waits in a queue. On GitHub it reaches you the minute it is ready.
+
+[size=4][b]Which version is for you?[/b][/size]
+
+[list]
+[*][b]The latest version[/b] has everything: the newest features and fixes, and the live events. Get it from [url=https://github.com/k8se10/MW32011NCP/releases/latest]GitHub[/url].
+[*][b]The LTS version, v0.0.6-x64,[/b] is for players who want nothing to change. It stays here under Files, and also on GitHub. It never gets new features or fixes, and it can't join live events, but we still take bug reports for it.
+[/list]
+
+[size=4][b]How to get the latest version[/b][/size]
+
+[list]
+[*][b]You have v0.0.5-x64 or later, the LTS included:[/b] just start the game. It offers new versions by itself. If you want to stay on the LTS, say no.
+[*][b]You have v0.0.4-x64 or older, or you are new here:[/b] download the zip from [url=https://github.com/k8se10/MW32011NCP/releases/latest]GitHub[/url] and copy everything in it into your MW3 folder, next to [font=Courier New]iw5sp.exe[/font]. If you are updating, keep your [font=Courier New]mw3ncp_config.ini[/font]: your settings are in it.
+[*][b]You use the old 32-bit game:[/b] the last version for it is [url=https://github.com/k8se10/MW32011NCP/releases/tag/v0.3.5]v0.3.5[/url]. It gets no more updates.
+[/list]
+
+Only download the mod from this page or from our GitHub. If you find it anywhere else, it isn't from us.
+
+[size=4][b]Where everything is now[/b][/size]
+
+[list]
+[*][b]All versions:[/b] [url=https://github.com/k8se10/MW32011NCP/releases]GitHub Releases[/url]
+[*][b]LTS version:[/b] here, under Files
+[*][b]Install guide and help:[/b] [url=https://github.com/k8se10/MW32011NCP/wiki]the wiki[/url]
+[*][b]Bug reports:[/b] [url=https://github.com/k8se10/MW32011NCP/issues]GitHub Issues[/url]
+[*][b]Community:[/b] [url=https://www.reddit.com/r/MW32011NCP/]r/MW32011NCP[/url]
+[/list]
+
+[size=4][b]Tonight: our first live event[/b][/size]
+
+See in 2027 inside Modern Warfare 3. It plays live over midnight in Europe and the Americas, with replays every hour for three days from 1 January, 09:00 UTC. You need the latest version, so start the game early and take the updates: getting everything ready takes about 10 to 15 minutes. [url=https://github.com/k8se10/MW32011NCP#live-event]Times and how to join[/url]. [b]Warning:[/b] it contains flashing lights and is not suitable for people with photosensitive epilepsy.
+
+[size=4][b]Thank you[/b][/size]
+
+This is where most of you found us. Thank you for every download, every report and every kind word. See you on GitHub, and in the game.

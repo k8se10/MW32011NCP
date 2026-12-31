@@ -1,4 +1,8 @@
-name: Upload release to Nexus Mods
+name: Upload release to Nexus Mods (sunset)
+
+# SUNSET, 31 December 2026: Nexus only keeps the LTS version, and no new release goes there (nexus/README.md). This workflow is
+# switched off (gh workflow disable) and no longer starts with a release. Leave it off: it would replace the LTS as the main file.
+# How it worked until then:
 
 # Fires whenever a GitHub Release is published (see the release process in
 # PATCHNOTES.md/README.md — tag, then `gh release create` with the built zip
@@ -14,8 +18,7 @@ name: Upload release to Nexus Mods
 # workflow -- GitHub Actions automatically masks secret values in job output.
 
 on:
-  release:
-    types: [published]
+  workflow_dispatch: # (does nothing by itself: the job below needs a release)
 
 # Least-privilege: only needs to read the release's own zip asset via
 # `gh release download` (github.token) -- never writes back to the repo.

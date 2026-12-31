@@ -1,89 +1,33 @@
-[center][size=6][b]MW32011NCP — Native Community Patches for MW3 (2011)[/b][/size][/center]
+[center][size=6][b]THIS NEXUS PAGE IS SUNSET[/b][/size][/center]
 
-[center][url=https://ko-fi.com/officialk8][img]https://ko-fi.com/img/githubbutton_sm.svg[/img][/url][/center]
+[center][size=6][b][url=https://github.com/k8se10/MW32011NCP/releases/latest]GET MW32011NCP ON GITHUB[/url][/b][/size][/center]
 
-Real controller support, modern graphics and netcode fixes for [b]Call of Duty: Modern Warfare 3 (2011)[/b] on PC, built into the game's own engine. Not a key mapper and not an overlay: every part works inside the game itself.
+[b]No new version of MW32011NCP will be uploaded to Nexus again.[/b] The only file that stays here is the long-term support (LTS) version, [font=Courier New]v0.0.6-x64[/font]. You can simply use it, and update from inside the game whenever you want to. It's on GitHub, too.
 
-[b]The newest releases are in review here on Nexus and may not be on this page yet.[/b] Get them from [url=https://github.com/k8se10/MW32011NCP/releases/latest]GitHub[/url], or start the game: [font=Courier New]v0.0.5-x64[/font] and later offer the update by themselves. It's the same file.
-
-[size=4][b]New in v0.0.8-x64[/b][/size]
-
-The hotfix for v0.0.7-x64, so that everything in it works for everybody.
+[b]Everything newer is on GitHub, and only there.[/b] That goes for every new feature, every fix and every live event.
 
 [list]
-[*][b]The emote wheel and add-ons work with any graphics settings.[/b] In v0.0.7-x64 they only did with render scale on
-[*][b]All emotes play[/b] after a fresh download again
-[*][b]The ready-up prompt in Survival is back[/b]
-[*][b]A controller that reconnects[/b] is found again without a restart
-[*][b]Characters keep all their parts[/b] in full scenes
+[*][b]New here?[/b] Get the latest version from [url=https://github.com/k8se10/MW32011NCP/releases/latest]GitHub[/url]. Or start with the LTS from this page and update later: the game offers it when it starts.
+[*][b]Already on [font=Courier New]v0.0.5-x64[/font] or later?[/b] Start the game and say yes to the update. It comes straight from GitHub.
+[*][b]On [font=Courier New]v0.0.4-x64[/font] or older?[/b] The game can't update itself yet. Get the zip from [url=https://github.com/k8se10/MW32011NCP/releases/latest]GitHub[/url] and copy it over the old files.
+[*][b]Want nothing to change?[/b] Stay on [font=Courier New]v0.0.6-x64[/font] and say no to the update. That is what it is for.
 [/list]
 
-[size=4][b]From v0.0.7-x64: the last feature release of 2026[/b][/size]
+[b]The mod is not sunset, only this page.[/b] It is in active development and stays free.
 
-A massive one. It modernises the game, expands it, and stays faithful to it.
+[size=4][b]What the mod is[/b][/size]
+
+Native Community Patches: real controller support, modern graphics and netcode fixes for [b]Call of Duty: Modern Warfare 3 (2011)[/b] on PC, built into the game's own engine. Not a key mapper and not an overlay: every part works inside the game itself. There is no aim assist, and there won't be.
+
+What the newest version can do, what is still missing and how to set it up is all on [url=https://github.com/k8se10/MW32011NCP#readme]GitHub[/url].
+
+[size=4][b]About the file here: v0.0.6-x64, the LTS[/b][/size]
 
 [list]
-[*][b]Button icons drawn by the game itself[/b], inside its own text, in every language
-[*][b]All of NCP's settings in the game's own Options[/b] ([b]Options, NCP SETTINGS[/b]), with sliders and a screen for the controller's buttons
-[*][b]An emote wheel with music and a party mode.[/b] Hold [b]B[/b] on the keyboard in a level; the emotes are a separate download it offers first. Not in Multiplayer
-[*][b]Vulkan in Multiplayer[/b], and a choice of graphics card
-[*][b]Much less memory with Vulkan:[/b] each texture is kept once instead of twice
-[*][b]Signed add-ons[/b], which is how live events reach you, and signed updates
-[*][b]Controls that work from the first second of a level[/b], without a click
-[*][b]Plugin API 2[/b] for people who make their own mods
+[*][b]It never changes:[/b] no new features and no fixes, not even for bugs found later
+[*][b]It can't join live events[/b] and can't use add-ons or the emote wheel. Those need the latest version from GitHub
+[*][b]We still take bug reports for it.[/b] What they lead to is fixed in the next version on GitHub
 [/list]
-
-From [font=Courier New]v0.0.5-x64[/font] or later, the game offers the update when it starts. [font=Courier New]v0.0.6-x64[/font] stays the long-term support (LTS) release for players who want nothing to change; upgrading is recommended.
-
-[size=4][b]NCP's first live event: New Year 2027[/b][/size]
-
-See in the new year inside Modern Warfare 3, live over midnight in four time zones. What happens in it stays a surprise. The doors open at 11:30 pm on 31 December, the event begins at 11:54 pm, and you can still come in until 11:59:59 pm (AEDT, UK time, ET and PT). Missed it? It is replayed every hour, on the hour, for three days from 1 January, 09:00 UTC.
-
-It needs [font=Courier New]v0.0.8-x64[/font] or later and is a free, separate download that the game offers. Getting everything ready takes about 10 to 15 minutes, because your PC builds the levels of the event and the hangout itself. Emotes take longer, depending on your internet connection. Do it before the evening: midnight doesn't wait. [b]Warning:[/b] it contains flashing lights and is not suitable for people with photosensitive epilepsy.
-
-[b]Surprise bonus: the hangout.[/b] No need to wait until midnight: there is a place to be between the events. Wait for the next one, meet people, or just ride the trains, taxis and buses all night. It is under LIVE EVENTS in the main menu whenever no showing or replay is on, until the end of 7 January 2027. The game offers it (under 2 MB), and it brings a text chat for the event and the hangout.
-
-[size=4][b]Controller[/b][/size]
-
-MW3 came to PC with no controller support at all. NCP feeds your sticks and buttons straight into the game's own movement, aim and button code, so analog stays analog and it feels like the consoles.
-
-[list]
-[*][b]Survival: complete.[/b] Every core control is confirmed in play, Predator Missile guidance included
-[*][b]Campaign: playable[/b], but not every mission has been checked yet. That is the goal of [font=Courier New]v0.0.9-x64[/font]
-[*][b]Multiplayer: menus only.[/b] Controls in a match are built but held back over a movement stutter; use keyboard and mouse there for now
-[*]Any Xbox or XInput controller, and DualSense without extra software. Vibration, button layouts, and Xbox or PlayStation icons
-[/list]
-
-There is no aim assist, and there won't be.
-
-[size=4][b]Graphics and performance[/b][/size]
-
-[list]
-[*][b]Vulkan renderer[/b] by default, with [b]NVIDIA DLSS and DLAA[/b] on RTX cards
-[*][b]Render scale[/b], motion blur, better texture filtering and lighting, and optional [b]AI texture upscaling[/b]
-[*][b]Fixes for slowdowns in the 2026 64-bit update.[/b] In our hardest test, Dome at 250% render scale, the average went from 23 to 76 FPS
-[*][b]The echo fix:[/b] firefights no longer sound like they are in a small room
-[*]Curved surfaces (preview), wind-blown dust that respects walls (beta) and ray-traced lighting (experimental) are there to try, all off by default
-[/list]
-
-The heavy features start switched off. [font=Courier New]NCPConfigurator.exe[/font] turns them on with a preset.
-
-[b]Render scale above 100%:[/b] how high stays smooth depends on the map, the mode and your hardware. Raise it in steps. With AI textures on and a monitor above 1080p, stay at 100% unless your graphics card has 18 GB of memory or more.
-
-[size=4][b]Netcode security[/b][/size]
-
-MW3's own network code has real, exploitable holes, in Multiplayer and in Spec Ops and Survival co-op. The 2026 update did not fix them. [b]NCP closes all four that we track[/b], in every mode, with nothing to set up. They have been reported to Activision, and the details are withheld while the game itself is unpatched. Without the mod, the game is as exposed as before.
-
-[size=4][b]Known gaps[/b][/size]
-
-[list]
-[*]With every graphics feature on at once: long first loads and, rarely, a black screen. Restart the game and use a lower preset
-[*]What is new in this version works, but has not been tested extensively yet. [font=Courier New][Bindings] EngineGlyphs=0[/font] brings the older button icons back if one looks wrong
-[*]AC-130 gun switching probably works, but is not confirmed
-[*]Not yet confirmed: DualSense gyro aiming, FSR sharpening, forced shadows
-[/list]
-
-The full, current list is on GitHub.
 
 [size=4][b]Multiplayer and anti-cheat[/b][/size]
 
@@ -92,18 +36,22 @@ The full, current list is on GitHub.
 [*][b]Never use this mod with Plutonium.[/b] Its anti-cheat bans DLL injection: 7 days the first time, then permanently
 [/list]
 
-[size=4][b]Installation[/b][/size]
+[size=4][b]Installing the LTS[/b][/size]
 
 [list=1]
 [*]Copy [b]everything in the zip[/b] into your MW3 folder, next to [font=Courier New]iw5sp.exe[/font], overwriting. Keep your [font=Courier New]mw3ncp_config.ini[/font]
 [*]Start the game from Steam as normal
 [/list]
 
-You need a legitimate Steam copy of the current, 64-bit game. The old 32-bit build [font=Courier New]v0.3.5-x86[/font] is only for a copy kept on the version from before 3 September 2026, and is unsupported.
+You need a legitimate Steam copy of the current, 64-bit game. The old 32-bit build [font=Courier New]v0.3.5-x86[/font] is only for a copy kept on the version from before 3 September 2026. It is unsupported and also on [url=https://github.com/k8se10/MW32011NCP/releases/tag/v0.3.5]GitHub[/url].
 
 [b]Game won't start?[/b] Rename [font=Courier New]mw3ncp_config.ini[/font] and try again; the mod writes a fresh one. If something looks wrong, [font=Courier New]proxy_d3d9.log[/font] in the game folder is the file to attach to a report.
 
 [b]Uninstall:[/b] delete [font=Courier New]d3d9.dll[/font], [font=Courier New]d3d9.pdb[/font], [font=Courier New]NCPConfigurator.exe[/font] and the [font=Courier New]plugins[/font], [font=Courier New]tools[/font] and [font=Courier New]custom_assets[/font] folders. The game's own files are never changed.
+
+[size=4][b]Help and bug reports[/b][/size]
+
+[b]Not here any more, please.[/b] Bug reports go to [url=https://github.com/k8se10/MW32011NCP/issues]GitHub Issues[/url], and the guides are in [url=https://github.com/k8se10/MW32011NCP/wiki]the wiki[/url]. For news, help and clips, join the community on Reddit: [url=https://www.reddit.com/r/MW32011NCP/]r/MW32011NCP[/url].
 
 [size=4][b]Credits and license[/b][/size]
 
@@ -113,4 +61,4 @@ Free to use, modify and fork. Neither this project nor anything made from it may
 
 Built in spare time, with no ads and no paid features. If it has been useful to you, a [url=https://ko-fi.com/officialk8]Ko-fi donation[/url] is optional and genuinely appreciated.
 
-Source, research notes and full patch history are on [url=https://github.com/k8se10/MW32011NCP]GitHub[/url]. Bug reports are welcome here or there. For news, help and clips, join the community on Reddit: [url=https://www.reddit.com/r/MW32011NCP/]r/MW32011NCP[/url].
+[center][url=https://ko-fi.com/officialk8][img]https://ko-fi.com/img/githubbutton_sm.svg[/img][/url][/center]

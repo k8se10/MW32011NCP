@@ -43,7 +43,7 @@ Keyboard/mouse is meant to stay strictly additive and unaffected — if you noti
 
 ### Reporting a Bug
 
-The best place for player-facing bug reports and feedback is the project's **Nexus Mods forum** (Bug Reports topic) — that's the channel actively watched for community reports. You can also open an issue on the [GitHub repository](https://github.com/k8se10/MW32011NCP/issues) if you prefer. Either way, please include:
+Open an issue on the [GitHub repository](https://github.com/k8se10/MW32011NCP/issues). The Nexus Mods page is sunset and no longer the place for reports. Please include:
 - What you were doing, what you expected, and what happened instead.
 - Your `proxy_d3d9.log` file, especially if the game crashed or got stuck.
 - Which mission/mode (Campaign mission name, or Survival) if relevant.

@@ -14,7 +14,6 @@
 
 <p align="center">
 <a href="https://github.com/k8se10/MW32011NCP/releases/latest"><img src="https://img.shields.io/badge/Download-b4e61e?style=for-the-badge&logo=github&logoColor=0f1214" alt="Download"></a>
-<a href="https://www.nexusmods.com/callofdutymodernwarfare3/mods/29"><img src="https://img.shields.io/badge/Nexus_Mods-0f1214?style=for-the-badge" alt="Nexus Mods"></a>
 <a href="https://www.reddit.com/r/MW32011NCP/"><img src="https://img.shields.io/badge/Reddit-0f1214?style=for-the-badge" alt="Reddit community"></a>
 <a href="#install"><img src="https://img.shields.io/badge/Install-0f1214?style=for-the-badge" alt="Install"></a>
 <a href="#configuration"><img src="https://img.shields.io/badge/Settings-0f1214?style=for-the-badge" alt="Settings"></a>
@@ -117,12 +116,12 @@
 > **On `v0.0.7-x64`? Update to `v0.0.8-x64` now.** `v0.0.7-x64` has a critical problem: with the default settings, live events and other add-ons don't run in it, and the emote wheel doesn't open. It will be archived on 6 January 2027, and from then on updating is required: the game downloads the newest version when it starts, without asking first. If you'd rather have nothing change, use the LTS, `v0.0.6-x64`; it is never forced to update.
 <!-- scheduled-archival:v0.0.7-x64:end -->
 
-<!-- nexus-review:start -->
-> [!NOTE]
-> **The newest releases are in review on Nexus Mods** and may not be there to download yet. Get them [here on GitHub](https://github.com/k8se10/MW32011NCP/releases/latest), or let the game update itself if you have `v0.0.5-x64` or later. It's the same file.
-<!-- nexus-review:end -->
+<!-- nexus-sunset:start -->
+> [!CAUTION]
+> **Nexus Mods is sunset: no new version is uploaded there any more.** Get MW32011NCP [here on GitHub](https://github.com/k8se10/MW32011NCP/releases/latest), or say yes when the game offers the update (`v0.0.5-x64` or later). Only the LTS, `v0.0.6-x64`, stays on Nexus as well.
+<!-- nexus-sunset:end -->
 
-1. **Download** the zip. <a href="https://github.com/k8se10/MW32011NCP/releases/latest"><img src="https://img.shields.io/badge/Download-b4e61e?style=flat-square&logo=github&logoColor=0f1214" alt="Download"></a> <a href="https://www.nexusmods.com/callofdutymodernwarfare3/mods/29"><img src="https://img.shields.io/badge/Nexus_Mods-0f1214?style=flat-square" alt="Nexus Mods"></a>
+1. **Download** the zip. <a href="https://github.com/k8se10/MW32011NCP/releases/latest"><img src="https://img.shields.io/badge/Download-b4e61e?style=flat-square&logo=github&logoColor=0f1214" alt="Download"></a>
 2. **Copy everything in it** into your game folder, next to `iw5sp.exe`. In Steam: right-click the game, **Manage**, **Browse local files**.
 3. **Plug in a controller** if you have one, and launch the game from Steam as normal. The mod writes its settings file, `mw3ncp_config.ini`, on first launch.
 
@@ -808,7 +807,7 @@ meantime, `[General] DisableControllerInput=1` turns off all controller input co
 <details>
 <summary><b>Reporting a bug</b></summary>
 
-Post on the [Nexus Mods page](https://www.nexusmods.com/callofdutymodernwarfare3/mods/29) (Bug Reports) or open a
+Open a
 [GitHub issue](https://github.com/k8se10/MW32011NCP/issues). Include:
 
 - what you were doing, what you expected and what happened;
