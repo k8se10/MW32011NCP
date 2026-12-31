@@ -249,11 +249,9 @@ inline std::shared_ptr<Skeleton> SkeletonOf(const game::u8* obj)
 // ---- Starting and stopping -------------------------------------------------------------------------------------------
 
 inline V3 PlayerOrigin() { return At<V3>(game::g_ps, game::kPsOrigin); }
-inline bool CanEmote()
-{
-    return At<int>(game::g_ps, game::kPsHealth) > 0 && At<int>(game::g_ps, game::kPsType) == 0 &&
-           At<int>(game::g_ps, game::kPsGround) != 0x7ff;
-}
+inline bool Grounded() { return At<int>(game::g_ps, game::kPsGround) != 0x7ff; }
+inline bool Alive() { return At<int>(game::g_ps, game::kPsHealth) > 0 && At<int>(game::g_ps, game::kPsType) == 0; }
+inline bool CanEmote() { return Alive() && Grounded(); }
 
 // A level made for an event (it brings vi_emotes_body with it) runs to its own music: there every emote is silent, the partner's and
 // the wheel's sounds too. The music keeps its place, unheard.
@@ -506,7 +504,10 @@ inline bool Steer(float dt)
 {
     const int health = At<int>(game::g_ps, game::kPsHealth);
     const bool hurt = health < g_health && !beam::IsBeam(g_current->emote.id); // the beam is for fighting: only death ends it
-    if (hurt || !CanEmote()) return false;
+    // Off the ground for a moment is a step of the stairs or a kerb, and the emote goes on; longer than that is a fall.
+    static double onGround = 0;
+    if (Grounded() || g_now < onGround) onGround = g_now;
+    if (hurt || !Alive() || g_now - onGround > 0.5) return false;
     if (g_slot != 0 && !PartnerActive()) return false; // nobody holds us on the host's side any more
     g_health = health;
     const Loaded& l = *g_current;
