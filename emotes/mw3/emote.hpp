@@ -1125,6 +1125,16 @@ inline void Run(const Command& c)
     }
 }
 
+// The levels made for events are called so_ncp_...; by the body they bring only where the game's settings cannot be read.
+inline bool EventLevel()
+{
+    const game::u8* d = game::FindDvar ? game::FindDvar("mapname") : nullptr;
+    const char* name = d ? At<const char*>(d, 0x10) : nullptr;
+    char is[8] = {};
+    if (name && g_api->ReadMemory(name, is, 7)) return !strcmp(is, "so_ncp_");
+    return game::FindModel("vi_emotes_body") != nullptr;
+}
+
 inline void Tick()
 {
     const double real = RealTime();
@@ -1137,7 +1147,10 @@ inline void Tick()
     const int psTime = At<int>(game::g_ps, 0);
     if (psTime + 1000 < g_lastPsTime) ResetAll(); // another level, or a reloaded checkpoint
     static bool looked = false; // once for every level, before anything is heard
-    if (!looked || psTime + 1000 < g_lastPsTime || dt > 3) { looked = true; g_eventLevel = game::FindModel("vi_emotes_body") != nullptr; }
+    // Looked at again every second: as a level loads, the one before it is still there, and what was seen then stayed for the
+    // whole level (after an event the emotes were silent in Survival, and after Survival an event had slow motion).
+    static double nextLook = 0;
+    if (!looked || psTime + 1000 < g_lastPsTime || dt > 3 || real >= nextLook) { looked = true; nextLook = real + 1; g_eventLevel = EventLevel(); }
     g_lastPsTime = psTime;
 
     std::vector<Command> commands;
