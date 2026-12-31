@@ -62,6 +62,19 @@
 >
 > On the night, start the game early and be in the main menu when your doors open at 11:30 pm.
 
+<!-- hangout:start -->
+> [!TIP]
+> ## Surprise bonus: the hangout is open
+> No need to wait until midnight. There is a place to be **between the events**: wait for the next one, meet people, or just ride the trains, taxis and buses all night. Whatever you feel like.
+>
+> - **Where:** **LIVE EVENTS** in the main menu, then **HANGOUT**.
+> - **When:** whenever no showing or replay is on, until the end of 7 January 2027. It closes as the doors of the next event open, tells you before it does, and opens again afterwards. The first stretch is the longest: from now until 31 December, 12:30 UTC.
+> - **What for:** a short tutorial shows you everything you can do, so you already know your way around when it counts. Skip it whenever you like.
+> - **How to get it:** the game offers it when it starts, in Campaign and Special Ops. It is about 1 MB, and your PC builds the rest from the event's files in about three minutes (it needs 5 GB of free space while it does). If you don't have the event yet, it is downloaded with it (345 MB). It needs `v0.0.8-x64` or later.
+>
+> It is only a tiny slice of the event itself. The rest stays a surprise.
+<!-- hangout:end -->
+
 <!-- time-away:start -->
 > [!NOTE]
 > **After the New Year events: a quieter time.** Once they have wrapped up, I'll probably take some time away from NCP to focus on other things, as I normally do after a big stretch. NCP keeps working as it is. Please keep [reporting problems](https://github.com/k8se10/MW32011NCP/issues); answers and new releases will just take longer.
