@@ -1,0 +1,56 @@
+name: Event countdown
+
+# Redraws the countdown to the live event in README.md (tools/readme_timeline/countdown.py) every five minutes.
+#
+# GitHub starts scheduled jobs late, so each run stays up and draws again and again until the next one takes over.
+# The picture goes to a branch of its own, readme-countdown, as a single commit that is replaced each time: main is never
+# touched. The job ends by itself once the last replay is over (4 January 2027); then this file can go.
+on:
+  schedule:
+    - cron: "13 * * * *"
+  push:
+    branches: [main]
+    paths:
+      - "tools/readme_timeline/countdown.py"
+      - ".github/workflows/event-countdown.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: event-countdown
+  cancel-in-progress: true
+
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - run: pip install fonttools==4.63.0 brotli==1.2.0
+
+      - name: Draw and publish, every five minutes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          remote="https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git"
+          for i in $(seq 1 34); do
+            dir="$RUNNER_TEMP/count$i"; mkdir -p "$dir"
+            said=$(python3 tools/readme_timeline/countdown.py --out "$dir/countdown.svg"); echo "$said"
+            git -C "$dir" init -q -b readme-countdown
+            git -C "$dir" config user.name "github-actions[bot]"
+            git -C "$dir" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git -C "$dir" add countdown.svg
+            git -C "$dir" commit -q -m "chore: the countdown to the live event"
+            git -C "$dir" push -q --force "$remote" readme-countdown || echo "not published this time"
+            case "$said" in *": over") echo "the event is over"; exit 0;; esac
+            sleep $(( 300 - $(date +%s) % 300 + 2 ))
+          done
