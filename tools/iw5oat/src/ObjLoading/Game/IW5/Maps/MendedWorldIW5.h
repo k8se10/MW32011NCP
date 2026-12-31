@@ -6,9 +6,9 @@
 // "mend": {
 //   "cut":   [ { "box": [x0, y0, z0, x1, y1, z1], "only": [parts of names], "skip": [parts of names] } ],
 //   "copy":  [ { "box": [...], "only", "skip", "to": [[a, b, c, d], [e, f, g, h], [i, j, k, l]] } ],     (where x, y, z goes: rows of a matrix; a mirror is allowed; "back": true: only to be seen from behind)
-//   "faces": [ { "like": part of a name, "near": [x, y, z], "v": [ [[x, y, z], ...], ... ], "both": false, "turn": 0 } ]
+//   "faces": [ { "like": part of a name, "near": [x, y, z], "v": [ [[x, y, z], ...], ... ], "both": false, "turn": 0, "tile": how many units its picture is wide } ]
 // }     (each a flat polygon without inward corners, counter-clockwise for whoever looks at it; the picture goes on as it lies on the piece of that material nearest to "near",
-//        first of all one that faces the same way)
+//        first of all one that faces the same way; with "tile" the picture lies on the axes instead, measured from the middle of the map, and the light is the same all over)
 // Copies are made of the map as it was, before anything is cut; the cuts do not touch copies and faces. Every new corner is added to the very surface it comes from, so it is drawn when that is
 // drawn, by the same material and the same light.
 
@@ -512,6 +512,15 @@ namespace mend
                         o.lmapCoord[k] = p[0].lmapCoord[k] + (p[1].lmapCoord[k] - p[0].lmapCoord[k]) * s + (p[2].lmapCoord[k] - p[0].lmapCoord[k]) * r;
                     o.normal = Write(n);
                     o.tangent = Write(along);
+                    if (const float tile = c.value("tile", 0.0f); tile > 0)
+                    {
+                        const int main = std::fabs(n[2]) > .5f ? 2 : std::fabs(n[0]) > std::fabs(n[1]) ? 0 : 1; // (which way it faces, more or less: a ramp counts as ground)
+                        o.texCoord[0] = (main == 0 ? x[1] : x[0]) / tile;
+                        o.texCoord[1] = -(main == 2 ? x[1] : x[2]) / tile;
+                        for (int k = 0; k < 2; k++)
+                            o.lmapCoord[k] = (p[0].lmapCoord[k] + p[1].lmapCoord[k] + p[2].lmapCoord[k]) / 3;
+                        o.tangent = Write(main == 0 ? Three{0, 1, 0} : Three{1, 0, 0});
+                    }
                     made.push_back(o);
                 }
                 if (wound < 0)

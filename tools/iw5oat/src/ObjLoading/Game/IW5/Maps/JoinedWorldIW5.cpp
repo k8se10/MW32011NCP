@@ -37,7 +37,11 @@
 //                          "collision": [numbers of the collision's static models], "brushes": [numbers] }, "sun": n, "sky_scale": 1,
 //                "bring": [ [model, x, y, z, yaw, scale, solid] ] (things that stand about in any of the parts, put here as well; solid: how much of their height
 //                          holds a player, from the bottom, 0 to 1; best turned by whole quarters then),
-//                "mend": { ... } (what is broken is repaired: MendedWorldIW5.h) } ],
+//                "mend": { ... } (what is broken is repaired: MendedWorldIW5.h),
+//                "looks": { material of the map: material to take instead } (one that is lit the same way),
+//                "solids": [ { "box": [x0, y0, z0, x1, y1, z1], "cut": [[a, b, c, d], ...] } ] (solid, seen or not: of the box what lies where a x + b y + c z <= d),
+//                "bare_ground": true (nothing solid is made for ground one sees: "solids" say it all),
+//                "even_light": [x, y, z, x0, y0, x1, y1, high] (everything that moves is lit as at that place of the map, all over that area up to that height) } ],
 //   "entities": file, "staged": folder of shaders (StagedLookIW5.h); every part then has "act": [x, y, z] (in the joined map), "way": 1 or -1 (which way round
 //   it lies), and "fold": how round it can roll itself up, in metres
 // }
@@ -101,6 +105,15 @@ namespace
             float at[3]{}, yaw = 0, scale = 1, solid = 0; // solid: how much of its height holds a player, from the bottom; 0 nothing of it
         };
         std::vector<Brought> bring;
+        struct Solid // something solid of our own ("solids")
+        {
+            float box[6]{};
+            std::vector<std::array<float, 4>> cut;
+        };
+        std::vector<Solid> solids;
+        bool bareGround = false;
+        std::map<std::string, std::string> looks;
+        std::vector<float> evenLight;
         int next = -1; // the part the show goes to from here ("next"): its props stand there once more while it leaves
         static constexpr float DRY = 1e9f;
         float sea = DRY;     // "sea": how high the water stands wherever there is no ground (its game keeps it apart from the map: a script brings it)
@@ -380,6 +393,17 @@ namespace
                     x.solid = b[6].get<float>();
                     part.bring.push_back(x);
                 }
+                part.looks = p.value("looks", std::map<std::string, std::string>{});
+                part.bareGround = p.value("bare_ground", false);
+                part.evenLight = p.value("even_light", std::vector<float>{});
+                for (const auto& s : p.value("solids", json::array()))
+                {
+                    auto& to = part.solids.emplace_back();
+                    for (int k = 0; k < 6; k++)
+                        to.box[k] = s.at("box")[k].get<float>();
+                    for (const auto& c : s.value("cut", json::array()))
+                        to.cut.push_back({c[0].get<float>(), c[1].get<float>(), c[2].get<float>(), c[3].get<float>()});
+                }
                 part.skyScale = p.value("sky_scale", 1.0f);
                 part.top = p.value("top", 3000.0f);
                 part.props = p.value("props", 1e9f);
@@ -627,7 +651,7 @@ namespace
                     for (unsigned i = 0; i < columns; i++, c++, entry += deep)
                     {
                         const unsigned row = g.mins[g.rowAxis] + r, col = h[0] + c, x = g.rowAxis ? col : row, y = g.rowAxis ? row : col;
-                        if (!deep || !p.solid.Has(static_cast<float>(x) * 32 - 131072, static_cast<float>(y) * 32 - 131072))
+                        if (!deep || (p.evenLight.empty() && !p.solid.Has(static_cast<float>(x) * 32 - 131072, static_cast<float>(y) * 32 - 131072)))
                             continue;
                         // nobody stands higher than this
                         const auto top = static_cast<unsigned>((131072 + p.top) / 64);
@@ -663,6 +687,61 @@ namespace
                     q += deep ? (wide ? 4 : 3) : 2;
                 }
             }
+        }
+        if (const auto& e = m_parts[0].evenLight; e.size() == 8) // one light everywhere: every row is the same one, written once
+        {
+            double least = 1e30;
+            GfxLightGridEntry like{};
+            unsigned color = 0;
+            for (const auto& [y, row] : rows)
+                for (const auto& [x, c] : row)
+                    for (size_t z = 0; z < c.e.size(); z++)
+                    {
+                        const double a = x * 32.0 - 131072 - e[0], b = y * 32.0 - 131072 - e[1], h = (c.z + static_cast<double>(z)) * 64 - 131072 - e[2];
+                        if (const double d = a * a + b * b + h * h; d < least)
+                        {
+                            least = d;
+                            like = c.e[z];
+                            color = m_wide[{y, x}][z];
+                        }
+                    }
+            const auto cell = [](const float v, const int size) { return static_cast<unsigned>((v + 131072) / static_cast<float>(size)); };
+            const unsigned x0 = cell(e[3], 32), y0 = cell(e[4], 32), x1 = cell(e[5], 32) + 1, y1 = cell(e[6], 32) + 1, z0 = cell(-512, 64), deep = std::min(255u, cell(e[7], 64) - z0 + 1), nx = x1 - x0 + 1;
+            like.colorsIndex = 0;
+            out = m_parts[0].g->lightGrid;
+            out.hasLightRegions = true;
+            out.lastSunPrimaryLightIndex = static_cast<unsigned>(m_parts.size());
+            out.rowAxis = 1;
+            out.colAxis = 0;
+            const unsigned lo[3]{x0, y0, z0}, hi[3]{x1, y1, z0 + deep - 1};
+            for (int i = 0; i < 3; i++)
+            {
+                out.mins[i] = static_cast<unsigned short>(lo[i]);
+                out.maxs[i] = static_cast<unsigned short>(hi[i]);
+            }
+            const std::vector<unsigned short> starts(y1 - y0 + 1, 0);
+            std::vector<unsigned char> raw(12);
+            const uint16_t h[4]{static_cast<uint16_t>(x0), static_cast<uint16_t>(nx), static_cast<uint16_t>(z0), static_cast<uint16_t>(deep)};
+            std::memcpy(raw.data(), h, 8);
+            for (unsigned left = nx; left;)
+            {
+                const unsigned n = std::min(left, 255u);
+                raw.insert(raw.end(), {static_cast<unsigned char>(n), static_cast<unsigned char>(deep), 0});
+                left -= n;
+            }
+            while (raw.size() % 4)
+                raw.push_back(0);
+            const std::vector<GfxLightGridEntry> entries(static_cast<size_t>(nx) * deep, like);
+            const std::vector<GfxLightGridColors> one{colors[color]};
+            out.rowDataStart = Keep(starts);
+            out.rawRowDataSize = static_cast<unsigned>(raw.size());
+            out.rawRowData = Keep(raw);
+            out.entryCount = static_cast<unsigned>(entries.size());
+            out.entries = Keep(entries);
+            out.colorCount = 1;
+            out.colors = Keep(one);
+            con::info("  light grid: the same everywhere, {} rows of {} columns, taken from {:.0f} units away, light {}", starts.size(), nx, std::sqrt(least), like.primaryLightIndex);
+            return;
         }
         // 65536 different ones at most: those that look alike become their average. Alike is judged by eight groups of the 56 directions.
         std::vector<unsigned> into(colors.size());
@@ -1596,7 +1675,10 @@ namespace
                 auto* material = m_look && sky[i] < 0 ? m_look->Of(f.material, true, context) : nullptr;
                 const bool staged = material != nullptr;
                 if (!staged)
-                    material = Ask<AssetMaterial>(f.material->info.name, context, m_materials);
+                {
+                    const auto other = p.looks.find(name);
+                    material = Ask<AssetMaterial>(other == p.looks.end() ? f.material->info.name : other->second.c_str(), context, m_materials);
+                }
                 if (sky[i] >= 0 && p.sky >= 0)
                 {
                     const auto& other = *m_parts[p.sky].g;
@@ -4392,7 +4474,7 @@ namespace
             for (size_t i = 0; i < materials.size() && !stone; i++)
                 if (materials[i].contents & 1 && std::string_view(materials[i].name).find("concrete") != std::string_view::npos)
                     stone = static_cast<short>(i);
-            auto boxes = Ground(m_parts[k]);
+            auto boxes = m_parts[k].bareGround ? std::vector<Bounds>() : Ground(m_parts[k]);
             for (const auto& b : m_parts[k].bring)
             {
                 const Part* from = nullptr;
@@ -4433,6 +4515,156 @@ namespace
                 brushBounds.push_back(b);
                 brushContents.push_back(0x8000001);
             }
+        }
+        // solid things of our own that are cut out of a box by planes
+        for (size_t k = 0; k < m_parts.size(); k++)
+        {
+            short stone = 0;
+            for (size_t i = 0; i < materials.size() && !stone; i++)
+                if (materials[i].contents & 1 && std::string_view(materials[i].name).find("concrete") != std::string_view::npos)
+                    stone = static_cast<short>(i);
+            for (const auto& s : m_parts[k].solids)
+            {
+                // every side as a polygon: which others it touches, and in which order, seen from outside, clockwise
+                std::vector<std::array<float, 4>> all;
+                for (int side = 0; side < 6; side++)
+                {
+                    std::array<float, 4> q{};
+                    q[side / 2] = side & 1 ? 1.0f : -1.0f;
+                    q[3] = side & 1 ? s.box[3 + side / 2] : -s.box[side / 2];
+                    all.push_back(q);
+                }
+                for (auto c : s.cut)
+                {
+                    const float l = std::sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
+                    for (auto& a : c)
+                        a /= l;
+                    all.push_back(c);
+                }
+                cbrush_t x{};
+                for (auto& side : x.axialMaterialNum)
+                    for (auto& a : side)
+                        a = stone;
+                std::vector<cbrushedge_t> touch;
+                std::vector<std::pair<unsigned char, unsigned char>> list;
+                Bounds bounds{};
+                float lo[3]{1e9f, 1e9f, 1e9f}, hi[3]{-1e9f, -1e9f, -1e9f};
+                for (size_t i = 0; i < all.size(); i++)
+                {
+                    const auto& n = all[i];
+                    const int least = std::fabs(n[0]) < std::fabs(n[1]) ? (std::fabs(n[0]) < std::fabs(n[2]) ? 0 : 2) : (std::fabs(n[1]) < std::fabs(n[2]) ? 1 : 2);
+                    double u[3]{}, v[3], e[3]{};
+                    e[least] = 1;
+                    const double d = n[least];
+                    double l = 0;
+                    for (int a = 0; a < 3; a++)
+                        u[a] = e[a] - d * n[a], l += u[a] * u[a];
+                    for (auto& a : u)
+                        a /= std::sqrt(l);
+                    for (int a = 0; a < 3; a++)
+                        v[a] = n[(a + 1) % 3] * u[(a + 2) % 3] - n[(a + 2) % 3] * u[(a + 1) % 3];
+                    struct Point
+                    {
+                        double p[3];
+                        int with; // the side that the edge from here on lies against
+                    };
+                    std::vector<Point> poly;
+                    for (const auto& [a, b] : {std::pair{-1, -1}, std::pair{-1, 1}, std::pair{1, 1}, std::pair{1, -1}}) // clockwise from outside
+                    {
+                        Point q{};
+                        q.with = -1;
+                        for (int c = 0; c < 3; c++)
+                            q.p[c] = n[c] * static_cast<double>(n[3]) + (u[c] * a + v[c] * b) * 600000;
+                        poly.push_back(q);
+                    }
+                    for (size_t j = 0; j < all.size() && poly.size() > 2; j++)
+                    {
+                        if (j == i)
+                            continue;
+                        const auto& m = all[j];
+                        std::vector<Point> now;
+                        const auto out = [&](const Point& q)
+                        {
+                            return q.p[0] * m[0] + q.p[1] * m[1] + q.p[2] * m[2] - m[3];
+                        };
+                        for (size_t a = 0; a < poly.size(); a++)
+                        {
+                            const auto &q = poly[a], &r = poly[(a + 1) % poly.size()];
+                            const double dq = out(q), dr = out(r);
+                            const auto between = [&](const int with)
+                            {
+                                Point o{};
+                                for (int c = 0; c < 3; c++)
+                                    o.p[c] = q.p[c] + (r.p[c] - q.p[c]) * dq / (dq - dr);
+                                o.with = with;
+                                return o;
+                            };
+                            if (dq <= .01)
+                            {
+                                now.push_back(q);
+                                if (dr > .01)
+                                    now.push_back(between(static_cast<int>(j)));
+                            }
+                            else if (dr <= .01)
+                                now.push_back(between(q.with));
+                        }
+                        poly.swap(now);
+                    }
+                    const auto from = static_cast<unsigned char>(touch.size());
+                    if (poly.size() > 2)
+                        for (size_t a = 0; a < poly.size(); a++)
+                        {
+                            for (int c = 0; c < 3; c++)
+                            {
+                                lo[c] = std::min(lo[c], static_cast<float>(poly[a].p[c]));
+                                hi[c] = std::max(hi[c], static_cast<float>(poly[a].p[c]));
+                            }
+                            if (std::hypot(poly[a].p[0] - poly[(a + 1) % poly.size()].p[0], poly[a].p[1] - poly[(a + 1) % poly.size()].p[1], poly[a].p[2] - poly[(a + 1) % poly.size()].p[2]) > .05)
+                                touch.push_back(static_cast<cbrushedge_t>(poly[a].with));
+                        }
+                    list.emplace_back(from, static_cast<unsigned char>(touch.size() - from));
+                }
+                if (lo[0] >= hi[0] || touch.size() > 255)
+                {
+                    con::error("\"{}\": something solid at {} {} {} is nothing", m_name, s.box[0], s.box[1], s.box[2]);
+                    continue;
+                }
+                for (int a = 0; a < 3; a++)
+                {
+                    bounds.midPoint.v[a] = (lo[a] + hi[a]) / 2 + m_parts[k].move[a];
+                    bounds.halfSize.v[a] = (hi[a] - lo[a]) / 2;
+                    for (int d = 0; d < 2; d++)
+                    {
+                        x.firstAdjacentSideOffsets[d][a] = list[a * 2 + d].first;
+                        x.edgeCount[d][a] = list[a * 2 + d].second;
+                    }
+                }
+                x.numsides = static_cast<unsigned short>(s.cut.size());
+                brushSide.push_back(s.cut.empty() ? -1 : static_cast<int>(sides.size()));
+                for (size_t i = 6; i < all.size(); i++)
+                {
+                    cplane_s q{};
+                    for (int a = 0; a < 3; a++)
+                        q.normal[a] = all[i][a];
+                    q.dist = all[i][3];
+                    q.type = 3; // (on no axis)
+                    cbrushside_t y{};
+                    y.materialNum = static_cast<unsigned short>(stone);
+                    y.firstAdjacentSideOffset = list[i].first;
+                    y.edgeCount = list[i].second;
+                    sidePlane.push_back(plane(q, m_parts[k].move));
+                    sides.push_back(y);
+                }
+                brushEdge.push_back(static_cast<int>(edges.size()));
+                edges.insert(edges.end(), touch.begin(), touch.end());
+                own[k].push_back(static_cast<int>(brushes.size()));
+                added.insert(static_cast<int>(brushes.size()));
+                brushes.push_back(x);
+                brushBounds.push_back(bounds);
+                brushContents.push_back(0x8000001);
+            }
+            if (!m_parts[k].solids.empty())
+                con::info("  solids: {} of our own", m_parts[k].solids.size());
         }
         // what a script moves about
         std::vector<std::vector<int>> padOf;
