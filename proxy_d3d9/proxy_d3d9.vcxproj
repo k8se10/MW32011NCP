@@ -292,6 +292,7 @@
     <ClCompile Include="src\map_data_x64.cpp" Condition="'$(Platform)'=='x64'" />
     <ClCompile Include="src\engine_errors_x64.cpp" Condition="'$(Platform)'=='x64'" />
     <ClCompile Include="src\engine_limits_x64.cpp" Condition="'$(Platform)'=='x64'" />
+    <ClCompile Include="src\engine_skin_x64.cpp" Condition="'$(Platform)'=='x64'" />
     <ClCompile Include="src\rt_ao_x64.cpp" Condition="'$(Platform)'=='x64'" />
     <ClCompile Include="src\rt_debug_x64.cpp" Condition="'$(Platform)'=='x64'" />
     <ClCompile Include="src\rt_device_x64.cpp" Condition="'$(Platform)'=='x64'">

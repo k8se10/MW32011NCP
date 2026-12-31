@@ -62,6 +62,7 @@ void InstallImageScratchPoolWideningHookX64(); // defined in analog_input_hooks_
 void InstallPendingImagePassHookX64(); // analog_input_hooks_x64.cpp -- issue #25
 void InstallMaterialPoolDiagHookX64(); // analog_input_hooks_x64.cpp, issue #27 diagnostic
 void InstallEngineErrorLogX64(); // engine_errors_x64.cpp -- what the engine says when it gives up
+void FixEngineSkinX64(); // engine_skin_x64.cpp -- characters' skin without the hand-written stand-ins for MMX
 void RaiseEngineLimitsX64(); // engine_limits_x64.cpp -- room for more animated models and more of the map in one picture
 void InstallImagePoolExpandHookX64(); // defined in analog_input_hooks_x64.cpp --
     // 2026-09-29, real native 4448-image pool expansion. REPLACES the removed
@@ -1213,6 +1214,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved)
                 // first (consistency check). Inert unless the pump or the pool
                 // expansion is on.
             InstallEngineErrorLogX64();
+            FixEngineSkinX64(); // before anybody is drawn: nothing runs this code yet
             RaiseEngineLimitsX64(); // before the renderer makes its buffers
             InstallMaterialPoolDiagHookX64();
             InstallImagePoolExpandHookX64(); // 2026-09-29, real 4448-image pool
