@@ -29,6 +29,10 @@
 
 <a id="live-event"></a>
 
+<p align="center">
+<img src="https://raw.githubusercontent.com/k8se10/MW32011NCP/readme-countdown/countdown.svg" width="100%" alt="Countdown to the next showing of the live event, drawn anew every few minutes. Live on 31 December and 1 January: Asia-Pacific 12:54 UTC, Europe 23:54 UTC, Americas East 04:54 UTC, Americas West 07:54 UTC. Replays every hour from 1 January, 09:00 UTC, to 4 January, 08:00 UTC. It also says whether the hangout is open.">
+</p>
+
 > [!IMPORTANT]
 > ## NCP's first live event: New Year 2027
 >

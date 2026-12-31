@@ -4,7 +4,7 @@ name: Event countdown
 #
 # GitHub starts scheduled jobs late, so each run stays up and draws again and again until the next one takes over.
 # The picture goes to a branch of its own, readme-countdown, as a single commit that is replaced each time: main is never
-# touched. The job ends by itself once the last replay is over (4 January 2027); then this file can go.
+# touched. The job ends by itself once the hangout has closed for good (end of 7 January 2027); then this file can go.
 on:
   schedule:
     - cron: "13 * * * *"
