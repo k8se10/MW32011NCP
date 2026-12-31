@@ -13,7 +13,7 @@ import datetime as dt
 from pathlib import Path
 
 import build
-from build import BG, BLUE, INK, LIME, LINE, MID, YELLOW, text, width
+from build import BG, BLUE, INK, LIME, LINE, MID, RED, YELLOW, text, width
 
 UTC, MIN = dt.timezone.utc, dt.timedelta(minutes=1)
 at = lambda s: dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
@@ -23,6 +23,7 @@ REPLAYS = [at("2027-01-01T09:00:00Z") + i * 60 * MIN for i in range(72)]
 SHOWINGS = [(n, t, 24 * MIN, 6 * MIN) for n, t, _ in LIVE] + [("Replay", t, 15 * MIN, 5 * MIN) for t in REPLAYS]   # doors open so long before, and shut so long after it begins
 VIOLET = "#a78bfa"
 COLOUR = {"hangout": BLUE, "doors": YELLOW, "event": LIME, "replay": VIOLET}
+ON = {**COLOUR, "event": RED, "replay": RED}                                                # while it is on: a show that has begun is red
 NAME = {"hangout": "HANGOUT", "doors": "DOORS OPEN", "event": "LIVE EVENT", "replay": "REPLAY"}
 SHUT = at("2027-01-08T00:00:00Z")                                                           # the hangout closes for good
 # One phase follows the other: the hangout, the doors, the event, the hangout again. (when it begins, what, which showing)
@@ -56,7 +57,7 @@ def draw(now):
         said = "over"
     else:
         now_is = {"hangout": "THE HANGOUT IS OPEN", "doors": "THE DOORS ARE OPEN", "event": "THE EVENT IS ON", "replay": "A REPLAY IS ON"}[what]
-        body += f'<circle cx="50" cy="50" r="10" fill="{COLOUR[what]}"/>' + text(72, 58, f"NOW: {now_is}", 25, COLOUR[what], 800)
+        body += f'<circle cx="50" cy="50" r="10" fill="{ON[what]}"/>' + text(72, 58, f"NOW: {now_is}", 25, ON[what], 800)
         goal, kind, name = nxt or (SHUT, "", "")
         coming = {"doors": "The doors open for a replay in" if name == "Replay" else f"The doors open for {name} in", "event": f"The event starts for {name} in",
                   "replay": "The replay starts in", "hangout": "The hangout opens again in", "": "It closes for good in"}[kind]
@@ -77,13 +78,13 @@ def draw(now):
             x, on = 40 + k * 283, k == 0
             end = phases[1][0] if on and nxt else SHUT if on else t
             a = BG if on else COLOUR[w]
-            body += f'<rect x="{x}" y="212" width="271" height="100" rx="8" fill="{COLOUR[w] if on else LINE}"/>' + ("" if on else f'<rect x="{x}" y="212" width="8" height="100" rx="4" fill="{COLOUR[w]}"/>')
+            body += f'<rect x="{x}" y="212" width="271" height="100" rx="8" fill="{ON[w] if on else LINE}"/>' + ("" if on else f'<rect x="{x}" y="212" width="8" height="100" rx="4" fill="{COLOUR[w]}"/>')
             body += text(x + 22, 244, NAME[w], 24, a, 800, 235) + text(x + 22, 271, n_ if n_ and n_ != "Replay" else "for everybody", 20, BG if on else INK, 500, 235)
             body += text(x + 22, 296, f"now, until {end:%H:%M} UTC" if on and nxt else "until the end of 7 Jan" if on else clock(t), 20, BG if on else MID, 500, 235)
-    if now < LIVE[-1][1]:                                                                   # the four over midnight, in short
+    if now < LIVE[-1][1] + 11 * MIN:                                                                   # the four over midnight, in short
         for k, (n_, t, local) in enumerate(LIVE):
-            x, gone = 40 + k * 283, now >= t + 11 * MIN
-            body += text(x + 22, 352, n_, 20, MID if gone else LIME, 800, 240) + text(x + 22, 376, "over" if gone else local, 20, MID if gone else INK, 500, 240)
+            x, gone, live = 40 + k * 283, now >= t + 11 * MIN, t <= now < t + 11 * MIN
+            body += text(x + 22, 352, n_, 20, MID if gone else RED if live else LIME, 800, 240) + text(x + 22, 376, "over" if gone else "on now" if live else local, 20, MID if gone else INK, 500, 240)
     if now < REPLAYS[-1]:
         words = "every hour, on the hour, the last one at 08:00 UTC, 4 Jan" if now >= LIVE[-1][1] + 11 * MIN else "every hour from 09:00 UTC, 1 Jan, for three days"
         body += text(62, 420, "REPLAYS", 21, VIOLET, 800) + text(62 + width("REPLAYS", 21, 800) + 12, 420, words, 21, INK, 500, 900)
