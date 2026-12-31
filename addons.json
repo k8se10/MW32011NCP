@@ -4,9 +4,9 @@
     {
       "id": "hangout27",
       "name": "Live event, hangout and chat",
-      "about": "The New Year 2027 live event, a place to meet before it, and the text chat, in one go. What you have already stays. If you do not have the event yet, 345 MB are downloaded while your PC gets it ready. Contains flashing lights.",
-      "tag": "addon-hangout27-r1",
-      "revision": 1,
+      "about": "The New Year 2027 live event, the hangout and the text chat. What you have stays; without the event yet, 345 MB more are downloaded. New: the train no longer gets stuck, and the game restarts after you leave. Flashing lights.",
+      "tag": "addon-hangout27-r2",
+      "revision": 2,
       "ncp": [
         "v0.0.8-x64.."
       ],
