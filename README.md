@@ -47,18 +47,18 @@
 >
 > **Missed it?** It is replayed every hour, on the hour, for three days from 1 January, 09:00 UTC. The replays are the same for everybody, whatever your region. Their doors open 15 minutes before, and you can still come in for the first five minutes.
 >
-> **To join** you need `v0.0.8-x64` or later, a Steam copy of the game and an internet connection. The game offers `v0.0.8-x64` when it starts; `v0.0.7-x64` and older can't join. The event itself is free and a separate download of about 345 MB, offered the same way. Your PC then builds the event's level out of your own game files, which takes a few minutes, so get it ready before the evening. It runs in the Campaign and Special Ops game, not in Multiplayer.
+> **To join** you need `v0.0.8-x64` or later, a Steam copy of the game and an internet connection. The game offers `v0.0.8-x64` when it starts; `v0.0.7-x64` and older can't join. The event itself is free and a separate download of about 345 MB, offered the same way. Your PC then builds the levels of the event and the hangout out of your own game files. Count on **about 10 to 15 minutes** for everything together, so get it ready before the evening. It runs in the Campaign and Special Ops game, not in Multiplayer.
 >
 > **Warning:** the event contains flashing lights and is not suitable for people with photosensitive epilepsy.
 
 > [!TIP]
 > ## Get ready before the day
-> Don't leave it until 11:50 pm. Getting everything ready takes a while, and midnight doesn't wait.
+> Don't leave it until 11:50 pm. Getting everything ready takes **about 10 to 15 minutes**, longer with emotes or on an older PC, and midnight doesn't wait.
 >
 > 1. **Update to `v0.0.8-x64`** now. The game offers it when it starts.
-> 2. **Get the event** (about 345 MB). The game offers it the next time it starts, in Campaign and Special Ops.
-> 3. **Leave the game in the main menu** while your PC builds the event's level. It takes a few minutes, longer on an older PC, and needs 6 GB of free space. When it is done the game closes and opens again by itself, and you're ready.
-> 4. **Want to dance?** Get emotes, too: the standard pack is 600 MB, the large one 3.4 GB. The event works without them.
+> 2. **Get the event** (about 345 MB). The game offers it the next time it starts, in Campaign and Special Ops, as "Live event, hangout and chat".
+> 3. **Leave the game in the main menu** while your PC builds two levels, the hangout and the event. That is most of the 10 to 15 minutes, and it needs 6 GB of free space. When it is done the game closes and opens again by itself, and you're ready.
+> 4. **Want to dance?** Get emotes, too: the standard pack is 600 MB, the large one 3.4 GB. They come on top of the 10 to 15 minutes, and how long they take depends on your internet connection. The event works without them.
 >
 > On the night, start the game early and be in the main menu when your doors open at 11:30 pm.
 
@@ -71,7 +71,7 @@
 > - **When:** whenever no showing or replay is on, until the end of 7 January 2027. It closes as the doors of the next event open, tells you before it does, and opens again afterwards. The first stretch is the longest: from now until 31 December, 12:30 UTC.
 > - **What for:** a short tutorial shows you everything you can do, so you already know your way around when it counts. Skip it whenever you like.
 > - **Text chat:** press **T** to write to the people in your lobby, here and in the event itself. Swearing is fine, hate gets cut out; `/mute` and `/report` help with people, `/chat off` turns it off.
-> - **How to get it:** the game makes one offer when it starts, in Campaign and Special Ops: "Live event, hangout and chat". It brings all three, and what you have already stays. It is under 2 MB, and your PC builds the rest from the event's files in about three minutes (it needs 5 GB of free space while it does). If you don't have the event yet, it is downloaded with it (345 MB). It needs `v0.0.8-x64` or later.
+> - **How to get it:** the game makes one offer when it starts, in Campaign and Special Ops: "Live event, hangout and chat". It brings all three, and what you have already stays. It is under 2 MB, and your PC builds the rest from the event's files (it needs 5 GB of free space while it does). If you don't have the event yet, it is downloaded with it (345 MB) and built as well: about 10 to 15 minutes for everything together. It needs `v0.0.8-x64` or later.
 >
 > It is only a tiny slice of the event itself. The rest stays a surprise.
 <!-- hangout:end -->

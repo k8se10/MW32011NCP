@@ -39,7 +39,7 @@ From [font=Courier New]v0.0.5-x64[/font] or later, the game offers the update wh
 
 See in the new year inside Modern Warfare 3, live over midnight in four time zones. What happens in it stays a surprise. The doors open at 11:30 pm on 31 December, the event begins at 11:54 pm, and you can still come in until 11:59:59 pm (AEDT, UK time, ET and PT). Missed it? It is replayed every hour, on the hour, for three days from 1 January, 09:00 UTC.
 
-It needs [font=Courier New]v0.0.8-x64[/font] or later and is a free, separate download that the game offers. [b]Warning:[/b] it contains flashing lights and is not suitable for people with photosensitive epilepsy.
+It needs [font=Courier New]v0.0.8-x64[/font] or later and is a free, separate download that the game offers. Getting everything ready takes about 10 to 15 minutes, because your PC builds the levels of the event and the hangout itself. Emotes take longer, depending on your internet connection. Do it before the evening: midnight doesn't wait. [b]Warning:[/b] it contains flashing lights and is not suitable for people with photosensitive epilepsy.
 
 [b]Surprise bonus: the hangout.[/b] No need to wait until midnight: there is a place to be between the events. Wait for the next one, meet people, or just ride the trains, taxis and buses all night. It is under LIVE EVENTS in the main menu whenever no showing or replay is on, until the end of 7 January 2027. The game offers it (under 2 MB), and it brings a text chat for the event and the hangout.
 
