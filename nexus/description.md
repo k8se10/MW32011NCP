@@ -37,7 +37,7 @@ See in the new year inside Modern Warfare 3, live over midnight in four time zon
 
 It needs `v0.0.8-x64` or later and is a free, separate download that the game offers. **Warning:** it contains flashing lights and is not suitable for people with photosensitive epilepsy.
 
-**Surprise bonus: the hangout.** No need to wait until midnight: there is a place to be between the events. Wait for the next one, meet people, or just ride the trains, taxis and buses all night. It is under LIVE EVENTS in the main menu whenever no showing or replay is on, until the end of 7 January 2027. The game offers it (about 1 MB).
+**Surprise bonus: the hangout.** No need to wait until midnight: there is a place to be between the events. Wait for the next one, meet people, or just ride the trains, taxis and buses all night. It is under LIVE EVENTS in the main menu whenever no showing or replay is on, until the end of 7 January 2027. The game offers it (under 2 MB), and it brings a text chat for the event and the hangout.
 
 ## Controller
 

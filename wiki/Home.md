@@ -1,5 +1,5 @@
 > [!IMPORTANT]
-> **Surprise bonus: the hangout.** A place to be between the events, with other players: LIVE EVENTS in the main menu, then HANGOUT. The game offers it when it starts (about 1 MB). [More about it](https://github.com/k8se10/MW32011NCP#live-event).
+> **Surprise bonus: the hangout.** A place to be between the events, with other players: LIVE EVENTS in the main menu, then HANGOUT. The game offers it when it starts (under 2 MB), and it brings a text chat for the event and the hangout (T). [More about it](https://github.com/k8se10/MW32011NCP#live-event).
 >
 > **NCP's first live event is New Year 2027**, live over midnight in four time zones, with replays for three days. Times and how to join: [README](https://github.com/k8se10/MW32011NCP#live-event). It needs `v0.0.8-x64` or later (the game offers the update). **Get ready before the day:** update, get the event and let your PC build its level (a few minutes, 6 GB of free space). **Warning:** it contains flashing lights and is not suitable for people with photosensitive epilepsy.
 
