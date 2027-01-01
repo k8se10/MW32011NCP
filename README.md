@@ -56,6 +56,17 @@
 > - **How to get it:** the game makes one offer when it starts, in Campaign and Special Ops: "Live event, hangout and chat". It brings all three, and what you have already stays. It is under 2 MB, and your PC builds the rest from the event's files (it needs 5 GB of free space while it does). If you don't have the event yet, it is downloaded with it (345 MB) and built as well: about 10 to 15 minutes for everything together. It needs `v0.0.8-x64` or later.
 >
 > The hangout stays open between replays. Come and spend some time there, and stick around for the final mini event.
+
+>
+> ---
+> ## Universal mini event
+> One final, shared showing for everyone, immediately after the final hangout closes.
+>
+> | Detail | Information |
+> |---|---|
+> | **Showings** | **1** — one universal showing worldwide |
+> | **When** | **TBD** — directly after the final hangout closes |
+> | **Duration** | Less than 3 minutes once it starts |
 <!-- hangout:end -->
 
 <!-- time-away:start -->
