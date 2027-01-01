@@ -8,7 +8,7 @@
       "tag": "v0.0.8-x64",
       "released": "2026-12-30",
       "status": "latest",
-      "note": "Latest, a hotfix for v0.0.7-x64, not an LTS candidate. v0.0.6-x64 stays the LTS; upgrading is recommended (LTS_POLICY.md).",
+      "note": "Supported; v0.0.9-x64 is its hotfix (the game can freeze while it starts).",
       "update": "required",
       "requiredFor": [
         "v0.0.5-x64"
