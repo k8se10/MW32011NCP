@@ -1132,7 +1132,11 @@ inline bool EventLevel()
     const game::u8* d = game::FindDvar ? game::FindDvar("mapname") : nullptr;
     const char* name = d ? At<const char*>(d, 0x10) : nullptr;
     char is[8] = {};
-    if (name && g_api->ReadMemory(name, is, 7)) return !strcmp(is, "so_ncp_");
+    if (name && g_api->ReadMemory(name, is, 7)) {
+        if (strcmp(is, "so_ncp_")) return false;
+        int heard = 0; // a level of ours without a show can say that emotes are heard in it, as in any other
+        return !(g_core->coreApiVersion >= 2 && g_core->SharedBlobGet("vi_emotes.heard_here", &heard, sizeof(heard)) == sizeof(heard) && heard);
+    }
     return game::FindModel("vi_emotes_body") != nullptr;
 }
 
