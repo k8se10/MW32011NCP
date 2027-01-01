@@ -113,7 +113,7 @@ def main():
     args.out.write_text(svg, encoding="utf-8", newline="\n")
     print(f"{args.out.name}, {len(svg) // 1024} KB: {said}")
     turns = [p[0] for p in PHASES] + [t + after for _, t, _, after in SHOWINGS]             # drawn again every five minutes, and whenever something changes
-    print("wait", int(min([300 - now.timestamp() % 300] + [(t - now).total_seconds() for t in turns if t > now])) + 2)
+    print("wait", int(min([60 - now.timestamp() % 60] + [(t - now).total_seconds() for t in turns if t > now])) + 2)
 
 
 if __name__ == "__main__":
