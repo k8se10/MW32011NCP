@@ -16,6 +16,10 @@ on:
       - "tools/readme_timeline/countdown.py"
       - ".github/workflows/event-countdown.yml"
   workflow_dispatch:
+    inputs:
+      seconds:
+        description: "How long this run stays up (a short one tries the handover to the next)"
+        default: "10200"
 
 permissions:
   contents: write
@@ -43,9 +47,10 @@ jobs:
       - name: Draw and publish, every five minutes and at every change
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          STAY: ${{ inputs.seconds || '10200' }}
         run: |
           remote="https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git"
-          i=0; while [ $SECONDS -lt 10200 ]; do i=$((i+1))
+          i=0; while [ "$SECONDS" -lt "$STAY" ]; do i=$((i+1))
             dir="$RUNNER_TEMP/count$i"; mkdir -p "$dir"
             said=$(python3 tools/readme_timeline/countdown.py --out "$dir/countdown.svg"); echo "$said"
             git -C "$dir" init -q -b readme-countdown
