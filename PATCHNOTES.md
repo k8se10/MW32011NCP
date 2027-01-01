@@ -13,6 +13,9 @@ patch history is preserved in
 ### What's New
 1. **For plugins: what belongs to the world stays when the game is paused.** A plugin that draws into the 3D scene was left out while a menu was open, so its object vanished with the pause menu. It can now ask to be drawn then, too (`SetScenePassInMenus`, Core API 11).
 
+### Fixed
+1. **Emotes are heard in Survival and the Campaign.** The dance went on, but its music was gone right after it began. The game's sound engine ranks its sounds and fades out everything below the highest one that is running; the emotes' music stood at the very bottom, so any radio message, level music or helicopter silenced it. In live events nothing ranks higher, which is why it worked there. It now keeps its volume, and turns nothing else down.
+
 ---
 
 ## v0.0.9-x64 — Alpha (2027-01-01) — The game starts

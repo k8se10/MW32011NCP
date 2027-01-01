@@ -14,7 +14,11 @@ typedef unsigned (*Play_t)(void* alias, void* same, float blend, float volume, f
 typedef void (*Stop_t)(int voice);
 inline Play_t g_play; inline Stop_t g_stop; inline u8 *g_base, *g_channels; inline int g_voicesAt, g_entriesAt; inline int g_ready = -1; // -1 not looked yet, 0 no, 1 yes
 
-constexpr int kEntry = 0x130, kAlias = 0x98, kChannel = 0x54, kEntryAlias = 0xC8, kEntryVolume = 0x94; constexpr unsigned kAssetSound = 11, kAssetCurve = 12, kNobody = 0x7FF;
+constexpr int kEntry = 0x130, kAlias = 0x98, kChannel = 0x54, kEntryAlias = 0xC8, kEntryVolume = 0x94, kEntryWaits = 0x14, kEntryRank = 0x120, kEntryHushed = 0x124, kVoices = 0x40, kStreamed = 0x2E; constexpr unsigned kAssetSound = 11, kAssetCurve = 12, kNobody = 0x7FF;
+// The engine ranks its sounds: while one of a higher rank runs, all below it are faded out within a moment (S_Update's look at the ranks, 0x14027ad90, and the volume, 0x14026fb00). The music stood at the
+// bottom, like the click of a mouse whose entry it is made after: in a level with radio, music or a helicopter it was gone at once. So it takes the highest rank that is running without it. Equal ranks leave
+// each other alone, so nothing is turned down for it either.
+template <class Live, class Rank> unsigned char Highest(int without, Live live, Rank rank) { unsigned char most = 0; for (int i = 0; i < kVoices; ++i) if (i != without && live(i) && rank(i) > most) most = rank(i); return most; }
 struct Piece { u8 alias[kAlias] = {}, file[0x10] = {}, loaded[0x40] = {}; std::shared_ptr<audio::Music> music; }; // what the engine points at while it plays
 
 inline bool Look()
@@ -47,7 +51,7 @@ public:
         Put(p->loaded, 0x00, kName); Put(p->loaded, 0x08, static_cast<unsigned short>(1)); Put(p->loaded, 0x0A, first.format.nChannels); Put(p->loaded, 0x0C, first.format.nSamplesPerSec); Put(p->loaded, 0x10, first.format.nAvgBytesPerSec); Put(p->loaded, 0x14, first.format.nBlockAlign); Put(p->loaded, 0x16, first.format.wBitsPerSample); Put(p->loaded, 0x20, first.size); Put(p->loaded, 0x38, first.data);
         p->file[0] = 1; p->file[1] = 1; Put(p->file, 8, static_cast<void*>(p->loaded));
         u8* a = p->alias; memcpy(a, like, kAlias); Put(a, 0x00, kName); for (int o : { 0x08, 0x10, 0x18 }) Put(a, o, static_cast<void*>(nullptr)); Put(a, 0x28, static_cast<void*>(p->file)); Put(a, 0x34, 1.0f); Put(a, 0x38, 1.0f); Put(a, 0x40, 1.0f); Put(a, 0x44, 1.0f);
-        Put(a, 0x48, whole); Put(a, 0x4C, gone); Put(a, 0x50, -1e9f); Put(a, 0x54, 1 | 1 << 7 | channel << 9); Put(a, 0x70, 0); // (as it is: whole within 4 metres, gone at 45), no delay
+        Put(a, 0x48, whole); Put(a, 0x4C, gone); Put(a, 0x50, -1e9f); Put(a, 0x54, 1 | 1 << 7 | channel << 9); Put(a, 0x58, static_cast<unsigned char>(0)); Put(a, 0x5C, 0.0f); Put(a, 0x60, 1.0f); Put(a, 0x70, 0); // (no rank of its own, and what it asks of others is nothing; as it is: whole within 4 metres, gone at 45), no delay
         if (u8* c = game::FindAsset(kAssetCurve, "$default")) if (u8* curve = At<u8*>(c, 8)) Put(a, 0x78, curve);
 
         const float zero[3] = {}; int voice = -1; g_play(a, a, 0, 1, 1, entity, space ? &where.x : zero, &voice, 0, 0, 1, 1, 0);
@@ -55,7 +59,12 @@ public:
         v->Stop(); v->FlushSourceBuffers(); if (intro) Submit(v, m->intro, false, skip); if (m->hasLoop && (!intro || same)) Submit(v, m->loop, true, intro ? 0 : skip); // the same voice, with the emote's own beginning and loop on it
         v->Start(); piece_ = std::move(p); voice_ = voice; entity_ = entity; Volume(volume); return true;
     }
-    void Volume(float v) { if (u8* e = Mine()) { Put(e, kEntryVolume, v); Put(e, kEntryVolume + 4, v); Put(e, kEntryVolume + 8, 0.0f); } }
+    void Volume(float v)
+    {
+        u8* e = Mine(); if (!e) return; Put(e, kEntryVolume, v); Put(e, kEntryVolume + 4, v); Put(e, kEntryVolume + 8, 0.0f);
+        const unsigned char most = Highest(voice_, [](int i) { const u8* o = Entry(i); return (i < kStreamed ? Voice(i) != nullptr : At<int>(o, 0) != 0) && At<int>(o, kEntryWaits) < 0; }, [](int i) { return At<unsigned char>(Entry(i), kEntryRank); });
+        Put(e, kEntryRank, most); Put(e, kEntryHushed, 0.0f); static int told = 0; static unsigned char said = 0; if (most > said && told++ < 4) { said = most; char s[120]; sprintf_s(s, "[vi_emotes] the music keeps its volume beside the level's sounds (rank %d)", most); game::g_api->Log(s); }
+    }
     void Stop() { if (Mine()) g_stop(voice_); if (piece_) Retire(std::move(piece_)); voice_ = -1; entity_ = kNobody; }
     bool Lost() { return piece_ && !Mine(); } // the engine gave the voice to something else, or a level went
 private:
