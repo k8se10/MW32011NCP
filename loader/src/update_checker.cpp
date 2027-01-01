@@ -605,16 +605,28 @@ bool HttpGetString(const std::wstring& url, std::string& out, size_t maxBytes)
 
 // ---- Modal (drawn by the core mod) ---------------------------------------------------------------------------------
 
+unsigned g_shownFlags = 0; // of the last window of ours
+
 void ModalShowOrUpdate(const char* text, unsigned flags)
 {
     if (!g_core.modalShow) return;
+    g_shownFlags = flags;
     if (!g_core.modalUpdate || !g_core.modalUpdate(g_modalTag, text, flags)) g_core.modalShow(g_modalTag, text, flags);
 }
 
 // Shows a prompt and waits for the answer. 1 = yes, 0 = no, -1 = no answer (dropped).
+//
+// Everything said here carries the same tag, and there is only ever one window to a tag. So a question may find an older one
+// of ours still up (v0.0.8 did not look, 2027-01-01):
+// - the held "installing" window of the add-on before: nothing the player presses closes it, and the question was never
+//   shown, for good. It becomes the question now.
+// - a notice ("could not be installed"): the question was not shown either, and the A that closed the notice was taken for a
+//   yes to it. It is read first now, and what closed it does not count.
 int AskPlayer(const char* text)
 {
-    g_core.modalShow(g_modalTag, text, kFlagCancelable);
+    while (!(g_shownFlags & kFlagBusy) && g_core.modalIsShownOrQueued && g_core.modalIsShownOrQueued(g_modalTag)) Sleep(100);
+    if (g_core.modalTakeChoice) g_core.modalTakeChoice(g_modalTag);
+    ModalShowOrUpdate(text, kFlagCancelable);
     for (;;) {
         Sleep(200);
         const int choice = g_core.modalTakeChoice ? g_core.modalTakeChoice(g_modalTag) : 0;

@@ -914,15 +914,16 @@ constexpr int kVariantCount = 4;
     "by using this mod you accept and acknowledge it.\n\n"
 
 constexpr const char* kWelcomeFeatureList =
-    "\x02" "\xE2\x9C\x94 FIXED: Emote wheel and add-ons with any settings\n"
-    "\x02" "\xE2\x9C\x94 FIXED: The ready-up prompt in Survival is back\n"
-    "\x02" "\xE2\x9C\x94 FIXED: A controller that reconnects is found again\n"
+    "\x02" "\xE2\x9C\x94 FIXED: The game could freeze while it started\n"
+    "\x02" "\xE2\x9C\x94 FIXED: A damaged settings file no longer stops it\n"
+    "\x02" "\xE2\x9C\x94 FASTER: Characters take much less processor time\n"
     "\x02" "\xE2\x9C\x94 Ready for live events, from the main menu\n"
     "\x02" "\xE2\x9C\x94 Controller support with the game's own button icons\n"
     "\x02" "\xE2\x9C\x94 Emote wheel with music: hold B in a level\n"
     "\x02" "\xE2\x9C\x94 Four netcode security fixes, in every mode\n"
     "\x02" "\xE2\x9C\x94 Vulkan, DLSS/DLAA, render scale, FSR, motion blur\n"
     "\x02" "\xE2\x9C\x94 AI textures, curved surfaces, dust, plugins";
+    // v0.0.9-x64 (2027-01-01): a hotfix again, the first three lines are new. Still 9 lines, none longer than before.
     // v0.0.8-x64 (2026-12-30): a hotfix, so what it repairs comes first. Still 9 lines.
     // v0.0.7-x64 (2026-12-27): 9 lines again. Ray tracing is not claimed (off, experimental).
     // v0.0.5-x64 (2026-12-10): still 9 lines, so the measured space budget above holds. Every NEW line is backed by

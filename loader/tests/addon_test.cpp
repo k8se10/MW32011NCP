@@ -25,11 +25,15 @@ bool Download(const std::string& url, uint64_t, const std::string&, const std::s
 
 int g_answer = 1, g_asked = 0, g_failed = 0;
 std::string g_modal;
-void Show(int, const char* t, unsigned f) { g_modal = t; if (f == kFlagCancelable) ++g_asked; }
-int Update(int, const char* t, unsigned) { g_modal = t; return 1; }
 std::string g_noTo; // a question with this in it is answered with no
-int Take(int) { return !g_noTo.empty() && g_modal.find(g_noTo) != std::string::npos ? 2 : g_answer; }
-int Shown(int) { return 1; }
+// The notice as the mod really does it (proxy_d3d9/src/overlay_hud.cpp): one window to a tag, a second one is not shown while the first is up; a busy one stays whatever is pressed. The player answers questions with g_answer and
+// closes everything else with A, which is a choice, too, and waits to be taken.
+bool g_up = false; unsigned g_upFlags = 0; int g_choice = 0;
+void Press() { if (!g_up || (g_upFlags & kFlagBusy)) return; g_choice = !(g_upFlags & kFlagCancelable) ? 1 : !g_noTo.empty() && g_modal.find(g_noTo) != std::string::npos ? 2 : g_answer; g_up = false; }
+void Show(int, const char* t, unsigned f) { if (g_up) return; g_up = true; g_upFlags = f; g_modal = t; if (f == kFlagCancelable) ++g_asked; }
+int Update(int, const char* t, unsigned f) { if (!g_up) return 0; if (f == kFlagCancelable && g_upFlags != f) ++g_asked; g_upFlags = f; g_modal = t; return 1; }
+int Take(int) { if (!g_choice) Press(); const int c = g_choice; g_choice = 0; return c; }
+int Shown(int) { Press(); return g_up; }
 
 } // namespace
 const MW3NCP_PluginAPI* g_api_for_test();
@@ -49,7 +53,7 @@ void Publish(const std::string& tag, const std::string& zip, const std::string& 
         "\"},{\"name\":\"" + tag + ".zip.sig\",\"size\":64,\"digest\":\"sha256:" + sha + "\",\"browser_download_url\":\"" + base + ".sig\"}]}";
 }
 void List(const std::string& entries) { g_web[Narrow(kAddonsUrl)] = "{\"schema\":1,\"addons\":[" + entries + "]}"; }
-void Run(int answer) { g_answer = answer; g_asked = 0; g_modal.clear(); Version v{}; ParseVersion(NCP_UPDATER_CURRENT_VERSION, v, true); g_modalTag = kAddonModalTag; g_installed.clear(); g_levelsToBuild = false; g_restarts = 0; CheckForAddons(v); FinishAddons(); }
+void Run(int answer) { g_answer = answer; g_asked = 0; g_modal.clear(); g_up = false; g_choice = 0; g_shownFlags = 0; Version v{}; ParseVersion(NCP_UPDATER_CURRENT_VERSION, v, true); g_modalTag = kAddonModalTag; g_installed.clear(); g_levelsToBuild = false; g_restarts = 0; CheckForAddons(v); FinishAddons(); }
 std::string With(std::string s, const std::string& a, const std::string& b) { const size_t i = s.find(a); return i == std::string::npos ? "" : s.replace(i, a.size(), b); }
 } // namespace
 } // namespace ncp_loader
@@ -158,6 +162,14 @@ int main(int argc, char** argv)
 
     // --- Expiry: an event that is over. A real one, that runs out while the test waits ---
     TerminateHooksForTest(); unload("dummy_addon.dll"); PrepareAddons(); RemoveAddon("dummy_addon", "for the test"); Check(!FileExists(dll), "a clean start");
+
+    // --- Two in one start (v0.0.8 got stuck for ever after the first one) ---
+    WritePrivateProfileStringA("Addons", nullptr, nullptr, StatePath().c_str()); List(two + "," + fix); Run(1);
+    Check(g_asked == 2 && FileExists(fdll) && FileExists(dll) && g_restarts == 1, "two in one start: both asked about, both installed, one restart");
+    RemoveAddon("dummy_addon", "for the test"); RemoveAddon("fp1", "for the test"); WritePrivateProfileStringA("Addons", nullptr, nullptr, StatePath().c_str());
+    Publish("addon-fp1-r1", zf, z2 + ".sig"); g_noTo = "Dummy"; Run(1);
+    Check(g_asked == 2 && !FileExists(fdll) && !FileExists(dll), "the first one fails and the second is declined: the A that closed the notice is not a yes to it");
+    g_noTo.clear(); Publish("addon-fp1-r1", zf, zf + ".sig"); WritePrivateProfileStringA("Addons", nullptr, nullptr, StatePath().c_str()); Check(!FileExists(dll) && !FileExists(fdll), "a clean start again");
     const auto expires = [&](const std::string& entry, int in) { return With(entry, "\"revision\"", "\"until\": " + std::to_string(static_cast<long long>(time(nullptr)) + in) + ", \"leaves\": [\"plugins\\\\dummy_files\\\\save.txt\", \"plugins\\\\dummy_save.txt\"], \"revision\""); };
     const auto rest = [&] { std::vector<std::string> f; ListFiles(Path("plugins\\"), "", f); std::string s; for (const std::string& n : f) if (n.find("dummy") != std::string::npos) s += n + " "; return s; };
     List(With(two, "\"revision\"", "\"leaves\": [\"plugins\\\\..\\\\iw5sp.exe\"], \"revision\"")); Run(1); Check(g_asked == 0, "an entry that names files outside plugins as its own is ignored");
