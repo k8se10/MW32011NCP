@@ -18,6 +18,7 @@
 // Direct3DCreate9 is the one export we implement directly so we can observe/hook
 // the returned IDirect3D9 interface later (CreateDevice -> device vtable -> Present).
 
+#include <atomic>
 #include <windows.h>
 #include <psapi.h>
 #include <cstdio>
@@ -264,6 +265,13 @@ FILE* g_log = nullptr;
 // spam no longer pays a disk-flush cost on every single call.
 constexpr DWORD kLogFlushIntervalMs = 1000;
 
+// While the game starts every line goes to the file at once (2027-01-01). Plugins and hooks are put in before Windows lets
+// any of our threads run, the flush thread included, so a start that got stuck or crashed there left a log that ended in the
+// middle of a sentence, up to 4 KB before the place that mattered (GitHub issue #476). It is a few hundred short lines in
+// all; once the start is over the flush thread takes over and nothing of this costs a frame anything.
+constexpr ULONGLONG kLogDirectMs = 30000;
+std::atomic<bool> g_logDirect{true};
+
 // 2026-09-22 -- LIVE-CONFIRMED root cause of a real, reported per-hit stutter
 // ("lags a shit ton... taking actual player damage") via x64dbg: paused the
 // process at the exact reported lag moment and found the MAIN thread sitting
@@ -330,8 +338,10 @@ LONG WINAPI FlushLogOnCrash(EXCEPTION_POINTERS* /*exceptionInfo*/)
 // from every real log call site.
 DWORD WINAPI LogFlushThreadProc(LPVOID)
 {
+    const ULONGLONG began = GetTickCount64();
     for (;;) {
         Sleep(kLogFlushIntervalMs);
+        if (g_logDirect.load(std::memory_order_relaxed) && GetTickCount64() - began > kLogDirectMs) g_logDirect.store(false, std::memory_order_relaxed);
         if (g_log) {
             // Timed (2026-08-27, issue #96 follow-up) -- this thread's own real
             // fflush() cost was completely invisible to frametime_benchmark.csv
@@ -503,8 +513,10 @@ void LogInit()
 
 void Log(const char* msg)
 {
-    if (g_log) fprintf(g_log, "%s\n", msg); // buffered, cheap -- see LogFlushThreadProc
-                                              // for the actual (now off-thread) flush
+    if (!g_log) return;
+    fprintf(g_log, "%s\n", msg); // buffered, cheap -- see LogFlushThreadProc
+                                   // for the actual (now off-thread) flush
+    if (g_logDirect.load(std::memory_order_relaxed)) fflush(g_log); // the game is starting, see kLogDirectMs
 }
 
 // GraphicsApi=Vulkan, real loading logic (2026-09-23, SP-only gate UNLOCKED FOR MP

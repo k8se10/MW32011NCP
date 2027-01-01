@@ -7,6 +7,9 @@ vulnerability-research and reverse-engineering trail behind each entry.
 
 ## Unreleased
 
+### Fixed
+1. **The Multiplayer fixes are no longer looked for in `iw5sp.exe`.** They cannot be there, and the six failed searches in every healthy log were taken for errors. Any other name of the executable still gets everything.
+
 ---
 
 ## v2 (2026-12-27)

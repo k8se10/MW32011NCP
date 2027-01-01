@@ -1,5 +1,6 @@
 #include "second_copy.h"
 #include "native_config_backup.h"
+#include "overlay_hud.h" // ShowOverlayMessage
 
 #include <windows.h>
 #include <cstdio>
@@ -32,25 +33,31 @@ namespace
     // mode even in the (unlikely) case a truncation happened to land on an
     // even quote count -- the real truncated file this fix was written
     // against was 2515 bytes against a real healthy file's several KB.
-    bool LooksValid(const char* path)
+    //
+    // Three answers since 2027-01-01, because without a backup the file is now moved out of the way and that must never
+    // happen to a good one: kCut is certain (too short, does not end on a line break, or is filled with zeros, as after a
+    // power cut), kOdd is only strange (it ends properly, but the quotes do not pair up: a name with a quote in it does
+    // that), kUnreadable says nothing about the file at all (another program has it open).
+    enum class State { kFine, kCut, kOdd, kUnreadable };
+
+    State Look(const char* path)
     {
         FILE* f = nullptr;
-        if (fopen_s(&f, path, "rb") != 0 || !f) return false;
-        fseek(f, 0, SEEK_END);
-        long size = ftell(f);
-        if (size < 512) { fclose(f); return false; }
-        fseek(f, 0, SEEK_SET);
-
-        long quoteCount = 0;
-        int c, lastChar = 0;
+        if (fopen_s(&f, path, "rb") != 0 || !f) return State::kUnreadable;
+        long size = 0, quotes = 0;
+        int c, last = 0;
+        bool zeros = false;
         while ((c = fgetc(f)) != EOF) {
-            if (c == '"') ++quoteCount;
-            lastChar = c;
+            ++size;
+            if (c == '"') ++quotes;
+            if (c == 0) zeros = true;
+            last = c;
         }
+        const bool failed = ferror(f) != 0;
         fclose(f);
-
-        bool endsOnLineBreak = (lastChar == '\n' || lastChar == '\r');
-        return endsOnLineBreak && (quoteCount % 2 == 0);
+        if (failed) return State::kUnreadable;
+        if (size < 512 || zeros || (last != '\n' && last != '\r')) return State::kCut;
+        return quotes % 2 ? State::kOdd : State::kFine;
     }
 }
 
@@ -64,30 +71,46 @@ void BackupOrRestoreNativeConfigCfg()
     DWORD configAttrs = GetFileAttributesA(configPath);
     bool configExists = configAttrs != INVALID_FILE_ATTRIBUTES;
 
-    if (configExists && !LooksValid(configPath)) {
+    const State state = configExists ? Look(configPath) : State::kFine;
+    if (state == State::kUnreadable) {
+        LogFromController("[config-cfg-backup] players2/config.cfg could not be read just now (is another program using it?) -- left alone.");
+        return;
+    }
+    if (state == State::kOdd) { // (until v0.0.8 such a file was replaced by the backup on every start: a name with a quote in it cost the player their settings)
+        LogFromController("[config-cfg-backup] players2/config.cfg has an odd number of quotes but is complete otherwise -- left alone.");
+        return;
+    }
+    if (state != State::kFine) {
         // Real, live-confirmed incident (2026-09-29): a native engine crash
         // left this file truncated mid-write; every subsequent launch kept
         // reading the broken file back in. Restore from our own last-known-
         // good backup if one exists.
-        DWORD backupAttrs = GetFileAttributesA(backupPath);
-        if (backupAttrs != INVALID_FILE_ATTRIBUTES) {
+        char buf[400];
+        if (GetFileAttributesA(backupPath) != INVALID_FILE_ATTRIBUTES && Look(backupPath) == State::kFine) {
             if (CopyFileA(backupPath, configPath, FALSE)) {
                 LogFromController("[config-cfg-backup] players2/config.cfg looked corrupted (truncated mid-write) -- "
                     "restored from mw3ncp-backup.");
-            } else {
-                char buf[300];
-                sprintf_s(buf, "[config-cfg-backup] players2/config.cfg looked corrupted but restore FAILED "
-                    "(CopyFileA error=%lu) -- leaving it as-is.", GetLastError());
-                LogFromController(buf);
+                return;
             }
-        } else {
-            LogFromController("[config-cfg-backup] players2/config.cfg looked corrupted (truncated mid-write) but no "
-                "backup exists yet this install -- leaving it as-is (deleting it would let the engine regenerate a "
-                "fresh default, but that's a real, meaningful action this project won't take without a backup to "
-                "fall back on first).");
+            sprintf_s(buf, "[config-cfg-backup] players2/config.cfg looked corrupted but restore FAILED "
+                "(CopyFileA error=%lu) -- leaving it as-is.", GetLastError());
+            LogFromController(buf);
+            return;
         }
-        return; // Don't refresh the backup from a file we just flagged as broken (or a broken
-                // file we couldn't restore) -- wait for a later, genuinely healthy launch.
+        // No backup, and the file is certainly damaged. Until v0.0.8 it stayed where it was, and a player who came with it
+        // (from an older version, or from a crash before NCP was there) was stuck with it on every start, whichever version
+        // they tried (GitHub issue #476). It is moved aside, never deleted: the game then writes a new one.
+        char brokenPath[MAX_PATH];
+        if (!BuildExeRelativePath("players2\\config.cfg.broken", brokenPath, sizeof(brokenPath))) return;
+        if (MoveFileExA(configPath, brokenPath, MOVEFILE_REPLACE_EXISTING)) {
+            LogFromController("[config-cfg-backup] players2/config.cfg is damaged (cut off while it was being written) and there is no "
+                "backup yet -- moved to players2/config.cfg.broken. The game makes a new one with its default settings.");
+            ShowOverlayMessage("The game's settings file was damaged. Settings and keys are back to default. The old file is players2\\config.cfg.broken", 15000);
+        } else {
+            sprintf_s(buf, "[config-cfg-backup] players2/config.cfg is damaged, but it could not be moved aside (error=%lu) -- left as it is.", GetLastError());
+            LogFromController(buf);
+        }
+        return; // no backup is made of a damaged file: a later, healthy start does that
     }
 
     if (configExists) {

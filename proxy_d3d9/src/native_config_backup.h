@@ -11,6 +11,9 @@
 // recovered once (backup + delete, letting the engine regenerate a fresh
 // default) -- this makes that recovery automatic going forward.
 //
+// Since 2027-01-01 that also works without a backup of ours: a file that is certainly cut off is moved to
+// players2/config.cfg.broken, and the game writes a new one.
+//
 // Call once, as early as possible in DLL_PROCESS_ATTACH (right after
 // LoadModConfig -- see dllmain.cpp), before the native engine gets a real
 // chance to read this file itself.
