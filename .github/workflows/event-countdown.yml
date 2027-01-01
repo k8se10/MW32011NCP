@@ -2,7 +2,9 @@ name: Event countdown
 
 # Redraws the countdown to the live event in README.md (tools/readme_timeline/countdown.py) every five minutes.
 #
-# GitHub starts scheduled jobs late, so each run stays up and draws again and again until the next one takes over.
+# Each run stays up for almost three hours and draws again and again, then starts the next one itself. The schedule is only
+# there in case a run dies: GitHub starts scheduled jobs late or not at all (on 1 January 2027 it left out three in a row,
+# and the picture stood still for an hour).
 # The picture goes to a branch of its own, readme-countdown, as a single commit that is replaced each time: main is never
 # touched. The job ends by itself once the hangout has closed for good (end of 7 January 2027); then this file can go.
 on:
@@ -17,6 +19,7 @@ on:
 
 permissions:
   contents: write
+  actions: write # to start the next run
 
 concurrency:
   group: event-countdown
@@ -54,3 +57,5 @@ jobs:
             case "$said" in *": over"*) echo "the event is over"; exit 0;; esac
             sleep "$(echo "$said" | sed -n "s/^wait //p")"
           done
+          # The next one. It takes this one's place (concurrency above), so nothing may come after it.
+          for try in 1 2 3 4 5; do GH_TOKEN="$GITHUB_TOKEN" gh workflow run event-countdown.yml -R "${{ github.repository }}" --ref main && break; sleep 20; done
