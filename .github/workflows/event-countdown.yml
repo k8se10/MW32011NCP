@@ -9,7 +9,7 @@ name: Event countdown
 # touched. The job ends by itself once the hangout has closed for good (end of 7 January 2027); then this file can go.
 on:
   schedule:
-    - cron: "13 * * * *"
+    - cron: "*/5 * * * *"
   push:
     branches: [main]
     paths:
@@ -44,7 +44,7 @@ jobs:
 
       - run: pip install fonttools==4.63.0 brotli==1.2.0
 
-      - name: Draw and publish, every five minutes and at every change
+      - name: Draw and publish, every minute and at every change
         env:
           GITHUB_TOKEN: ${{ github.token }}
           STAY: ${{ inputs.seconds || '10200' }}
