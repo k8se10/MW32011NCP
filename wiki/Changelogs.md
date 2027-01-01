@@ -2,7 +2,11 @@
 
 Condensed release history. Full, itemized detail lives in [`PATCHNOTES.md`](https://github.com/k8se10/MW32011NCP/blob/main/PATCHNOTES.md) in the main repo.
 
-## v0.0.8-x64 — Alpha (2026-12-30) — Hotfix, current release
+## v0.0.9-x64 — Alpha (2027-01-01) — Hotfix, current release
+
+The game no longer freezes for good while it starts, and a settings file of the game (`players2\config.cfg`) that was damaged by a crash is moved aside instead of stopping every start. Characters take much less processor time: two steps of moving their skin were written out by hand in the 64-bit game. The log is complete when a start goes wrong and has the engine's own errors in it, more than one add-on can be installed in one start, and walking emotes go on over stairs. `v0.0.6-x64` stays the LTS.
+
+## v0.0.8-x64 — Alpha (2026-12-30) — Hotfix
 
 The hotfix for `v0.0.7-x64`. Plugins were only called with render scale on, so with default settings the emote wheel never opened and add-ons never ran; they work with any settings now. All emotes play after a fresh download again (VI Emotes 2.0 changed its file format), the ready-up prompt in Survival is back, notices only listen while the game is in front, a controller that reconnects is found again without a restart, a closed menu no longer keeps the controls, and characters keep all their parts in full scenes. Updates and add-ons run to the end once you said yes. You are asked which emote packs you want, with their sizes, and a download that was cut off carries on. `v0.0.6-x64` stays the LTS.
 

@@ -10,6 +10,12 @@ patch history is preserved in
 
 ## Unreleased
 
+---
+
+## v0.0.9-x64 — Alpha (2027-01-01) — The game starts
+
+**Summary:** A hotfix for the two known reasons why the game did not start: NCP could freeze it for good before its window opened, and a settings file damaged by an earlier crash stopped every start after it. Characters also cost the processor much less now: a step the 64-bit version of the game does by hand is short again. The log is complete when something goes wrong, and more than one add-on can be installed in one start. `v0.0.6-x64` stays the long-term support release; upgrading is recommended.
+
 ### What's New
 1. **Surprise bonus: the hangout.** An add-on for `v0.0.8-x64` with a place to be between the live events, with other players, a tutorial on the first visit, and nothing you have to do. It is under LIVE EVENTS in the main menu whenever no showing or replay is on, until the end of 7 January 2027. The game offers it when it starts; it is under 2 MB and is built from the event's files on your PC. Whoever doesn't have the event gets it with it.
 2. **Text chat for the live event and the hangout.** An add-on of its own: T opens it, for the people in your lobby. Hateful words and links are cut out, `/mute` and `/report` help with people, and nothing is stored. It comes with the hangout.

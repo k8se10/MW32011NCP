@@ -18,7 +18,7 @@ security patches for **Call of Duty: Modern Warfare 3 (2011) on PC**
 
 ---
 
-**Project Status:** Alpha — v0.0.8-x64
+**Project Status:** Alpha — v0.0.9-x64
 
 <br>
 

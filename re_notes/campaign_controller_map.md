@@ -1,6 +1,6 @@
 # Campaign on a controller: what works, what doesn't, what to change
 
-**Status:** Research, 2026-12-30. Static only: the game was not started, nothing was changed. This is the working list for the `v0.0.9-x64` goal, the whole Campaign on a controller.
+**Status:** Research, 2026-12-30. Static only: the game was not started, nothing was changed. This is the working list for the `v0.0.10-x64` goal, the whole Campaign on a controller.
 
 How to read the claims:
 

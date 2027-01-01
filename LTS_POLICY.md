@@ -8,9 +8,9 @@ reconstructed from a GitHub Releases page or inferred from patch notes.
 ## Current status
 
 **Current LTS: `v0.0.6-x64`** (released 2026-12-10, LTS since 2026-12-20).
-It is the first LTS of the `-x64` line. The latest release is `v0.0.8-x64`
-(2026-12-30), the hotfix for `v0.0.7-x64` (2026-12-27). We take reports on these
-three; every release before `v0.0.6-x64` is archived.
+It is the first LTS of the `-x64` line. The latest release is `v0.0.9-x64`
+(2027-01-01), a hotfix for `v0.0.8-x64` (2026-12-30), which was the hotfix for
+`v0.0.7-x64` (2026-12-27). We take reports on these four; every release before `v0.0.6-x64` is archived.
 
 This is a direct decision by the maintainer, made ahead of the usual 4-week
 window (Promotion process below): everyday features are more solid in
@@ -20,7 +20,7 @@ dropping out after a weapon switch, and controller input reaching the game
 behind menus. It also has the in-game updater, so players on it are offered
 newer releases.
 
-**`v0.0.6-x64` stays the LTS now that `v0.0.8-x64` is out, and upgrading is still
+**`v0.0.6-x64` stays the LTS now that `v0.0.9-x64` is out, and upgrading is still
 recommended.** The LTS is for players who want nothing to change: it is never
 updated, and problems in it are fixed in newer releases. We still take reports
 on it.

@@ -1,6 +1,18 @@
 # Known Issues
 
-A plain-language summary of the `-x64` line's status for players, current as of `v0.0.8-x64` (2026-12-30). The full reverse-engineering trail behind each item is in [`re_notes/known_issues_x64.md`](https://github.com/k8se10/MW32011NCP/blob/main/re_notes/known_issues_x64.md), and the main repo's [README](https://github.com/k8se10/MW32011NCP#readme) is the authoritative status page.
+A plain-language summary of the `-x64` line's status for players, current as of `v0.0.9-x64` (2027-01-01). The full reverse-engineering trail behind each item is in [`re_notes/known_issues_x64.md`](https://github.com/k8se10/MW32011NCP/blob/main/re_notes/known_issues_x64.md), and the main repo's [README](https://github.com/k8se10/MW32011NCP#readme) is the authoritative status page.
+
+## Fixed in `v0.0.9-x64`
+
+Built and tested outside the game; the processor time of characters has been measured in it.
+
+| Problem in `v0.0.8-x64` | Fix |
+|---|---|
+| The game sometimes freezes for good while it starts, before its window opens | NCP no longer waits for a thread it has stopped itself |
+| A damaged `players2\config.cfg` crashes the game on every start, with every version | It is moved to `config.cfg.broken`, and the game makes a new one |
+| Characters take far more processor time than they should | Two steps of moving their skin are short again |
+| `proxy_d3d9.log` ends in the middle of a sentence when a start goes wrong | Every line is written at once while the game starts |
+| The "installing" window stays up when a second add-on is offered | The next question takes its place |
 
 ## Fixed in `v0.0.8-x64`
 

@@ -1,5 +1,5 @@
 MW32011NCP -- Native Community Patches for MW3 (2011)
-v0.0.8-x64
+v0.0.9-x64
 
 WHAT THIS IS
 ------------
@@ -13,13 +13,24 @@ on from the start; the heavy graphics features start switched off.
 
 Survival's own controller support is Gameplay Complete: every core control
 is live-confirmed working, including Predator Missile guidance. Campaign is
-playable, but not every mission has been checked; that is v0.0.9-x64.
+playable, but not every mission has been checked; that is v0.0.10-x64.
 Multiplayer has controller menu navigation (D-pad + A/B, B back) but no
 in-game controller support yet; render scale and the performance fixes work
 there too.
 
-NEW IN v0.0.8-x64 (hotfix)
+NEW IN v0.0.9-x64 (hotfix)
 --------------------------
+- The game no longer freezes while it starts.
+- A damaged settings file of the game (players2\config.cfg) is moved aside, and
+  the game makes a new one, instead of crashing on every start.
+- Characters take much less processor time, in every mode but Multiplayer.
+- proxy_d3d9.log is complete when a start goes wrong, and has what the engine
+  says before it gives up.
+- More than one add-on can be installed in one start.
+- Walking emotes go on over stairs.
+
+FROM v0.0.8-x64
+---------------
 - The emote wheel and add-ons work with any graphics settings. In v0.0.7-x64
   they only did with render scale on.
 - The ready-up prompt in Survival is back.
@@ -95,6 +106,9 @@ TROUBLESHOOTING
 If anything looks wrong, check proxy_d3d9.log in the same folder -- it
 records signature-scan results and hook install/uninstall events.
 ncp_loader.log covers the loader: which files it loaded and the update check.
+
+Nothing happens and Steam says the game is running? End iw5sp.exe in Task
+Manager and start it again.
 
 Game won't start? Rename mw3ncp_config.ini (e.g. to
 mw3ncp_config.backup.ini, so you keep a backup) and launch again; the mod
