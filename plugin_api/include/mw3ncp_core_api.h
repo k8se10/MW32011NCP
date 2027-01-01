@@ -52,7 +52,7 @@ extern "C" {
 // that must not cover the gun. Both share the core mod's one hook on that draw with ray tracing, on or off.
 // v10 (2026-12-30): SetMovesWithCamera. And frame callbacks come whatever size the game draws at: v0.0.7 only called them
 // while the back buffer was the render target, which without render scale is never the case.
-#define MW3NCP_CORE_API_VERSION 10u
+#define MW3NCP_CORE_API_VERSION 11u
 
 // Which game executable NCP is running in.
 #define MW3NCP_GAME_UNKNOWN 0
@@ -396,6 +396,12 @@ typedef struct MW3NCP_CoreAPI {
     // that stands in the world, so it smears. While it is 1 and the camera moves, older pictures are not used. It costs
     // some smoothness of edges, so say it only while the thing is really seen. No effect without DLSS.
     void (*SetMovesWithCamera)(int on);
+
+    // ---- World effects while a menu is open (v11) ------------------------------------------------------------------
+    // Scene passes stop while a menu is open. Something that belongs to the world (water, a prop) would vanish with the
+    // pause menu: say 1 for your scene pass and it is called then, too, as long as a level is running. Let it stand still
+    // while IsGameplayPaused() says 1. Call it after AddScenePassCallback; returns 0 when that callback is not added.
+    int (*SetScenePassInMenus)(MW3NCP_FrameCallback callback, int on);
 } MW3NCP_CoreAPI;
 
 #ifdef __cplusplus

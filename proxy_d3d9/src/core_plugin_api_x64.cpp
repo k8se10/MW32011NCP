@@ -71,6 +71,7 @@ struct Slot {
     const std::string topic;
     volatile LONG active = 1;  // cleared on removal
     volatile LONG running = 0; // calls in progress; removal waits for them
+    volatile LONG inMenus = 0; // scene passes: called while a menu is open, too
 };
 template <typename Fn> using SlotList = std::vector<std::shared_ptr<Slot<Fn>>>;
 
@@ -320,6 +321,17 @@ int Core_RequestSceneAccess()
 }
 int Core_AddScenePassCallback(MW3NCP_FrameCallback cb) { return AddSlot(g_sceneCallbacks, cb, ""); }
 int Core_RemoveScenePassCallback(MW3NCP_FrameCallback cb) { return RemoveSlot(g_sceneCallbacks, cb, nullptr); }
+int Core_SetScenePassInMenus(MW3NCP_FrameCallback cb, int on)
+{
+    const auto list = g_sceneCallbacks.Snapshot();
+    if (!cb || !list) return 0;
+    for (const auto& s : *list) {
+        if (s->cb != cb) continue;
+        InterlockedExchange(&s->inMenus, on ? 1 : 0);
+        return 1;
+    }
+    return 0;
+}
 
 // ---- the first-person pass (v7) ----
 
@@ -651,6 +663,7 @@ MW3NCP_CoreAPI g_coreApi = {
     &Core_GetLevelBuild,
     &Core_CancelLevelBuild,
     &Core_SetMovesWithCamera,
+    &Core_SetScenePassInMenus,
 };
 
 } // namespace
@@ -723,13 +736,14 @@ extern "C" void NcpPluginRaiseDeviceResetX64(void* device)
 }
 
 // Raised between the 3D scene and the HUD (overlay_hud.cpp).
-extern "C" void NcpPluginRaiseScenePassX64(void* device)
+extern "C" void NcpPluginRaiseScenePassX64(void* device, bool menuOpen)
 {
     if (g_sceneCallbacks.count == 0) return;
     const auto list = g_sceneCallbacks.Snapshot();
     if (!list) return;
     t_inScenePass = true;
     for (const auto& s : *list) {
+        if (menuOpen && !s->inMenus) continue;
         if (!Dispatch(*s, [device](MW3NCP_FrameCallback cb) { return CallFrame(cb, device); })) {
             Core_RemoveScenePassCallback(s->cb);
             LogFromController("[plugin-api] a scene-pass callback faulted and was removed");

@@ -73,5 +73,6 @@ The structs only grow at the end, so a plugin built against an older header keep
 | Core API 8 | 2026-12-27 | `ConfigOverride`, `ConfigOverridesClear` (temporary settings, in memory only) |
 | Core API 9 | 2026-12-27 | `StartLevelBuild`, `GetLevelBuild`, `CancelLevelBuild` (levels built from the player's own game files) |
 | Core API 10 | 2026-12-30 | `SetMovesWithCamera` (DLSS). Frame callbacks now come at any size the game draws at; v0.0.7 only called them with render scale on |
+| Core API 11 | 2027-01-01 | `SetScenePassInMenus`: what a plugin draws into the world stays while the pause menu is open |
 
 Plugin API 2 and the Core API are x64 only (the x86 line is frozen and gets no updates).

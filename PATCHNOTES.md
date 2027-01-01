@@ -10,6 +10,9 @@ patch history is preserved in
 
 ## Unreleased
 
+### What's New
+1. **For plugins: what belongs to the world stays when the game is paused.** A plugin that draws into the 3D scene was left out while a menu was open, so its object vanished with the pause menu. It can now ask to be drawn then, too (`SetScenePassInMenus`, Core API 11).
+
 ---
 
 ## v0.0.9-x64 — Alpha (2027-01-01) — The game starts

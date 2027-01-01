@@ -263,7 +263,7 @@ extern "C" void* RtGetDustExposureTextureX64(void* d3d9Device, float* origin3, f
 extern "C" void InstallViewmodelHookX64();                             // viewmodel_mask_x64.cpp (2026-12-13)
 extern "C" void RtReleaseViewmodelResourcesX64();
 extern "C" void NcpPluginRaiseDeviceResetX64(void* device); // core_plugin_api_x64.cpp
-extern "C" void NcpPluginRaiseScenePassX64(void* device);   // core_plugin_api_x64.cpp
+extern "C" void NcpPluginRaiseScenePassX64(void* device, bool menuOpen);   // core_plugin_api_x64.cpp
 extern "C" void MapDataFrameTickX64();                       // map_data_x64.cpp
 extern "C" void PollDeviceRecoveryX64(void* device);                  // device_recovery_x64.cpp (2026-12-13)
 extern "C" void InstallRtSunShadowHooksX64(void* realDevice);    // rt_sunshadow_x64.cpp (2026-12-12)
@@ -4916,16 +4916,17 @@ bool RunDustPassIfWanted(void* device)
 bool g_motionBlurRanThisFrame = false;
 bool g_pluginSceneRanThisFrame = false;
 
-// Plugin scene passes: after the 3D scene, before the HUD, only in a level with no menu open.
+// Plugin scene passes: after the 3D scene, before the HUD, only in a level. While a menu is open only those that
+// asked for it (Core API 11, SetScenePassInMenus): things that belong to the world must not vanish with the pause menu.
 void RunPluginScenePassIfPlaying(void* device)
 {
     if (g_pluginSceneRanThisFrame) return;
-    if (IsMenuActiveX64_Exported()) return;
+    const bool menuOpen = IsMenuActiveX64_Exported();
     int inLevel = 0, clcState = 0;
     if (!TryGetInLevelFlagX64(&inLevel) || inLevel <= 0) return;
     if (!TryGetClcStateX64(&clcState) || clcState == 0) return;
     g_pluginSceneRanThisFrame = true;
-    NcpPluginRaiseScenePassX64(device);
+    NcpPluginRaiseScenePassX64(device, menuOpen);
 }
 bool g_rtGiRanThisFrame = false;
 
