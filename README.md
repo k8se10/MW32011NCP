@@ -29,41 +29,19 @@
 <a id="live-event"></a>
 
 <p align="center">
-<img src="https://raw.githubusercontent.com/k8se10/MW32011NCP/readme-countdown/countdown.svg" width="100%" alt="Countdown to the next showing of the live event, drawn anew every few minutes. Live on 31 December and 1 January: Asia-Pacific 12:54 UTC, Europe 23:54 UTC, Americas East 04:54 UTC, Americas West 07:54 UTC. Replays every hour from 1 January, 09:00 UTC, to 4 January, 08:00 UTC. It also says whether the hangout is open.">
+<img src="https://raw.githubusercontent.com/k8se10/MW32011NCP/readme-countdown/countdown.svg" width="100%" alt="Countdown to the next New Year 2027 event replay, drawn anew every few minutes. Replays run every hour from 1 January, 09:00 UTC, through 4 January, 08:00 UTC. It also says whether the hangout is open.">
 </p>
 
 > [!IMPORTANT]
-> ## NCP's first live event: New Year 2027
+> ## New Year 2027 event replays
 >
-> See in the new year inside Modern Warfare 3. The event plays live, over midnight, in four time zones. What happens in it stays a surprise.
+> Missed the live event? You can still catch it in Modern Warfare 3. Replays run **every hour, on the hour**, from **1 January at 09:00 UTC** through **4 January at 08:00 UTC**. Every replay is the same worldwide.
 >
-> **Be there before midnight.** The event begins at 11:54 pm. You can still come in after that, until 11:59:59 pm; then the doors close.
+> **When to join:** doors open 15 minutes before each replay. You can still join during the first five minutes after it starts.
 >
-> | Showing, 31 December | Doors open | Event starts |
-> |---|---|---|
-> | **Asia-Pacific** | 11:30 pm AEDT (12:30 UTC) | 11:54 pm AEDT (12:54 UTC) |
-> | **Europe** | 11:30 pm UK time (23:30 UTC) | 11:54 pm UK time (23:54 UTC) |
-> | **Americas East** | 11:30 pm ET (04:30 UTC, 1 Jan) | 11:54 pm ET (04:54 UTC, 1 Jan) |
-> | **Americas West** | 11:30 pm PT (07:30 UTC, 1 Jan) | 11:54 pm PT (07:54 UTC, 1 Jan) |
->
-> Once it begins, the whole event takes about 10 to 15 minutes. If your game crashes or you lose your connection, you can go back in from the menu while it is on.
->
-> **Missed it?** It is replayed every hour, on the hour, for three days from 1 January, 09:00 UTC. The replays are the same for everybody, whatever your region. Their doors open 15 minutes before, and you can still come in for the first five minutes.
->
-> **To join** you need `v0.0.8-x64` or later, a Steam copy of the game and an internet connection. The game offers the newest version when it starts; `v0.0.7-x64` and older can't join. The event itself is free and a separate download of about 345 MB, offered the same way. Your PC then builds the levels of the event and the hangout out of your own game files. Count on **about 10 to 15 minutes** for everything together, so get it ready before the evening. It runs in the Campaign and Special Ops game, not in Multiplayer.
+> **To join:** you need `v0.0.8-x64` or later, a Steam copy of the game and an internet connection. The game offers the event download (about 345 MB) when it starts, in Campaign and Special Ops, as **"Live event, hangout and chat"**. Your PC builds the event level from your own game files; allow about 10 to 15 minutes for the initial setup and keep 6 GB free. It runs in Campaign and Special Ops, not Multiplayer.
 >
 > **Warning:** the event contains flashing lights and is not suitable for people with photosensitive epilepsy.
-
-> [!TIP]
-> ## Get ready before the day
-> Don't leave it until 11:50 pm. Getting everything ready takes **about 10 to 15 minutes**, longer with emotes or on an older PC, and midnight doesn't wait.
->
-> 1. **Update to `v0.0.8-x64` or later** now. The game offers it when it starts.
-> 2. **Get the event** (about 345 MB). The game offers it the next time it starts, in Campaign and Special Ops, as "Live event, hangout and chat".
-> 3. **Leave the game in the main menu** while your PC builds two levels, the hangout and the event. That is most of the 10 to 15 minutes, and it needs 6 GB of free space. When it is done the game closes and opens again by itself, and you're ready.
-> 4. **Want to dance?** Get emotes, too: the standard pack is 600 MB, the large one 3.4 GB. They come on top of the 10 to 15 minutes, and how long they take depends on your internet connection. The event works without them.
->
-> On the night, start the game early and be in the main menu when your doors open at 11:30 pm.
 
 <!-- hangout:start -->
 > [!TIP]
