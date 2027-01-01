@@ -49,12 +49,13 @@
 > The four New Year live showings have now finished, but the event isn't over. Between hourly replays, there's still a place to meet people, wait for the next showing, or just ride the trains, taxis and buses. Whatever you feel like.
 >
 > - **Where:** **LIVE EVENTS** in the main menu, then **HANGOUT**.
-> - **When:** whenever a replay isn't running, until the end of 7 January 2027. It closes when the next replay's doors open, tells you before it does, and opens again after the replay.
+> - **When:** whenever a replay isn't running, until the end of 7 January 2027. It closes when the next replay's doors open, tells you before it does, and opens again after the replay. After the final hangout closes, everyone will be directed into one universal mini event.
+> - **The finale:** the universal mini event begins after the final hangout closes and lasts less than 3 minutes once it starts.
 > - **What for:** a short tutorial shows you everything you can do, so you already know your way around when the next replay starts. Skip it whenever you like.
 > - **Text chat:** press **T** to write to the people in your lobby, here and in the replay itself. Swearing is fine, hate gets cut out; `/mute` and `/report` help with people, `/chat off` turns it off.
 > - **How to get it:** the game makes one offer when it starts, in Campaign and Special Ops: "Live event, hangout and chat". It brings all three, and what you have already stays. It is under 2 MB, and your PC builds the rest from the event's files (it needs 5 GB of free space while it does). If you don't have the event yet, it is downloaded with it (345 MB) and built as well: about 10 to 15 minutes for everything together. It needs `v0.0.8-x64` or later.
 >
-> The hangout stays open between replays. Come and spend some time there.
+> The hangout stays open between replays. Come and spend some time there, and stick around for the final mini event.
 <!-- hangout:end -->
 
 <!-- time-away:start -->
