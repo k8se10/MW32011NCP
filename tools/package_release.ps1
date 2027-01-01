@@ -25,7 +25,11 @@
 param(
     [string]$GameDir = "D:\SteamLibrary\steamapps\common\Call of Duty Modern Warfare 3",
     [string]$OutDir = (Join-Path $PSScriptRoot "..\release_out"),
-    [switch]$IncludeModels
+    [switch]$IncludeModels,
+    # A hotfix keeps the level builder of the release before: take tools\level_builder out of that release's zip, byte for byte,
+    # instead of putting it together from the sources as they are now. What it builds has to come out the same on every PC
+    # (events check it), so it only changes in a release where that has been tried. The zip has to be one of ours (its .sig).
+    [string]$LevelBuilderFrom = ""
 )
 $ErrorActionPreference = "Stop"
 $repo = Resolve-Path (Join-Path $PSScriptRoot "..")
@@ -95,8 +99,19 @@ try {
     if ($iwis.Count -eq 0) { throw "no custom_assets\*.iwi found in $ca" }
     $iwis | Copy-Item -Destination (Join-Path $stage "custom_assets")
     # What builds levels out of the player's own game files (tools\level_builder): put together afresh from the tools just built.
-    & python (Join-Path $repo "tools\level_builder\make_runtime.py") (Join-Path $stage "tools\level_builder")
-    if ($LASTEXITCODE -ne 0) { throw "tools\level_builder could not be put together" }
+    if ($LevelBuilderFrom) {
+        $from = (Resolve-Path $LevelBuilderFrom).Path
+        if (-not (Test-Path "$from.sig")) { throw "$from has no .sig beside it: only the zip of a release of ours will do" }
+        $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new((Join-Path $repo "security\signing\ncp_first_party.cer"))
+        $ours = [System.Security.Cryptography.X509Certificates.ECDsaCertificateExtensions]::GetECDsaPublicKey($cert)
+        if (-not $ours.VerifyData([System.IO.File]::ReadAllBytes($from), [System.IO.File]::ReadAllBytes("$from.sig"), [System.Security.Cryptography.HashAlgorithmName]::SHA256)) { throw "$from does not carry our signature" }
+        & "$env:SystemRoot\System32\tar.exe" -x -f $from -C $stage "tools/level_builder"
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $stage "tools\level_builder\Linker.exe"))) { throw "no tools\level_builder in $from" }
+        Write-Host "tools\level_builder: as in $(Split-Path $from -Leaf)"
+    } else {
+        & python (Join-Path $repo "tools\level_builder\make_runtime.py") (Join-Path $stage "tools\level_builder")
+        if ($LASTEXITCODE -ne 0) { throw "tools\level_builder could not be put together" }
+    }
     if ($IncludeModels) {
         $md = Join-Path $GameDir "realesrgan_models"
         if (-not (Test-Path $md)) { throw "-IncludeModels given but $md is missing" }

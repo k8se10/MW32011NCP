@@ -4,7 +4,7 @@ A plain-language summary of the `-x64` line's status for players, current as of 
 
 ## Fixed in `v0.0.9-x64`
 
-Built and tested outside the game; the processor time of characters has been measured in it.
+The damaged settings file and the characters have been tried in the game; the others are built and tested outside it.
 
 | Problem in `v0.0.8-x64` | Fix |
 |---|---|

@@ -835,7 +835,7 @@ Check the [known gaps](#status-and-known-gaps) first: listed items are already b
 | Fixed | Status |
 |---|---|
 | **The game no longer freezes while it starts.** NCP and the game could wait for each other forever, before there was a window | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
-| **A damaged settings file no longer stops the game.** It is moved aside, and the game makes a new one | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
+| **A damaged settings file no longer stops the game.** It is moved aside, and the game makes a new one | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **Characters take much less processor time.** In the 64-bit game, two steps of moving their skin were written out by hand, some fifty instructions instead of one. In a large crowd that was close to half of all the time spent on it | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **The log is complete when something goes wrong**, with what the engine says before it gives up | <img src="https://img.shields.io/badge/Confirmed-b4e61e?style=flat-square" alt="Confirmed"> |
 | **More than one add-on in one start**, without getting stuck on the second | <img src="https://img.shields.io/badge/Unconfirmed-ffb52e?style=flat-square" alt="Unconfirmed"> |
