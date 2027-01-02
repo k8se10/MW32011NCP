@@ -506,6 +506,11 @@ namespace
             return m_pads.size();
         }
 
+        size_t Ghosts() const // each part once more, to be seen only: there are none without the staged look
+        {
+            return m_look ? m_parts.size() : 0;
+        }
+
         ISearchPath& m_search_path;
         Zone& m_zone;
 
@@ -5644,7 +5649,7 @@ namespace
                     }
                     for (size_t k = 0; k < m_joiner->Pads(); k++) // (as many as one likes of each)
                     {
-                        const auto word = std::format("\"*pad{}\"", k), is = std::format("\"*{}\"", first.c->numSubModels + m_joiner->Parts().size() * 2 + k);
+                        const auto word = std::format("\"*pad{}\"", k), is = std::format("\"*{}\"", first.c->numSubModels + m_joiner->Parts().size() + m_joiner->Ghosts() + k);
                         for (auto at = text.find(word); at != std::string::npos; at = text.find(word, at + is.size()))
                             text.replace(at, word.size(), is);
                     }
