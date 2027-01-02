@@ -16,6 +16,9 @@ patch history is preserved in
 ### Fixed
 1. **Emotes are heard in Survival and the Campaign.** ([Git issue #482](https://github.com/k8se10/MW32011NCP/issues/482)) The dance went on, but its music was gone right after it began. The game's sound engine ranks its sounds and fades out everything below the highest one that is running; the emotes' music stood at the very bottom, so any radio message, level music or helicopter silenced it. In live events nothing ranks higher, which is why it worked there. It now keeps its volume, and turns nothing else down.
 
+### Documentation
+1. **Old tracker entries brought up to date.** The roadmap for anti-aliasing, DLSS and Vulkan is closed, because it has shipped (tracker #2). The entry about stutter that grows with render scale no longer recommends `SkipRedundantShadowActivation`, which broke shadows and was taken back in `v0.0.4-x64`, and says what really fixed it (#4). An FOV slider is not planned in NCP; it comes with NCP Live (#49).
+
 ---
 
 ## v0.0.9-x64 — Alpha (2027-01-01) — The game starts

@@ -11,6 +11,7 @@ Sources:
 Tracker entries: each Index line ("- [#N](#anchor) -- title -- **Status**") becomes "[x64 #N] title", with the
 status, how it was resolved, the opening of the entry and a link to the full entry.
   resolved / fixed / superseded / moved ...  -> closed as completed
+  not planned -> closed as "not planned"
   open / investigating / partially resolved / deferred / roadmap
       x64 -> open
       x86 -> closed as "not planned" (the x86 line gets no updates); the status label keeps where it stood
@@ -69,6 +70,7 @@ LABELS = {
     "status: investigating": ("fbca04", "Being worked on"),
     "status: open": ("d93f0b", "Known, not being worked on yet"),
     "status: deferred": ("cfd3d7", "Parked on purpose"),
+    "status: not planned": ("cfd3d7", "Will not be done in NCP"),
     "status: roadmap": ("a2eeef", "Roadmap idea, not a bug"),
 }
 
@@ -107,6 +109,8 @@ def classify_words(s):
     s = s.lower()
     if "partial" in s:
         return "partially resolved"
+    if "not planned" in s:
+        return "not planned"
     if "roadmap" in s:
         return "roadmap"
     if "defer" in s or "parked" in s or "paused" in s:
@@ -307,7 +311,7 @@ def desired_tracker(arch, path, label, frozen, e, date):
     labels = {"known-issue", label, f"status: {cat}"}
     if cat == "resolved":
         state, reason = "closed", "completed"
-    elif frozen:
+    elif frozen or cat == "not planned":
         state, reason = "closed", "not_planned"
     else:
         state, reason = "open", None
