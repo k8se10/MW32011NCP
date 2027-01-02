@@ -99,7 +99,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#31](#31-corner-overlay-text-build-watermark-status-line-caching-bar-is-unreadable-below-1440p-2026-12-10) — Corner overlay text is unreadable below 1440p — **Resolved (`v0.0.7-x64`)** ([Git issue #410](https://github.com/k8se10/MW32011NCP/issues/410))
 - [#32](#32-rare-crash-in-the-games-bink-video-decoder-2026-12-10) — Rare crash in the game's Bink video decoder during the startup movies — **Resolved** ([Git issue #411](https://github.com/k8se10/MW32011NCP/issues/411))
 - [#33](#33-texturecachebuilder-wrote-its-cache-to-toolstexture_upscale_cache-not-the-game-folder-2026-12-10) — TextureCacheBuilder wrote its cache to the wrong folder — **Resolved (build-verified)** ([Git issue #412](https://github.com/k8se10/MW32011NCP/issues/412))
-- [#34](#34-dxvk-shader-compiling-on-the-fly-stutters-when-texture-upscaling-is-on-on-a-map-not-yet-cached-2026-12-10) — Shader compiling stutters on an uncached map with texture upscaling on — **Open** ([Git issue #413](https://github.com/k8se10/MW32011NCP/issues/413))
+- [#34](#34-dxvk-shader-compiling-on-the-fly-stutters-when-texture-upscaling-is-on-on-a-map-not-yet-cached-2026-12-10) — Shader compiling stutters on an uncached map with texture upscaling on — **Resolved; the AI texture upscaler was reworked** ([Git issue #413](https://github.com/k8se10/MW32011NCP/issues/413))
 - [#35](#35-severe-slowdown-on-entering-every-map-then-about-a-minute-of-stutter-before-it-settles-2026-12-10) — Severe slowdown and stutter for about a minute on entering every map — **Open** ([Git issue #414](https://github.com/k8se10/MW32011NCP/issues/414))
 - [#36](#36-controller-glyphs-need-a-complete-audit-across-every-screen-2026-12-10) — Controller glyphs need a complete audit across every screen — **Resolved** ([Git issue #415](https://github.com/k8se10/MW32011NCP/issues/415))
 - [#37](#37-survival-ready-up-prompt-disappears-when-a-teammate-readies-though-holding-y-still-works-2026-12-10) — Survival ready-up prompt disappears when a teammate readies — **Resolved** ([Git issue #416](https://github.com/k8se10/MW32011NCP/issues/416))
@@ -12574,7 +12574,9 @@ Existing stray cache: a developer test left 6 files (7.5 MB) in `tools\texture_u
 
 ([Git issue #413](https://github.com/k8se10/MW32011NCP/issues/413))
 
-**Status:** Open. Reported by the developer after about 2 hours of live-streamed play on `v0.0.5-x64`.
+**Status:** Resolved (the owner, 2027-01-02). The AI texture upscaler was reworked since this was reported. Upscaling textures for the first time still costs speed; the game says so beforehand, and the work is held back while you play.
+
+*First report:* Reported by the developer after about 2 hours of live-streamed play on `v0.0.5-x64`.
 
 With `GraphicsApi=Vulkan` and AI texture upscaling on, a map whose textures are not yet cached stutters while DXVK compiles shaders as they are first used, on top of the upscaler's own GPU work. Not measured yet. To check: whether it is shader compiles (DXVK state cache, `DXVK_LOG_LEVEL`) or the upscaler, by testing the same uncached map with `TextureRenderRes=1x`, and a second visit to the same map.
 
