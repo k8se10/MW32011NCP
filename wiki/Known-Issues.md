@@ -57,7 +57,7 @@ These shipped in `v0.0.5-x64` and are in every release since. They have not been
 
 | Issue | What to know |
 |---|---|
-| **Stutter when the game compiles shaders or loads a map** | The first minute after entering a map can stutter, and a map you have not played yet with AI upscaling on can stutter more. Not caused by the upscaler; being investigated. |
+| **Stutter after entering a map** | The first minute after entering a map can stutter. Being looked into. |
 | **Hangs with every visual enhancement on** | Normal long waits on map load as the 2011 engine works through a lot of data; not a mod freeze. See the README known gaps. |
 | **Rare black screen or crash around launch or a display-mode switch** | Not fully root-caused. If you hit a black screen, restart the game (up to twice). Your save and settings are not affected. |
 | **Pause-menu Back glyph flickers** | Only with the older icons (`EngineGlyphs=0`). Cosmetic; Back still works. |
