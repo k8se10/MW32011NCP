@@ -96,7 +96,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#28](#28-the-texture-preloader-filled-the-engines-42000-entry-asset-table-2026-12-08) — The texture preloader filled the engine's 42000-entry asset table; new assets then overwrote slot 0 (corruption, raw localized keys) — **Resolved (`v0.0.5-x64`)** ([Git issue #333](https://github.com/k8se10/MW32011NCP/issues/333))
 
 - [#30](#30-hangs-and-a-black-screen-with-every-visual-enhancement-on-2026-12-10) — Hangs (boot, level load) and a black screen with every visual enhancement on — **Investigating** ([Git issue #369](https://github.com/k8se10/MW32011NCP/issues/369))
-- [#31](#31-corner-overlay-text-build-watermark-status-line-caching-bar-is-unreadable-below-1440p-2026-12-10) — Corner overlay text is unreadable below 1440p — **Partially Resolved (built, not checked on screen)** ([Git issue #410](https://github.com/k8se10/MW32011NCP/issues/410))
+- [#31](#31-corner-overlay-text-build-watermark-status-line-caching-bar-is-unreadable-below-1440p-2026-12-10) — Corner overlay text is unreadable below 1440p — **Resolved (`v0.0.7-x64`)** ([Git issue #410](https://github.com/k8se10/MW32011NCP/issues/410))
 - [#32](#32-rare-crash-in-the-games-bink-video-decoder-2026-12-10) — Rare crash in the game's Bink video decoder during the startup movies — **Resolved** ([Git issue #411](https://github.com/k8se10/MW32011NCP/issues/411))
 - [#33](#33-texturecachebuilder-wrote-its-cache-to-toolstexture_upscale_cache-not-the-game-folder-2026-12-10) — TextureCacheBuilder wrote its cache to the wrong folder — **Resolved (build-verified)** ([Git issue #412](https://github.com/k8se10/MW32011NCP/issues/412))
 - [#34](#34-dxvk-shader-compiling-on-the-fly-stutters-when-texture-upscaling-is-on-on-a-map-not-yet-cached-2026-12-10) — Shader compiling stutters on an uncached map with texture upscaling on — **Open** ([Git issue #413](https://github.com/k8se10/MW32011NCP/issues/413))
@@ -12501,7 +12501,7 @@ Fix (build-verified, checked offline, not yet tested in game): texture packs. `t
 
 ([Git issue #410](https://github.com/k8se10/MW32011NCP/issues/410))
 
-**Status:** Partially Resolved (2026-12-11). Watermark and cache-bar text now have a ~12 px drawn-height floor below 1080p (`EffectiveAmbientFontPx`, `overlay_hud.cpp`) and the watermark is more opaque; built, not checked on screen. Other corner text is unchanged.
+**Status:** Resolved (confirmed by the owner, 2027-01-02). Watermark and cache-bar text now have a ~12 px drawn-height floor below 1080p (`EffectiveAmbientFontPx`, `overlay_hud.cpp`) and the watermark is more opaque; built, not checked on screen. Other corner text is unchanged.
 
 Cause (read from the code, not yet changed): `DrawBuildWatermark` draws the watermark and the "Status:" line at a fixed 13 px, and `DrawTextureCacheStatusBar` draws the caching bar at 14 px, both on a 1920x1080 design grid scaled linearly with resolution (`overlay_hud.cpp`). That is about 17 px at 1440p, 13 px at 1080p and smaller below. The watermark is also drawn at about 25% opacity in dark grey, which makes it harder to read at low resolutions.
 

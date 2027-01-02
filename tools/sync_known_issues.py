@@ -15,6 +15,7 @@ status, how it was resolved, the opening of the entry and a link to the full ent
   open / investigating / partially resolved / deferred / roadmap
       x64 -> open
       x86 -> closed as "not planned" (the x86 line gets no updates); the status label keeps where it stood
+An issue that a person closes or reopens stays that way: the sync never undoes it, it only warns that the file is behind.
 Release-note fixes: every item under a release's "### Fixed" heading becomes "[v0.3.4-x86 fix] title", closed as
 completed. Fixes in the Unreleased section stay open ("fixed: unreleased") and close once that section becomes a
 release (they're keyed by line + title, so the rename updates them in place).
@@ -554,6 +555,18 @@ class GitHub:
         return out
 
 
+SYNC_BOT = "github-actions[bot]"
+
+
+def by_hand(gh, number, event):
+    """Was the last "closed" or "reopened" of this issue done by a person, not by this sync?"""
+    last = None
+    for e in gh.paged(f"/issues/{number}/events?per_page=100"):
+        if e.get("event") in ("closed", "reopened"):
+            last = e
+    return bool(last) and last["event"] == event and (last.get("actor") or {}).get("login", "") != SYNC_BOT
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true", help="print the plan; change nothing on GitHub")
@@ -569,7 +582,7 @@ def main():
     # Community-filed issues are never touched. An issue counts as a mirror only if it has one of the mirror labels
     # (only collaborators can set labels), the hidden marker, and was opened by this sync itself (the Actions bot, or
     # the repo owner when run locally). Anything else -- including a community issue that quotes a marker -- is ignored.
-    sync_authors = {"github-actions[bot]", REPO.split("/")[0]}
+    sync_authors = {SYNC_BOT, REPO.split("/")[0]}
     existing = {}
     for mirror_label in ("known-issue", "release-note fix"):
         q = urllib.request.quote(mirror_label)
@@ -629,9 +642,19 @@ def main():
             patch["title"] = d["title"]
         if (cur.get("body") or "").replace("\r\n", "\n") != d["body"]:
             patch["body"] = d["body"]
+        # What a person closed stays closed, and what a person reopened stays open, whatever the tracker says: it is the
+        # tracker that is behind then, and the run says so.
+        state_differs = cur["state"] != d["state"] or (d["state"] == "closed" and cur.get("state_reason") != d["reason"])
+        if state_differs and by_hand(gh, cur["number"], "closed" if cur["state"] == "closed" else "reopened"):
+            state_differs = False
+            if cur["state"] == "closed":
+                status = "status: not planned" if cur.get("state_reason") == "not_planned" else "status: resolved"
+                d["labels"] = {n for n in d["labels"] if not n.startswith("status: ")} | {status}
+            print(f"::warning::GitHub #{cur['number']} was {cur['state']} by hand and stays so, but {d['src'][0]} "
+                  f"says otherwise ({d['title'][:70]}). Please bring the file up to date.", flush=True)
         if {l["name"] for l in cur["labels"]} != d["labels"]:
             patch["labels"] = sorted(d["labels"])
-        if cur["state"] != d["state"] or (d["state"] == "closed" and cur.get("state_reason") != d["reason"]):
+        if state_differs:
             patch["state"] = d["state"]
             if d["reason"]:
                 patch["state_reason"] = d["reason"]
