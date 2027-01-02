@@ -95,18 +95,18 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#27](#27-exceeded-limit-of-4704-material-assets-with-the-texture-preloader-on-2026-12-08) — "Exceeded limit of 4704 material assets" with the texture preloader on, plus texture corruption — **Resolved; not reported again since the asset table no longer fills up (#28)** ([Git issue #332](https://github.com/k8se10/MW32011NCP/issues/332))
 - [#28](#28-the-texture-preloader-filled-the-engines-42000-entry-asset-table-2026-12-08) — The texture preloader filled the engine's 42000-entry asset table; new assets then overwrote slot 0 (corruption, raw localized keys) — **Resolved (`v0.0.5-x64`)** ([Git issue #333](https://github.com/k8se10/MW32011NCP/issues/333))
 
-- [#30](#30-hangs-and-a-black-screen-with-every-visual-enhancement-on-2026-12-10) — Hangs (boot, level load) and a black screen with every visual enhancement on — **Investigating; belongs together with #35: clicking during the long wait can bring the black screen or a crash** ([Git issue #369](https://github.com/k8se10/MW32011NCP/issues/369))
+- [#30](#30-hangs-and-a-black-screen-with-every-visual-enhancement-on-2026-12-10) — Long waits and stutter at launch and on entering a map, and a black screen or crash when clicked meanwhile, with many visual features on — **Investigating; takes in #35** ([Git issue #369](https://github.com/k8se10/MW32011NCP/issues/369))
 - [#31](#31-corner-overlay-text-build-watermark-status-line-caching-bar-is-unreadable-below-1440p-2026-12-10) — Corner overlay text is unreadable below 1440p — **Resolved (`v0.0.7-x64`)** ([Git issue #410](https://github.com/k8se10/MW32011NCP/issues/410))
 - [#32](#32-rare-crash-in-the-games-bink-video-decoder-2026-12-10) — Rare crash in the game's Bink video decoder during the startup movies — **Resolved** ([Git issue #411](https://github.com/k8se10/MW32011NCP/issues/411))
 - [#33](#33-texturecachebuilder-wrote-its-cache-to-toolstexture_upscale_cache-not-the-game-folder-2026-12-10) — TextureCacheBuilder wrote its cache to the wrong folder — **Resolved (build-verified)** ([Git issue #412](https://github.com/k8se10/MW32011NCP/issues/412))
 - [#34](#34-dxvk-shader-compiling-on-the-fly-stutters-when-texture-upscaling-is-on-on-a-map-not-yet-cached-2026-12-10) — Shader compiling stutters on an uncached map with texture upscaling on — **Resolved; the AI texture upscaler was reworked** ([Git issue #413](https://github.com/k8se10/MW32011NCP/issues/413))
-- [#35](#35-severe-slowdown-on-entering-every-map-then-about-a-minute-of-stutter-before-it-settles-2026-12-10) — Severe slowdown and stutter for about a minute on entering every map — **Open; a confirmed known issue that belongs together with #30: the engine was never meant to carry this many features at once** ([Git issue #414](https://github.com/k8se10/MW32011NCP/issues/414))
+- [#35](#35-severe-slowdown-on-entering-every-map-then-about-a-minute-of-stutter-before-it-settles-2026-12-10) — Severe slowdown and stutter for about a minute on entering every map — **Moved into #30** ([Git issue #414](https://github.com/k8se10/MW32011NCP/issues/414))
 - [#36](#36-controller-glyphs-need-a-complete-audit-across-every-screen-2026-12-10) — Controller glyphs need a complete audit across every screen — **Resolved** ([Git issue #415](https://github.com/k8se10/MW32011NCP/issues/415))
 - [#37](#37-survival-ready-up-prompt-disappears-when-a-teammate-readies-though-holding-y-still-works-2026-12-10) — Survival ready-up prompt disappears when a teammate readies — **Resolved** ([Git issue #416](https://github.com/k8se10/MW32011NCP/issues/416))
 - [#38](#38-the-crouch-bug-is-back-crouch-only-works-after-another-action-such-as-a-knife-2026-12-10) — Crouch only works after another action — **Resolved** ([Git issue #417](https://github.com/k8se10/MW32011NCP/issues/417))
 - [#39](#39-turret-placement-prompt-showed-the-interact-glyph-instead-of-fire-2026-12-11) — Turret placement prompt showed the interact glyph instead of Fire — **Resolved (in code, not tested in game)** ([Git issue #418](https://github.com/k8se10/MW32011NCP/issues/418))
 - [#40](#40-ac-130-gun-switching-root-cause-found-in-the-script-probably-already-fixed-2026-12-11) — AC-130 gun switching: probably already fixed — **Resolved (likely, not confirmed in game)** ([Git issue #419](https://github.com/k8se10/MW32011NCP/issues/419))
-- [#41](#41-the-install-call-for-the-mp-gameplay-hooks-is-commented-out-but-the-mp-notice-and-docs-say-sprint-and-hold-breath-work-2026-12-11) — Multiplayer gameplay hooks are not installed; claims corrected — **Partially Resolved** ([Git issue #420](https://github.com/k8se10/MW32011NCP/issues/420))
+- [#41](#41-the-install-call-for-the-mp-gameplay-hooks-is-commented-out-but-the-mp-notice-and-docs-say-sprint-and-hold-breath-work-2026-12-11) — Multiplayer gameplay hooks are not installed; claims corrected — **Resolved: every claim is corrected; the controls themselves are #42** ([Git issue #420](https://github.com/k8se10/MW32011NCP/issues/420))
 - [#42](#42-mp-movement-stepping-jitter-the-dedup-fixs-own-premise-may-be-backwards----the-real-cmd-sequence-counter-contradicts-the-same-tick-called-twice-theory-2026-12-12) — Multiplayer movement "stepping" jitter — **Open** ([Git issue #421](https://github.com/k8se10/MW32011NCP/issues/421))
 - [#43](#43-killstreaks-and-campaign-prompts-offline-pass-and-what-still-needs-a-live-test-2026-12-12) — Killstreaks and Campaign prompts: what still needs a live test — **Partially Resolved** ([Git issue #422](https://github.com/k8se10/MW32011NCP/issues/422))
 - [#44](#44-dlss-and-ray-tracing-held-the-destroyed-device-after-a-device-recreation-2026-12-13) — DLSS and ray tracing held the destroyed device after a device recreation — **Investigating; what is in place is not good enough** ([Git issue #423](https://github.com/k8se10/MW32011NCP/issues/423))
@@ -115,7 +115,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#47](#47-survival-village-map-weapons-and-enemies-flickerturn-invisible-near-the-bridge-area-visual-only) — Survival, Village map: weapons and enemies flicker/turn invisible near the bridge — **Open, not yet investigated** ([Git issue #428](https://github.com/k8se10/MW32011NCP/issues/428))
 - [#48](#48-ai-texture-upscaler-shifts-weapon-texture-colors-toward-greydesaturated-plastic-look-a-color-preserving-mode-is-requested) — AI texture upscaler shifts weapon texture colors toward grey/desaturated ("plastic" look); a color-preserving mode is requested — **Open, not yet investigated** ([Git issue #429](https://github.com/k8se10/MW32011NCP/issues/429))
 - [#49](#49-roadmap-idea-fov-slider) — Roadmap idea: FOV slider — **Not planned in NCP; it comes with NCP Live** ([Git issue #430](https://github.com/k8se10/MW32011NCP/issues/430))
-- [#50](#50-roadmap-idea-swap-the-players-handsarms-viewmodel-with-a-different-model-from-campaign-or-multiplayer) — Roadmap idea: swap the player's hands/arms (viewmodel) with a different model from Campaign or Multiplayer — **Roadmap Idea, not investigated** ([Git issue #431](https://github.com/k8se10/MW32011NCP/issues/431))
+- [#50](#50-roadmap-idea-swap-the-players-handsarms-viewmodel-with-a-different-model-from-campaign-or-multiplayer) — Roadmap idea: swap the player's hands/arms (viewmodel) with a different model from Campaign or Multiplayer — **Not planned; the community can make it as a plugin** ([Git issue #431](https://github.com/k8se10/MW32011NCP/issues/431))
 - [#52](#52-dlss-smears-an-old-picture-over-the-game-after-running-out-of-video-memory-2026-12-26) — DLSS smears an old picture over the game after running out of video memory — **Resolved (`v0.0.7-x64`), not seen since** ([Git issue #442](https://github.com/k8se10/MW32011NCP/issues/442))
 ---
 
@@ -12465,7 +12465,7 @@ Developer: still flickers with `DlssTestNoHistory=1` (an earlier "no flicker" re
 
 **Status:** Investigating (the owner, 2027-01-02).
 
-**Together with issue #35 (the owner, 2027-01-02):** the slow first minute on a map and the black screen are related. While the game hangs, clicking on it can bring the black screen or a crash. **Until this is fixed: do not click and do not switch windows while it stands still; it goes on by itself.** Likely reason, not proven yet: Windows takes a window that has not answered for about five seconds for "not responding", and a click then covers or deactivates it, in the middle of a load.
+**Takes in issue #35 (2027-01-02):** the slow first minute on a map and the black screen are the same problem. The engine gives way under the number of features stacked on top of it: its loading and drawing rest on assumptions from long before any of them. Every map starts with a heavy slowdown and stutters for up to a minute, then plays normally. While the game hangs, clicking on it can bring the black screen or a crash. **Until this is fixed: do not click and do not switch windows while it stands still; it goes on by itself.** Likely reason, not proven yet: Windows takes a window that has not answered for about five seconds for "not responding", and a click then covers or deactivates it, in the middle of a load.
 
  Partly mitigated on 2026-12-10: after the unconditional diagnostic logging was gated behind `[Developer] DiagnosticLogging` (default off), the developer reports gameplay "runs great now" with the full enhancement stack on, and the read-ahead plus the zone-loader and GPU-pacing fixes below are in. The launch/level-load waits remain normal engine waits on first loads, and the rare GPU device loss under heavy curved-surface tessellation is not separately resolved. Original report: Known issue in `v0.0.5-x64`: with all the visual enhancements switched on together (render scale above 100%, 4x texture upscaling, curved surfaces, DLSS, motion blur, FSR, ray-traced and dust passes) the game can pause for several seconds at launch or during a level load, and in the worst case the GPU is lost and the screen goes black. **The pauses are normal waits, not a failure or freeze of the mod itself:** the 2011 engine has one image-loader thread and is being asked to load far more, and far larger, textures than it was built for. The mod is not stuck; the loader is simply busy and the game continues by itself. The GPU device loss is separate and is a real failure under extreme load. Reported by the developer on an RTX 2080 Ti; "we have a lot of hangs in these newer builds." Not seen with the default settings.
 
@@ -12588,7 +12588,7 @@ With `GraphicsApi=Vulkan` and AI texture upscaling on, a map whose textures are 
 
 ([Git issue #414](https://github.com/k8se10/MW32011NCP/issues/414))
 
-**Status:** Open, a confirmed known issue (the owner, 2027-01-02). The engine gives way under the number of features stacked on top of it: its loading and drawing rest on assumptions from long before any of them. It belongs together with issue #30: clicking on the game while it stands still can bring the black screen or a crash, so leave it alone until it goes on. Turning some visual features down should make the wait shorter (not measured).
+**Status:** Moved into issue #30 (2027-01-02): the same problem, tracked in one place from now on.
 
 *First report (2026-12-10):* Every map: heavy slowdown on entry, stutter for roughly a minute, then normal play. Likely related to the load-time image pass and cache read-ahead in issue #30, and possibly to shader compiling (issue #34). Not yet separated. To check: time the slowdown with `TextureRenderRes=1x`, with the read-ahead off, and under `GraphicsApi=LegacyD3D9`.
 
@@ -12659,12 +12659,11 @@ The AC-130 scripts were extracted from `paris_ac130.ff` with the rebased OpenAss
 
 ([Git issue #420](https://github.com/k8se10/MW32011NCP/issues/420))
 
-**Status:** Partially Resolved. Option (b) applied to every player-facing claim this pass found: the in-game Multiplayer
-notice (`kMultiplayerModalText`, `dllmain.cpp`), the welcome modal's early-release blurb (`BuildWelcomeModalText`,
-`d3d9_hook.cpp`) and the README's Multiplayer table now say menu navigation only, matching what actually installs.
-Build-verified, offline tests re-run clean, not live-tested. The wiki still needs the same correction (not done this
-pass -- no local clone, flagged as a follow-up). Option (a) -- actually restoring the hooks -- is still blocked on
-issue #42's movement jitter and the MP Reload bug noted below.
+**Status:** Resolved (checked against the code 2027-01-02). This entry was about claims that were not true, and they are corrected everywhere: the notice in Multiplayer, the welcome screen, the README and the wiki all say that only the menus work on a controller.
+
+**Still true in the code:** the call is commented out in every release up to `v0.0.9-x64`, so moving, aiming, firing, Sprint and Hold Breath do not work on a controller in a match. Bringing them is issue #42.
+
+*What was found (2026-12-11):*
 
 `InstallMpAnchorAndSprintHooksX64()` (`analog_input_hooks_x64.cpp`) resolves the MP anchor and the MP Sprint, Hold Breath, Fire, Reload and ADS kbutton addresses, and installs the MP movement and look hooks. Its only call, in `dllmain.cpp`, has been commented out since 2026-09-27 (commit `6fe5beb6e`, "hold back the new MP gameplay hooks from v0.0.3-x64", because MP movement was jittery) and has not been restored in `v0.0.3`, `v0.0.4` or `v0.0.6-x64`. Every MP address it would resolve (`g_sprintStructMP`, `g_holdBreathStructMP`, `g_timestampPtrMP`) is set only inside that function, so under `iw5mp.exe` the MP branch of the Sprint code reads null pointers.
 
@@ -12676,7 +12675,11 @@ Since commit `49769586b` (2026-12-08) the in-game Multiplayer notice, the welcom
 
 ([Git issue #421](https://github.com/k8se10/MW32011NCP/issues/421))
 
-**Status:** Open. New static RE finding, no code changed. Read-only analysis against the real on-disk `iw5mp.exe`, no game launch, no live debugger. Relevant to issue #41's "fix MP movement before restoring the hook" prerequisite.
+**Status:** Open. This is the one entry for controller play in Multiplayer matches (the rest of issue #41 came here on 2027-01-02).
+
+**Before the hooks are switched on:** (1) the jitter has to be gone in a real match, and (2) Reload has to press `+reload`. `kReloadStructInsnOffsetMP` still points at `+usereload` (command 0xb, read again from the game's own table on 2027-01-02), which would swap a dropped weapon on a tap.
+
+*The finding:* New static RE finding, no code changed. Read-only analysis against the real on-disk `iw5mp.exe`, no game launch, no live debugger. Relevant to issue #41's "fix MP movement before restoring the hook" prerequisite.
 
 The 2026-09-27 fix pass for `Hook_MovementTickMP` (`analog_input_hooks_x64.cpp`) added a per-tick dedup to stop the controller stick delta from being applied twice for "the same real tick" -- its own comment attributes repeat calls to "MP's own client-side prediction/resend machinery." The dedup key is `g_timestampPtrMP` (`DAT_142cddcfc`, resolved at the MP anchor +0x49): two calls that read the same timestamp value are treated as duplicates, and the second is skipped. Movement jitter ("stepping") persisted after this fix and after a follow-up direct-set rewrite, and the hook install is still commented out in `dllmain.cpp` because of it.
 
@@ -12840,7 +12843,9 @@ once this is picked up, rather than a new one.
 
 ([Git issue #431](https://github.com/k8se10/MW32011NCP/issues/431))
 
-**Status: Roadmap Idea, not investigated.** Requested via the same YouTube comment reply (@DetaiIist, 2026-12-15):
+**Status:** Not planned (the owner, 2027-01-02). Anybody can make it as a plugin: see [the plugin API](../plugin_api/README.md).
+
+*The request:* Requested via the same YouTube comment reply (@DetaiIist, 2026-12-15):
 "could you add an option to swap our character's hands/arms with other ones from Campaign or Multiplayer."
 
 Not investigated. This would need a real asset-substitution mechanism for a 3D model (viewmodel arms), not a
