@@ -11399,7 +11399,7 @@ These were measured on our own PC. The one in the report, a laptop with an RTX 2
 - After the graphics card was lost, the game went on waiting for work that no longer existed (`v0.0.7-x64`).
 - NCP and the game could wait for each other while the game started (`v0.0.9-x64`).
 
-If the game freezes for you: set `HangWatchdog=1` under `[Developer]`, and attach the `hangdump_*.dmp` it writes to a new issue.
+If the game freezes for you, please open a new issue with `proxy_d3d9.log` and what you did just before. For a dump of the moment it stands still, copy `mw3ncp_config.ini` to `mw32011ncptest.ini` beside it, set `HangWatchdog=1` under `[Developer]` there, and attach the `hangdump_*.dmp` it writes. Delete the copy afterwards: as long as it is there, the game reads it instead of your settings.
 
 ---
 
