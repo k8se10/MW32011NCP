@@ -100,7 +100,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#32](#32-rare-crash-in-the-games-bink-video-decoder-2026-12-10) — Rare crash in the game's Bink video decoder during the startup movies — **Resolved** ([Git issue #411](https://github.com/k8se10/MW32011NCP/issues/411))
 - [#33](#33-texturecachebuilder-wrote-its-cache-to-toolstexture_upscale_cache-not-the-game-folder-2026-12-10) — TextureCacheBuilder wrote its cache to the wrong folder — **Resolved (build-verified)** ([Git issue #412](https://github.com/k8se10/MW32011NCP/issues/412))
 - [#34](#34-dxvk-shader-compiling-on-the-fly-stutters-when-texture-upscaling-is-on-on-a-map-not-yet-cached-2026-12-10) — Shader compiling stutters on an uncached map with texture upscaling on — **Resolved; the AI texture upscaler was reworked** ([Git issue #413](https://github.com/k8se10/MW32011NCP/issues/413))
-- [#35](#35-severe-slowdown-on-entering-every-map-then-about-a-minute-of-stutter-before-it-settles-2026-12-10) — Severe slowdown and stutter for about a minute on entering every map — **Open** ([Git issue #414](https://github.com/k8se10/MW32011NCP/issues/414))
+- [#35](#35-severe-slowdown-on-entering-every-map-then-about-a-minute-of-stutter-before-it-settles-2026-12-10) — Severe slowdown and stutter for about a minute on entering every map — **Open; a confirmed known issue: the engine was never meant to carry this many features at once** ([Git issue #414](https://github.com/k8se10/MW32011NCP/issues/414))
 - [#36](#36-controller-glyphs-need-a-complete-audit-across-every-screen-2026-12-10) — Controller glyphs need a complete audit across every screen — **Resolved** ([Git issue #415](https://github.com/k8se10/MW32011NCP/issues/415))
 - [#37](#37-survival-ready-up-prompt-disappears-when-a-teammate-readies-though-holding-y-still-works-2026-12-10) — Survival ready-up prompt disappears when a teammate readies — **Resolved** ([Git issue #416](https://github.com/k8se10/MW32011NCP/issues/416))
 - [#38](#38-the-crouch-bug-is-back-crouch-only-works-after-another-action-such-as-a-knife-2026-12-10) — Crouch only works after another action — **Resolved** ([Git issue #417](https://github.com/k8se10/MW32011NCP/issues/417))
@@ -12584,7 +12584,9 @@ With `GraphicsApi=Vulkan` and AI texture upscaling on, a map whose textures are 
 
 ([Git issue #414](https://github.com/k8se10/MW32011NCP/issues/414))
 
-**Status:** Open. Same report. Every map: heavy slowdown on entry, stutter for roughly a minute, then normal play. Likely related to the load-time image pass and cache read-ahead in issue #30, and possibly to shader compiling (issue #34). Not yet separated. To check: time the slowdown with `TextureRenderRes=1x`, with the read-ahead off, and under `GraphicsApi=LegacyD3D9`.
+**Status:** Open, a confirmed known issue (the owner, 2027-01-02). The engine gives way under the number of features stacked on top of it: its loading and drawing rest on assumptions from long before any of them. Fewer visual features at once make it shorter.
+
+*First report (2026-12-10):* Every map: heavy slowdown on entry, stutter for roughly a minute, then normal play. Likely related to the load-time image pass and cache read-ahead in issue #30, and possibly to shader compiling (issue #34). Not yet separated. To check: time the slowdown with `TextureRenderRes=1x`, with the read-ahead off, and under `GraphicsApi=LegacyD3D9`.
 
 ### Investigation (2026-12-11): not measurable from the stream log
 Diagnostics were off and these log lines carry no timestamps, so the log cannot show the cause. The developer reports the stutter is not the ESRGAN upscaler; treat it as ruled out and look in the engine and mod hooks that run at map entry. Next: one map entry with `DiagnosticLogging=1` and `HangWatchdog=1` to get a timed trace and hang dumps.
