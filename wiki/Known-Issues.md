@@ -57,7 +57,7 @@ These shipped in `v0.0.5-x64` and are in every release since. They have not been
 
 | Issue | What to know |
 |---|---|
-| **Stutter after entering a map** | Confirmed. The first minute after entering a map can be slow and stutter, above all with many visual features on: the engine was never meant to carry that much. Turn some of them down if it bothers you. |
+| **Stutter after entering a map** | Confirmed. The first minute after entering a map can be slow and stutter, above all with many visual features on: the engine was never meant to carry that much. **Don't click or switch windows while the game stands still:** that can turn the wait into a black screen or a crash. |
 | **Hangs with every visual enhancement on** | Normal long waits on map load as the 2011 engine works through a lot of data; not a mod freeze. See the README known gaps. |
 | **Rare black screen or crash around launch or a display-mode switch** | Not fully root-caused. If you hit a black screen, restart the game (up to twice). Your save and settings are not affected. |
 | **Pause-menu Back glyph flickers** | Only with the older icons (`EngineGlyphs=0`). Cosmetic; Back still works. |
