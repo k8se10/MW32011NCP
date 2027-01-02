@@ -109,7 +109,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#41](#41-the-install-call-for-the-mp-gameplay-hooks-is-commented-out-but-the-mp-notice-and-docs-say-sprint-and-hold-breath-work-2026-12-11) — Multiplayer gameplay hooks are not installed; claims corrected — **Partially Resolved** ([Git issue #420](https://github.com/k8se10/MW32011NCP/issues/420))
 - [#42](#42-mp-movement-stepping-jitter-the-dedup-fixs-own-premise-may-be-backwards----the-real-cmd-sequence-counter-contradicts-the-same-tick-called-twice-theory-2026-12-12) — Multiplayer movement "stepping" jitter — **Open** ([Git issue #421](https://github.com/k8se10/MW32011NCP/issues/421))
 - [#43](#43-killstreaks-and-campaign-prompts-offline-pass-and-what-still-needs-a-live-test-2026-12-12) — Killstreaks and Campaign prompts: what still needs a live test — **Partially Resolved** ([Git issue #422](https://github.com/k8se10/MW32011NCP/issues/422))
-- [#44](#44-dlss-and-ray-tracing-held-the-destroyed-device-after-a-device-recreation-2026-12-13) — DLSS and ray tracing held the destroyed device after a device recreation — **Partially Resolved (not tested in game)** ([Git issue #423](https://github.com/k8se10/MW32011NCP/issues/423))
+- [#44](#44-dlss-and-ray-tracing-held-the-destroyed-device-after-a-device-recreation-2026-12-13) — DLSS and ray tracing held the destroyed device after a device recreation — **Investigating; what is in place is not good enough** ([Git issue #423](https://github.com/k8se10/MW32011NCP/issues/423))
 - [#45](#45-rt-sun-shadows-break-the-view-wrong-field-of-view-missing-weapon-ghosting-2026-12-13) — Ray-traced sun shadows break the view — **Open (experimental, off by default)** ([Git issue #424](https://github.com/k8se10/MW32011NCP/issues/424))
 - [#46](#46-ray-traced-lighting-is-skipped-on-about-half-the-screen-2026-12-13) — Ray-traced lighting is skipped on about half the screen — **Resolved** ([Git issue #426](https://github.com/k8se10/MW32011NCP/issues/426))
 - [#47](#47-survival-village-map-weapons-and-enemies-flickerturn-invisible-near-the-bridge-area-visual-only) — Survival, Village map: weapons and enemies flicker/turn invisible near the bridge — **Open, not yet investigated** ([Git issue #428](https://github.com/k8se10/MW32011NCP/issues/428))
@@ -12723,7 +12723,7 @@ Still open, in order:
 
 ([Git issue #423](https://github.com/k8se10/MW32011NCP/issues/423))
 
-**Status:** Partially Resolved. Guarded (features switch off), build-verified, not tested in game.
+**Status:** Investigating (the owner, 2027-01-02). What is in place keeps the game from using a device that no longer exists, but it only switches DLSS and ray tracing off and asks for a restart. That is not good enough: both should simply go on after a change of the video settings. The planned fix is below.
 
 Found by code reading. The engine handles a video-settings change and `vid_restart` by destroying the D3D9 device and calling `CreateDevice` again, and DXVK creates a new `VkDevice` per D3D9 device. The mod resolved the Vulkan handles once (`ResolveAndCacheDxvkVulkanHandlesX64` returns early once set) and registered Streamline once, so DLSS, ray tracing and the GPU timing probe kept calling into the old `VkDevice`. Neither log available has two `CreateDevice` lines, so this was not observed live.
 
