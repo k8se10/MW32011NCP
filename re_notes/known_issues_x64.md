@@ -90,10 +90,10 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#22](#22-input-contract-audit-2026-12-07----every-x64-input-integration-point-checked-against-what-the-engine-itself-expects) — Input contract audit: every x64 input integration point checked against the engine — **Resolved, build-verified, awaiting a controls playtest** ([Git issue #296](https://github.com/k8se10/MW32011NCP/issues/296))
 - [#23](#23-texture-upscale-cache-vs-the-native-image-loaders-contract-2026-12-07----three-real-mismatches-fixed-memory-cost-halved-for-opaque-textures-esrgan-robustness-pass-round-2) — Texture-upscale cache vs the native image loader's contract; ESRGAN robustness pass — **Resolved, build-verified and unit-tested offline** ([Git issue #297](https://github.com/k8se10/MW32011NCP/issues/297))
 - [#24](#24-github-issue-3-follow-up-report-2026-12-07----ready-up-rebinding-dog-melee-non-pausing-menus-vibration-on-mousekeyboard) — GitHub issue #3 report: ready-up rebinding, dog melee, non-pausing menus, rumble on mouse/keyboard — **Resolved, build-verified, ships in v0.0.5-x64** ([Git issue #298](https://github.com/k8se10/MW32011NCP/issues/298))
-- [#25](#25-texture-upscaling-vs-the-engines-image-loading-contract-2026-12-08----two-crash-mechanisms-fixed-cross-thread-image-decodes-and-the-zone-load-image-passs-4449-slot-stack-array) — Texture upscaling vs the engine's image-loading contract: cross-thread decodes and the 4449-slot pass array — **Partially Resolved (build-verified, needs a dump/live test)** ([Git issue #330](https://github.com/k8se10/MW32011NCP/issues/330))
+- [#25](#25-texture-upscaling-vs-the-engines-image-loading-contract-2026-12-08----two-crash-mechanisms-fixed-cross-thread-image-decodes-and-the-zone-load-image-passs-4449-slot-stack-array) — Texture upscaling vs the engine's image-loading contract: cross-thread decodes and the 4449-slot pass array — **Resolved (`v0.0.5-x64`)** ([Git issue #330](https://github.com/k8se10/MW32011NCP/issues/330))
 - [#26](#26-settings-in-repeated-video-and-experimental-ini-sections-were-silently-ignored-2026-12-08) — Settings in repeated `[Video]`/`[Experimental]` INI sections were silently ignored — **Resolved (build-verified)** ([Git issue #331](https://github.com/k8se10/MW32011NCP/issues/331))
-- [#27](#27-exceeded-limit-of-4704-material-assets-with-the-texture-preloader-on-2026-12-08) — "Exceeded limit of 4704 material assets" with the texture preloader on, plus texture corruption — **Investigating (diagnostic deployed)** ([Git issue #332](https://github.com/k8se10/MW32011NCP/issues/332))
-- [#28](#28-the-texture-preloader-filled-the-engines-42000-entry-asset-table-2026-12-08) — The texture preloader filled the engine's 42000-entry asset table; new assets then overwrote slot 0 (corruption, raw localized keys) — **Partially Resolved (build-verified, not live-tested)** ([Git issue #333](https://github.com/k8se10/MW32011NCP/issues/333))
+- [#27](#27-exceeded-limit-of-4704-material-assets-with-the-texture-preloader-on-2026-12-08) — "Exceeded limit of 4704 material assets" with the texture preloader on, plus texture corruption — **Resolved; not reported again since the asset table no longer fills up (#28)** ([Git issue #332](https://github.com/k8se10/MW32011NCP/issues/332))
+- [#28](#28-the-texture-preloader-filled-the-engines-42000-entry-asset-table-2026-12-08) — The texture preloader filled the engine's 42000-entry asset table; new assets then overwrote slot 0 (corruption, raw localized keys) — **Resolved (`v0.0.5-x64`)** ([Git issue #333](https://github.com/k8se10/MW32011NCP/issues/333))
 
 - [#30](#30-hangs-and-a-black-screen-with-every-visual-enhancement-on-2026-12-10) — Hangs (boot, level load) and a black screen with every visual enhancement on — **Investigating** ([Git issue #369](https://github.com/k8se10/MW32011NCP/issues/369))
 - [#31](#31-corner-overlay-text-build-watermark-status-line-caching-bar-is-unreadable-below-1440p-2026-12-10) — Corner overlay text is unreadable below 1440p — **Partially Resolved (built, not checked on screen)** ([Git issue #410](https://github.com/k8se10/MW32011NCP/issues/410))
@@ -12343,7 +12343,7 @@ Five items reported on 2026-09-16 against the x86 build, each checked against th
 
 ([Git issue #330](https://github.com/k8se10/MW32011NCP/issues/330))
 
-**Status:** Partially Resolved (both fixes build-verified and deployed; not live-tested; no crash dump has been captured yet to confirm they match the live crashes)
+**Status:** Resolved (2027-01-02). Both fixes have been in every release since `v0.0.5-x64`: decodes take turns, and the pass that loads a level's images uses a list that grows. Neither crash has been reported since. No dump of the original crashes was ever caught, so the link to them rests on the code.
 
 Second pass of the "RE what the code expects" method, against the user's live config (`TextureRenderRes=4x`, `ProactiveLevelTexturePreload=1`, `ImagePoolRealExpansion=1`, `ImageScratchMB=256`). The proactive preload pump and the pool expansion are both essential parts of the upscaler: without the expansion the game stops serving upscales partway through a level, so one area looks sharp and the next looks vanilla. The goal is to make them meet the engine's contract, not to switch them off.
 
@@ -12393,7 +12393,7 @@ A crash dump from the next crash. Windows keeps only 10 dumps in `%LOCALAPPDATA%
 
 ([Git issue #332](https://github.com/k8se10/MW32011NCP/issues/332))
 
-**Status:** Investigating (read-only diagnostics build-verified and deployed; needs one more repro)
+**Status:** Resolved (2027-01-02). The crash came in the same sessions in which the texture preloader filled the game's asset table and overwrote entries (issue #28, fixed in `v0.0.5-x64`). It has not been reported since. That the full table caused this message, too, is likely but was never proven.
 
 **Symptom.** First session with the pool expansion actually on (issue #26 fixed): `so_nyse_manhattan`, then `so_survival_mp_dome`, then a fatal "Exceeded limit of 4704 'material' assets". Texture corruption and textures switching were visible during gameplay before the crash.
 
@@ -12427,7 +12427,7 @@ A crash dump from the next crash. Windows keeps only 10 dumps in `%LOCALAPPDATA%
 
 ([Git issue #333](https://github.com/k8se10/MW32011NCP/issues/333))
 
-**Status:** Partially Resolved (fix build-verified and deployed, not live-tested)
+**Status:** Resolved (2027-01-02). In every release since `v0.0.5-x64`: the preloader only looks up what the level already has and no longer adds entries. Swapped textures and raw HUD text have not been reported since.
 
 **Symptoms (live, Survival, `TextureRenderRes=4`, preloader + pool expansion on):** textures corrupting and swapping during play; Survival's "enemies inbound" text drawn as a raw string; two hang dumps (`hangdump_20261208_171921/171936.dmp`).
 
