@@ -116,7 +116,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#48](#48-ai-texture-upscaler-shifts-weapon-texture-colors-toward-greydesaturated-plastic-look-a-color-preserving-mode-is-requested) — AI texture upscaler shifts weapon texture colors toward grey/desaturated ("plastic" look); a color-preserving mode is requested — **Open, not yet investigated** ([Git issue #429](https://github.com/k8se10/MW32011NCP/issues/429))
 - [#49](#49-roadmap-idea-fov-slider) — Roadmap idea: FOV slider — **Not planned in NCP; it comes with NCP Live** ([Git issue #430](https://github.com/k8se10/MW32011NCP/issues/430))
 - [#50](#50-roadmap-idea-swap-the-players-handsarms-viewmodel-with-a-different-model-from-campaign-or-multiplayer) — Roadmap idea: swap the player's hands/arms (viewmodel) with a different model from Campaign or Multiplayer — **Roadmap Idea, not investigated** ([Git issue #431](https://github.com/k8se10/MW32011NCP/issues/431))
-- [#52](#52-dlss-smears-an-old-picture-over-the-game-after-running-out-of-video-memory-2026-12-26) — DLSS smears an old picture over the game after running out of video memory — **Partially Resolved, fix built, not yet confirmed in game** ([Git issue #442](https://github.com/k8se10/MW32011NCP/issues/442))
+- [#52](#52-dlss-smears-an-old-picture-over-the-game-after-running-out-of-video-memory-2026-12-26) — DLSS smears an old picture over the game after running out of video memory — **Resolved (`v0.0.7-x64`), not seen since** ([Git issue #442](https://github.com/k8se10/MW32011NCP/issues/442))
 ---
 
 ## 1. CRITICAL: MW3 (2011) recompiled to x64 -- mod completely broken, every hardcoded address invalidated
@@ -12858,7 +12858,7 @@ Next steps: map those callers and find which material or constant the pointer ca
 
 ([Git issue #442](https://github.com/k8se10/MW32011NCP/issues/442))
 
-**Status:** Partially Resolved (fix built, not yet confirmed in game)
+**Status:** Resolved (`v0.0.7-x64`; the owner has not seen it since, 2027-01-02)
 
 **Symptom:** with `StreamlineEnabled=1`, the first picture of a level stays on screen and stretches as the camera moves, with false colours, until the game is restarted.
 
