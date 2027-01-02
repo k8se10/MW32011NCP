@@ -107,7 +107,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#39](#39-turret-placement-prompt-showed-the-interact-glyph-instead-of-fire-2026-12-11) — Turret placement prompt showed the interact glyph instead of Fire — **Resolved (in code, not tested in game)** ([Git issue #418](https://github.com/k8se10/MW32011NCP/issues/418))
 - [#40](#40-ac-130-gun-switching-root-cause-found-in-the-script-probably-already-fixed-2026-12-11) — AC-130 gun switching: probably already fixed — **Resolved (likely, not confirmed in game)** ([Git issue #419](https://github.com/k8se10/MW32011NCP/issues/419))
 - [#41](#41-the-install-call-for-the-mp-gameplay-hooks-is-commented-out-but-the-mp-notice-and-docs-say-sprint-and-hold-breath-work-2026-12-11) — Multiplayer gameplay hooks are not installed; claims corrected — **Resolved: every claim is corrected; the controls themselves are #42** ([Git issue #420](https://github.com/k8se10/MW32011NCP/issues/420))
-- [#42](#42-mp-movement-stepping-jitter-the-dedup-fixs-own-premise-may-be-backwards----the-real-cmd-sequence-counter-contradicts-the-same-tick-called-twice-theory-2026-12-12) — Controller play in Multiplayer matches: movement goes in steps, so it is not switched on — **Open; the cause is known since 2026-12-30, the fix is not built yet** ([Git issue #421](https://github.com/k8se10/MW32011NCP/issues/421))
+- [#42](#42-mp-movement-stepping-jitter-the-dedup-fixs-own-premise-may-be-backwards----the-real-cmd-sequence-counter-contradicts-the-same-tick-called-twice-theory-2026-12-12) — Controller play in Multiplayer matches: movement goes in steps, so it is not switched on — **Open; the four-bits cause is now CONFIRMED by a full netcode RE pass (`mp_netcode_map.md`); the fix is scoped but not built** ([Git issue #421](https://github.com/k8se10/MW32011NCP/issues/421))
 - [#43](#43-killstreaks-and-campaign-prompts-offline-pass-and-what-still-needs-a-live-test-2026-12-12) — Killstreaks and Campaign prompts: what still needs a live test — **Partially Resolved** ([Git issue #422](https://github.com/k8se10/MW32011NCP/issues/422))
 - [#44](#44-dlss-and-ray-tracing-held-the-destroyed-device-after-a-device-recreation-2026-12-13) — DLSS and ray tracing held the destroyed device after a device recreation — **Investigating; what is in place is not good enough** ([Git issue #423](https://github.com/k8se10/MW32011NCP/issues/423))
 - [#45](#45-rt-sun-shadows-break-the-view-wrong-field-of-view-missing-weapon-ghosting-2026-12-13) — Ray-traced sun shadows break the view — **Open (experimental, off by default)** ([Git issue #424](https://github.com/k8se10/MW32011NCP/issues/424))
@@ -12686,6 +12686,18 @@ Since commit `49769586b` (2026-12-08) the in-game Multiplayer notice, the welcom
 **What is left:** walking by the game's own forward/back/left/right commands from eight directions of the stick, then a test in a private match.
 
 This is the one entry for controller play in Multiplayer matches (the rest of issue #41 came here on 2027-01-02).
+
+**2027-01-02, full netcode RE pass (client and server cross-checked) — the cause is now confirmed, not just theorised.** A dedicated reverse-engineering pass mapped the whole usercmd wire path; the complete map is in [`mp_netcode_map.md`](mp_netcode_map.md). Headlines:
+- **The "four bits" is exact and confirmed.** The client's command writer quantises each movement axis at ±10 and sends it as a 4-bit field (the forward axis is a 2-bit enum neutral/forward/back, plus one bit each for right and left); the raw analog bytes are never on the wire. The host rebuilds them as exactly {+127, 0, -127}. So **true analog walking cannot reach the host at all — not for this mod, and not for the game's own code.** This is the proven mechanism behind the stepping.
+- **The dedicated server exe is a dummy stub** (its own PDB path says `dummy_server`; it just shows "The Local Dedicated Server function for MW3 is temporarily disabled." and exits). All real server netcode lives in `iw5mp.exe` and runs only in the listen-server HOST role — so there was no separate server build to mine, and the client's pack and the host's unpack are two halves of the same binary and agree byte-for-byte.
+- **Aiming is fine:** view angles go on the wire as 16-bit values, so stick look in a match can be as precise as in single player.
+
+**Next steps (in order):**
+1. Build movement as the game's own forward/back/left/right at full tilt (±127) from 8 stick sectors with a little hysteresis at the borders, dropping the analog byte write — the only shape the host will act on without correcting. Keep the analog LOOK path (it already helps).
+2. Fix MP Reload first (`kReloadStructInsnOffsetMP` points at `+usereload` command 0xb, needs `+reload`) so restoring the hooks does not give MP the tap-to-swap bug.
+3. Restore the `InstallMpAnchorAndSprintHooksX64()` call in a private build and test movement and look by feel in a private match (the checklist is in `mp_controller_map.md`).
+4. Still to RE for NCP Live (not needed for controls): the handshake (getchallenge/connect) and the snapshot/gamestate read side — `mp_netcode_map.md` §10 lists exactly what is still open.
+
 
 **Before the hooks are switched on:** (1) the jitter has to be gone in a real match, and (2) Reload has to press `+reload`. `kReloadStructInsnOffsetMP` still points at `+usereload` (command 0xb, read again from the game's own table on 2027-01-02), which would swap a dropped weapon on a tap.
 
