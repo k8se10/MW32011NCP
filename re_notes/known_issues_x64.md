@@ -107,7 +107,7 @@ gun-type switching (confirmed GSC/data-driven, no native hook point). See
 - [#39](#39-turret-placement-prompt-showed-the-interact-glyph-instead-of-fire-2026-12-11) — Turret placement prompt showed the interact glyph instead of Fire — **Resolved (in code, not tested in game)** ([Git issue #418](https://github.com/k8se10/MW32011NCP/issues/418))
 - [#40](#40-ac-130-gun-switching-root-cause-found-in-the-script-probably-already-fixed-2026-12-11) — AC-130 gun switching: probably already fixed — **Resolved (likely, not confirmed in game)** ([Git issue #419](https://github.com/k8se10/MW32011NCP/issues/419))
 - [#41](#41-the-install-call-for-the-mp-gameplay-hooks-is-commented-out-but-the-mp-notice-and-docs-say-sprint-and-hold-breath-work-2026-12-11) — Multiplayer gameplay hooks are not installed; claims corrected — **Resolved: every claim is corrected; the controls themselves are #42** ([Git issue #420](https://github.com/k8se10/MW32011NCP/issues/420))
-- [#42](#42-mp-movement-stepping-jitter-the-dedup-fixs-own-premise-may-be-backwards----the-real-cmd-sequence-counter-contradicts-the-same-tick-called-twice-theory-2026-12-12) — Multiplayer movement "stepping" jitter — **Open** ([Git issue #421](https://github.com/k8se10/MW32011NCP/issues/421))
+- [#42](#42-mp-movement-stepping-jitter-the-dedup-fixs-own-premise-may-be-backwards----the-real-cmd-sequence-counter-contradicts-the-same-tick-called-twice-theory-2026-12-12) — Controller play in Multiplayer matches: movement goes in steps, so it is not switched on — **Open; the cause is known since 2026-12-30, the fix is not built yet** ([Git issue #421](https://github.com/k8se10/MW32011NCP/issues/421))
 - [#43](#43-killstreaks-and-campaign-prompts-offline-pass-and-what-still-needs-a-live-test-2026-12-12) — Killstreaks and Campaign prompts: what still needs a live test — **Partially Resolved** ([Git issue #422](https://github.com/k8se10/MW32011NCP/issues/422))
 - [#44](#44-dlss-and-ray-tracing-held-the-destroyed-device-after-a-device-recreation-2026-12-13) — DLSS and ray tracing held the destroyed device after a device recreation — **Investigating; what is in place is not good enough** ([Git issue #423](https://github.com/k8se10/MW32011NCP/issues/423))
 - [#45](#45-rt-sun-shadows-break-the-view-wrong-field-of-view-missing-weapon-ghosting-2026-12-13) — Ray-traced sun shadows break the view — **Open (experimental, off by default)** ([Git issue #424](https://github.com/k8se10/MW32011NCP/issues/424))
@@ -12675,7 +12675,17 @@ Since commit `49769586b` (2026-12-08) the in-game Multiplayer notice, the welcom
 
 ([Git issue #421](https://github.com/k8se10/MW32011NCP/issues/421))
 
-**Status:** Open. This is the one entry for controller play in Multiplayer matches (the rest of issue #41 came here on 2027-01-02).
+**Status:** Open. The cause is known, the fix is not built.
+
+**The cause (2026-12-30, read from the game's own code):** in Multiplayer, walking is sent to the server as four switches: forward, back, left, right, each on or off. The server makes full speed out of each. NCP wrote the exact position of the stick into the command, so on the player's own PC the character walked at half speed in one direction while the server ran at full speed in another, and corrected it all the time. That is the stepping. Full evidence: [`mp_controller_map.md`](mp_controller_map.md), "Evidence for the four bits".
+
+**What that means:** smooth walking by stick is impossible in Multiplayer, for the game itself, too. Eight directions at full speed are, without stepping. Aiming with the stick is sent exactly and can be as good as in Campaign.
+
+**What was done so far:** four attempts, none at the real cause (one player only; once per tick; set instead of add; asking the controller for its position with every command). The last one stays, because it makes aiming smoother. All of it is switched off in every release.
+
+**What is left:** walking by the game's own forward/back/left/right commands from eight directions of the stick, then a test in a private match.
+
+This is the one entry for controller play in Multiplayer matches (the rest of issue #41 came here on 2027-01-02).
 
 **Before the hooks are switched on:** (1) the jitter has to be gone in a real match, and (2) Reload has to press `+reload`. `kReloadStructInsnOffsetMP` still points at `+usereload` (command 0xb, read again from the game's own table on 2027-01-02), which would swap a dropped weapon on a tap.
 
